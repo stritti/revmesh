@@ -50,16 +50,14 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
     // A cut-out whose corners are all rounded is written as a sharp cut plus a fillet of its
     // vertical edges: every sharp corner must lie in the top face's material, or the sharp cut
     // would open a notch through the outline or another opening and the fillet's edges would
-    // not exist. The loops are the face's as meshed, so the test holds to the tessellation.
-    if let Some((_, openings)) = face_loops.loops.split_first() {
-        for c in &cutouts.cutouts {
-            if c.has_rounds()
-                && c.corners
-                    .iter()
-                    .any(|&p| !inside_polygon(p, &face_loops.outline, tol) || openings.iter().any(|l| inside_polygon(p, l, tol)))
-            {
-                return Err("a rounded cut-out's sharp corner lies outside the material (not recognised yet)".into());
-            }
+    // not exist. The loops are the face's as meshed; the outline is the one counter-clockwise
+    // loop, the openings the clockwise ones (boundary_loops' order is by vertex, not winding).
+    let openings: Vec<&[P2]> = face_loops.loops.iter().map(Vec::as_slice).filter(|l| signed_area(l) < 0.0).collect();
+    for c in &cutouts.cutouts {
+        if c.has_rounds()
+            && c.corners.iter().any(|&p| !inside_polygon(p, &face_loops.outline, tol) || openings.iter().any(|l| inside_polygon(p, l, tol)))
+        {
+            return Err("a rounded cut-out's sharp corner lies outside the material (not recognised yet)".into());
         }
     }
     let offset = bounds.min.map(snap_mm);
@@ -1212,6 +1210,7 @@ pub(super) fn check_walls(
         .chain(cutouts.slot_arcs.iter().map(|(_, _, r, _, _)| *r))
         .chain(arc_sides.iter().flatten().map(|a| a.r))
         .chain(radii.iter().copied())
+        .chain(cutouts.cutouts.iter().flat_map(|c| c.fillet_rs.iter().copied()).filter(|&r| r > 0.0))
         .chain(rim.map(|r| r.r))
         .fold(f64::INFINITY, f64::min);
     for t in &mesh.triangles {

@@ -231,3 +231,71 @@ fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
     assert_eq!(plate.cutouts[0].corners, [[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]]);
     assert_eq!(plate.cutouts[0].fillet_rs, vec![3.0; 4]);
 }
+
+/// Re-triangulates the cut-out's wall over three consecutive arc facets `a-b-c` with a leaning
+/// facet: the wall triangle `a0-b0-c1` (a and b at the bottom, c at the top) has all corners on
+/// the round but a plan of real area — within the round's sagitta, which the wall-angle gate
+/// allows only when the cut-out's rounds count towards its sagitta allowance (codex finding on
+/// #132).
+#[allow(clippy::float_cmp)] // the generator puts a wall's corners exactly above each other
+fn leaning_cutout_wall(mesh: &crate::mesh::Mesh, ring: &[P2], z: f64) -> crate::mesh::Mesh {
+    use crate::mesh::{cross, dot, sub};
+    let n = ring.len();
+    let len = |a: P2, b: P2| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let arc_run = |i: usize| {
+        len(ring[(i + n - 1) % n], ring[i]) < 2.0
+            && len(ring[i], ring[(i + 1) % n]) < 2.0
+            && len(ring[(i + 1) % n], ring[(i + 2) % n]) < 2.0
+    };
+    let Some(i) = (0..n).find(|&i| arc_run(i)) else { panic!("no arc run in the ring") };
+    let (a, b, c) = (ring[i], ring[(i + 1) % n], ring[(i + 2) % n]);
+    // whether the wall triangle has an edge whose plan is the ring edge (u, v): it has a
+    // vertical edge (same plan, different height), unlike the caps' triangles
+    let on = |t: crate::mesh::Triangle, u: P2, v: P2| {
+        let vertical = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].iter().any(|&(x, y)| x[0] == y[0] && x[1] == y[1] && x[2] != y[2]);
+        vertical
+            && [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].iter().any(|&(x, y)| {
+                ((x[0] - u[0]).hypot(x[1] - u[1]) <= 1e-9 && (y[0] - v[0]).hypot(y[1] - v[1]) <= 1e-9)
+                    || ((x[0] - v[0]).hypot(x[1] - v[1]) <= 1e-9 && (y[0] - u[0]).hypot(y[1] - u[1]) <= 1e-9)
+            })
+    };
+    let mut out: Vec<crate::mesh::Triangle> = Vec::new();
+    let mut ref_normal: Option<crate::mesh::Vec3> = None;
+    for t in &mesh.triangles {
+        if on(*t, a, b) || on(*t, b, c) {
+            // the two wall quads over the arc facets a-b and b-c; their normal is the reference
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            ref_normal.get_or_insert(n);
+            continue;
+        }
+        out.push(*t);
+    }
+    let ref_normal = ref_normal.expect("wall quads found");
+    let at = |p: P2, h: f64| [p[0], p[1], h];
+    let bot = [at(a, 0.0), at(b, 0.0), at(c, 0.0)];
+    let top = [at(a, z), at(b, z), at(c, z)];
+    let mut leaning_tris: Vec<crate::mesh::Triangle> =
+        vec![[bot[0], bot[1], top[2]], [bot[1], bot[2], top[2]], [bot[0], top[2], top[1]], [bot[0], top[1], top[0]]];
+    for t in &mut leaning_tris {
+        let normal = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        if dot(normal, ref_normal) < 0.0 {
+            t.swap(1, 2);
+        }
+    }
+    out.extend(leaning_tris);
+    crate::mesh::Mesh::new(out)
+}
+
+/// A leaning wall facet over a cut-out's corner round (three ring points at different heights)
+/// is recognised: its plan's height is the chord's sagitta, which the wall-angle gate allows
+/// because the cut-out's `fillet_rs` count towards the smallest round radius (codex finding on
+/// #132).
+#[test]
+fn a_leaning_wall_facet_over_a_cut_out_round_is_recognised() {
+    let ring = synth::rounded(&[[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], &[3.0; 4], 32);
+    let mesh = plate_with_cutout(ring.clone());
+    let leaning = leaning_cutout_wall(&mesh, &ring, 6.0);
+    let (plate, _) = found_profile(&leaning);
+    assert_eq!(plate.cutouts.len(), 1);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![3.0; 4]);
+}
