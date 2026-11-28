@@ -10,6 +10,13 @@ Conventional Commit messages on `main`:
 3. The `publish-plugin` job builds the plugin and attaches `revmesh-x.y.z.zip` (English),
    `revmesh-x.y.z-de.zip` (German) and `SHA256SUMS.txt` to the release.
 
+If that attach fails once, later pushes do not retry it — `publish-plugin` used to run only when
+release-please had just created the release, which is how `v0.3.0` ended up without zips. The
+workflow now also runs on the release's own `published` event and can be started by hand
+(**Actions → release-please → Run workflow**, input `tag`: the release to backfill, e.g. `v0.3.0`;
+empty: the tag release-please just created). Re-running the failed `publish-plugin` job of the
+release's workflow run works as well.
+
 The SolidCraft Workshop listing (`solidcraft-workshop.json` at the root) is published from this
 repository: bump its `version` and the package `asset` name with every release, so the listing
 always points at the newest release zip.
