@@ -286,6 +286,45 @@ fn leaning_cutout_wall(mesh: &crate::mesh::Mesh, ring: &[P2], z: f64) -> crate::
     crate::mesh::Mesh::new(out)
 }
 
+/// A concave (L-shaped) cut-out whose corners are all rounded is recognised: its re-entrant
+/// sharp corner lies inside its own rounded loop, which is fine — the sharp cut plus the
+/// fillet of its vertical edges is still valid there (codex finding on #132).
+#[test]
+fn a_concave_rounded_cut_out_is_recognised() {
+    let corners = [[10.0, 10.0], [50.0, 10.0], [50.0, 20.0], [20.0, 20.0], [20.0, 40.0], [10.0, 40.0]];
+    let ring = synth::rounded(&corners, &[2.0; 6], 32);
+    let (plate, _) = found_profile(&plate_with_cutout(ring));
+    assert_eq!(plate.cutouts.len(), 1);
+    assert_eq!(plate.cutouts[0].corners, corners);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![2.0; 6]);
+}
+
+/// A rounded cut-out whose sharp corner lies inside ANOTHER opening is still refused: the
+/// sharp cut would merge with that opening and the fillet's edge would not exist (codex
+/// finding on #132 — only the cut-out's own loop is excluded from the check).
+#[test]
+fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
+    let rounded =
+        CutoutSpec { corners: vec![[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]], arcs: Vec::new(), fillet_rs: vec![3.0; 4] };
+    let other =
+        CutoutSpec { corners: vec![[5.0, 5.0], [15.5, 5.0], [15.5, 15.5], [5.0, 15.5]], arcs: vec![None; 4], fillet_rs: Vec::new() };
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![rounded, other],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let why = reason(&synth::profile(&spec, 32, [0.0; 3]));
+    assert!(why.contains("sharp corner lies outside the material"), "{why}");
+}
+
 /// A leaning wall facet over a cut-out's corner round (three ring points at different heights)
 /// is recognised: its plan's height is the chord's sagitta, which the wall-angle gate allows
 /// because the cut-out's `fillet_rs` count towards the smallest round radius (codex finding on
