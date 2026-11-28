@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.1](https://github.com/stritti/revmesh/compare/v0.4.0...v0.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ci:** create releases as drafts, attach the plugin zips, then publish (immutable releases) ([#133](https://github.com/stritti/revmesh/issues/133)) ([c87dba9](https://github.com/stritti/revmesh/commit/c87dba9a35eef9da5076230b76a3e9408306d23d))
+
+
+### Documentation
+
+* point the Workshop listing at v0.2.0, the newest release with assets ([#134](https://github.com/stritti/revmesh/issues/134)) ([9e865ea](https://github.com/stritti/revmesh/commit/9e865ea3195aaaf67b8d4c41206cb36d94e1ff05))
+
 ## [0.4.0](https://github.com/stritti/revmesh/compare/v0.3.0...v0.4.0) (2026-11-28)
 
 
