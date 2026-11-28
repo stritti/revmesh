@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/stritti/revmesh/compare/v0.3.0...v0.4.0) (2026-11-28)
+
+
+### Features
+
+* **plate:** recognise round outlines as two arc sides (roadmap 5.2) ([#128](https://github.com/stritti/revmesh/issues/128)) ([dbb5964](https://github.com/stritti/revmesh/commit/dbb5964225051b16d2a1bc2e2f80e2da5fb918b2))
+
+
+### Documentation
+
+* list revmesh in the SolidCraft Workshop (solidcraft-workshop.json) ([#130](https://github.com/stritti/revmesh/issues/130)) ([51f360e](https://github.com/stritti/revmesh/commit/51f360ef5e5ec8093c0ee58a3ed462777a6589db))
+* tag done roadmap items with their releases, prioritise open points, add roadmap-maintenance skill ([#126](https://github.com/stritti/revmesh/issues/126)) ([7af4743](https://github.com/stritti/revmesh/commit/7af47433b7f820e48cd684bc2144fd24a3433a7e))
+
 ## [0.3.0](https://github.com/stritti/revmesh/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 
