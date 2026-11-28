@@ -72,8 +72,14 @@ jobs:
   publish-plugin:
     needs: release-please
     # Also on the release's own "published" event and on manual dispatch (inputs.tag), so a
-    # failed attach can be retried and an older release backfilled.
-    if: ${{ always() && (github.event_name != 'push' || needs.release-please.outputs.release_created == 'true') }}
+    # failed attach can be retried and an older release backfilled. A dispatch without a tag
+    # and without a newly created release stays skipped, as before. Runs for the same tag are
+    # serialized per release (concurrency below), so the push run and the release-event run
+    # cannot clobber each other's assets.
+    if: ${{ always() && (inputs.tag != '' || github.event.release.tag_name != '' || needs.release-please.outputs.release_created == 'true') }}
+    concurrency:
+      group: publish-plugin-${{ inputs.tag || github.event.release.tag_name || needs.release-please.outputs.tag_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || needs.release-please.outputs.tag_name }}
