@@ -89,10 +89,26 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask dist
-      - name: Attach the plugin to the release
+      - name: Attach the plugin to the release and publish it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd target/dist
           sha256sum *.zip > SHA256SUMS.txt
+          # This repository has immutable releases: a published release can never get assets
+          # (HTTP 422), so release-please creates each release as a draft (draft: true) and this
+          # job attaches the zips to the draft and then publishes it.
+          if [ "$(gh release view "$RELEASE_TAG" --json draft --jq '.draft')" != "true" ]; then
+            missing=0
+            for f in *.zip SHA256SUMS.txt; do
+              gh release view "$RELEASE_TAG" --json assets --jq --arg f "$f" '.assets[].name | select(. == $f)' | grep -q . || missing=1
+            done
+            if [ "$missing" = "0" ]; then
+              echo "release $RELEASE_TAG is already published with all assets; nothing to do"
+              exit 0
+            fi
+            echo "::error::release $RELEASE_TAG is published and immutable but misses assets; immutable releases cannot be backfilled, cut a new release"
+            exit 1
+          fi
           gh release upload "$RELEASE_TAG" *.zip SHA256SUMS.txt --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest=true
