@@ -22,6 +22,8 @@
   "report.selfcheck.message": "SolidCraft could not open or rebuild it: {reason}. The file is kept as a mesh body instead.",
   "report.too_large.title": "Too large to recognise",
   "report.too_large.message": "The mesh has {triangles} triangles; recognising more than {max} would exceed the memory budget, so it is kept exactly as it is.",
+  "report.simplified.title": "Coplanar facets merged",
+  "report.simplified.message": "The mesh has {before} triangles, above the recognition limit of {max}; merging facets that lie in one plane brought it down to {after}. Only vertices with a fully flat neighbourhood were merged, so no detail was lost — the surface stays within the recognition tolerance.",
   "report.update.title": "A newer version of revmesh is available",
   "report.update.message": "This import ran with revmesh {current}, but {latest} is out. Install it from https://github.com/stritti/revmesh/releases",
   "summary.plate": "A {x} x {y} x {z} mm plate",

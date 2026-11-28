@@ -20,8 +20,17 @@ pub const INCH_TO_MM: f64 = 25.4;
 /// 16 MiB binary STL — 50 bytes per triangle on disk, ≈ 335k triangles — peaks at ≈ 90 MiB),
 /// inside the 128 MiB the manifest asks for, but more would not fit. The gate is on the triangle
 /// count, not the file size, because OBJ and PLY hold shared vertices and pack more triangles
-/// into the same bytes. The report says so (code `revmesh.too_large`).
+/// into the same bytes. Up to [`MAX_SIMPLIFY_TRIANGLES`] the import first merges coplanar facets
+/// losslessly (`crate::simplify`) and recognises the smaller mesh; above the gate the report says
+/// so (code `revmesh.too_large`).
 pub const MAX_RECOGNITION_TRIANGLES: usize = 335_000;
+
+/// Above [`MAX_RECOGNITION_TRIANGLES`] and up to this many triangles the import first tries a
+/// lossless simplification — merging coplanar facets (`crate::simplify`) — and recognises the
+/// result. Above this the simplification's own adjacency would risk the memory budget (the mesh
+/// alone is 72 bytes per triangle, so 500k triangles are ≈ 36 MiB, and the plane buckets and
+/// vertex stars add about as much again), so the mesh is kept as it is without that attempt.
+pub const MAX_SIMPLIFY_TRIANGLES: usize = 500_000;
 
 /// The units the mesh file is in. Mesh files are unitless; millimetres are assumed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -70,7 +79,7 @@ pub struct ImportResult {
 pub fn import(bytes: &[u8], file_name: &str, options: &ImportOptions) -> Result<ImportResult, MeshError> {
     let mut mesh = format::parse(bytes, file_name)?;
     convert_units(&mut mesh, options.units)?;
-    Ok(import_mesh(&mesh, file_name, options))
+    Ok(import_mesh_owned(mesh, file_name, options).result)
 }
 
 /// Converts inch coordinates to millimetres in place and rejects a conversion that overflows.
@@ -86,10 +95,10 @@ pub fn convert_units(mesh: &mut Mesh, units: Units) -> Result<(), MeshError> {
     Ok(())
 }
 
-/// Imports a mesh already read from the mesh file `file_name` (see [`format::MeshReader`]). The mesh is
-/// borrowed and must already be in millimetres ([`convert_units`] applies the file's units in
-/// place first): it is cloned only when it is kept as a mesh body, so a recognised import holds
-/// no second mesh (the plugin's sandbox fallback can still rebuild one from the same borrow).
+/// Imports a mesh already read from the mesh file `file_name` (see [`format::MeshReader`]), by
+/// reference: this convenience wrapper clones the mesh and calls [`import_mesh_owned`], which the
+/// plugin calls directly with its own mesh so nothing is held twice. The mesh must already be in
+/// millimetres ([`convert_units`] applies the file's units in place first).
 ///
 /// The import decides itself what the result is: recognition is tried first, and the mesh is kept
 /// as a mesh body where nothing is recognised, where it has more than
@@ -97,9 +106,81 @@ pub fn convert_units(mesh: &mut Mesh, units: Units) -> Result<(), MeshError> {
 /// [`apply_self_check`]) where the recognised design fails to rebuild.
 #[must_use]
 pub fn import_mesh(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
-    let mut result = import_mesh_mm(mesh, file_name, options);
+    import_mesh_owned(mesh.clone(), file_name, options).result
+}
+
+/// The result of [`import_mesh_owned`], plus the mesh back where it was not moved into the design.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnedImport {
+    /// The finished import.
+    pub result: ImportResult,
+    /// The mesh, when the result is not a mesh body: the plugin's sandbox self-check fallback
+    /// ([`apply_self_check`]) rebuilds the mesh body from it. `None` when the mesh was moved
+    /// into the design's mesh body — which happens only above [`MAX_RECOGNITION_TRIANGLES`],
+    /// where no recognition runs and no self-check is needed.
+    pub mesh: Option<Mesh>,
+}
+
+/// Imports an owned mesh, as the plugin has it after reading the file: above
+/// [`MAX_RECOGNITION_TRIANGLES`] the mesh is first simplified losslessly (merging coplanar
+/// facets, [`crate::simplify`]) where that fits the memory budget (up to
+/// [`MAX_SIMPLIFY_TRIANGLES`]), and a mesh body is built by moving the mesh, not cloning it —
+/// a 64 MiB binary STL is ≈ 97 MiB as a mesh, which twice would not fit the 128 MiB the
+/// manifest asks for. Recognition then runs on the simplified mesh, which is the same surface,
+/// so it recognises what the original would have; the report says the facet merge happened
+/// (`revmesh.simplified`).
+#[must_use]
+pub fn import_mesh_owned(mut mesh: Mesh, file_name: &str, options: &ImportOptions) -> OwnedImport {
+    let locale = options.locale;
+    let body = body_name(file_name);
+    let mut note = None;
+    let n = mesh.triangles.len();
+    if n > MAX_RECOGNITION_TRIANGLES && n <= MAX_SIMPLIFY_TRIANGLES {
+        let simplified = crate::simplify::simplify_lossless(&mesh, MAX_RECOGNITION_TRIANGLES);
+        if simplified.triangles.len() < n {
+            note = Some((n, simplified.triangles.len()));
+            mesh = simplified;
+        }
+    }
+    let (mut result, back) = if mesh.triangles.len() > MAX_RECOGNITION_TRIANGLES {
+        let len = mesh.triangles.len();
+        let mut result = mesh_import(mesh, file_name, &body, locale);
+        if let Some((before, after)) = note {
+            result.report.items.insert(0, simplified_item(before, after, locale, &body));
+        }
+        result.report.push(too_large_item(len, locale, &body));
+        (result, None)
+    } else {
+        let mut result = import_mesh_mm(&mesh, file_name, options);
+        if let Some((before, after)) = note {
+            result.report.items.insert(0, simplified_item(before, after, locale, &body));
+        }
+        (result, Some(mesh))
+    };
     push_units_note(&mut result, file_name, options);
-    result
+    OwnedImport { result, mesh: back }
+}
+
+/// The report line a mesh too large for recognition earns (code `revmesh.too_large`).
+fn too_large_item(len: usize, locale: Locale, body: &str) -> LossItem {
+    LossItem {
+        severity: Severity::Degraded,
+        title: locale.text("report.too_large.title").into(),
+        subject: body.to_owned(),
+        message: locale.format("report.too_large.message", &[("triangles", &len), ("max", &MAX_RECOGNITION_TRIANGLES)]),
+        code: "revmesh.too_large",
+    }
+}
+
+/// The report line a lossless facet merge earns (code `revmesh.simplified`).
+fn simplified_item(before: usize, after: usize, locale: Locale, body: &str) -> LossItem {
+    LossItem {
+        severity: Severity::Info,
+        title: locale.text("report.simplified.title").into(),
+        subject: body.to_owned(),
+        message: locale.format("report.simplified.message", &[("before", &before), ("after", &after), ("max", &MAX_RECOGNITION_TRIANGLES)]),
+        code: "revmesh.simplified",
+    }
 }
 
 /// The report line an inch file earns (code `revmesh.units`), appended to `result`.
@@ -115,21 +196,12 @@ fn push_units_note(result: &mut ImportResult, file_name: &str, options: &ImportO
     }
 }
 
+/// The recognition half of the import, for a mesh at or below [`MAX_RECOGNITION_TRIANGLES`]
+/// (larger meshes are handled — simplified or kept whole — by [`import_mesh_owned`]). The mesh
+/// is borrowed and cloned only in the mesh-body fallbacks, which are unreachable above the gate.
 fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
     let body = body_name(file_name);
     let locale = options.locale;
-    if mesh.triangles.len() > MAX_RECOGNITION_TRIANGLES {
-        let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
-        result.report.push(LossItem {
-            severity: Severity::Degraded,
-            title: locale.text("report.too_large.title").into(),
-            subject: body,
-            message: locale
-                .format("report.too_large.message", &[("triangles", &mesh.triangles.len()), ("max", &MAX_RECOGNITION_TRIANGLES)]),
-            code: "revmesh.too_large",
-        });
-        return result;
-    }
     let found = recognize(mesh);
     // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it is —
     // but SolidCraft's origin-plane sketches with translate-only moves cannot place it, so the
@@ -541,6 +613,81 @@ mod tests {
         assert_eq!(item.severity, Severity::Degraded);
         assert!(item.message.contains(&format!("{}", MAX_RECOGNITION_TRIANGLES + 1)), "{}", item.message);
         assert!(item.message.contains(&format!("{MAX_RECOGNITION_TRIANGLES}")), "{}", item.message);
+    }
+
+    /// Subdivides every facet into four (midpoints on the edges), as a finer export would.
+    fn subdivide(mesh: &Mesh) -> Mesh {
+        Mesh::new(
+            mesh.triangles
+                .iter()
+                .flat_map(|&[a, b, c]| {
+                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|axis| f64::midpoint(a[axis], b[axis]));
+                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
+                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+                })
+                .collect(),
+        )
+    }
+
+    /// A fine grid box, subdivided once, lands between the recognition gate and the
+    /// simplification range: the import merges its coplanar facets losslessly down to the gate
+    /// and recognises the same plate the small box recognises (roadmap 7.4).
+    #[test]
+    fn a_large_flat_mesh_is_simplified_losslessly_and_recognised() {
+        let mesh = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+        let n = mesh.triangles.len();
+        assert!(n > MAX_RECOGNITION_TRIANGLES && n <= MAX_SIMPLIFY_TRIANGLES, "{n}");
+        let small = import_mesh(&crate::simplify::tests::grid_box(1, 60.0, 40.0, 6.0), "box.stl", &ImportOptions::default());
+        assert!(!design_has_mesh_body(&small.design));
+        let owned = import_mesh_owned(mesh, "box.stl", &ImportOptions::default());
+        assert!(owned.mesh.is_some(), "a recognised result gets its mesh back for the self-check fallback");
+        assert!(!design_has_mesh_body(&owned.result.design), "{:?}", owned.result.report);
+        assert_eq!(owned.result.design, small.design);
+        assert!(!owned.result.report.items.iter().any(|i| i.code == "revmesh.too_large"));
+        let item = owned.result.report.items.iter().find(|i| i.code == "revmesh.simplified").expect("the merge note");
+        assert_eq!(item.severity, Severity::Info);
+        assert!(item.message.contains(&format!("{n}")), "{}", item.message);
+    }
+
+    /// Above [`MAX_SIMPLIFY_TRIANGLES`] no simplification is attempted: the mesh is kept whole,
+    /// moved into the design (not cloned), with the `revmesh.too_large` note.
+    #[test]
+    fn above_the_simplify_range_the_mesh_is_kept_whole_and_moved() {
+        let tri = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let mesh = Mesh::new(vec![tri; MAX_SIMPLIFY_TRIANGLES + 1]);
+        let owned = import_mesh_owned(mesh, "big.stl", &ImportOptions::default());
+        assert!(design_has_mesh_body(&owned.result.design));
+        assert!(owned.mesh.is_none(), "the mesh was moved into the design, not cloned");
+        assert!(owned.result.report.items.iter().any(|i| i.code == "revmesh.too_large"));
+        assert!(!owned.result.report.items.iter().any(|i| i.code == "revmesh.simplified"));
+    }
+
+    /// A mesh whose flat part collapses but whose curved part does not, still above the gate after
+    /// the merge: kept as a mesh, with both the merge note and the `revmesh.too_large` note.
+    #[test]
+    fn a_partly_flat_large_mesh_reports_the_merge_and_stays_a_mesh() {
+        let mut tris = crate::simplify::tests::grid_box(100, 60.0, 40.0, 6.0).triangles;
+        // A dense cylinder wall far to the side: adjacent facets are not coplanar, nothing merges.
+        let (segments, bands, radius) = (3000usize, 60usize, 5.0f64);
+        for s in 0..segments {
+            let (a0, a1) =
+                (2.0 * std::f64::consts::PI * s as f64 / segments as f64, 2.0 * std::f64::consts::PI * (s + 1) as f64 / segments as f64);
+            for b in 0..bands {
+                let (z0, z1) = (b as f64, b as f64 + 1.0);
+                let p = |a: f64, z: f64| [200.0 + radius * a.cos(), radius * a.sin(), z];
+                tris.push([p(a0, z0), p(a1, z0), p(a1, z1)]);
+                tris.push([p(a0, z0), p(a1, z1), p(a0, z1)]);
+            }
+        }
+        let mesh = Mesh::new(tris);
+        let n = mesh.triangles.len();
+        assert!(n > MAX_RECOGNITION_TRIANGLES && n <= MAX_SIMPLIFY_TRIANGLES, "{n}");
+        let owned = import_mesh_owned(mesh, "mixed.stl", &ImportOptions::default());
+        assert!(design_has_mesh_body(&owned.result.design));
+        assert!(owned.mesh.is_none());
+        let merge = owned.result.report.items.iter().find(|i| i.code == "revmesh.simplified").expect("the merge note");
+        assert!(merge.message.contains(&format!("{n}")), "{}", merge.message);
+        assert!(owned.result.report.items.iter().any(|i| i.code == "revmesh.too_large"));
     }
 
     #[test]

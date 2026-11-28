@@ -1,0 +1,420 @@
+//! Lossless simplification of a mesh: merging coplanar facets (roadmap 7.4).
+//!
+//! Recognition is gated at `MAX_RECOGNITION_TRIANGLES` because it builds face and wall indexes on
+//! top of the mesh. A mesh above the gate is often that large only because an exporter
+//! triangulated a flat face finely; merging those facets does not change the surface.
+//! [`simplify_lossless`] does exactly that and nothing else: it buckets the triangles by their
+//! plane and removes every vertex whose whole neighbourhood lies in that one plane (its link is
+//! a single cycle), re-triangulating the hole inside the plane. Crease, rim and arc vertices —
+//! the ones recognition reads — sit on the boundary of a plane's region and are kept, so face
+//! loops, hole rims and the volume are preserved; the surface stays within the weld grid, a
+//! sixteenth of the recognition tolerance. Curved regions (a cylinder's wall) have no coplanar
+//! neighbours and are left untouched.
+//!
+//! Everything is deterministic: buckets are a `BTreeMap`, candidates are processed in id order
+//! from a FIFO worklist, and the local weld map is never iterated.
+
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+
+use crate::mesh::{Mesh, Triangle, Vec3, cross, dot, length, sub};
+use crate::plate::{WELD_GRID_TOL, tolerance};
+
+/// Merges coplanar facets of `mesh` until it has at most `target` triangles, or until no vertex
+/// with a fully flat neighbourhood is left, and returns the simplified mesh. See the module
+/// docs for why this is lossless. Degenerate facets pass through unchanged.
+pub(crate) fn simplify_lossless(mesh: &Mesh, target: usize) -> Mesh {
+    let n = mesh.triangles.len();
+    let Some(bounds) = mesh.bounds() else { return mesh.clone() };
+    let scale = bounds.size().into_iter().fold(0.0, f64::max);
+    if n <= target || scale == 0.0 {
+        return mesh.clone();
+    }
+    let grid = tolerance(scale) / WELD_GRID_TOL;
+
+    // Bucket the triangles by their plane: the unit normal quantised finely, the offset on the
+    // weld grid. Facets of one true plane share a bucket (up to fp noise at a cell boundary,
+    // which only means less merging, never a wrong one).
+    let mut buckets: BTreeMap<[i64; 4], Vec<u32>> = BTreeMap::new();
+    let mut out: Vec<Triangle> = Vec::new(); // degenerate facets pass through unchanged
+    for (i, &tri) in mesh.triangles.iter().enumerate() {
+        let [a, b, c] = tri;
+        let normal = cross(sub(b, a), sub(c, a));
+        let len = length(normal);
+        if len == 0.0 {
+            out.push(tri);
+            continue;
+        }
+        let normal = normal.map(|v| v / len);
+        let key = [q(normal[0]), q(normal[1]), q(normal[2]), (dot(normal, a) / grid).round() as i64];
+        buckets.entry(key).or_default().push(i as u32);
+    }
+    let mut alive = n - out.len();
+    let mut changed = false;
+    for tris in buckets.values() {
+        let (bucket_out, removed) = simplify_plane(mesh, tris, grid, &mut alive, target);
+        changed |= removed > 0;
+        out.extend(bucket_out);
+    }
+    if !changed {
+        return mesh.clone();
+    }
+    Mesh::new(out)
+}
+
+/// Quantises a unit-normal component (range ±1) to a fine grid.
+fn q(v: f64) -> i64 {
+    (v * 1e9).round() as i64
+}
+
+/// The 2D cross product (signed area twice) of `a`, `b`, `c`.
+fn cross2(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// One plane's facet: its corners as local vertex ids, and the mesh's triangle index
+/// (`u32::MAX` for a fan facet added by a removal).
+struct Facet {
+    face: [u32; 3],
+    orig: u32,
+}
+
+/// Simplifies one plane's facets: removes every vertex whose link within this plane is a single
+/// cycle — those are exactly the vertices an exporter added inside a flat region — and
+/// re-triangulates each removed star as an ear-clipped fan of the same planar polygon, so the
+/// covered surface is identical. Returns the plane's output facets (surviving originals in
+/// original order, then the new fans) and how many vertices were removed. `alive` is the
+/// mesh-wide count of living triangles and stops the work at `target`.
+#[allow(clippy::too_many_lines, clippy::many_single_char_names)] // points a, b, c and axes u, v, n, as in the geometry
+fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, target: usize) -> (Vec<Triangle>, usize) {
+    // A 2D basis of the plane, from its first facet (which is non-degenerate).
+    let [a0, b0, c0] = mesh.triangles[tris[0] as usize];
+    let n = cross(sub(b0, a0), sub(c0, a0));
+    let n = n.map(|v| v / length(n));
+    let u = sub(b0, a0).map(|v| v / length(sub(b0, a0)));
+    let v = cross(n, u);
+
+    // Weld the plane's corners on the weld grid: quantised 2D key → local id.
+    let mut ids: HashMap<(i64, i64), u32> = HashMap::new();
+    let mut verts: Vec<Vec3> = Vec::new(); // local id → 3D corner
+    let mut p2: Vec<[f64; 2]> = Vec::new(); // local id → 2D projection
+    let mut local: Vec<Facet> = Vec::with_capacity(tris.len());
+    let mut passthrough: HashSet<u32> = HashSet::new(); // facets that weld to fewer than 3 corners
+    for &ti in tris {
+        let tri = mesh.triangles[ti as usize];
+        let mut face = [0u32; 3];
+        for (k, point) in tri.iter().enumerate() {
+            let d = sub(*point, a0);
+            let xy = [dot(d, u), dot(d, v)];
+            let key = ((xy[0] / grid).round() as i64, (xy[1] / grid).round() as i64);
+            face[k] = *ids.entry(key).or_insert_with(|| {
+                verts.push(*point);
+                p2.push(xy);
+                verts.len() as u32 - 1
+            });
+        }
+        if face[0] == face[1] || face[1] == face[2] || face[2] == face[0] {
+            passthrough.insert(ti);
+        } else {
+            local.push(Facet { face, orig: ti });
+        }
+    }
+
+    // Vertex → incident facets (dead ones are filtered when read).
+    let mut star_of: Vec<Vec<u32>> = vec![Vec::new(); verts.len()];
+    for (ti, facet) in local.iter().enumerate() {
+        for &corner in &facet.face {
+            star_of[corner as usize].push(ti as u32);
+        }
+    }
+    let mut dead = vec![false; local.len()];
+    let mut work: VecDeque<u32> = (0..verts.len() as u32).collect();
+    let mut removed = 0usize;
+
+    while *alive > target {
+        let Some(w) = work.pop_front() else { break };
+        let star: Vec<u32> = star_of[w as usize].iter().copied().filter(|&ti| !dead[ti as usize]).collect();
+        let k = star.len();
+        if k < 3 {
+            continue;
+        }
+        // The link of w: the opposite edge of every star facet. A removable vertex's link is one
+        // cycle — k distinct edges over k link vertices, each of degree 2. A boundary vertex of
+        // the plane's region has a path link; a non-manifold one a repeated edge.
+        let mut edges: Vec<(u32, u32)> = Vec::with_capacity(k);
+        for &ti in &star {
+            let face = local[ti as usize].face;
+            let (a, b) = if face[0] == w {
+                (face[1], face[2])
+            } else if face[1] == w {
+                (face[2], face[0])
+            } else {
+                (face[0], face[1])
+            };
+            edges.push((a.min(b), a.max(b)));
+        }
+        edges.sort_unstable();
+        if edges.windows(2).any(|pair| pair[0] == pair[1]) {
+            continue;
+        }
+        let mut adj: HashMap<u32, [u32; 2]> = HashMap::with_capacity(k);
+        for &(a, b) in &edges {
+            for (x, y) in [(a, b), (b, a)] {
+                let entry = adj.entry(x).or_insert([u32::MAX, u32::MAX]);
+                if entry[0] == u32::MAX { entry[0] = y } else { entry[1] = y }
+            }
+        }
+        if adj.len() != k || adj.values().any(|n| n[0] == u32::MAX || n[1] == u32::MAX) {
+            continue;
+        }
+        // Walk the cycle from any link vertex.
+        let start = edges[0].0;
+        let mut cycle = vec![start];
+        let (mut prev, mut cur) = (u32::MAX, start);
+        loop {
+            let [x, y] = adj[&cur];
+            let next = if x == prev { y } else { x };
+            if next == start {
+                break;
+            }
+            cycle.push(next);
+            prev = cur;
+            cur = next;
+        }
+        if cycle.len() != k {
+            continue; // the link is more than one cycle (a bowtie): keep the vertex
+        }
+        // Ear-clip the link polygon (counter-clockwise in the (u, v) basis) into k − 2 facets.
+        // Only commit when the whole polygon triangulates; otherwise keep the star.
+        let mut ring = cycle.clone();
+        let area: f64 = ring
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| {
+                let a = p2[v as usize];
+                let b = p2[ring[(i + 1) % ring.len()] as usize];
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum::<f64>()
+            / 2.0;
+        if area < 0.0 {
+            ring.reverse();
+        }
+        let mut fan: Vec<[u32; 3]> = Vec::with_capacity(k - 2);
+        let mut clipped = true;
+        while ring.len() > 3 {
+            let m = ring.len();
+            let ear = (0..m).find(|&i| {
+                let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
+                if cross2(p2[a as usize], p2[b as usize], p2[c as usize]) <= 0.0 {
+                    return false; // reflex or straight corner
+                }
+                !(0..m).any(|j| {
+                    let (ja, jb, jc) = ((i + m - 1) % m, i, (i + 1) % m);
+                    j != ja
+                        && j != jb
+                        && j != jc
+                        && cross2(p2[a as usize], p2[b as usize], p2[ring[j] as usize]) >= 0.0
+                        && cross2(p2[b as usize], p2[c as usize], p2[ring[j] as usize]) >= 0.0
+                        && cross2(p2[c as usize], p2[a as usize], p2[ring[j] as usize]) >= 0.0
+                })
+            });
+            let Some(i) = ear else {
+                clipped = false;
+                break;
+            };
+            let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
+            fan.push([a, b, c]);
+            ring.remove(i);
+        }
+        if clipped && ring.len() == 3 {
+            fan.push([ring[0], ring[1], ring[2]]);
+        }
+        if !clipped || fan.len() != k - 2 {
+            continue;
+        }
+        for &ti in &star {
+            dead[ti as usize] = true;
+        }
+        *alive -= 2; // a star of k facets is replaced by k − 2
+        for face in &fan {
+            let ti = local.len() as u32;
+            local.push(Facet { face: *face, orig: u32::MAX });
+            dead.push(false);
+            for &corner in face {
+                star_of[corner as usize].push(ti);
+            }
+        }
+        for &corner in &cycle {
+            work.push_back(corner);
+        }
+        removed += 1;
+    }
+
+    let mut out: Vec<Triangle> = Vec::with_capacity(local.len() - dead.iter().filter(|d| **d).count());
+    for &orig in tris {
+        if passthrough.contains(&orig) {
+            out.push(mesh.triangles[orig as usize]);
+        }
+    }
+    for (li, facet) in local.iter().enumerate() {
+        if dead[li] {
+            continue;
+        }
+        let [a, b, c] = facet.face;
+        out.push(if facet.orig == u32::MAX {
+            [verts[a as usize], verts[b as usize], verts[c as usize]]
+        } else {
+            mesh.triangles[facet.orig as usize]
+        });
+    }
+    (out, removed)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    #![allow(clippy::many_single_char_names)] // points a, b, c, d and grid indices i, j, as in the geometry
+
+    use super::*;
+    use crate::mesh::Mesh;
+
+    /// A closed box `x` × `y` × `z` whose top and bottom faces are triangulated as an `n` × `n`
+    /// grid and whose walls are triangle strips — every face flat, `4 n² + 8 n` facets.
+    pub(crate) fn grid_box(n: usize, x: f64, y: f64, z: f64) -> Mesh {
+        let mut tris: Vec<Triangle> = Vec::new();
+        let gx = |i: usize| x * i as f64 / n as f64;
+        let gy = |j: usize| y * j as f64 / n as f64;
+        for i in 0..n {
+            for j in 0..n {
+                let (p00, p10) = ([gx(i), gy(j), z], [gx(i + 1), gy(j), z]);
+                let (p01, p11) = ([gx(i), gy(j + 1), z], [gx(i + 1), gy(j + 1), z]);
+                tris.push([p00, p10, p11]);
+                tris.push([p00, p11, p01]);
+                let (q00, q10) = ([gx(i), gy(j), 0.0], [gx(i + 1), gy(j), 0.0]);
+                let (q01, q11) = ([gx(i), gy(j + 1), 0.0], [gx(i + 1), gy(j + 1), 0.0]);
+                tris.push([q00, q01, q11]);
+                tris.push([q00, q11, q10]);
+            }
+        }
+        // Walls, each quad A–B (z = 0) / C–D (z = z) split into two facets with outward winding:
+        // y = 0 → −y, y = y → +y, x = 0 → −x, x = x → +x.
+        for i in 0..n {
+            let (a, b, c, d) = ([gx(i), 0.0, 0.0], [gx(i + 1), 0.0, 0.0], [gx(i + 1), 0.0, z], [gx(i), 0.0, z]);
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+            let (a, b, c, d) = ([gx(i), y, 0.0], [gx(i + 1), y, 0.0], [gx(i + 1), y, z], [gx(i), y, z]);
+            tris.push([a, d, c]);
+            tris.push([a, c, b]);
+        }
+        for j in 0..n {
+            let (a, b, c, d) = ([0.0, gy(j), 0.0], [0.0, gy(j + 1), 0.0], [0.0, gy(j + 1), z], [0.0, gy(j), z]);
+            tris.push([a, d, c]);
+            tris.push([a, c, b]);
+            let (a, b, c, d) = ([x, gy(j), 0.0], [x, gy(j + 1), 0.0], [x, gy(j + 1), z], [x, gy(j), z]);
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        }
+        Mesh::new(tris)
+    }
+
+    /// Every edge of a closed manifold is covered by exactly two facets in opposite directions.
+    fn assert_closed(mesh: &Mesh) {
+        let mut ids: HashMap<[u64; 3], u32> = HashMap::new();
+        let mut coords: Vec<Vec3> = Vec::new();
+        let mut id = |p: &Vec3| {
+            *ids.entry(p.map(f64::to_bits)).or_insert_with(|| {
+                coords.push(*p);
+                coords.len() as u32 - 1
+            })
+        };
+        let mut edges: BTreeMap<(u32, u32), (u32, u32)> = BTreeMap::new();
+        for tri in &mesh.triangles {
+            let mut face = [0u32; 3];
+            for (k, p) in tri.iter().enumerate() {
+                face[k] = id(p);
+            }
+            for k in 0..3 {
+                let (a, b) = (face[k], face[(k + 1) % 3]);
+                let e = edges.entry((a.min(b), a.max(b))).or_insert((0, 0));
+                if a < b { e.0 += 1 } else { e.1 += 1 }
+            }
+        }
+        for (&(a, b), &(f, r)) in &edges {
+            assert_eq!((f, r), (1, 1), "edge {a}–{b} covered {f} forward, {r} backward");
+        }
+    }
+
+    #[test]
+    fn a_densely_triangulated_box_loses_only_its_interior_facets() {
+        let mesh = grid_box(20, 60.0, 40.0, 6.0);
+        assert_eq!(mesh.triangles.len(), 4 * 400 + 8 * 20);
+        let simple = simplify_lossless(&mesh, 12);
+        // Every face's interior vertices are merged away; the boundary rings (the crease edges)
+        // stay, so each face keeps its outline: 2 × (4n − 2) for top and bottom, 4 × 2n walls.
+        assert_eq!(simple.triangles.len(), 16 * 20 - 4, "{}", simple.triangles.len());
+        assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
+        assert_eq!(simple.bounds(), mesh.bounds());
+        assert_closed(&simple);
+    }
+
+    #[test]
+    fn the_target_stops_the_merging() {
+        let mesh = grid_box(20, 60.0, 40.0, 6.0);
+        let n = mesh.triangles.len();
+        let simple = simplify_lossless(&mesh, n - 100);
+        assert_eq!(simple.triangles.len(), n - 100);
+        assert_closed(&simple);
+    }
+
+    #[test]
+    fn nothing_flat_is_left_untouched() {
+        // A tetrahedron: every vertex's neighbourhood spans several planes.
+        let tetra = crate::mesh::tests::tetrahedron(10.0);
+        assert_eq!(simplify_lossless(&tetra, 2), tetra);
+        // A cylinder wall: adjacent facets are not coplanar, so nothing merges.
+        let mut wall = Vec::new();
+        let (segments, bands) = (64usize, 4usize);
+        for s in 0..segments {
+            let (a0, a1) =
+                (2.0 * std::f64::consts::PI * s as f64 / segments as f64, 2.0 * std::f64::consts::PI * (s + 1) as f64 / segments as f64);
+            for b in 0..bands {
+                let (z0, z1) = (b as f64, b as f64 + 1.0);
+                let p = |a: f64, z: f64| [5.0 * a.cos(), 5.0 * a.sin(), z];
+                wall.push([p(a0, z0), p(a1, z0), p(a1, z1)]);
+                wall.push([p(a0, z0), p(a1, z1), p(a0, z1)]);
+            }
+        }
+        let mesh = Mesh::new(wall);
+        assert_eq!(simplify_lossless(&mesh, 8), mesh);
+    }
+
+    #[test]
+    fn simplification_is_deterministic() {
+        let mesh = grid_box(12, 30.0, 20.0, 5.0);
+        assert_eq!(simplify_lossless(&mesh, 12), simplify_lossless(&mesh, 12));
+    }
+
+    #[test]
+    fn crease_corners_survive() {
+        // Crease vertices sit on the boundary of two planes' regions and are never removed: after
+        // collapsing, exactly the two boundary rings (4n vertices each) remain, the 8 box corners
+        // included.
+        let mesh = grid_box(16, 60.0, 40.0, 6.0);
+        let simple = simplify_lossless(&mesh, 12);
+        let mut corners: Vec<Vec3> = simple.triangles.iter().flatten().copied().collect();
+        corners.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        corners.dedup();
+        assert_eq!(corners.len(), 2 * 4 * 16, "{}", corners.len());
+        for corner in [
+            [0.0, 0.0, 0.0],
+            [60.0, 0.0, 0.0],
+            [0.0, 40.0, 0.0],
+            [60.0, 40.0, 0.0],
+            [0.0, 0.0, 6.0],
+            [60.0, 0.0, 6.0],
+            [0.0, 40.0, 6.0],
+            [60.0, 40.0, 6.0],
+        ] {
+            assert!(corners.contains(&corner), "{corner:?} missing");
+        }
+    }
+}

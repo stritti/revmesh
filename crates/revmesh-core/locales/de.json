@@ -22,6 +22,8 @@
   "report.selfcheck.message": "SolidCraft konnte es nicht öffnen oder neu aufbauen: {reason}. Die Datei wird stattdessen als Mesh-Body übernommen.",
   "report.too_large.title": "Zu groß zum Erkennen",
   "report.too_large.message": "Das Netz hat {triangles} Dreiecke; ab {max} Dreiecken würde die Erkennung das Speicherbudget sprengen, daher wird es exakt so übernommen.",
+  "report.simplified.title": "Koplanare Facetten zusammengeführt",
+  "report.simplified.message": "Das Netz hat {before} Dreiecke, über dem Erkennungslimit von {max}; das Zusammenführen von Facetten in einer Ebene hat es auf {after} gebracht. Nur Ecken mit vollständig ebener Umgebung wurden entfernt, es ging also kein Detail verloren — die Oberfläche bleibt innerhalb der Erkennungstoleranz.",
   "report.update.title": "Eine neuere Version von revmesh ist verfügbar",
   "report.update.message": "Dieser Import lief mit revmesh {current}, aber {latest} ist erschienen. Installieren Sie sie über https://github.com/stritti/revmesh/releases",
   "summary.plate": "Eine {x} x {y} x {z} mm Platte",

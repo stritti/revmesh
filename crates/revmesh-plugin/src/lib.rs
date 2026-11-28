@@ -17,7 +17,9 @@
 //! mesh body with the reason in the loss report (roadmap 7.1; the policy itself lives in
 //! `revmesh_core::import::apply_self_check`). The import itself decides what the result is: it
 //! always tries recognition and keeps the mesh body where nothing is recognised or the mesh is
-//! too large for recognition (`MAX_RECOGNITION_TRIANGLES` in `revmesh_core::import`).
+//! too large for recognition (`MAX_RECOGNITION_TRIANGLES` in `revmesh_core::import`; up to
+//! `MAX_SIMPLIFY_TRIANGLES` the core first merges coplanar facets losslessly, so such a mesh is
+//! recognised after all).
 //!
 //! Every import also checks whether a newer release than this build is out and notes it in the
 //! loss report. The sandbox has no network, so the newest release cannot be asked for at import
@@ -42,21 +44,26 @@ use exports::craft::plugin::importer::Guest;
 use revmesh_core::format::MeshReader;
 use revmesh_core::import::{self, SelfCheck};
 use revmesh_core::mesh::Mesh;
-use revmesh_core::{ImportOptions, Locale, import_mesh, version};
+use revmesh_core::{ImportOptions, Locale, version};
 
 /// Largest read or write the host accepts in one call.
 const CHUNK: usize = 1 << 20;
 
 // Binary STL expands from 50 to 72 bytes per triangle; OBJ and PLY hold shared vertices, so they
-// expand less. A file up to 32 MiB always fits on its own: the mesh (72 bytes per triangle) plus
-// the read/write buffers stay inside the 128 MiB the manifest asks for. Recognition is the
-// expensive part — it builds face and wall indexes on top of the mesh (measured: about 250 bytes
-// per triangle in all, so 16 MiB of STL peaks at roughly 90 MiB; 32 MiB would not fit without
-// index-based face storage) — so the core skips it above `MAX_RECOGNITION_TRIANGLES` and keeps the
-// mesh (see `import_mesh_mm` in `revmesh-core`). Rotated X/Y recognition attempts would hold a
-// second mesh copy on top and can exceed the budget on densely banded meshes, so `recognize`
-// skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then.
-const MAX_BYTES: u64 = 32 << 20;
+// expand less. A file up to 64 MiB always fits on its own: the mesh (72 bytes per triangle, so
+// 64 MiB of binary STL is ≈ 1.34 M triangles ≈ 97 MiB) plus the 1 MiB read chunk and the 1 MiB
+// write buffer stay inside the 128 MiB the manifest asks for — as long as the mesh is never held
+// twice, which is why a mesh body above the recognition gate is built by moving the mesh, not
+// cloning it (`import_mesh_owned` in `revmesh-core`; the host itself accepts imports up to 1 GiB).
+// Text formats that would expand beyond the budget still fail cleanly at allocation
+// (`try_reserve` → `MeshError::Allocation`), never as a trap. Recognition is the expensive part —
+// it builds face and wall indexes on top of the mesh (measured: about 250 bytes per triangle in
+// all, so 16 MiB of STL peaks at roughly 90 MiB) — so the core gates it at
+// `MAX_RECOGNITION_TRIANGLES`, first merging coplanar facets losslessly up to
+// `MAX_SIMPLIFY_TRIANGLES` (see `import_mesh_owned` in `revmesh-core`). Rotated X/Y recognition
+// attempts would hold a second mesh copy on top and can exceed the budget on densely banded
+// meshes, so `recognize` skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then.
+const MAX_BYTES: u64 = 64 << 20;
 
 struct Importer;
 
@@ -73,10 +80,10 @@ impl Guest for Importer {
         // An inch file is scaled to millimetres in place, so the mesh is held only once.
         import::convert_units(&mut mesh, options.units).map_err(|e| invalid("file", e.message(locale)))?;
         control::progress(0.5, locale.text("progress.recognising"));
-        // The recognised design is checked in the app's sandbox before it is written (roadmap
-        // 7.1); when the app cannot rebuild it the import falls back to the mesh body, which
-        // import_mesh rebuilds from this same borrow — no second mesh is held.
-        let mut result = import_mesh(&mesh, &file.name, &options);
+        // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
+        // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
+        // A recognised result gets the mesh back, for the sandbox self-check fallback below.
+        let import::OwnedImport { mut result, mesh: mesh_back } = import::import_mesh_owned(mesh, &file.name, &options);
         if !import::design_has_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();
@@ -84,7 +91,17 @@ impl Guest for Importer {
             if let SelfCheck::Failed(reason) = &check {
                 log::log(log::Level::Warn, &format!("the recognised design failed the app's rebuild check: {reason}"));
             }
-            result = import::apply_self_check(result, &mesh, &file.name, &options, update, &check);
+            // The recognised design is checked in the app's sandbox before it is written (roadmap
+            // 7.1); when the app cannot rebuild it the import falls back to the mesh body, which
+            // apply_self_check rebuilds from the mesh it gets back — no second mesh is held.
+            match mesh_back.as_ref() {
+                Some(mesh) => result = import::apply_self_check(result, mesh, &file.name, &options, update, &check),
+                None => {
+                    if let Some(notice) = update {
+                        result.report.push(notice);
+                    }
+                }
+            }
         } else if let Some(notice) = update {
             result.report.push(notice);
         }
