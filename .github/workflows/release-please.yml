@@ -97,11 +97,16 @@ jobs:
           sha256sum *.zip > SHA256SUMS.txt
           # This repository has immutable releases: a published release can never get assets
           # (HTTP 422), so release-please creates each release as a draft (draft: true) and this
-          # job attaches the zips to the draft and then publishes it.
-          if [ "$(gh release view "$RELEASE_TAG" --json draft --jq '.draft')" != "true" ]; then
+          # job attaches the zips to the draft and then publishes it. Note: gh release view's
+          # JSON field is isDraft, not draft.
+          release_json=$(gh release view "$RELEASE_TAG" --json isDraft,assets) || {
+            echo "::error::no release or draft found for tag $RELEASE_TAG"
+            exit 1
+          }
+          if [ "$(jq -r '.isDraft' <<<"$release_json")" != "true" ]; then
             missing=0
             for f in *.zip SHA256SUMS.txt; do
-              gh release view "$RELEASE_TAG" --json assets --jq --arg f "$f" '.assets[].name | select(. == $f)' | grep -q . || missing=1
+              jq -r --arg f "$f" '.assets[].name | select(. == $f)' <<<"$release_json" | grep -q . || missing=1
             done
             if [ "$missing" = "0" ]; then
               echo "release $RELEASE_TAG is already published with all assets; nothing to do"
