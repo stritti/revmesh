@@ -136,11 +136,11 @@ pub fn import_mesh_owned(mut mesh: Mesh, file_name: &str, options: &ImportOption
     let mut note = None;
     let n = mesh.triangles.len();
     if n > MAX_RECOGNITION_TRIANGLES && n <= MAX_SIMPLIFY_TRIANGLES {
-        let simplified = crate::simplify::simplify_lossless(&mesh, MAX_RECOGNITION_TRIANGLES);
+        let simplified = crate::simplify::simplify_lossless(mesh, MAX_RECOGNITION_TRIANGLES);
         if simplified.triangles.len() < n {
             note = Some((n, simplified.triangles.len()));
-            mesh = simplified;
         }
+        mesh = simplified;
     }
     let (mut result, back) = if mesh.triangles.len() > MAX_RECOGNITION_TRIANGLES {
         let len = mesh.triangles.len();

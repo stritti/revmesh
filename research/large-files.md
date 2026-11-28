@@ -71,6 +71,21 @@ reported as before, `memory_mib` stays 128, the import stays under the host's 1 
 host interface applies (no `dialog@0.1` hook is needed: the import decides itself, as since
 roadmap 7.6).
 
+## Hardening after review (PR #131)
+
+- **One mesh in memory, never three.** `simplify_lossless` consumes the mesh and returns it
+  unchanged (no clone) when nothing merges; the plane buckets are one sorted run of
+  `(key, index)` (~36 bytes per facet) instead of a map entry plus a vector per plane. At the
+  500k-facet cap the peak stays at roughly mesh + bucket run + output ≈ 100 MiB, inside 128 MiB.
+- **Bounded work per star.** Ear-clipping is quadratic in a star's size, and a triangle fan's
+  centre can have hundreds of thousands of facets (≈ 10¹¹ point visits at 335k facets — over
+  the fuel budget). Stars above 256 facets are only re-triangulated when the link is convex, as
+  a fan in linear time; otherwise the vertex is kept. Regression test: a 20k-facet fan.
+- **Welded slivers lock their corners.** A facet whose corners weld to fewer than three grid
+  cells passes through outside the adjacency; vertices incident to such facets are marked
+  non-removable, so a removal can never re-triangulate across a retained sliver and corrupt the
+  topology. Regression test: fan plus a sub-grid sliver stays unchanged.
+
 ## Verification
 
 - Unit tests in `simplify.rs`: a densely triangulated flat box collapses to its 12 boundary
