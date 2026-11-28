@@ -123,7 +123,7 @@ pub struct OwnedImport {
 
 /// Imports an owned mesh, as the plugin has it after reading the file: above
 /// [`MAX_RECOGNITION_TRIANGLES`] the mesh is first simplified losslessly (merging coplanar
-/// facets, [`crate::simplify`]) where that fits the memory budget (up to
+/// facets, `crate::simplify`) where that fits the memory budget (up to
 /// [`MAX_SIMPLIFY_TRIANGLES`]), and a mesh body is built by moving the mesh, not cloning it —
 /// a 64 MiB binary STL is ≈ 97 MiB as a mesh, which twice would not fit the 128 MiB the
 /// manifest asks for. Recognition then runs on the simplified mesh, which is the same surface,
