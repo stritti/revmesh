@@ -4,7 +4,8 @@
 use super::faces::{Faces, FacetClass, facet_info, split_faces};
 use super::geometry::{boundary_loops, distance, segment_distance, signed_area};
 use super::holes::{
-    BlindHole, Cutouts, FittedHole, FittedSlot, Stepped, axis_rectangle, cutout_shape, polygon_cutout, round_hole, slot_shape,
+    BlindHole, Cutouts, FittedHole, FittedSlot, Stepped, axis_rectangle, cutout_shape, inside_polygon, polygon_cutout, round_hole,
+    slot_shape,
 };
 use super::outline::outline_shape;
 use super::walls::Walls;
@@ -46,6 +47,21 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
     add_steps(&mut cutouts, &steps, size[2], tol)?;
     check_prism(&faces, mesh_volume, size[2], &cutouts.stepped, &cutouts.blinds, rim.as_ref())?;
     check_walls(mesh, bounds.min, bounds.max[2], &faces, &corners, &radii, &side_arcs, &cutouts, scale, tol, rim.as_ref())?;
+    // A cut-out whose corners are all rounded is written as a sharp cut plus a fillet of its
+    // vertical edges: every sharp corner must lie in the top face's material, or the sharp cut
+    // would open a notch through the outline or another opening and the fillet's edges would
+    // not exist. The loops are the face's as meshed, so the test holds to the tessellation.
+    if let Some((_, openings)) = face_loops.loops.split_first() {
+        for c in &cutouts.cutouts {
+            if c.has_rounds()
+                && c.corners
+                    .iter()
+                    .any(|&p| !inside_polygon(p, &face_loops.outline, tol) || openings.iter().any(|l| inside_polygon(p, l, tol)))
+            {
+                return Err("a rounded cut-out's sharp corner lies outside the material (not recognised yet)".into());
+            }
+        }
+    }
     let offset = bounds.min.map(snap_mm);
     recognition(&corners, &radii, side_arcs, cutouts, size, offset, mesh_volume, rim.as_ref())
 }

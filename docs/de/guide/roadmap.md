@@ -1,14 +1,14 @@
 # Roadmap
 
 Erledigte Punkte tragen das Release, in dem sie erschienen sind (`vX.Y.Z`); Arbeit, die nach dem
-neuesten Release (v0.3.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren Tag,
-sobald release-please das nächste Release (v0.4.0) schneidet. Die Tags liest man aus den
+neuesten Release (v0.4.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren Tag,
+sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest man aus den
 `chore: release`-Commits und der `CHANGELOG.md` — nie erfinden.
 
 ## Offene Punkte, priorisiert
 
-1. **Rest von Punkt 5.2** — konkave Bogen-Seiten importieren noch als Netz (runde Konturen,
-   D-förmige Ausschnitte und Ausschnitte mit verrundeten Ecken sind erledigt,
+1. **Rest von Punkt 5.2** — konkave Bogen-Seiten importieren noch als Netz (runde Konturen sind in
+   v0.4.0 erledigt; D-förmige Ausschnitte und Ausschnitte mit verrundeten Ecken sind erledigt,
    **unveröffentlicht**). Als Nächstes in der Reihenfolge der Roadmap selbst (nacharbeitbare
    Skizzen sind das, was revmesh jenseits der mesh2cad-Parität ausmacht) und baut direkt auf den
    soeben hinzugekommenen Bogen-Seiten von 5.2 auf.
@@ -83,10 +83,10 @@ sobald release-please das nächste Release (v0.4.0) schneidet. Die Tags liest ma
       (`polygon_sketch_arcs`, `crates/revmesh-core/src/design/sketch.rs`; erkannt als
       `ProfileSpec::arcs` in `plate/outline.rs::outline_shape` und als `CutoutSpec::arcs` in
       `plate/holes.rs::cutout_shape`, das einen Ausschnitt-Ring wie eine Kontur liest) — runde
-      Konturen, D-förmige Ausschnitte und Ausschnitte mit verrundeten Ecken (erledigt,
-      **unveröffentlicht**: ein Lauf einmal ganz um einen Kreis herum wird als zwei
+      Konturen (erledigt in v0.4.0: ein Lauf einmal ganz um einen Kreis herum wird als zwei
       gegenüberliegende Ecken mit je einer Halbkreis-Bogen-Seite gelesen, wobei die beiden Bögen
-      einen Mittelpunkt teilen und ein `arc_1_d` den `Diameter` treibt; ein Ausschnitt-Ring wird
+      einen Mittelpunkt teilen und ein `arc_1_d` den `Diameter` treibt) — D-förmige Ausschnitte
+      und Ausschnitte mit verrundeten Ecken (erledigt, **unveröffentlicht**: ein Ausschnitt-Ring wird
       mit Bogen-Seiten angenommen — eine D-Form aus zwei Ecken eingeschlossen, ein voller Kreis
       ausgeschlossen — oder mit lauter verrundeten Ecken, scharf geschnitten und dann an seinen
       vertikalen Kanten verrundet, `cutout_<n>_fillet_r` pro Radiusgruppe) — konkave Bogen-Seiten

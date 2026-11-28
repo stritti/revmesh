@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use crate::plate::P2;
-use crate::recognize::{ArcSide, CutoutSpec};
+use crate::recognize::{ArcSide, CutoutSpec, ProfileSpec};
 use crate::synth;
 
 use super::{found_profile, plate_with_cutout, reason, spec, stadium};
@@ -166,4 +166,68 @@ fn concave_arc_cut_out_is_refused() {
     }
     ring.push([10.0, 30.0]);
     reason(&plate_with_cutout(ring));
+}
+
+/// A spec's rounded cut-out synthesises with its rounds (`synth::profile` tessellates it like
+/// [`synth::rounded`]), so a spec-to-mesh round trip — through a binary STL's single precision —
+/// recognises the same spec back (codex finding on #132).
+#[test]
+fn a_spec_with_a_rounded_cut_out_round_trips_through_a_mesh() {
+    let expected = ProfileSpec {
+        corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
+            arcs: Vec::new(),
+            fillet_rs: vec![3.0; 4],
+        }],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let mesh = synth::profile(&expected, 32, [0.0; 3]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    let (profile, offset) = found_profile(&reread);
+    assert_eq!(offset, [0.0; 3]);
+    assert_eq!(profile, expected);
+}
+
+/// A rounded cut-out is written as a sharp cut plus a fillet, so its sharp corners must lie in
+/// the material: here the outline's chamfer at `x + y = 21` cuts the corner `(10, 10)` off
+/// (x + y = 20), while the 3 mm round's closest point (x + y = 20 + 3·√2 ≈ 24.2) still fits —
+/// the sharp cut would open a notch through the chamfer and the fillet's edge would not exist,
+/// so the mesh is kept (codex finding on #132). A cut-out whose sharp corner lies inside
+/// (x + y = 30) is recognised.
+#[test]
+fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
+    let outline = vec![[21.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0], [0.0, 21.0]];
+    let cutout = |lo: f64| CutoutSpec {
+        corners: vec![[lo, lo], [lo + 20.0, lo], [lo + 20.0, lo + 20.0], [lo, lo + 20.0]],
+        arcs: Vec::new(),
+        fillet_rs: vec![3.0; 4],
+    };
+    let spec = |c: CutoutSpec| ProfileSpec {
+        corners: outline.clone(),
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![c],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let why = reason(&synth::profile(&spec(cutout(10.0)), 32, [0.0; 3]));
+    assert!(why.contains("sharp corner lies outside the material"), "{why}");
+    let (plate, _) = found_profile(&synth::profile(&spec(cutout(15.0)), 32, [0.0; 3]));
+    assert_eq!(plate.corners, outline);
+    assert_eq!(plate.cutouts[0].corners, [[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]]);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![3.0; 4]);
 }

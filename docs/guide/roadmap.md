@@ -1,13 +1,13 @@
 # Roadmap
 
 Done items carry the release they shipped in (`vX.Y.Z`); work merged after the latest release
-(v0.3.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.4.0).
+(v0.4.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.5.0).
 Tags are read from the `chore: release` commits and `CHANGELOG.md` — never invented.
 
 ## Open points, prioritised
 
-1. **Item 5.2 remainder** — concave arc sides still import as a mesh (round outlines, D-shaped
-   and rounded-corner cut-outs are done, **unreleased**). Next in the roadmap's own
+1. **Item 5.2 remainder** — concave arc sides still import as a mesh (round outlines are done in
+   v0.4.0; D-shaped and rounded-corner cut-outs are done, **unreleased**). Next in the roadmap's own
    sequence (reworkable sketches are what sets revmesh apart beyond mesh2cad parity) and builds
    directly on the arc sides 5.2 just added.
 2. **Converting a mesh body already in the open design** ([issue #70](https://github.com/stritti/revmesh/issues/70)):
@@ -77,10 +77,11 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       (`polygon_sketch_arcs`, `crates/revmesh-core/src/design/sketch.rs`; recognised as
       `ProfileSpec::arcs` in `plate/outline.rs::outline_shape` and as `CutoutSpec::arcs` in
       `plate/holes.rs::cutout_shape`, which reads a cut-out's loop like an outline) — round
-      outlines, D-shaped cut-outs and rounded-corner cut-outs (done, **unreleased**: a run all
+      outlines (done in v0.4.0: a run all
       the way round one circle is read as two opposite corners with a semicircular arc side
       either way, the two arcs sharing one centre point and one `arc_1_d` driving the
-      `Diameter`; a cut-out's loop is accepted with arc sides — a D-shape of two corners
+      `Diameter`) — D-shaped cut-outs and rounded-corner cut-outs (done, **unreleased**: a
+      cut-out's loop is accepted with arc sides — a D-shape of two corners
       included, a full circle excluded — or with every corner rounded, cut sharp and then
       filleted on its vertical edges, `cutout_<n>_fillet_r` per radius group) — concave arc
       sides stay a mesh

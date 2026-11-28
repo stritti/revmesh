@@ -177,8 +177,8 @@ impl Footprint {
     }
 }
 
-/// Whether `p` lies inside the counter-clockwise polygon `ring`, or within `tol` of its edge.
-fn inside_polygon(p: P2, ring: &[P2], tol: f64) -> bool {
+/// Whether `p` lies inside the polygon `ring`, or within `tol` of its edge.
+pub(super) fn inside_polygon(p: P2, ring: &[P2], tol: f64) -> bool {
     let n = ring.len();
     let on_edge = ring.iter().zip(ring.iter().cycle().skip(1)).any(|(a, b)| point_segment_distance(p, *a, *b) <= tol);
     if on_edge {
