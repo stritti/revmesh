@@ -7,8 +7,8 @@ sobald release-please das nächste Release (v0.4.0) schneidet. Die Tags liest ma
 
 ## Offene Punkte, priorisiert
 
-1. **Rest von Punkt 5.2** — D-förmige Ausschnitte, Ausschnitte mit verrundeten Ecken und
-   konkave Bogen-Seiten importieren noch als Netz (runde Konturen sind erledigt,
+1. **Rest von Punkt 5.2** — konkave Bogen-Seiten importieren noch als Netz (runde Konturen,
+   D-förmige Ausschnitte und Ausschnitte mit verrundeten Ecken sind erledigt,
    **unveröffentlicht**). Als Nächstes in der Reihenfolge der Roadmap selbst (nacharbeitbare
    Skizzen sind das, was revmesh jenseits der mesh2cad-Parität ausmacht) und baut direkt auf den
    soeben hinzugekommenen Bogen-Seiten von 5.2 auf.
@@ -82,12 +82,15 @@ sobald release-please das nächste Release (v0.4.0) schneidet. Die Tags liest ma
       Bogen-Mittelpunkte eines Langlochs)
       (`polygon_sketch_arcs`, `crates/revmesh-core/src/design/sketch.rs`; erkannt als
       `ProfileSpec::arcs` in `plate/outline.rs::outline_shape` und als `CutoutSpec::arcs` in
-      `plate/holes.rs::cutout_shape`, das einen Ausschnitt-Ring wie eine Kontur liest und ihn nur mit
-      Bogen-Seiten und ohne verrundete Ecken annimmt) — runde Konturen (erledigt,
+      `plate/holes.rs::cutout_shape`, das einen Ausschnitt-Ring wie eine Kontur liest) — runde
+      Konturen, D-förmige Ausschnitte und Ausschnitte mit verrundeten Ecken (erledigt,
       **unveröffentlicht**: ein Lauf einmal ganz um einen Kreis herum wird als zwei
       gegenüberliegende Ecken mit je einer Halbkreis-Bogen-Seite gelesen, wobei die beiden Bögen
-      einen Mittelpunkt teilen und ein `arc_1_d` den `Diameter` treibt) — D-förmige Ausschnitte,
-      Ausschnitte mit verrundeten Ecken und konkave Bogen-Seiten bleiben ein Netz
+      einen Mittelpunkt teilen und ein `arc_1_d` den `Diameter` treibt; ein Ausschnitt-Ring wird
+      mit Bogen-Seiten angenommen — eine D-Form aus zwei Ecken eingeschlossen, ein voller Kreis
+      ausgeschlossen — oder mit lauter verrundeten Ecken, scharf geschnitten und dann an seinen
+      vertikalen Kanten verrundet, `cutout_<n>_fillet_r` pro Radiusgruppe) — konkave Bogen-Seiten
+      bleiben ein Netz
    3. (erledigt in v0.1.0-beta.6–v0.2.0 für Taschen beliebiger geradliniger Kontur, für Stufen von der Oberseite mehrere
       Ebenen tief entlang Z, für gesenkte Bohrungen, die auf der Ebene einer Stufe öffnen — von der
       Ebene gemessen und von ihr gebohrt, eine verrundete Kante auf der Startkante der Tasche verrundet

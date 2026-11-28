@@ -418,6 +418,9 @@ pub(super) fn pair_polygons(
                 if !c.arcs.is_empty() {
                     c.arcs.rotate_left(first);
                 }
+                if !c.fillet_rs.is_empty() {
+                    c.fillet_rs.rotate_left(first);
+                }
                 out.cutouts.push(c);
             }
             None => pocket_mouths.push(pocket(&loops[*k], height, -1.0)?),
@@ -1219,6 +1222,28 @@ pub(super) fn check_walls(
     Ok(())
 }
 
+/// The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall checks
+/// above kept the exact fits. An arc's radius must cover half its snapped corners' distance, or
+/// the sketch's Diameter constraint has no solution.
+fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
+    for c in cutouts.iter_mut() {
+        c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
+        if c.fillet_rs.len() == c.corners.len() {
+            c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_mm(r)).collect();
+        } else {
+            c.fillet_rs.clear();
+        }
+        for (i, arc) in c.arcs.iter_mut().enumerate() {
+            if let Some(a) = arc {
+                a.centre = a.centre.map(snap_mm);
+                a.r = snap_mm(a.r);
+                let chord = distance(c.corners[i], c.corners[(i + 1) % c.corners.len()]);
+                a.r = a.r.max(chord / 2.0);
+            }
+        }
+    }
+}
+
 /// The recognition from the outline's corners: a rectangular outline without cut-outs becomes a
 /// [`PlateSpec`], any other outline (or one with cut-outs) a [`ProfileSpec`]; the rebuilt part
 /// must match the mesh's volume within [`MAX_VOLUME_ERROR`].
@@ -1240,20 +1265,7 @@ pub(super) fn recognition(
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_mm(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, slots, mut cutouts, pockets, outline_pockets, .. } = cutouts;
-    // The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall
-    // checks above kept the exact fits. An arc's radius must cover half its snapped corners'
-    // distance, or the sketch's Diameter constraint has no solution.
-    for c in &mut cutouts {
-        c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
-        for (i, arc) in c.arcs.iter_mut().enumerate() {
-            if let Some(a) = arc {
-                a.centre = a.centre.map(snap_mm);
-                a.r = snap_mm(a.r);
-                let chord = distance(c.corners[i], c.corners[(i + 1) % c.corners.len()]);
-                a.r = a.r.max(chord / 2.0);
-            }
-        }
-    }
+    snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
     // whole plate: from the bottom face it is blind, as deep as the level lies above it. A blind
     // hole already measured beneath the region keeps its own depth. A hole whose counterbore,

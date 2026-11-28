@@ -8,7 +8,7 @@ use crate::synth;
 
 /// A straight-sided cut-out from its corners (counter-clockwise).
 fn cutout(corners: &[[f64; 2]]) -> CutoutSpec {
-    CutoutSpec { corners: corners.to_vec(), arcs: Vec::new() }
+    CutoutSpec { corners: corners.to_vec(), arcs: Vec::new(), fillet_rs: Vec::new() }
 }
 
 /// A closed, outward-facing box from the origin to `(x, y, z)`, offset by `at`.
@@ -1586,6 +1586,7 @@ fn arc_sided_cut_out_gets_its_own_arc_sketch() {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0 }), None],
+            fillet_rs: Vec::new(),
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
@@ -1664,6 +1665,7 @@ fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
             CutoutSpec {
                 corners: vec![[30.0, 10.0], [50.0, 10.0], [50.0, 30.0], [30.0, 30.0]],
                 arcs: vec![None, None, Some(ArcSide { centre: [40.0, 30.0], r: 10.0 }), None],
+                fillet_rs: Vec::new(),
             },
         ],
         arcs: Vec::new(),
@@ -1688,6 +1690,89 @@ fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
     assert_eq!(triangle["constraints"].as_array().expect("constraints").iter().filter(|c| c["type"] == "angle").count(), 1);
     let arc_cutout = &features[5]["sketch"];
     assert_eq!(arc_cutout["curves"].as_array().expect("curves").iter().filter(|c| c["type"] == "arc").count(), 1);
+}
+
+/// Roadmap 5.2: a D-shaped cut-out — two corners and the arc closing it — gets its own sketch
+/// with one `arc` curve and the chord as a line; the arc's `Diameter` is driven by
+/// `cutout_1_arc_2_d` (the chord is not tangent to the arc, so no `Tangent` constraint).
+#[test]
+fn a_d_shaped_cut_out_becomes_one_arc_and_a_chord() {
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[38.0, 25.0], [42.0, 25.0]],
+            arcs: vec![None, Some(ArcSide { centre: [40.0, 25.0], r: 2.0 })],
+            fillet_rs: Vec::new(),
+        }],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let features = json["features"].as_array().expect("features");
+    let names: Vec<&str> = features.iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, ["Sketch1", "Extrude1", "Move1", "Cutout1Sketch", "Cutout1"], "{names:?}");
+    let sketch = &features[3]["sketch"];
+    let curves = sketch["curves"].as_array().expect("curves");
+    assert_eq!(curves.len(), 2, "one arc and the chord: {curves:?}");
+    assert_eq!(curves.iter().filter(|c| c["type"] == "arc").count(), 1);
+    assert_eq!(curves.iter().filter(|c| c["type"] == "line").count(), 1);
+    let constraints = sketch["constraints"].as_array().expect("constraints");
+    assert_eq!(constraints.iter().filter(|c| c["type"] == "diameter").count(), 1, "{constraints:?}");
+    assert_eq!(constraints.iter().filter(|c| c["type"] == "tangent").count(), 0, "the chord is not tangent: {constraints:?}");
+    let params = json["params"].as_array().expect("params");
+    assert!(params.iter().any(|p| p["name"] == "cutout_1_arc_2_d"), "the arc side's diameter drives");
+    // The volume counts the semicircle (theta = pi): half a disk of radius 2.
+    let segment = 0.5 * 2.0 * 2.0 * std::f64::consts::PI;
+    assert!((spec.volume() - (60.0 * 40.0 - segment) * 5.0).abs() < 1e-9, "{}", spec.volume());
+}
+
+/// Roadmap 5.2: a cut-out whose every corner is rounded is cut sharp and then filleted on its
+/// vertical edges — `Cutout1Fillet` after `Cutout1`, naming `F5:side:l<i>|F5:side:l<i+1>` per
+/// corner, the radius driven by `cutout_1_fillet_r`.
+#[test]
+fn a_rounded_corner_cut_out_is_cut_sharp_then_filleted() {
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
+            arcs: Vec::new(),
+            fillet_rs: vec![3.0; 4],
+        }],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let features = json["features"].as_array().expect("features");
+    let names: Vec<&str> = features.iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, ["Sketch1", "Extrude1", "Move1", "Cutout1Sketch", "Cutout1", "Cutout1Fillet"], "{names:?}");
+    let fillet = &features[5];
+    assert_eq!(fillet["type"], "fillet");
+    assert_eq!(fillet["radius"], "cutout_1_fillet_r");
+    assert_eq!(
+        fillet["edge_names"],
+        serde_json::json!(["F5:side:l1|F5:side:l4", "F5:side:l1|F5:side:l2", "F5:side:l2|F5:side:l3", "F5:side:l3|F5:side:l4"])
+    );
+    assert_eq!(fillet["edges"].as_array().expect("edges").len(), 4, "one pick point per corner edge");
+    let params = json["params"].as_array().expect("params");
+    let r = params.iter().find(|p| p["name"] == "cutout_1_fillet_r").expect("the fillet radius param");
+    assert_eq!(r["expr"], "3 mm");
+    // The volume counts the four rounds out of the opening.
+    let loss = 3.0_f64 * 3.0 * (1.0 - std::f64::consts::PI / 4.0);
+    assert!((spec.volume() - (60.0 * 40.0 - (400.0 - 4.0 * loss)) * 5.0).abs() < 1e-9, "{}", spec.volume());
 }
 
 /// Roadmap 3.10: a side boss writes a `cylinder` joined to the plate, its base on the wall's

@@ -194,6 +194,7 @@ fn cutout_arc() -> ProfileSpec {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [26.0, 10.0], [26.0, 26.0], [10.0, 26.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [18.0, 26.0], r: 8.0 }), None],
+            fillet_rs: Vec::new(),
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),

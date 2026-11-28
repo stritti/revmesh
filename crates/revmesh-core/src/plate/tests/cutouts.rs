@@ -6,21 +6,46 @@ use crate::synth;
 
 use super::{found_profile, plate_with_cutout, reason, spec, stadium};
 
-/// A D-shaped cut-out (half a circle closed by its diameter) has every corner on a circle;
-/// it must not become a round hole.
+/// Roadmap 5.2: a D-shaped cut-out (half a circle closed by its diameter) has every corner on a
+/// circle but is no round hole — it is a cut-out of two corners with one arc side.
 #[test]
-fn d_shaped_cut_out_is_not_a_hole() {
+fn d_shaped_cut_out_is_a_cut_out_not_a_hole() {
     let outline = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
     let half: Vec<P2> = (0..=32).map(|i| f64::from(i) * PI / 32.0).map(|a| [40.0 + 2.0 * a.cos(), 25.0 + 2.0 * a.sin()]).collect();
-    assert!(reason(&synth::prism(&outline, &[half], 5.0, [0.0; 3])).contains("not round"));
-    // A shaft's D-hole: a full circle with a flat cutting off a 74° arc.
+    let mesh = synth::prism(&outline, &[half], 5.0, [0.0; 3]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    for mesh in [&mesh, &reread] {
+        let (plate, _) = found_profile(mesh);
+        assert_eq!(plate.holes, []);
+        assert_eq!(plate.cutouts.len(), 1);
+        let c = &plate.cutouts[0];
+        assert_eq!(c.corners, [[38.0, 25.0], [42.0, 25.0]], "the diameter's two ends");
+        assert_eq!(c.arcs.len(), 2);
+        assert!(c.arcs[0].is_none(), "the chord is a straight side: {:?}", c.arcs);
+        let arc = c.arcs[1].expect("the arc side closes the D");
+        assert_eq!(arc.centre, [40.0, 25.0]);
+        assert!((arc.r - 2.0).abs() < 1e-3, "{}", arc.r);
+        assert_eq!(c.fillet_rs, [] as [f64; 0]);
+        // Half a disk of radius 2 is cut out: area 2 pi, times the 5 mm thickness.
+        let want = (80.0 * 50.0 - 2.0 * PI) * 5.0;
+        assert!((plate.volume() - want).abs() / want < 0.01, "{} vs {want}", plate.volume());
+    }
+    // A shaft's D-hole: a full circle with a flat cutting off a 74° arc — the same cut-out, its
+    // arc side spanning 286°.
     let flat = (0.8_f64).acos();
     let mut shaft: Vec<P2> = (0..=27)
         .map(|i| -PI + flat + f64::from(i) * (2.0 * PI - 2.0 * flat) / 27.0)
         .map(|a| [40.0 + 2.5 * a.cos(), 25.0 + 2.5 * a.sin()])
         .collect();
     shaft.rotate_left(14);
-    assert!(reason(&synth::prism(&outline, &[shaft], 5.0, [0.0; 3])).contains("not round"));
+    let (plate, _) = found_profile(&synth::prism(&outline, &[shaft], 5.0, [0.0; 3]));
+    assert_eq!(plate.holes, []);
+    assert_eq!(plate.cutouts.len(), 1);
+    let c = &plate.cutouts[0];
+    assert_eq!(c.corners.len(), 2, "the flat's two ends: {:?}", c.corners);
+    assert_eq!(c.arcs.iter().filter(|a| a.is_some()).count(), 1);
+    let arc = c.arcs.iter().flatten().next().expect("one arc side");
+    assert!((arc.r - 2.5).abs() < 1e-3, "{}", arc.r);
 }
 
 /// A hole of six facets is no round hole but a hexagonal cut-out, rebuilt as it is.
@@ -106,12 +131,25 @@ fn arc_sided_cut_out_is_recognised() {
     assert!((plate.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", plate.volume(), mesh.volume());
 }
 
-/// A cut-out whose corners are all rounded stays a mesh: its rounds would need a fillet on the
-/// cut-out's vertical edges, which is not recognised yet.
+/// Roadmap 5.2: a cut-out whose corners are all rounded is recognised — the corners as if they
+/// were sharp, one radius per corner — and its volume counts the rounds out of the opening (a
+/// 90° corner of radius 3 keeps r²(tan(45°) − π/4) ≈ 1.9315 mm²).
 #[test]
-fn rounded_corner_cut_out_stays_a_mesh() {
+fn rounded_corner_cut_out_is_recognised() {
     let ring = synth::rounded(&[[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], &[3.0; 4], 32);
-    reason(&plate_with_cutout(ring));
+    let mesh = plate_with_cutout(ring);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    let loss = 3.0_f64 * 3.0 * (1.0 - PI / 4.0);
+    let want = (80.0 * 50.0 - (400.0 - 4.0 * loss)) * 6.0;
+    for mesh in [&mesh, &reread] {
+        let (plate, _) = found_profile(mesh);
+        assert_eq!(plate.cutouts.len(), 1);
+        let c = &plate.cutouts[0];
+        assert_eq!(c.corners, [[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]);
+        assert_eq!(c.fillet_rs, vec![3.0; 4]);
+        assert!(!c.has_arcs() && c.has_rounds());
+        assert!((plate.volume() - want).abs() / want < 0.005, "{} vs {want}", plate.volume());
+    }
 }
 
 /// A concave arc side in a cut-out (a notch bowing into the opening) is refused, as in outlines:

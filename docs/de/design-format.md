@@ -146,7 +146,7 @@ Region.) `cutouts.stl` (exportiert von SolidCraft: eine 70 x 40 x 6 Platte mit e
 neu. Ein Rechteck mit Ausschnitten wird als Kontur geschrieben, wie mesh2cad es tut (`extrude_len`,
 `extrude_0`), nicht als `base_*`-Platte.
 
-Sobald ein Ausschnitt eine Bogen-Seite hat, bekommt jeder Ausschnitt seine eigene Skizze `Cutout<n>Sketch` und
+Sobald ein Ausschnitt eine Bogen-Seite oder verrundete Ecken hat, bekommt jeder Ausschnitt seine eigene Skizze `Cutout<n>Sketch` und
 einen Schnitt `Cutout<n>` durch alles in beide Richtungen, statt der gemeinsamen `CutoutsSketch`: Die
 Bogen-Seite ist eine `arc`-Kurve, deren `Diameter`-Bedingung vom Modell-Parameter hinter
 `cutout_<n>_arc_<i>_d` getrieben wird, ihr Mittelpunkt ein freier Skizzenpunkt, den der Löser im Abstand des
@@ -154,8 +154,12 @@ treibenden Durchmessers von den beiden Ecken der Seite hält (wie die Bogen-Seit
 polygonale Kontur unten), die treibenden geraden Seiten mit `cutout_<n>_<i>_len` bemaßt wie zuvor, und eine
 gerade Seite, die tangential an eine Bogen-Seite stößt, mit einer `tangent`-Bedingung gehalten. Wie in einer
 Kontur ist die einer Bogen-Seite gegenüberliegende Seite, die tangential an beide Nachbarn stößt, abgeleitet,
-ihre Länge ist der Durchmesser des Bogens. Ein Ausschnitt, dessen Ecken alle verrundet sind, ein D-förmiger
-Ausschnitt, eine konkave Bogen-Seite und eine Kurve, die kein Kreisbogen ist, bleiben ein Netz.
+ihre Länge ist der Durchmesser des Bogens. Ein D-förmiger Ausschnitt (zwei Ecken und der Bogen dazwischen) ist
+bloß ein solcher mit Bogen-Seiten. Ein Ausschnitt, dessen Ecken alle verrundet sind, wird scharf gezeichnet und
+dann an seinen vertikalen Kanten verrundet: `Cutout<n>Fillet<g>` nach dem Schnitt `Cutout<n>`, eine pro
+Radiusgruppe, mit `F<cut>:side:l<i>|F<cut>:side:l<i+1>` pro Ecke, Radius `cutout_<n>_fillet_r` (oder
+`cutout_<n>_fillet_r_<g>` pro Gruppe). Eine konkave Bogen-Seite und eine Kurve, die kein Kreisbogen ist,
+bleiben ein Netz.
 
 ## Zapfen
 

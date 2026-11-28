@@ -130,7 +130,7 @@ impl PlateSpec {
             }
             b.feature("Fillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into() });
         }
-        cutout_features(&mut b, &self.cutouts, at, axis);
+        cutout_features(&mut b, &self.cutouts, at, axis, self.z);
         let mut pending_rims = Vec::new();
         hole_features(
             &mut b,
@@ -265,7 +265,7 @@ impl ProfileSpec {
                 b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
             }
         }
-        cutout_features(&mut b, &self.cutouts, at, axis);
+        cutout_features(&mut b, &self.cutouts, at, axis, self.z);
         let mut pending_rims = Vec::new();
         let scale = {
             let (mut lo, mut hi) = (self.corners[0], self.corners[0]);
@@ -550,17 +550,20 @@ fn slot_features(b: &mut DesignBuilder, slots: &[SlotSpec], at: Vec3, axis: Axis
 }
 
 /// The cut-outs as one sketch on the profile plane (at their world profile coordinates for a part
-/// whose corner is at `at`) and a cut through everything both ways from it. It comes after the
-/// outline's fillet: a cut-out may lie in the material an inside corner's rounding adds. When
-/// every cut-out is straight-sided they share that one sketch; as soon as one cut-out has an
-/// arc side, each cut-out gets its own `Cutout<n>Sketch` and `Cutout<n>` cut, the arc-sided ones
-/// drawn as [`polygon_sketch_arcs`] with an arc side's `Diameter` driven by
-/// `cutout_<n>_arc_<i>_d`.
-fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis: Axis) {
+/// whose corner is at `at`, `z` thick along the axis) and a cut through everything both ways from
+/// it. It comes after the outline's fillet: a cut-out may lie in the material an inside corner's
+/// rounding adds. When every cut-out is straight-sided with sharp corners they share that one
+/// sketch; as soon as one cut-out has an arc side or rounded corners, each cut-out gets its own
+/// `Cutout<n>Sketch` and `Cutout<n>` cut, the arc-sided ones drawn as [`polygon_sketch_arcs`] with
+/// an arc side's `Diameter` driven by `cutout_<n>_arc_<i>_d`, and a cut-out whose every corner is
+/// rounded drawn sharp and then filleted on its vertical edges (one `Cutout<n>Fillet<g>` per
+/// radius group, after the cut whose edges it rounds), radius `cutout_<n>_fillet_r` (or
+/// `cutout_<n>_fillet_r_<g>` per group), like the outline's corners.
+fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis: Axis, z: f64) {
     if cutouts.is_empty() {
         return;
     }
-    if !cutouts.iter().any(CutoutSpec::has_arcs) {
+    if !cutouts.iter().any(|c| c.has_arcs() || c.has_rounds()) {
         let sketched: Vec<Vec<[f64; 2]>> =
             cutouts.iter().map(|c| c.corners.iter().map(|p| axis.sketch_point(at, *p).map(snap_mm)).collect()).collect();
         let lens: Vec<Vec<Option<String>>> = sketched
@@ -606,11 +609,50 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
             vec![],
             FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch: sketch_geom },
         );
-        b.feature(
+        let cut = b.feature(
             format!("Cutout{}", k + 1),
             vec![],
             FeatureKind::Extrude { sketch, profiles: Profiles::All, extent: Extent::through_all(), operation: Operation::Cut },
         );
+        cutout_fillet_features(b, &p, k + 1, c, cut, at, axis, z);
+    }
+}
+
+/// A cut-out whose every corner is rounded: a fillet of its vertical edges, one feature per
+/// radius group, after the `Cutout<n>` cut whose edges it rounds (corner i joins line `l<i>`
+/// ending there and `l<i+1>` starting there, as for the outline's corners), radius
+/// `cutout_<n>_fillet_r` (or `cutout_<n>_fillet_r_<g>` per group).
+#[allow(clippy::too_many_arguments)] // one part of one cut-out's features
+#[allow(clippy::many_single_char_names)] // line numbers a, b, as in the outline's fillet
+fn cutout_fillet_features(b: &mut DesignBuilder, p: &str, n: usize, c: &CutoutSpec, cut: u32, at: Vec3, axis: Axis, z: f64) {
+    let fillet_groups = radius_groups(&c.fillet_rs);
+    if fillet_groups.is_empty() {
+        return;
+    }
+    if fillet_groups.len() == 1 {
+        b.param(Param::user(format!("{p}_fillet_r"), fillet_groups[0].0));
+    } else {
+        for (g, (r, _)) in fillet_groups.iter().enumerate() {
+            b.param(Param::user(format!("{p}_fillet_r_{}", g + 1), *r));
+        }
+    }
+    let m = c.corners.len();
+    for (g, (_, idxs)) in fillet_groups.iter().enumerate() {
+        let (name, radius) = if fillet_groups.len() == 1 {
+            (format!("Cutout{n}Fillet"), format!("{p}_fillet_r"))
+        } else {
+            (format!("Cutout{n}Fillet{}", g + 1), format!("{p}_fillet_r_{}", g + 1))
+        };
+        let edge_names = idxs
+            .iter()
+            .map(|&i| {
+                let (a, b) = (if i == 0 { m } else { i }, i + 1);
+                let (a, b) = (a.min(b), a.max(b));
+                format!("F{cut}:side:l{a}|F{cut}:side:l{b}")
+            })
+            .collect();
+        let edges = idxs.iter().map(|&i| axis.world(at, c.corners[i][0], c.corners[i][1], z / 2.0)).collect();
+        b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
     }
 }
 
