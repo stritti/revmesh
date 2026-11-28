@@ -6,9 +6,25 @@ Conventional-Commit-Nachrichten auf `main` erstellt:
 1. Jeder Push auf `main` aktualisiert (oder eröffnet) den Release-Pull-Request `chore: release x.y.z`. Er
    erhöht die Version in `Cargo.toml`, `plugin/revmesh/plugin.json` und `CHANGELOG.md`; ein zweiter Job
    bringt `Cargo.lock` in Schritt.
-2. Das Mergen dieses Pull Requests taggt `vx.y.z` und erstellt den GitHub-Release.
-3. Der `publish-plugin`-Job baut das Plugin und hängt `revmesh-x.y.z.zip` (Englisch),
-   `revmesh-x.y.z-de.zip` (Deutsch) und `SHA256SUMS.txt` an den Release an.
+2. Das Mergen dieses Pull Requests taggt `vx.y.z` und erstellt den GitHub-Release **als Entwurf**
+   (`"draft": true` mit `"force-tag-creation": true` in `release-please-config.json`). Dieses
+   Repository hat immutable Releases aktiviert: einem veröffentlichten Release können später keine
+   Assets mehr angehängt werden (`HTTP 422: Cannot upload assets to an immutable release`).
+3. Der `publish-plugin`-Job baut das Plugin, hängt `revmesh-x.y.z.zip` (Englisch),
+   `revmesh-x.y.z-de.zip` (Deutsch) und `SHA256SUMS.txt` an den Entwurf an und veröffentlicht ihn
+   dann (`gh release edit --draft=false --latest=true`).
+
+Schlägt das vor dem Veröffentlichen fehl, bleibt der Release ein Entwurf und kann von Hand
+abgeschlossen werden — **Actions → release-please → Run workflow** mit Eingabe `tag` (z. B.
+`v0.4.1`), oder durch erneutes Starten des fehlgeschlagenen `publish-plugin`-Jobs; der Lauf zum
+`release: published`-Event ist ein No-Op, sobald die Assets angehängt sind. Ein bereits
+veröffentlichter und immutable Release kann nicht nachgetragen werden und sein Tag nicht wiederverwendet
+werden — deshalb haben `v0.3.0` und `v0.4.0` keine Zips; das Workshop-Listing muss auf einen Release
+mit Assets zeigen (heute: `v0.2.0`).
+
+Das SolidCraft-Workshop-Listing (`solidcraft-workshop.json` im Root) wird aus diesem Repository
+veröffentlicht: `version` und der Package-`asset`-Name müssen bei jedem Release mitgezogen werden,
+sodass das Listing immer auf das neueste Release-Zip zeigt.
 
 ## Einmalige Einrichtung: das Release-Token
 

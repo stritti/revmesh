@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.1](https://github.com/stritti/revmesh/compare/v0.4.0...v0.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ci:** create releases as drafts, attach the plugin zips, then publish (immutable releases) ([#133](https://github.com/stritti/revmesh/issues/133)) ([c87dba9](https://github.com/stritti/revmesh/commit/c87dba9a35eef9da5076230b76a3e9408306d23d))
+
+
+### Documentation
+
+* point the Workshop listing at v0.2.0, the newest release with assets ([#134](https://github.com/stritti/revmesh/issues/134)) ([9e865ea](https://github.com/stritti/revmesh/commit/9e865ea3195aaaf67b8d4c41206cb36d94e1ff05))
+
+## [0.4.0](https://github.com/stritti/revmesh/compare/v0.3.0...v0.4.0) (2026-11-28)
+
+
+### Features
+
+* **plate:** recognise round outlines as two arc sides (roadmap 5.2) ([#128](https://github.com/stritti/revmesh/issues/128)) ([dbb5964](https://github.com/stritti/revmesh/commit/dbb5964225051b16d2a1bc2e2f80e2da5fb918b2))
+
+
+### Documentation
+
+* list revmesh in the SolidCraft Workshop (solidcraft-workshop.json) ([#130](https://github.com/stritti/revmesh/issues/130)) ([51f360e](https://github.com/stritti/revmesh/commit/51f360ef5e5ec8093c0ee58a3ed462777a6589db))
+* tag done roadmap items with their releases, prioritise open points, add roadmap-maintenance skill ([#126](https://github.com/stritti/revmesh/issues/126)) ([7af4743](https://github.com/stritti/revmesh/commit/7af47433b7f820e48cd684bc2144fd24a3433a7e))
+
 ## [0.3.0](https://github.com/stritti/revmesh/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 

@@ -50,6 +50,8 @@
       "initial-version": "0.1.0-beta.1",
       "versioning": "prerelease",
       "prerelease": false,
+      "draft": true,
+      "force-tag-creation": true,
       "extra-files": [
         {
           "type": "generic",
