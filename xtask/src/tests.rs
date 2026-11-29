@@ -1,0 +1,156 @@
+//! Tests for the parts of xtask that run without cargo, the wasm target or `solidcraft-cli`.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read as _;
+use std::path::PathBuf;
+
+use revmesh_core::Locale;
+use revmesh_core::design::Param;
+
+use super::{
+    Package, driving_angles, driving_lengths, file_tree, module_file, repository, skills, tree_diff, workspace_root, write_tree,
+    zip_package,
+};
+
+/// A fresh, empty folder for one test, removed again when the guard drops.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("revmesh-xtask-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create the temp folder");
+        Self(dir)
+    }
+
+    fn write(&self, rel: &str, text: &str) {
+        let path = self.0.join(rel);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("create the parent");
+        fs::write(path, text).expect("write the file");
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn driving_lengths_prefer_sketch_sides() {
+    let params = vec![
+        Param::user("base_z", 5.0),
+        Param::user("outline_1", 40.0),
+        Param::user_expr("outline_2", "outline_1 / 2"),
+        Param::model("outline_3", "12 mm"),
+        Param::user("pocket_x", 8.5),
+    ];
+    assert_eq!(driving_lengths(&params), vec![("outline_1".to_owned(), 40.0), ("pocket_x".to_owned(), 8.5)]);
+}
+
+#[test]
+fn driving_lengths_fall_back_to_the_first_base_length() {
+    let params = vec![Param::user("hole_d", 3.0), Param::user("base_x", 60.0), Param::user("base_y", 40.0)];
+    assert_eq!(driving_lengths(&params), vec![("base_x".to_owned(), 60.0)]);
+    assert!(driving_lengths(&[Param::user("hole_d", 3.0)]).is_empty(), "no driving length");
+}
+
+#[test]
+fn driving_angles_are_the_sketch_angles() {
+    let params = vec![
+        Param::angle("outline_angle", 30.0),
+        Param::angle("ellipse_1_angle", 15.0),
+        Param::angle("draft", 2.0),
+        Param::user("outline_1", 40.0),
+        Param::model_angle("cutout_1_angle", "45 deg"),
+    ];
+    assert_eq!(driving_angles(&params), vec![("outline_angle".to_owned(), 30.0), ("ellipse_1_angle".to_owned(), 15.0)]);
+}
+
+#[test]
+fn repository_reads_the_workspace_url() {
+    let root = TempDir::new("repository");
+    assert_eq!(repository(&root.0), "stritti/revmesh", "no Cargo.toml: the fallback");
+    root.write("Cargo.toml", "[workspace.package]\nrepository = \"https://github.com/someone/fork\"\n");
+    assert_eq!(repository(&root.0), "someone/fork");
+}
+
+#[test]
+fn module_file_must_be_a_bare_wasm_name() {
+    let root = TempDir::new("module");
+    let package = Package { crate_name: "demo", dir: "plugin/demo" };
+    for (module, ok) in [("demo.wasm", true), ("sub/demo.wasm", false), ("demo.js", false)] {
+        root.write("plugin/demo/plugin.json", &format!(r#"{{"runtime": {{"module": "{module}"}}}}"#));
+        assert_eq!(module_file(&root.0, &package).is_ok(), ok, "{module}");
+    }
+    root.write("plugin/demo/plugin.json", "{}");
+    assert!(module_file(&root.0, &package).is_err(), "no module named");
+}
+
+#[test]
+fn zip_package_holds_the_manifest_component_and_icons() {
+    let root = TempDir::new("zip");
+    let package = Package { crate_name: "demo", dir: "plugin/demo" };
+    root.write("plugin/demo/plugin.json", r#"{"id": "demo", "version": "1.2.3", "runtime": {"module": "demo.wasm"}}"#);
+    root.write("plugin/demo/demo.wasm", "\0asm");
+    root.write("plugin/demo/icons/b.svg", "<svg/>");
+    root.write("plugin/demo/icons/a.svg", "<svg/>");
+    root.write("plugin/demo/tests/case.json", "{}");
+
+    let en = zip_package(&root.0, &package, Locale::En).expect("the English package");
+    assert!(en.ends_with("target/dist/demo-1.2.3.zip"), "{}", en.display());
+    let de = zip_package(&root.0, &package, Locale::De).expect("the German package");
+    assert!(de.ends_with("target/dist/demo-1.2.3-de.zip"), "{}", de.display());
+
+    let mut zip = zip::ZipArchive::new(fs::File::open(&en).expect("open the zip")).expect("read the zip");
+    let names: Vec<String> = (0..zip.len()).map(|i| zip.by_index(i).expect("an entry").name().expect("a name").into_owned()).collect();
+    assert_eq!(names, ["plugin.json", "demo.wasm", "icons/a.svg", "icons/b.svg"], "no tests, icons sorted");
+    let mut manifest = String::new();
+    zip.by_name("plugin.json").expect("the manifest").read_to_string(&mut manifest).expect("read the manifest");
+    let manifest: serde_json::Value = serde_json::from_str(&manifest).expect("JSON");
+    assert_eq!(manifest["id"], "demo");
+}
+
+#[test]
+fn tree_diff_names_changed_missing_and_extra_files() {
+    let tree = |files: &[(&str, &str)]| -> BTreeMap<String, Vec<u8>> {
+        files.iter().map(|(p, t)| ((*p).to_owned(), t.as_bytes().to_vec())).collect()
+    };
+    let want = tree(&[("a/SKILL.md", "one"), ("b/SKILL.md", "two"), ("c/SKILL.md", "three")]);
+    let have = tree(&[("a/SKILL.md", "one"), ("b/SKILL.md", "TWO"), ("d/SKILL.md", "four")]);
+    assert_eq!(tree_diff(&want, &have), ["b/SKILL.md", "c/SKILL.md", "d/SKILL.md"]);
+    assert!(tree_diff(&want, &want).is_empty(), "identical trees");
+}
+
+#[test]
+fn file_tree_round_trips_through_write_tree() {
+    let root = TempDir::new("tree");
+    root.write("src/a/SKILL.md", "one");
+    root.write("src/a/references/notes.md", "two");
+    let tree = file_tree(&root.0.join("src")).expect("read the tree");
+    assert_eq!(tree.keys().collect::<Vec<_>>(), ["a/SKILL.md", "a/references/notes.md"]);
+    root.write("dst/stale.md", "old");
+    write_tree(&root.0.join("dst"), &tree).expect("write the tree");
+    assert_eq!(file_tree(&root.0.join("dst")).expect("read it back"), tree, "the stale file is gone");
+    assert!(file_tree(&root.0.join("missing")).expect("a missing folder").is_empty());
+}
+
+#[test]
+fn skills_check_fails_on_drift_and_sync_repairs_it() {
+    let root = TempDir::new("skills");
+    for dir in [".agents", ".github", ".claude", ".vibe"] {
+        root.write(&format!("{dir}/skills/demo/SKILL.md"), "same");
+    }
+    skills(&root.0, false).expect("in sync");
+    root.write(".claude/skills/demo/SKILL.md", "edited in a mirror");
+    let error = skills(&root.0, false).expect_err("drift");
+    assert!(error.contains(".claude/skills/demo/SKILL.md"), "{error}");
+    skills(&root.0, true).expect("sync");
+    skills(&root.0, false).expect("in sync again");
+}
+
+#[test]
+fn the_repository_skills_mirrors_are_in_sync() {
+    skills(&workspace_root(), false).expect("the skills mirrors match .agents/skills");
+}

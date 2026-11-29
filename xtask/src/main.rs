@@ -19,7 +19,11 @@
 //!   source mesh through SolidCraft (`solidcraft-cli eval` for feature errors and volume,
 //!   `run --out` to export the rebuilt part), measuring the volume error and the surface
 //!   deviation with mesh2cad's gate. Takes the CLI as `plugin-test` does.
+//! - `skills`: checks that the agent skills mirrors (`.github/skills/`, `.claude/skills/`,
+//!   `.vibe/skills/`) are byte-for-byte copies of the canonical `.agents/skills/`; `skills --sync`
+//!   rewrites the mirrors from it.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -49,8 +53,9 @@ fn main() -> ExitCode {
         "dist" => dist(&root).map(|paths| paths.iter().for_each(|path| println!("package: {}", path.display()))),
         "plugin-test" => component(&root, Locale::En).and_then(|_| plugin_test(&root)),
         "check" => check(&root),
+        "skills" => skills(&root, std::env::args().nth(2).as_deref() == Some("--sync")),
         _ => {
-            eprintln!("usage: cargo xtask <component|dist|plugin-test|check>");
+            eprintln!("usage: cargo xtask <component|dist|plugin-test|check|skills [--sync]>");
             return ExitCode::from(2);
         }
     };
@@ -194,18 +199,6 @@ fn default_cli() -> String {
     installed.iter().find_map(|p| Path::new(p).is_file().then(|| (*p).to_owned())).unwrap_or_else(|| "solidcraft-cli".into())
 }
 
-/// Checks every plugin test fixture's rebuild against the source mesh, the way mesh2cad checks
-/// the scripts it writes:
-///
-/// 1. the STL is imported in-process ([`revmesh_core::import`]) and the design written to
-///    `target/check/<name>.json`;
-/// 2. `solidcraft-cli eval` rebuilds the design in SolidCraft: a feature that fails fails the
-///    check, and the measured volume goes into the report;
-/// 3. `solidcraft-cli run --in <design> --out <rebuilt.stl>` exports the rebuilt part;
-/// 4. [`revmesh_core::check::check_rebuild`] measures the volume error and the surface deviation
-///    (Hausdorff) between the source STL and the rebuilt STL, and applies mesh2cad's gate.
-///
-/// Fixtures that do not import (the error cases of `plugin test`) are skipped.
 /// Rebuilds the design at `design_path` in SolidCraft after setting `param` to `value + 1 unit`
 /// (`unit` `"mm"` or `"deg"`). `Ok(false)` when the rebuild reports a feature error.
 fn eval_after_param_change(cli: &str, param: &str, value: f64, unit: &str, design_path: &Path, script_path: &Path) -> Result<bool, String> {
@@ -224,7 +217,7 @@ fn eval_after_param_change(cli: &str, param: &str, value: f64, unit: &str, desig
 /// `cutout_*`, `pocket_*`, `arc_*` or `ellipse_*` (a side's length, a cut-out's, a pocket's, an
 /// arc side's diameter, an ellipse's semi-axis); if there are none, the first driving
 /// extrude/box length (`base_*`/`extrude_*`).
-fn driving_lengths(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
+fn driving_lengths(params: &[revmesh_core::design::Param]) -> Vec<(String, f64)> {
     let plain = |p: &revmesh_core::design::Param| -> Option<(String, f64)> {
         if p.model {
             return None;
@@ -232,8 +225,7 @@ fn driving_lengths(design: &revmesh_core::design::Design) -> Vec<(String, f64)> 
         let value: f64 = p.expr.strip_suffix(" mm")?.parse().ok()?;
         Some((p.name.clone(), value))
     };
-    let sides: Vec<(String, f64)> = design
-        .params
+    let sides: Vec<(String, f64)> = params
         .iter()
         .filter_map(plain)
         .filter(|(name, _)| ["outline_", "cutout_", "pocket_", "arc_", "ellipse_"].iter().any(|p| name.starts_with(p)))
@@ -241,15 +233,14 @@ fn driving_lengths(design: &revmesh_core::design::Design) -> Vec<(String, f64)> 
     if !sides.is_empty() {
         return sides;
     }
-    design.params.iter().filter_map(plain).find(|(name, _)| name.starts_with("base_") || name.starts_with("extrude_")).into_iter().collect()
+    params.iter().filter_map(plain).find(|(name, _)| name.starts_with("base_") || name.starts_with("extrude_")).into_iter().collect()
 }
 
 /// The user parameters that drive sketch angles — plain `"<n> deg"` values named `outline_*`,
 /// `cutout_*` or `ellipse_*` and ending in `_angle` (the longest slanted side's angle from the
 /// sketch's X axis, an elliptical outline's or cut-out's major axis's angle).
-fn driving_angles(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
-    design
-        .params
+fn driving_angles(params: &[revmesh_core::design::Param]) -> Vec<(String, f64)> {
+    params
         .iter()
         .filter_map(|p| {
             if p.model {
@@ -267,6 +258,18 @@ fn driving_angles(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
         .collect()
 }
 
+/// Checks every plugin test fixture's rebuild against the source mesh, the way mesh2cad checks
+/// the scripts it writes:
+///
+/// 1. the STL is imported in-process ([`revmesh_core::import`]) and the design written to
+///    `target/check/<name>.json`;
+/// 2. `solidcraft-cli eval` rebuilds the design in SolidCraft: a feature that fails fails the
+///    check, and the measured volume goes into the report;
+/// 3. `solidcraft-cli run --in <design> --out <rebuilt.stl>` exports the rebuilt part;
+/// 4. [`revmesh_core::check::check_rebuild`] measures the volume error and the surface deviation
+///    (Hausdorff) between the source STL and the rebuilt STL, and applies mesh2cad's gate.
+///
+/// Fixtures that do not import (the error cases of `plugin test`) are skipped.
 fn check(root: &Path) -> Result<(), String> {
     note_update(root);
     let cli = cli_path();
@@ -324,10 +327,10 @@ fn check(root: &Path) -> Result<(), String> {
         // change rebuilt from the original
         // design, so a dimension that is dependent on the others (an over-constrained sketch)
         // fails here as well, not only when the user edits it in SolidCraft.
-        for (param, value, unit) in driving_lengths(&imported.design)
+        for (param, value, unit) in driving_lengths(&imported.design.params)
             .into_iter()
             .map(|(p, v)| (p, v, "mm"))
-            .chain(driving_angles(&imported.design).into_iter().map(|(p, v)| (p, v, "deg")))
+            .chain(driving_angles(&imported.design.params).into_iter().map(|(p, v)| (p, v, "deg")))
         {
             let script_path = out.join(format!("{stem}-change.json"));
             if !eval_after_param_change(&cli, &param, value, unit, &design_path, &script_path)? {
@@ -447,3 +450,82 @@ fn module_file(root: &Path, package: &Package) -> Result<String, String> {
         .map(String::from)
         .ok_or_else(|| "plugin.json names no runtime.module".into())
 }
+
+/// The canonical agent skills folder, and the mirrors other agents scan (see `AGENTS.md`).
+const SKILLS: &str = ".agents/skills";
+const SKILL_MIRRORS: &[&str] = &[".github/skills", ".claude/skills", ".vibe/skills"];
+
+/// Checks every skills mirror against the canonical folder, or with `sync` rewrites the mirrors
+/// that drifted from it.
+fn skills(root: &Path, sync: bool) -> Result<(), String> {
+    let canonical = file_tree(&root.join(SKILLS))?;
+    let mut drifted = Vec::new();
+    for mirror in SKILL_MIRRORS {
+        let dir = root.join(mirror);
+        let diffs = tree_diff(&canonical, &file_tree(&dir)?);
+        if diffs.is_empty() {
+            continue;
+        }
+        if sync {
+            write_tree(&dir, &canonical)?;
+            println!("synced {mirror} ({} files differed)", diffs.len());
+        } else {
+            drifted.extend(diffs.iter().map(|d| format!("{mirror}/{d}")));
+        }
+    }
+    if drifted.is_empty() {
+        return Ok(());
+    }
+    Err(format!("skills mirrors differ from {SKILLS} (run `cargo xtask skills --sync`): {}", drifted.join(", ")))
+}
+
+/// Every file under `dir` by its `/`-separated path relative to `dir`, with its bytes. A missing
+/// folder is an empty tree.
+fn file_tree(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn walk(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+        let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for entry in entries {
+            let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let rel = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+            if path.is_dir() {
+                walk(&path, &rel, out)?;
+            } else {
+                out.insert(rel, fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?);
+            }
+        }
+        Ok(())
+    }
+    let mut out = BTreeMap::new();
+    if dir.is_dir() {
+        walk(dir, "", &mut out)?;
+    }
+    Ok(out)
+}
+
+/// The relative paths whose content differs between `want` and `have`, missing or extra on
+/// either side included, in path order.
+fn tree_diff(want: &BTreeMap<String, Vec<u8>>, have: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    let mut paths: Vec<&String> = want.keys().chain(have.keys()).collect();
+    paths.sort();
+    paths.dedup();
+    paths.into_iter().filter(|p| want.get(*p) != have.get(*p)).cloned().collect()
+}
+
+/// Replaces `dir` with exactly the files of `tree`.
+fn write_tree(dir: &Path, tree: &BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    if dir.exists() {
+        fs::remove_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    for (rel, bytes) in tree {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

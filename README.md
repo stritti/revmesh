@@ -205,6 +205,7 @@ cargo xtask component          # builds plugin/revmesh/revmesh.wasm
 cargo xtask dist               # target/dist/revmesh-<version>.zip (en) and revmesh-<version>-de.zip
 cargo xtask plugin-test        # runs plugin/revmesh/tests in SolidCraft (set SOLIDCRAFT_CLI)
 cargo xtask check              # checks every rebuild against its source mesh (volume + deviation)
+cargo xtask skills --sync      # copies .agents/skills to the other agent skills folders
 ```
 
 ## Roadmap
@@ -238,8 +239,8 @@ order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:
 The [Agent Skills](https://agentskills.io) for professional WebAssembly-in-Rust development of
 SolidCraft plugins are mirrored into the four well-known locations that skills-compatible agents
 scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/` and
-`.vibe/skills/` (identical copies — edit `.agents/skills/` and copy the change to the other
-three). [AGENTS.md](AGENTS.md) is the short orientation for agents working on this repo.
+`.vibe/skills/` (identical copies — edit `.agents/skills/` and run `cargo xtask skills --sync`;
+`cargo test` fails while a copy differs). [AGENTS.md](AGENTS.md) is the short orientation for agents working on this repo.
 
 | Skill | Use it when |
 |---|---|
