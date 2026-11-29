@@ -267,8 +267,12 @@ pub(crate) fn fit_ellipse(points: &[P2], tol: f64) -> Option<EllipseSpec> {
         return None; // collinear
     }
     let (a, b) = ((2.0 * l1).sqrt(), (2.0 * l2).sqrt());
-    // The eigenvector of the larger eigenvalue: the better conditioned of the two forms.
-    let v = if sxy.abs() > 1e-12 * (sxx * syy).sqrt().max(f64::MIN_POSITIVE) { [sxy, l1 - sxx] } else { [l1 - syy, sxy] };
+    // The eigenvector of the larger eigenvalue. Both forms [sxy, l1 - sxx] and [l1 - syy, sxy]
+    // solve the eigenproblem, but one is degenerate when sxy is (near) zero — for a vertical
+    // ellipse syy > sxx and [l1 - syy, sxy] is zero, for a horizontal one [sxy, l1 - sxx] is —
+    // so take the one with the larger magnitude (the two diagonal terms multiply to sxy², so
+    // exactly one of them is large when sxy is small).
+    let v = if (l1 - sxx).abs() >= (l1 - syy).abs() { [sxy, l1 - sxx] } else { [l1 - syy, sxy] };
     let angle = v[1].atan2(v[0]);
     // Gauss-Newton over [cx, cy, a, b, angle].
     let mut p = [mean[0], mean[1], a, b, angle];
@@ -319,6 +323,21 @@ pub(crate) fn fit_ellipse(points: &[P2], tol: f64) -> Option<EllipseSpec> {
     }
     let e = EllipseSpec { centre: [p[0], p[1]], a, b, angle };
     points.iter().all(|q| ellipse_distance(&e, *q) <= tol).then_some(e)
+}
+
+/// Whether two fitted ellipses are the same wall within `tol`: centres, semi-axes and every
+/// sampled point of `a` within `tol` of `b`. The angle is compared through the sampled points,
+/// not directly: for a near-circle the fitted angle is ill-conditioned (single-precision rims
+/// of the two faces can shift it a lot) while the wall barely moves, so an angle-times-radius
+/// bound would reject matching rims.
+pub(crate) fn same_ellipse(a: &EllipseSpec, b: &EllipseSpec, tol: f64) -> bool {
+    distance(a.centre, b.centre) <= tol
+        && (a.a - b.a).abs() <= tol
+        && (a.b - b.b).abs() <= tol
+        && (0..32).all(|i| {
+            let t = 2.0 * std::f64::consts::PI * f64::from(i) / 32.0;
+            ellipse_distance(b, a.point(t)) <= tol
+        })
 }
 
 /// Solves the 5 by 5 system `a x = b` by Gaussian elimination with partial pivoting.

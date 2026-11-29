@@ -176,13 +176,8 @@ fn openings(holes: &[HoleSpec], cutouts: &[CutoutSpec], segments: usize) -> Vec<
 /// meshes it.
 #[must_use]
 pub fn faceted_ellipse(e: &EllipseSpec, segments: usize) -> Vec<P2> {
-    let (s, c) = e.angle.sin_cos();
-    (0..segments)
-        .map(|i| {
-            let t = 2.0 * PI * i as f64 / segments as f64;
-            [e.centre[0] + e.a * t.cos() * c - e.b * t.sin() * s, e.centre[1] + e.a * t.cos() * s + e.b * t.sin() * c]
-        })
-        .collect()
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a corner count, never negative
+    (0..segments).map(|i| e.point(2.0 * PI * i as f64 / segments as f64)).collect()
 }
 
 /// The closed polygon through `corners` (counter-clockwise) with each arc side `arcs[i]` faceted

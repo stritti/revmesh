@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use crate::plate::P2;
-use crate::recognize::{ArcSide, CutoutSpec, HoleSpec, ProfileSpec};
+use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, ProfileSpec};
 use crate::synth;
 
 use super::{found_profile, plate_with_cutout, reason, spec, stadium};
@@ -405,4 +405,18 @@ fn a_leaning_wall_facet_over_a_cut_out_round_is_recognised() {
     let (plate, _) = found_profile(&leaning);
     assert_eq!(plate.cutouts.len(), 1);
     assert_eq!(plate.cutouts[0].fillet_rs, vec![3.0; 4]);
+}
+
+/// A near-circular elliptical cut-out (semi-axes 12 x 11.9 mm) stays one through cut-out after a
+/// single-precision round trip: it is no round hole (its corners lie 0.05 mm off any circle) and
+/// its two faces' rims pair as the same ellipse wall (codex finding on #143).
+#[test]
+fn a_near_circular_elliptical_cut_out_pairs_through_after_f32() {
+    let ring = synth::faceted_ellipse(&EllipseSpec { centre: [40.0, 25.0], a: 12.0, b: 11.9, angle: 0.3 }, 64);
+    let mesh = plate_with_cutout(ring);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    let (plate, _) = found_profile(&reread);
+    assert_eq!(plate.cutouts.len(), 1, "one through cut-out, not two pocket mouths: {:?}", plate.outline_pockets);
+    assert!(plate.cutouts[0].ellipse.is_some(), "{:?}", plate.cutouts[0]);
+    assert!(plate.outline_pockets.is_empty(), "{:?}", plate.outline_pockets);
 }

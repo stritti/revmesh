@@ -460,6 +460,14 @@ impl EllipseSpec {
         [self.centre[0] + self.a * c, self.centre[1] + self.a * s]
     }
 
+    /// The point at parameter `t` (radians) on the ellipse: `a cos t` along the major axis,
+    /// `b sin t` along the minor one, from the centre.
+    #[must_use]
+    pub fn point(&self, t: f64) -> [f64; 2] {
+        let (s, c) = self.angle.sin_cos();
+        [self.centre[0] + self.a * t.cos() * c - self.b * t.sin() * s, self.centre[1] + self.a * t.cos() * s + self.b * t.sin() * c]
+    }
+
     /// The ellipse's smallest radius of curvature (at the major axis's ends), which bounds a
     /// chord's sagitta like a circle's radius does.
     #[must_use]

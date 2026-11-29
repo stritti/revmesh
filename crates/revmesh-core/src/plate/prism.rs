@@ -2,7 +2,7 @@
 //! prism and wall checks, and the recognition from the outline's corners.
 
 use super::faces::{Faces, FacetClass, facet_info, split_faces};
-use super::geometry::{boundary_loops, distance, segment_distance, signed_area};
+use super::geometry::{boundary_loops, distance, same_ellipse, segment_distance, signed_area};
 use super::holes::{
     BlindHole, Cutouts, FittedHole, FittedSlot, Stepped, axis_rectangle, cutout_shape, inside_polygon, polygon_cutout, round_hole,
     slot_shape,
@@ -401,16 +401,12 @@ pub(super) fn pair_polygons(
     let loops = &face_loops.loops;
     let bottom_loops = &face_loops.bottom_loops;
     let same_polygon = |a: &CutoutSpec, b: &CutoutSpec| {
-        // Two elliptical cut-outs match when their ellipses agree (an empty corner list alone
-        // would match any two ellipse cut-outs, however different).
+        // Two elliptical cut-outs match when their ellipses are the same wall within the
+        // tolerance (an empty corner list alone would match any two ellipse cut-outs, however
+        // different); the comparison is geometric, as a near-circle's fitted angle is
+        // ill-conditioned (see `same_ellipse`).
         if let (Some(ea), Some(eb)) = (&a.ellipse, &b.ellipse) {
-            // The angle is mod π (the ellipse has no direction) and measured as an arc it moves
-            // the wall by `a * d`.
-            let d = (ea.angle - eb.angle).rem_euclid(std::f64::consts::PI);
-            return distance(ea.centre, eb.centre) <= tol
-                && (ea.a - eb.a).abs() <= tol
-                && (ea.b - eb.b).abs() <= tol
-                && d.min(std::f64::consts::PI - d) * ea.a.max(1.0) <= tol;
+            return same_ellipse(ea, eb, tol);
         }
         a.ellipse.is_none()
             && b.ellipse.is_none()
