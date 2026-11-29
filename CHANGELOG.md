@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/stritti/revmesh/compare/v0.4.2...v0.5.0) (2026-11-29)
+
+
+### Features
+
+* **convert:** convert a selected mesh body in the open design (roadmap 7.7, issue [#70](https://github.com/stritti/revmesh/issues/70)) ([#141](https://github.com/stritti/revmesh/issues/141)) ([8d3ef11](https://github.com/stritti/revmesh/commit/8d3ef1129e72e6e036b59266f37075ad6d4d8a80))
+* **import:** import files up to 64 MiB and simplify large meshes losslessly before recognition (roadmap 7.4) ([#131](https://github.com/stritti/revmesh/issues/131)) ([fa4dff8](https://github.com/stritti/revmesh/commit/fa4dff84d2a750e62697db417a6e67dd8aff8dc7))
+* **plate:** concave arc sides in outlines and cut-outs (roadmap 5.2) ([#140](https://github.com/stritti/revmesh/issues/140)) ([0470f63](https://github.com/stritti/revmesh/commit/0470f6357f5914a425f037efd034a4fa76030915))
+* **plate:** D-shaped and rounded-corner cut-outs (roadmap 5.2) ([#132](https://github.com/stritti/revmesh/issues/132)) ([11fabaa](https://github.com/stritti/revmesh/commit/11fabaa04b19e5705d35114f115f845026849485))
+* **plate:** full ellipses in outlines and cut-outs (roadmap 5.2, open point 1) ([#143](https://github.com/stritti/revmesh/issues/143)) ([d154a0f](https://github.com/stritti/revmesh/commit/d154a0f4cb0f29d3d76158a3d8e37533c130ad8f))
+
+
+### Documentation
+
+* point the Workshop listing at v0.4.2 ([#138](https://github.com/stritti/revmesh/issues/138)) ([2192bcf](https://github.com/stritti/revmesh/commit/2192bcf24559526c05911f658769de65e3090355))
+
 ## [0.4.2](https://github.com/stritti/revmesh/compare/v0.4.1...v0.4.2) (2026-11-28)
 
 
