@@ -203,9 +203,12 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       ein Datei-Import und schreibt das Ergebnis in einer `plugin.run`-Transaktion in die offene
       Konstruktion zurück — `timeline.delete` des Import-Features, `parameters.add` der
       Benutzerparameter, `timeline.add` pro Feature mit über die des Dokuments hinaus nummerierten
-      Ids (`revmesh-core::convert::plan_convert`) und ein Volumen-Gate innerhalb von 1 % über
-      `inspect.measure`; jeder Fehler verwirft die ganze Transaktion und die Konstruktion bleibt,
-      wie sie war, und ein nicht erkannter Body bleibt ein Netz mit entsprechendem Bericht —
+      Ids (`revmesh-core::convert::plan_convert`), wiedergegebene Schnitte und Bohrungen mit
+      `participants`, damit Sibling-Bodies unangetastet bleiben, und ein Volumen-Gate innerhalb
+      von 1 % über `inspect.measure` (`convert::volume_gate`, das Gate des Imports selbst); jeder
+      Fehler verwirft die ganze Transaktion und die Konstruktion bleibt, wie sie war, ein Body,
+      dessen Import-Feature auch andere Bodies baut, wird abgelehnt, und ein nicht erkannter Body
+      bleibt ein Netz mit entsprechendem Bericht —
       Issue #70) einen ausgewählten Mesh-Body in der offenen Konstruktion konvertieren
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur

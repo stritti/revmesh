@@ -1,0 +1,27 @@
+{
+  "entry": "convert",
+  "description": "A mesh body in a design with a second, coincident mesh body is converted in place without touching the sibling: the replayed holes carry participants scoped to the converted body, so the sibling keeps its full mesh volume (16262.122388520482 mm3) beside the rebuilt plate (16261.201355 mm3).",
+  "design": "mesh-two-plates.json",
+  "params": {
+    "body": [
+      {
+        "type": "body",
+        "name": "plate"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "summary": "A 70 x 40 x 6 mm plate with 3 holes and 3 mm rounded corners"
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 32523.323744
+      }
+    },
+    "tolerance": 0.0001
+  }
+}

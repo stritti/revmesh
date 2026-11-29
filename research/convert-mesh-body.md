@@ -114,6 +114,19 @@ The open questions above, answered:
   carries the loss report (`summary` "A 60 x 40 x 6 mm plate") and the model ends with one body of
   14,400 mm³; the tetrahedron is recognised as nothing and stays a mesh with code
   `revmesh.unrecognized`.
+- Two review findings from the first PR round, both verified against the v0.52.0 engine and
+  covered by cases `convert-plate-keeps-sibling.json` (a second, coincident mesh body keeps its
+  full 16,262.122388520482 mm³ while the plate converts beside it) and
+  `convert-shared-import.json` (a body sharing its `mesh_import` with another is refused with
+  `unsupported`, the design unchanged):
+  - **Scoping.** A cut without targets works on *every* body of the component (verified: a
+    through-all cylinder cut shrank two coincident boxes alike), and a `hole` record silently
+    drops `targets` — but `participants: [<body>]` is honoured on hole, cylinder and pattern
+    records alike. So `plan_convert` sets `participants: [body]` on every solid-modifying
+    feature (extrusions except the `new_body` one, holes, cylinders, cones, boxes, patterns).
+  - **Shared imports.** `model.body_features` lists every body's building features; when the
+    selected body's import feature id also appears under another body, the conversion is refused
+    (`ConvertError::SharedImport`) instead of deleting the siblings with it.
 
 The write-back is one `plugin.run` transaction (one undo step; a failed host call or a guest error
 discards it whole, leaving the design as it was): `document.inspect` (highest timeline id,
@@ -125,10 +138,12 @@ the document's highest, `sketch` / `features` / `edge_names` (`F<id>:…`, split
 rewritten, `body_names`/`bodies` take the converted body's name, each model parameter rides with
 the sketch step whose constraints use it, user parameters are clash-checked against the document's)
 → `timeline.delete` of the import feature (freeing the body's name) → `parameters.add` per user
-parameter → `timeline.add` per feature, a reply `error` failing the run → `inspect.measure` volume
-gate within 1 % (`plate::MAX_VOLUME_ERROR`, the import's own gate). `runtime.commands` lists
-exactly those seven commands; the manifest's limits are fuel 10¹¹, 128 MiB, 30 s (the host's
-command-deadline ceiling is 30,000 ms, importers get 600,000 ms — verified at v0.52.0).
+parameter → `timeline.add` per feature, a reply `error` failing the run → `inspect.measure` and
+the volume gate within 1 % (`convert::volume_gate`, the import's own
+`plate::MAX_VOLUME_ERROR` — the decision lives in the core with native tests, the plugin only
+reads the measurement). `runtime.commands` lists exactly those seven commands; the manifest's
+limits are fuel 10¹¹, 128 MiB, 30 s (the host's command-deadline ceiling is 30,000 ms, importers
+get 600,000 ms — verified at v0.52.0).
 
 `cargo xtask component` / `dist` / `plugin-test` now handle both packages (`PACKAGES` in
 `xtask/src/main.rs`); CI builds and size-checks both components (importer ≤ 64 MiB, command

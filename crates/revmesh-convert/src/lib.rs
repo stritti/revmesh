@@ -9,6 +9,9 @@
 //! (`parameters.add`), each recognised feature is appended (`timeline.add`), and the rebuilt
 //! body's volume is checked against the mesh's (`inspect.measure`) — one `plugin.run`
 //! transaction, one undo step, and any failure discards it whole, leaving the design as it was.
+//! Replayed cuts and holes carry `participants` so sibling bodies of a multi-body design are not
+//! modified, and a mesh body whose import feature also builds other bodies is refused rather
+//! than deleted with them.
 //!
 //! The plan of what to write is computed in [`revmesh_core::convert`], natively tested; this
 //! crate only moves JSON between SolidCraft and the core. The host hands a plugin a body's mesh
@@ -61,12 +64,24 @@ impl Guest for Convert {
             .map(|ps| ps.iter().filter_map(|p| p["name"].as_str().map(str::to_owned)).collect())
             .unwrap_or_default();
         // The feature that created the mesh body (the first in its list); it is deleted once the
-        // parametric history is in, which also frees the body's name for the rebuilt body.
-        let body_features = run("model.body_features", &json!({"body": body}))?;
-        let import_feature = body_features
-            .pointer("/bodies/0/features/0/id")
+        // parametric history is in, which also frees the body's name for the rebuilt body. When
+        // that feature also builds other bodies (one mesh_import, several meshes), deleting it
+        // would remove them too, so the conversion is refused in plan_convert.
+        let all_bodies = run("model.body_features", &json!({}))?;
+        let bodies = all_bodies.pointer("/bodies").and_then(Value::as_array);
+        let own = bodies.and_then(|bs| bs.iter().find(|b| b["body"].as_str() == Some(body.as_str())));
+        let import_feature = own
+            .and_then(|b| b.pointer("/features/0/id"))
             .and_then(Value::as_u64)
             .ok_or_else(|| invalid("body", locale.text("convert.body.required")))?;
+        let import_feature_shared = bodies.is_some_and(|bs| {
+            bs.iter().any(|b| {
+                b["body"].as_str() != Some(body.as_str())
+                    && b.pointer("/features")
+                        .and_then(Value::as_array)
+                        .is_some_and(|fs| fs.iter().any(|f| f["id"].as_u64() == Some(import_feature)))
+            })
+        });
         control::progress(0.15, locale.text("progress.converting"));
         let reply = run("model.mesh", &json!({"body": body})).map_err(|e| mesh_read_failed(e, locale))?;
         let mesh = mesh_from_reply(&reply, &body)?;
@@ -79,8 +94,11 @@ impl Guest for Convert {
             log::log(log::Level::Info, &result.report.summary);
             return Ok(result.report.to_json());
         }
-        let plan = convert::plan_convert(&result.design, &ExistingDoc { max_feature_id, param_names, body: body.clone(), import_feature })
-            .map_err(|e| PluginError::Unsupported(e.message(locale)))?;
+        let plan = convert::plan_convert(
+            &result.design,
+            &ExistingDoc { max_feature_id, param_names, body: body.clone(), import_feature, import_feature_shared },
+        )
+        .map_err(|e| PluginError::Unsupported(e.message(locale)))?;
         control::progress(0.45, locale.text("progress.writing"));
         run("timeline.delete", &json!({"features": plan.delete_features}))?;
         for p in &plan.user_params {
@@ -99,22 +117,16 @@ impl Guest for Convert {
                 }));
             }
         }
-        // The volume gate the importer applies too: the rebuilt body must match the mesh's volume
-        // within 1%, else the run fails and the host discards the whole transaction.
+        // The volume gate the importer applies too (decided in the core, `convert::volume_gate`):
+        // the rebuilt body must match the mesh's volume within 1%, else the run fails and the host
+        // discards the whole transaction.
         let measured = run("inspect.measure", &json!({"bodies": [plan.new_body]}))?;
         let volume = measured
             .pointer("/bodies/0/volume_mm3")
             .and_then(Value::as_f64)
             .or_else(|| measured.pointer("/total/volume_mm3").and_then(Value::as_f64));
         if let Some(volume) = volume {
-            let mesh_volume = mesh.volume();
-            let percent = (volume / mesh_volume - 1.0) * 100.0;
-            if percent.abs() > revmesh_core::plate::MAX_VOLUME_ERROR * 100.0 {
-                return Err(PluginError::CommandFailed(CommandFailure {
-                    command: "inspect.measure".into(),
-                    reason: locale.format("convert.volume_mismatch", &[("percent", &locale.decimal(&format!("{percent:+.2}")))]),
-                }));
-            }
+            convert::volume_gate(volume, mesh.volume()).map_err(|e| PluginError::Unsupported(e.message(locale)))?;
         }
         control::progress(1.0, locale.text("progress.done"));
         Ok(result.report.to_json())

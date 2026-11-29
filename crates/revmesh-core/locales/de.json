@@ -32,6 +32,7 @@
   "convert.body.not_a_body": "Nur ein ganzer Body kann konvertiert werden",
   "convert.body_read_failed": "Das Netz des Bodys konnte nicht gelesen werden: {reason}",
   "convert.param_clash": "Die Konstruktion hat bereits einen Parameter namens {name}; die Parameter des konvertierten Teils würden damit kollidieren — der Body bleibt unverändert",
+  "convert.import_shared": "Dieser Body wurde in einem Schritt zusammen mit anderen Bodys importiert; die Konvertierung würde sie mit löschen, also bleibt er unverändert",
   "convert.feature_failed": "Das Feature {name} konnte in der offenen Konstruktion nicht neu aufgebaut werden: {reason}",
   "convert.volume_mismatch": "Das Volumen des neu aufgebauten Bodys weicht um {percent}% vom Volumen des Mesh-Bodys ab, mehr als die 1% des Import-Gates erlauben; die Konstruktion bleibt unverändert",
   "summary.plate": "Eine {x} x {y} x {z} mm Platte",

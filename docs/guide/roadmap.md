@@ -194,10 +194,12 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       import, and writes the result back into the open design in one `plugin.run` transaction —
       `timeline.delete` of the import feature, `parameters.add` of the user parameters,
       `timeline.add` per feature with ids renumbered past the document's
-      (`revmesh-core::convert::plan_convert`), and a volume gate within 1 % via `inspect.measure`;
-      any failure discards the whole transaction and the design stays as it was, and a body that
-      is not recognised stays a mesh with the report saying so — issue #70) converting a selected
-      mesh body in the open design
+      (`revmesh-core::convert::plan_convert`), replayed cuts and holes carrying `participants` so
+      sibling bodies stay untouched, and a volume gate within 1 % via `inspect.measure`
+      (`convert::volume_gate`, the import's own gate); any failure discards the whole transaction
+      and the design stays as it was, a body whose import feature also builds other bodies is
+      refused, and a body that is not recognised stays a mesh with the report saying so —
+      issue #70) converting a selected mesh body in the open design
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

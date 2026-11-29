@@ -32,6 +32,7 @@
   "convert.body.not_a_body": "Only a whole body can be converted",
   "convert.body_read_failed": "The body's mesh could not be read: {reason}",
   "convert.param_clash": "The design already has a parameter named {name}, so the converted part's parameters would clash with it; the body is left as it is",
+  "convert.import_shared": "This body was imported in one step together with other bodies; converting it would delete them too, so it is left as it is",
   "convert.feature_failed": "Feature {name} could not be rebuilt in the open design: {reason}",
   "convert.volume_mismatch": "The rebuilt body's volume differs from the mesh body's by {percent}%, over the 1% the import gate allows; the design is left unchanged",
   "summary.plate": "A {x} x {y} x {z} mm plate",

@@ -10,6 +10,15 @@
 //! `edge_names` — and the rebuilt body takes the converted body's name, so the mesh body's
 //! import feature can be deleted and the parametric body stands where the mesh stood.
 //!
+//! Solid-modifying features (extrusions other than the `new_body` one, holes, cylinders, cones,
+//! boxes, patterns) also carry `participants: [body]`: without it a cut works on every body of
+//! the component, so in a multi-body design it would modify the siblings too. And when the
+//! mesh body's import feature also builds other bodies (one `mesh_import`, several meshes), the
+//! conversion is refused — deleting that feature would remove them as well.
+//!
+//! [`volume_gate`] is the acceptance decision (the import's own volume gate), so the plugin
+//! crate only reads the measurement and reports the error.
+//!
 //! Everything here is pure and tested natively; the plugin crate only runs the commands.
 
 use serde_json::{Value, json};
@@ -29,6 +38,9 @@ pub struct ExistingDoc {
     pub body: String,
     /// The id of the feature that created the mesh body (its import feature).
     pub import_feature: u64,
+    /// Whether that import feature also builds other bodies (one `mesh_import`, several
+    /// meshes): deleting it would remove them too, so the conversion is refused.
+    pub import_feature_shared: bool,
 }
 
 /// One `timeline.add` step: the feature as the design file holds it, with its ids renumbered and
@@ -57,10 +69,15 @@ pub struct ConvertPlan {
 }
 
 /// Why a design cannot be written back into the open document.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ConvertError {
     /// A user parameter of the design already exists in the open document.
     ParamClash(String),
+    /// The mesh body's import feature also builds other bodies; deleting it would remove them.
+    SharedImport,
+    /// The rebuilt body's volume differs from the mesh body's by more than the gate allows, in
+    /// percent.
+    VolumeMismatch(f64),
 }
 
 impl ConvertError {
@@ -69,8 +86,21 @@ impl ConvertError {
     pub fn message(&self, locale: Locale) -> String {
         match self {
             Self::ParamClash(name) => locale.format("convert.param_clash", &[("name", name)]),
+            Self::SharedImport => locale.text("convert.import_shared").to_owned(),
+            Self::VolumeMismatch(percent) => {
+                let percent = locale.decimal(&format!("{percent:+.2}"));
+                locale.format("convert.volume_mismatch", &[("percent", &percent)])
+            }
         }
     }
+}
+
+/// The acceptance gate for a converted body — the import's own gate: the rebuilt body's volume
+/// must match the mesh body's within [`crate::plate::MAX_VOLUME_ERROR`], else the conversion is
+/// refused and the host discards the whole transaction, leaving the design as it was.
+pub fn volume_gate(rebuilt_mm3: f64, mesh_mm3: f64) -> Result<(), ConvertError> {
+    let percent = (rebuilt_mm3 / mesh_mm3 - 1.0) * 100.0;
+    if percent.abs() > crate::plate::MAX_VOLUME_ERROR * 100.0 { Err(ConvertError::VolumeMismatch(percent)) } else { Ok(()) }
 }
 
 /// Adapts `design` (a recognised import result) to the open document `doc`. The design's own
@@ -80,6 +110,9 @@ impl ConvertError {
 ///
 /// If a feature cannot be serialised to JSON, which the designs revmesh writes never are.
 pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, ConvertError> {
+    if doc.import_feature_shared {
+        return Err(ConvertError::SharedImport);
+    }
     for p in &design.params {
         if !p.model && doc.param_names.iter().any(|n| n == &p.name) {
             return Err(ConvertError::ParamClash(p.name.clone()));
@@ -95,6 +128,15 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         let constraints = v.pointer("/sketch/constraints").and_then(Value::as_array).cloned();
         let obj = v.as_object_mut().expect("a feature serialises to an object");
         obj.insert("id".into(), json!(map_id(feature.id)));
+        // Scope solid-modifying features to the converted body: without `participants` a cut
+        // (a through-all extrusion, a hole, a cylinder) works on every body of the component and
+        // would modify siblings in a multi-body design too.
+        let new_body = obj.get("operation").and_then(Value::as_str) == Some("new_body");
+        if matches!(obj.get("type").and_then(Value::as_str), Some("extrude" | "hole" | "cylinder" | "cone" | "box" | "pattern"))
+            && !new_body
+        {
+            obj.insert("participants".into(), json!([doc.body]));
+        }
         if let FeatureKind::Extrude { sketch, .. } = &feature.kind {
             obj.insert("sketch".into(), json!(map_id(*sketch)));
         }
@@ -219,7 +261,13 @@ mod tests {
     }
 
     fn doc() -> ExistingDoc {
-        ExistingDoc { max_feature_id: 10, param_names: vec!["width".into()], body: "Block".into(), import_feature: 3 }
+        ExistingDoc {
+            max_feature_id: 10,
+            param_names: vec!["width".into()],
+            body: "Block".into(),
+            import_feature: 3,
+            import_feature_shared: false,
+        }
     }
 
     #[test]
@@ -232,8 +280,13 @@ mod tests {
         let ids: Vec<u64> = plan.steps.iter().map(|s| s.feature["id"].as_u64().expect("id")).collect();
         let base = 10 + 1;
         assert_eq!(ids, (base..base + plan.steps.len() as u64).collect::<Vec<_>>(), "{ids:?}");
-        // The extrude's sketch reference follows its id.
+        // Solid-modifying features carry participants scoped to the converted body; the body-making
+        // extrude does not.
+        let hole = plan.steps.iter().find(|s| s.feature["type"] == "hole").expect("a hole");
+        assert_eq!(hole.feature["participants"], json!(["Block"]));
         let extrude = plan.steps.iter().find(|s| s.feature["type"] == "extrude").expect("an extrude");
+        assert_eq!(extrude.feature["operation"], json!("new_body"));
+        assert!(extrude.feature.get("participants").is_none(), "the new_body extrude creates the body, it is not scoped");
         let sketch_id = plan.steps.iter().find(|s| s.feature["type"] == "sketch").expect("a sketch").feature["id"].as_u64().expect("id");
         assert_eq!(extrude.feature["sketch"].as_u64(), Some(sketch_id));
         // The fillet's edge names carry the renumbered extrude id.
@@ -279,6 +332,30 @@ mod tests {
         let err = plan_convert(&design, &doc).expect_err("a clash");
         assert!(matches!(err, ConvertError::ParamClash(_)));
         assert!(!err.message(Locale::En).is_empty(), "the clash has a message");
+    }
+
+    #[test]
+    fn a_shared_import_feature_refuses_the_plan() {
+        let design = plate_design();
+        let mut doc = doc();
+        doc.import_feature_shared = true;
+        let err = plan_convert(&design, &doc).expect_err("a shared import");
+        assert!(matches!(err, ConvertError::SharedImport));
+        assert!(!err.message(Locale::En).is_empty(), "the refusal has a message");
+        assert!(!err.message(Locale::De).is_empty(), "the refusal has a German message");
+    }
+
+    #[test]
+    fn the_volume_gate_allows_one_percent_and_refuses_more() {
+        assert!(volume_gate(100.0, 100.0).is_ok());
+        assert!(volume_gate(100.9, 100.0).is_ok(), "0.9% is within the 1% gate");
+        assert!(volume_gate(99.2, 100.0).is_ok(), "-0.8% is within the gate");
+        let err = volume_gate(101.5, 100.0).expect_err("1.5% is over the gate");
+        let ConvertError::VolumeMismatch(percent) = err else { panic!("a volume mismatch: {err:?}") };
+        assert!((percent - 1.5).abs() < 1e-9, "{percent}");
+        let message = err.message(Locale::En);
+        assert!(message.contains('1') && message.contains('%'), "{message}");
+        assert!(volume_gate(98.9, 100.0).is_err(), "-1.1% is over the gate too");
     }
 
     #[test]
