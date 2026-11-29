@@ -149,7 +149,7 @@ fn one_extrusion_split_at_a_level_is_no_stack() {
     let upper = crate::synth::prism(&outline, &[hole], 5.0, [0.0, 0.0, 5.0]);
     lower.triangles.extend(upper.triangles);
     let err = recognize_stack(&lower).expect_err("one extrusion");
-    assert!(err.ends_with("it is one extrusion"), "{err}");
+    assert!(err.to_string().ends_with("it is one extrusion"), "{err}");
 }
 
 /// A stray facet on the top level but outside the diamond lies on no band's wall or step.
@@ -158,7 +158,7 @@ fn a_facet_on_no_band_is_no_stack() {
     let mut mesh = stack();
     mesh.triangles.push([[1.0, 1.0, 28.0], [3.0, 1.0, 28.0], [1.0, 3.0, 28.0]]);
     let err = recognize_stack(&mesh).expect_err("a stray facet");
-    assert!(err.ends_with("a face lies on no band's wall or step"), "{err}");
+    assert!(err.to_string().ends_with("a face lies on no band's wall or step"), "{err}");
 }
 
 /// Every facet still lies on a band, but one facet of the diamond's top is missing: the mesh no
@@ -169,7 +169,7 @@ fn a_volume_off_by_more_than_the_gate_is_no_stack() {
     let top = mesh.triangles.iter().position(|t| t.iter().all(|p| (p[2] - 28.0).abs() < 1e-6)).expect("a top facet");
     mesh.triangles.remove(top);
     let err = recognize_stack(&mesh).expect_err("volume off");
-    assert!(err.contains("its bands hold"), "{err}");
+    assert!(err.to_string().contains("its bands hold"), "{err}");
 }
 
 /// The facet count is capped before any section is cut.
@@ -177,7 +177,7 @@ fn a_volume_off_by_more_than_the_gate_is_no_stack() {
 fn too_many_facets_is_no_stack() {
     let facet = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     let err = recognize_stack(&Mesh::new(vec![facet; 100_001])).expect_err("too many facets");
-    assert!(err.contains("more than 100000 facets"), "{err}");
+    assert!(err.to_string().contains("more than 100000 facets"), "{err}");
 }
 
 /// The corner of the outline `ring` (counter-clockwise) at `i`, moved inward by `w`: the
@@ -353,17 +353,17 @@ fn partial_or_wrong_chamfers_are_no_stack() {
         !on_side2
     });
     let err = recognize_stack(&mesh).expect_err("partial chamfer");
-    assert!(err.contains("leaves an edge sharp"), "{err}");
+    assert!(err.to_string().contains("leaves an edge sharp"), "{err}");
     // A slanted face that does not reach the box's top.
     let mut low = chamfered_stack(60.0, 40.0, 10.0, &outline, 10.0, Chamfer { w: 2.0, h: 2.0 });
     low.triangles.push([[20.0, 15.0, 12.0], [30.0, 15.0, 12.0], [25.0, 20.0, 14.0]]);
     let err = recognize_stack(&low).expect_err("slanted below the top");
-    assert!(err.contains("below its top"), "{err}");
+    assert!(err.to_string().contains("below its top"), "{err}");
     // A chamfer on a non-convex (L-shaped) top.
     let l = [[10.0, 10.0], [50.0, 10.0], [50.0, 20.0], [25.0, 20.0], [25.0, 35.0], [10.0, 35.0]];
     let mesh = chamfered_stack(60.0, 40.0, 10.0, &l, 10.0, Chamfer { w: 2.0, h: 2.0 });
     let err = recognize_stack(&mesh).expect_err("non-convex top");
-    assert!(err.contains("not convex"), "{err}");
+    assert!(err.to_string().contains("not convex"), "{err}");
 }
 
 /// A closed mesh with no face square to the axis at all (a tetrahedron whose every slanted
@@ -378,7 +378,7 @@ fn a_mesh_with_no_levels_is_no_stack_not_a_panic() {
         [[2.0, 0.0, 0.0], [0.0, 2.0, 2.0], [0.0, 0.0, 2.0]],
     ]);
     let err = recognize_stack(&mesh).expect_err("no levels");
-    assert!(err.contains("does not step along its axis"), "{err}");
+    assert!(err.to_string().contains("does not step along its axis"), "{err}");
     let found = recognize(&mesh);
     assert!(!matches!(found, Recognition::Stack { .. }), "{found:?}");
 }
@@ -442,7 +442,7 @@ fn too_many_slanted_planes_are_no_stack() {
         mesh.triangles.push([[30.0, 20.0, 20.0], [30.0 + a.cos(), 20.0 + a.sin(), 19.0], [30.0 - a.sin(), 20.0 + a.cos(), 19.0]]);
     }
     let err = recognize_stack(&mesh).expect_err("too many slanted planes");
-    assert!(err.contains("more than 256 slanted faces"), "{err}");
+    assert!(err.to_string().contains("more than 256 slanted faces"), "{err}");
 }
 
 /// An asymmetric chamfer on a stack along X or Y: at an edge whose side face points up in world

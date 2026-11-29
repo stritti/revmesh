@@ -41,6 +41,7 @@ use std::collections::HashMap;
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
 use crate::plate::{WELD_GRID_TOL, tolerance};
+use crate::reason::Reason;
 
 /// The per-face surface deviation report for a recognised part (roadmap 5.4): a plate's or a
 /// profile's walls measured in the Z frame (another axis's profile is rotated into it), a
@@ -233,7 +234,7 @@ pub enum Recognition {
     /// Nothing the recognisers know; the mesh is kept as it is.
     Unrecognized {
         /// Why, in the user's words.
-        reason: String,
+        reason: Reason,
     },
 }
 
@@ -301,7 +302,7 @@ struct Line {
 /// each direction (a T-junction's sub-edges cover it; a fin's double coverage or an open edge's
 /// none do not balance). `bucketed` holds every directed edge by its line key.
 #[allow(clippy::too_many_lines, clippy::many_single_char_names)] // points a, b, p, q, as in the geometry
-fn sweep_line(line: &Line, bucketed: &[([i64; 6], u32)], directed: &[(u32, u32)], coords: &[Vec3], grid: f64) -> Result<(), String> {
+fn sweep_line(line: &Line, bucketed: &[([i64; 6], u32)], directed: &[(u32, u32)], coords: &[Vec3], grid: f64) -> Result<(), Reason> {
     let k = line_key_of(line);
     let (outer_lo, outer_hi) =
         line.segments.iter().copied().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| (lo.min(a), hi.max(b)));
@@ -360,7 +361,7 @@ fn sweep_line(line: &Line, bucketed: &[([i64; 6], u32)], directed: &[(u32, u32)]
         while ei < events.len() && events[ei].0 <= s_hi {
             let pos = events[ei].0;
             if pos > prev && (cf != 1 || cb != 1) {
-                return Err("the mesh is not a closed surface: an edge belongs to more or fewer than two faces".into());
+                return Err(Reason::new("reason.mesh.not_manifold"));
             }
             cf += i32::from(events[ei].1);
             cb += i32::from(events[ei].2);
@@ -368,7 +369,7 @@ fn sweep_line(line: &Line, bucketed: &[([i64; 6], u32)], directed: &[(u32, u32)]
             ei += 1;
         }
         if prev < s_hi && (cf != 1 || cb != 1) {
-            return Err("the mesh is not a closed surface: an edge belongs to more or fewer than two faces".into());
+            return Err(Reason::new("reason.mesh.not_manifold"));
         }
     }
     Ok(())
@@ -423,7 +424,7 @@ fn line_key(pa: Vec3, pb: Vec3, grid: f64) -> [i64; 6] {
 /// vectors, freed before recognition builds its own.
 #[allow(clippy::many_single_char_names)] // points a, b, p, the cell indices c, as in the geometry
 #[allow(clippy::cast_possible_wrap, clippy::cast_sign_loss, clippy::cast_lossless)] // the packed keys are bounded: < 2^21 per axis, < 2^31 point ids
-fn closed_loops(mesh: &Mesh, tol: f64) -> Result<(), String> {
+fn closed_loops(mesh: &Mesh, tol: f64) -> Result<(), Reason> {
     let Some(bounds) = mesh.bounds() else { return Ok(()) };
     let grid = tol / WELD_GRID_TOL;
     // Each axis' cell index fits in 21 bits: the part is at most 1e5 tolerances wide and the
@@ -545,13 +546,13 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
     // volume gate.
     let bounds = mesh.bounds();
     if bounds.is_some_and(|b| b.min.into_iter().chain(b.max).any(|v| v.abs() > f64::from(f32::MAX))) {
-        return Recognition::Unrecognized { reason: "coordinates exceed the range supported by feature recognition".into() };
+        return Recognition::Unrecognized { reason: Reason::new("reason.mesh.coordinates_too_large") };
     }
     let scale = bounds.map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
     if let Err(why) = closed_loops(mesh, tolerance(scale)) {
         return Recognition::Unrecognized { reason: why };
     }
-    let mut reason = String::new();
+    let mut reason: Option<Reason> = None;
     for axis in axes_to_try(mesh, max_rotated_triangles) {
         let source = in_axis_frame(mesh, axis);
         match crate::plate::recognize_plate(&source, axis == Axis::Z) {
@@ -563,8 +564,8 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
                 if plate.edge_fillet_r.is_some() {
                     // A box rounded all over is written as a Z plate (mesh2cad's box vocabulary
                     // is a Z extrusion's); Z was tried first and would have found it.
-                    if reason.is_empty() {
-                        reason = "a box with all edges rounded along another axis".into();
+                    if reason.is_none() {
+                        reason = Some(Reason::new("reason.box.rounded_other_axis"));
                     }
                     continue;
                 }
@@ -578,8 +579,8 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
             // The first axis's reason is the one reported: Z reads most naturally, and it is the
             // reason every mesh got before X and Y were tried.
             Err(why) => {
-                if reason.is_empty() {
-                    reason = why;
+                if reason.is_none() {
+                    reason = Some(why);
                 }
             }
         }
@@ -620,5 +621,5 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
             }
         }
     }
-    best.unwrap_or(Recognition::Unrecognized { reason })
+    best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
 }

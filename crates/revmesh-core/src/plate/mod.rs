@@ -71,8 +71,8 @@ fn draft_angle(foot: f64, top: f64, h: f64) -> Option<f64> {
 }
 
 /// The reason a plate or profile fails the volume gate.
-pub(crate) fn volume_differs(found: f64, measured: f64) -> String {
-    format!("the rebuilt plate would differ from the mesh by {:.1}% in volume", volume_error(found, measured).abs() * 100.0)
+pub(crate) fn volume_differs(found: f64, measured: f64) -> Reason {
+    Reason::new("reason.plate.volume").with("percent", format!("{:.1}", volume_error(found, measured).abs() * 100.0))
 }
 
 /// Fewest corners a polygon needs to be taken for a round slot's end (slot ends stay at eight:
@@ -167,16 +167,16 @@ pub(crate) fn tolerance(scale: f64) -> f64 {
     (scale * REL_TOLERANCE).max(MIN_TOLERANCE)
 }
 
-type P2 = [f64; 2];
+use crate::geom2d::P2;
+use crate::reason::Reason;
 
-const NOT_FLAT: &str = "it is not a flat plate: some corners lie between its top and bottom faces \
-                        and belong to no step, pocket or hole (not recognised yet)";
+const NOT_FLAT: Reason = Reason::new("reason.plate.not_flat");
 
-const NOT_CLOSED: &str = "the mesh is not closed, or its top and bottom faces differ";
+const NOT_CLOSED: Reason = Reason::new("reason.plate.not_closed");
 
 /// Looks for a plate in `mesh`, possibly with round bosses on its top face or on a side wall
 /// (roadmap 3.10). `Err` carries the reason in the user's words.
-pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, String> {
+pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason> {
     let why = match recognize_prism(mesh, allow_steps) {
         Ok(found) => return Ok(found),
         Err(why) => why,
@@ -230,10 +230,7 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, S
                     Shape::Fillet => (boss.d, boss.fillet) = (snap_mm(2.0 * b.wall_r), Some(snap_mm(b.fillet))),
                     // Of the sizes as written: the cone SolidCraft builds from them.
                     Shape::Draft => {
-                        boss.draft_deg = Some(
-                            draft_angle(boss.d / 2.0, b.wall_r, boss.h)
-                                .ok_or("a drafted boss's top would not lie where it is, or not at all (it is kept as a mesh)")?,
-                        );
+                        boss.draft_deg = Some(draft_angle(boss.d / 2.0, b.wall_r, boss.h).ok_or(Reason::new("reason.boss.draft"))?);
                     }
                     Shape::Chamfer { w, h: down } => boss.chamfer = Some(BossChamfer { w: snap_mm(w), h: snap_mm(down) }),
                 }

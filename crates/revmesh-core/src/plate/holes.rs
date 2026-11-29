@@ -9,6 +9,7 @@ use super::{
     MIN_RING_SEGMENTS, P2,
 };
 use crate::mesh::{Vec3, snap_mm};
+use crate::reason::Reason;
 use crate::recognize::{CutoutSpec, HoleHead, HoleSpec, SlotSpec};
 use std::f64::consts::PI;
 
@@ -385,7 +386,7 @@ impl Stepped {
 /// Fits a circle to a hole's corners and checks that they all lie on it. A corner off the circle
 /// that lies on the straight line between its neighbours (an exporter split a rim edge there) is
 /// left out, and the circle fitted again.
-pub(super) fn round_hole(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)), String> {
+pub(super) fn round_hole(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)), Reason> {
     let first = round_ring(ring, tol);
     if first.is_ok() {
         return first;
@@ -450,14 +451,11 @@ fn excluded_within_facet_sagitta(ring: &[P2], inliers: &[usize], centre: P2, r: 
     (0..n).filter(|&i| !kept[i]).all(|i| (distance(ring[i], centre) - r).abs() <= sag + tol)
 }
 
-pub(super) fn round_ring(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)), String> {
+pub(super) fn round_ring(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)), Reason> {
     if ring.len() < MIN_HOLE_SEGMENTS {
-        return Err(format!(
-            "a cut-out has only {} corners, so it is taken for a polygon, not a round hole (polygonal cut-outs are not recognised yet)",
-            ring.len()
-        ));
+        return Err(Reason::new("reason.cutout.polygon").with("corners", ring.len()));
     }
-    let not_round = || "a cut-out is not round and no straight slot (D-shapes and other cut-outs are not recognised yet)".to_owned();
+    let not_round = || Reason::new("reason.cutout.not_round");
     let ([cx, cy], r) = fit_circle(ring).ok_or_else(not_round)?;
     if ring.iter().any(|p| ((p[0] - cx).hypot(p[1] - cy) - r).abs() > tol) {
         return Err(not_round());

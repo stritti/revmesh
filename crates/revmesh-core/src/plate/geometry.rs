@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::{P2, WELD_GRID_TOL};
+use crate::reason::Reason;
 use crate::recognize::EllipseSpec;
 /// The distance from `p` to the line through `a` and `b`.
 pub(super) fn line_distance(p: P2, a: P2, b: P2) -> f64 {
@@ -33,7 +34,7 @@ pub(super) fn segment_distance(p: P2, a: P2, b: P2) -> f64 {
 
 /// The closed boundary loops of a set of counter-clockwise triangles: outlines run
 /// counter-clockwise, holes clockwise.
-pub(super) fn boundary_loops(triangles: &[[P2; 3]], tol: f64) -> Result<Vec<Vec<P2>>, String> {
+pub(super) fn boundary_loops(triangles: &[[P2; 3]], tol: f64) -> Result<Vec<Vec<P2>>, Reason> {
     // Corners that are the same point in the file can differ in the last bit after the offset
     // was subtracted, so they are welded on a grid well below the tolerance.
     let grid = tol / WELD_GRID_TOL;
@@ -59,10 +60,10 @@ pub(super) fn boundary_loops(triangles: &[[P2; 3]], tol: f64) -> Result<Vec<Vec<
     let mut next: BTreeMap<usize, usize> = BTreeMap::new();
     for (&(a, b), &count) in &edges {
         if count > 1 {
-            return Err("the top face overlaps itself".into());
+            return Err(Reason::new("reason.face.overlaps"));
         }
         if !edges.contains_key(&(b, a)) && next.insert(a, b).is_some() {
-            return Err("the top face touches itself at a corner".into());
+            return Err(Reason::new("reason.face.touches"));
         }
     }
     let mut loops = Vec::new();
@@ -74,28 +75,14 @@ pub(super) fn boundary_loops(triangles: &[[P2; 3]], tol: f64) -> Result<Vec<Vec<
             current = to;
         }
         if current != start || ring.len() < 3 {
-            return Err("the top face has an open edge (the mesh has a gap)".into());
+            return Err(Reason::new("reason.face.open_edge"));
         }
         loops.push(ring);
     }
     Ok(loops)
 }
 
-/// The shoelace area of a closed polygon, positive when counter-clockwise.
-pub(super) fn signed_area(ring: &[P2]) -> f64 {
-    let n = ring.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (ring[i], ring[(i + 1) % n]);
-            a[0] * b[1] - b[0] * a[1]
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
-pub(super) fn distance(a: P2, b: P2) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
-}
+pub(super) use crate::geom2d::{distance, signed_area};
 
 /// A fixed-seed PRNG (SplitMix64): every sampling algorithm (RANSAC) in the plugin runs on
 /// `wasm32-unknown-unknown` with no system randomness, so results must be reproducible bit for

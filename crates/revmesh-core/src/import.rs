@@ -7,7 +7,7 @@ use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
 use crate::recognize::{Prism, Recognition, recognize};
-use crate::report::{LossItem, LossReport, Severity};
+use crate::report::{LossItem, LossKind, LossReport};
 
 /// Volume changes from smoothing facets below this fraction are not worth a line in the report.
 const SMOOTHING_NOTE: f64 = 1e-4;
@@ -180,36 +180,18 @@ pub fn import_mesh_owned(mut mesh: Mesh, file_name: &str, options: &ImportOption
 
 /// The report line a mesh too large for recognition earns (code `revmesh.too_large`).
 fn too_large_item(len: usize, locale: Locale, body: &str) -> LossItem {
-    LossItem {
-        severity: Severity::Degraded,
-        title: locale.text("report.too_large.title").into(),
-        subject: body.to_owned(),
-        message: locale.format("report.too_large.message", &[("triangles", &len), ("max", &MAX_RECOGNITION_TRIANGLES)]),
-        code: "revmesh.too_large",
-    }
+    LossItem::new(LossKind::TooLarge, body, locale, &[("triangles", &len), ("max", &MAX_RECOGNITION_TRIANGLES)])
 }
 
 /// The report line a lossless facet merge earns (code `revmesh.simplified`).
 fn simplified_item(before: usize, after: usize, locale: Locale, body: &str) -> LossItem {
-    LossItem {
-        severity: Severity::Info,
-        title: locale.text("report.simplified.title").into(),
-        subject: body.to_owned(),
-        message: locale.format("report.simplified.message", &[("before", &before), ("after", &after), ("max", &MAX_RECOGNITION_TRIANGLES)]),
-        code: "revmesh.simplified",
-    }
+    LossItem::new(LossKind::Simplified, body, locale, &[("before", &before), ("after", &after), ("max", &MAX_RECOGNITION_TRIANGLES)])
 }
 
 /// The report line an inch file earns (code `revmesh.units`), appended to `result`.
 fn push_units_note(result: &mut ImportResult, file_name: &str, options: &ImportOptions) {
     if options.units == Units::Inch {
-        result.report.push(LossItem {
-            severity: Severity::Info,
-            title: options.locale.text("report.units.title").into(),
-            subject: body_name(file_name),
-            message: options.locale.text("report.units.message").into(),
-            code: "revmesh.units",
-        });
+        result.report.push(LossItem::new(LossKind::Units, body_name(file_name), options.locale, &[]));
     }
 }
 
@@ -238,29 +220,22 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
                 Prism::Profile { profile, .. } => profile.describe_in(locale),
             };
             let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
-            result.report.push(LossItem {
-                severity: Severity::Degraded,
-                title: locale.text("report.slanted.title").into(),
-                subject: body,
-                message: locale.format("report.slanted.message", &[("summary", &summary)]),
-                code: "revmesh.slanted",
-            });
+            result.report.push(LossItem::new(LossKind::Slanted, body, locale, &[("summary", &summary)]));
             return result;
         }
-        Recognition::Unrecognized { reason } => Err(reason.clone()),
+        Recognition::Unrecognized { reason } => Err(reason.message(locale)),
     };
     match recognised {
         Ok((design, summary, volume)) => {
             let mut report = LossReport::new(summary);
             let change = volume / mesh.volume() - 1.0;
             if change.abs() > SMOOTHING_NOTE {
-                report.push(LossItem {
-                    severity: Severity::Info,
-                    title: locale.text("report.smoothed.title").into(),
-                    subject: body.clone(),
-                    message: locale.format("report.smoothed.message", &[("change", &locale.decimal(&format!("{:+.2}", change * 100.0)))]),
-                    code: "revmesh.smoothed",
-                });
+                report.push(LossItem::new(
+                    LossKind::Smoothed,
+                    body.clone(),
+                    locale,
+                    &[("change", &locale.decimal(&format!("{:+.2}", change * 100.0)))],
+                ));
             }
             // The per-face surface deviation between the mesh and the recognised faces,
             // computed in the sandbox for every recognised kind (roadmap 5.4).
@@ -271,25 +246,13 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
                     .map(|(label, d)| format!("{label}: {} mm", locale.decimal(&crate::design::fmt_number(*d))))
                     .collect::<Vec<_>>()
                     .join(", ");
-                report.push(LossItem {
-                    severity: Severity::Info,
-                    title: locale.text("report.deviation.title").into(),
-                    subject: body,
-                    message: locale.format("report.deviation.message", &[("faces", &faces)]),
-                    code: "revmesh.deviation",
-                });
+                report.push(LossItem::new(LossKind::Deviation, body, locale, &[("faces", &faces)]));
             }
             ImportResult { design, report }
         }
         Err(reason) => {
             let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
-            result.report.push(LossItem {
-                severity: Severity::Degraded,
-                title: locale.text("report.unrecognized.title").into(),
-                subject: body,
-                message: locale.format("report.unrecognized.message", &[("reason", &reason)]),
-                code: "revmesh.unrecognized",
-            });
+            result.report.push(LossItem::new(LossKind::Unrecognized, body, locale, &[("reason", &reason)]));
             result
         }
     }
@@ -368,13 +331,7 @@ pub fn apply_self_check(
         SelfCheck::Failed(reason) => {
             let mut fallback = mesh_import(mesh.clone(), file_name, &body_name(file_name), options.locale);
             push_units_note(&mut fallback, file_name, options);
-            fallback.report.push(LossItem {
-                severity: Severity::Degraded,
-                title: options.locale.text("report.selfcheck.title").into(),
-                subject: body_name(file_name),
-                message: options.locale.format("report.selfcheck.message", &[("reason", reason)]),
-                code: "revmesh.selfcheck",
-            });
+            fallback.report.push(LossItem::new(LossKind::SelfCheck, body_name(file_name), options.locale, &[("reason", reason)]));
             fallback
         }
         SelfCheck::Passed | SelfCheck::Unavailable => result,
@@ -395,6 +352,18 @@ pub fn body_name(file_name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Severity;
+
+    #[test]
+    fn the_unrecognised_reason_is_in_the_package_language() {
+        let tetra = crate::mesh::tests::tetrahedron(10.0);
+        let Recognition::Unrecognized { reason } = recognize(&tetra) else { panic!("a tetrahedron is no feature") };
+        let de = ImportOptions { locale: Locale::De, ..ImportOptions::default() };
+        let result = import_mesh(&tetra, "t.stl", &de);
+        let item = result.report.items.iter().find(|i| i.code == "revmesh.unrecognized").expect("an unrecognised item");
+        assert!(item.message.contains(&reason.message(Locale::De)), "{}", item.message);
+        assert!(!item.message.contains(&reason.message(Locale::En)), "no English reason in German: {}", item.message);
+    }
     use crate::stl;
 
     const TETRA: &[u8] = include_bytes!("../tests/data/tetra.stl");

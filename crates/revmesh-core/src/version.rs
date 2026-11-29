@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::i18n::Locale;
-use crate::report::{LossItem, Severity};
+use crate::report::{LossItem, LossKind};
 
 /// A release version such as `0.1.0-beta.5`, ordered by the semver 2.0.0 rules: numerically by
 /// `major.minor.patch`, a pre-release before the release it belongs to, pre-release identifiers
@@ -130,18 +130,13 @@ pub fn update_notice(current: &str, latest: &str, locale: Locale) -> Option<Loss
     }
     let current_text = current.to_string();
     let latest_text = latest.to_string();
-    Some(LossItem {
-        severity: Severity::Info,
-        title: locale.text("report.update.title").into(),
-        subject: "revmesh".into(),
-        message: locale.format("report.update.message", &[("latest", &latest_text), ("current", &current_text)]),
-        code: "revmesh.update_available",
-    })
+    Some(LossItem::new(LossKind::UpdateAvailable, "revmesh", locale, &[("latest", &latest_text), ("current", &current_text)]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Severity;
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap_or_else(|| panic!("{text} parses"))

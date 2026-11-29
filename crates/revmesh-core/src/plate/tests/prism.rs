@@ -749,7 +749,7 @@ fn collinear_bad_segments_with_a_gap_stay_closed() {
     mesh.triangles.extend(second.triangles.iter().map(|t| t.map(|p| [p[0] + 20.0, p[1], p[2]])));
     assert!(mesh.volume() > 0.0, "mesh wound inside out");
     if let Recognition::Unrecognized { reason } = recognize(&mesh) {
-        assert!(!reason.contains("not a closed surface"), "refused as not closed: {reason}");
+        assert!(!reason.to_string().contains("not a closed surface"), "refused as not closed: {reason}");
     }
 }
 
@@ -764,7 +764,7 @@ fn many_bad_segments_on_one_line_stay_linear() {
     }
     assert!(mesh.volume() > 0.0, "mesh wound inside out");
     if let Recognition::Unrecognized { reason } = recognize(&mesh) {
-        assert!(!reason.contains("not a closed surface"), "refused as not closed: {reason}");
+        assert!(!reason.to_string().contains("not a closed surface"), "refused as not closed: {reason}");
     }
 }
 

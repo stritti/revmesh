@@ -15,6 +15,7 @@ use super::silhouette::{self, P2, area2, segment_distance};
 use super::{PARALLEL, SIDE_COS};
 
 use crate::mesh::{Vec3, snap_mm};
+use crate::reason::Reason;
 use crate::recognize::{Axis, Cut};
 
 /// A facet: its corners and its unit normal.
@@ -25,12 +26,12 @@ const MAX_FACETS: usize = 4096;
 
 /// The cuts the facets `inside` the outlines' intersection make, in the order of their axes
 /// (X, Y, Z), starts and positions. `Err` when a piece is no straight blind cut, or cuts overlap.
-pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64) -> Result<Vec<Cut>, String> {
+pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64) -> Result<Vec<Cut>, Reason> {
     if inside.is_empty() {
         return Ok(Vec::new());
     }
     if inside.len() > MAX_FACETS {
-        return Err(format!("it is not a combination of extrusions: more than {MAX_FACETS} faces lie inside its outlines"));
+        return Err(Reason::new("reason.combined.too_many_inside").with("max", MAX_FACETS));
     }
     let mut cuts = Vec::new();
     for piece in pieces(inside, tol) {
@@ -40,7 +41,7 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64) -> Result<Vec<Cu
             None,
             |best: Option<Cut>, cut| if best.as_ref().is_none_or(|b| cut.to - cut.from > b.to - b.from + tol) { Some(cut) } else { best },
         );
-        cuts.push(best.ok_or_else(|| super::INSIDE.to_string())?);
+        cuts.push(best.ok_or(super::INSIDE)?);
     }
     cuts.sort_by(|a, b| {
         a.axis.index().cmp(&b.axis.index()).then(a.from.total_cmp(&b.from)).then(corner(&a.outline).total_cmp(&corner(&b.outline)))
@@ -49,7 +50,7 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64) -> Result<Vec<Cu
         for b in &cuts[i + 1..] {
             let (p, q) = (world_box(a), world_box(b));
             if (0..3).all(|k| p.1[k].min(q.1[k]) - p.0[k].max(q.0[k]) > tol) {
-                return Err("it is not a combination of extrusions: two of its cuts overlap".into());
+                return Err(Reason::new("reason.combined.cuts_overlap"));
             }
         }
     }
