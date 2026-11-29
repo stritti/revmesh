@@ -11,6 +11,13 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
    weiterhin nur als Netz — siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet).
    Kreisbogen-Seiten sind parametrisch geworden (Roadmap 5.2); das ist der Rest der Kurvenlücke
    bei nacharbeitbaren Skizzen (Punkt 5).
+2. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
+   [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
+   Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
+   verlustfrei vereinfacht; darüber hinaus würde indexbasierte Flächen-Speicherung in der Erkennung
+   `MAX_RECOGNITION_TRIANGLES` selbst anheben, und fehlerbeschränkte Dezimierung gekrümmter
+   Bereiche (hinter einer Dialog-Option) würde organische Scans abdecken — beides abgewogen und
+   dort zurückgestellt.
 
 ## Punkte (stabile Nummerierung — referenziert als `roadmap X.Y`)
 

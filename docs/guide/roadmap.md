@@ -9,6 +9,12 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 1. **Curved sides that are no circular arcs** (ellipses, splines) in outlines and cut-outs: still
    mesh-only — see [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became
    parametric (roadmap 5.2); these are the rest of the curve gap in reworkable sketches (item 5).
+2. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
+   [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
+   files up to 64 MiB now import and meshes up to 500k triangles are simplified losslessly before
+   recognition; beyond that, index-based face storage in recognition would raise
+   `MAX_RECOGNITION_TRIANGLES` itself, and error-bounded decimation of curved regions (behind a
+   dialog option) would cover organic scans — both weighed and deferred there.
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 

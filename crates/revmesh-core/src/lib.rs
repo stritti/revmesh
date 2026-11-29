@@ -32,6 +32,7 @@ pub mod plate;
 pub mod ply;
 pub mod recognize;
 pub mod report;
+pub(crate) mod simplify;
 pub(crate) mod stack;
 pub mod stl;
 pub mod synth;
@@ -39,4 +40,4 @@ pub mod version;
 
 pub use format::{Format, MeshError, MeshReader};
 pub use i18n::Locale;
-pub use import::{ImportOptions, ImportResult, Units, convert_units, import, import_mesh};
+pub use import::{ImportOptions, ImportResult, OwnedImport, Units, convert_units, import, import_mesh, import_mesh_owned};

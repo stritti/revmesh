@@ -158,8 +158,8 @@ countersunk ones, stay single holes, not patterns.
 
 | Limit | Value | Set in |
 |---|---|---|
-| Mesh file size | 32 MiB | `MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs` |
-| Recognition, at most | ≈ 335k triangles (≈ 16 MiB of binary STL) | `MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs` |
+| Mesh file size | 64 MiB | `MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs` |
+| Recognition, at most | ≈ 335k triangles (≈ 16 MiB of binary STL; up to 500k are first simplified losslessly) | `MAX_RECOGNITION_TRIANGLES` / `MAX_SIMPLIFY_TRIANGLES` in `crates/revmesh-core/src/import.rs` |
 | Memory | 128 MiB | `runtime.limits.memory_mib` in `plugin/revmesh/plugin.json` |
 | Import deadline | 120 s | `runtime.limits.deadline_ms` in `plugin/revmesh/plugin.json` |
 | Fuel | 10¹¹ | `runtime.limits.fuel` in `plugin/revmesh/plugin.json` |
