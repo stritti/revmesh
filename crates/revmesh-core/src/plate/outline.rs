@@ -10,19 +10,26 @@ use crate::reason::Reason;
 use crate::recognize::{ArcSide, EllipseSpec};
 use std::f64::consts::PI;
 
+/// An outline read as sides: the corners as if they were sharp, one radius per corner (empty
+/// when every corner is sharp), the arc each side is (`None` for a straight side), and the
+/// ellipse when the whole loop is one.
+pub(super) type OutlineShape = (Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>, Option<EllipseSpec>);
+
+/// A rounded corner: its first and last facet corner and its radius.
+type RoundedCorner = (usize, usize, f64);
+
+/// A curved side: from corner, to corner, centre, radius, and whether it sweeps clockwise.
+type CurvedSide = (usize, usize, P2, f64, bool);
+
 /// Reads `outline` (counter-clockwise) as a polygon of sides whose corners are all sharp or all
 /// rounded (each with its own radius), where any side may instead be a circular arc (a curved
 /// side, convex or concave — a concave one sweeps clockwise round its circle and bulges into
 /// the outline). A run all the way round one circle is a round outline, read as two corners
 /// opposite each other on the circle with a semicircular arc side between them either way (a
 /// full circle is two arc sides: the sketch's curves are lines and arcs); a run all the way
-/// round one ellipse is an elliptical outline, read as one `EllipseSpec` with no corners. Returns
-/// the corners as if they were sharp, one radius per corner parallel to them (empty when every
-/// corner is sharp), for each side the arc it is (`None` for a straight side), and the ellipse
-/// when the whole loop is one (`None` otherwise).
-#[allow(clippy::too_many_lines)] // one scan, read best in one piece
-#[allow(clippy::type_complexity)] // corners, radius per corner, arc per side, ellipse
-pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>, Option<EllipseSpec>), Reason> {
+/// round one ellipse is an elliptical outline, read as one `EllipseSpec` with no corners. See
+/// [`OutlineShape`] for what comes back.
+pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Reason> {
     let mut v = merge_collinear(outline);
     let n = v.len();
     if n < 3 {
@@ -32,51 +39,128 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
     // the start of the list.
     let longest = (0..n).max_by(|&a, &b| distance(v[a], v[(a + 1) % n]).total_cmp(&distance(v[b], v[(b + 1) % n]))).unwrap_or(0);
     v.rotate_left((longest + 1) % n);
-    let len = |i: usize| distance(v[i % n], v[(i + 1) % n]);
-    let turns: Vec<f64> = (0..n)
-        .map(|i| {
-            let (a, b, c) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n]);
-            let (u, w) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
-            (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1])
-        })
-        .collect();
-    let turn = |i: usize| turns[i % n];
-    // Facet `j` carries on a run of facets that started with facet `first`: about as long, and
-    // turning the same small way as the run's first turn, at corner `first + 1`.
-    let carries_on = |first: usize, j: usize| {
-        (len(j) - len(first)).abs() <= CARRY_LEN_SHARE * len(first) && turn(j).abs() <= MAX_FACET_TURN && turn(j) * turn(first + 1) > 0.0
+    let ring = Ring::new(v, tol);
+    let arcs = ring.rounded_corners();
+    let mut on_arc = vec![false; n];
+    for &(first, last, _) in &arcs {
+        on_arc[first..=last].iter_mut().for_each(|c| *c = true);
+    }
+    let arc_sides = match ring.curved_sides(&on_arc)? {
+        CurvedSides::Sides(sides) => sides,
+        CurvedSides::Whole(shape) => return Ok(shape),
     };
+    if !arcs.is_empty() && !arc_sides.is_empty() {
+        return Err(Reason::new("reason.outline.rounded_and_arcs"));
+    }
+    ring.corners(&arcs, &arc_sides)
+}
 
-    // A rounded corner is a run of facets of about equal length that each turn a little the
-    // same way, whose corners lie on one circle (fitted to all of them, which averages out the
-    // noise of single-precision files) and which meets the sides on either side tangentially.
-    // It can only start where a side ends, never inside a run, so a long curve is scanned once.
-    let mut arcs: Vec<(usize, usize, f64)> = Vec::new(); // first and last facet corner, radius
-    let mut i = 0;
-    while i + 2 < n {
-        if i > 0 && carries_on(i - 1, i) && turn(i).abs() >= CARRY_TURN_SHARE * turn(i + 1).abs() {
-            i += 1;
-            continue;
+/// What the curved-side scan found: the curved sides of a polygon, or a whole outline that is one
+/// circle or one ellipse.
+enum CurvedSides {
+    Sides(Vec<CurvedSide>),
+    Whole(OutlineShape),
+}
+
+/// The merged, rotated outline with each corner's turn, read by the scans of [`outline_shape`].
+struct Ring {
+    v: Vec<P2>,
+    n: usize,
+    turns: Vec<f64>,
+    tol: f64,
+}
+
+impl Ring {
+    fn new(v: Vec<P2>, tol: f64) -> Self {
+        let n = v.len();
+        let turns: Vec<f64> = (0..n)
+            .map(|i| {
+                let (a, b, c) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n]);
+                let (u, w) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+                (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1])
+            })
+            .collect();
+        Self { v, n, turns, tol }
+    }
+
+    /// Corner `i` (wrapping).
+    fn at(&self, i: usize) -> P2 {
+        self.v[i % self.n]
+    }
+
+    /// The length of facet `i`, from corner `i` to the next (wrapping).
+    fn len(&self, i: usize) -> f64 {
+        distance(self.at(i), self.at(i + 1))
+    }
+
+    /// The signed turn at corner `i` (wrapping).
+    fn turn(&self, i: usize) -> f64 {
+        self.turns[i % self.n]
+    }
+
+    /// Whether every corner in `range` lies on the circle `(centre, r)` within the tolerance.
+    fn on_circle(&self, range: std::ops::RangeInclusive<usize>, centre: P2, r: f64) -> bool {
+        range.map(|k| self.at(k)).all(|p| (distance(p, centre) - r).abs() <= self.tol)
+    }
+
+    /// Facet `j` carries on a run of facets that started with facet `first`: about as long, and
+    /// turning the same small way as the run's first turn, at corner `first + 1`.
+    fn carries_on(&self, first: usize, j: usize) -> bool {
+        (self.len(j) - self.len(first)).abs() <= CARRY_LEN_SHARE * self.len(first)
+            && self.turn(j).abs() <= MAX_FACET_TURN
+            && self.turn(j) * self.turn(first + 1) > 0.0
+    }
+
+    /// The rounded corners. A rounded corner is a run of facets of about equal length that each
+    /// turn a little the same way, whose corners lie on one circle (fitted to all of them, which
+    /// averages out the noise of single-precision files) and which meets the sides on either side
+    /// tangentially. It can only start where a side ends, never inside a run, so a long curve is
+    /// scanned once.
+    fn rounded_corners(&self) -> Vec<RoundedCorner> {
+        let n = self.n;
+        let mut arcs: Vec<RoundedCorner> = Vec::new();
+        let mut i = 0;
+        while i + 2 < n {
+            if i > 0 && self.carries_on(i - 1, i) && self.turn(i).abs() >= CARRY_TURN_SHARE * self.turn(i + 1).abs() {
+                i += 1;
+                continue;
+            }
+            let (found, end, fit) = self.grow_rounded_corner(i);
+            if let Some((last, r)) = found {
+                arcs.push((i, last, r));
+                i = last;
+            } else {
+                i = self.skip_curve(i, end, &fit);
+            }
         }
-        let before = v[(i + n - 1) % n];
+        arcs
+    }
+
+    /// Grows a run from corner `i` facet by facet until it closes as a rounded corner. Returns
+    /// the corner's last facet corner and radius when it does, and in any case how far the run
+    /// got and its circle fit.
+    fn grow_rounded_corner(&self, i: usize) -> (Option<(usize, f64)>, usize, CircleSums) {
+        let (v, n, tol) = (&self.v, self.n, self.tol);
+        let before = self.at(i + n - 1);
         let mut fit = CircleSums::new(v[i]);
         fit.add(v[i]);
         fit.add(v[i + 1]);
-        let mut found = None;
         let mut end = i + 1;
         // Some exporters (SolidCraft among them) start or end an arc with a facet of another
         // length; a facet that turns the same small way and whose far corner keeps the run's
         // first and last corners on one circle carries the run on too.
         let on_fit = |fit: &CircleSums, end: usize| {
-            let same_way = turn(end).abs() <= MAX_FACET_TURN && (end == i + 1 || turn(end) * turn(i + 1) > 0.0) && turn(i + 1) != 0.0;
+            let same_way = self.turn(end).abs() <= MAX_FACET_TURN
+                && (end == i + 1 || self.turn(end) * self.turn(i + 1) > 0.0)
+                && self.turn(i + 1) != 0.0;
             same_way && {
                 let mut with = fit.clone();
-                with.add(v[(end + 1) % n]);
+                with.add(self.at(end + 1));
                 with.circle()
-                    .is_some_and(|(centre, r)| [v[i], v[end], v[(end + 1) % n]].iter().all(|p| (distance(*p, centre) - r).abs() <= tol))
+                    .is_some_and(|(centre, r)| [v[i], v[end], self.at(end + 1)].iter().all(|p| (distance(*p, centre) - r).abs() <= tol))
             }
         };
-        while end + 1 < n && (carries_on(i, end) || on_fit(&fit, end)) {
+        while end + 1 < n && (self.carries_on(i, end) || on_fit(&fit, end)) {
             end += 1;
             fit.add(v[end]);
             let Some((centre, r)) = fit.circle() else { continue };
@@ -88,240 +172,244 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
             let touches = |a: P2, b: P2| (line_distance(centre, a, b) - r).abs() <= tol;
             // A rounded corner's sides meet at the corner and its arc spans less than a
             // semicircle; a longer tangent run (a slot-shaped end, say) is an arc side, left
-            // to the gentle-run scan below.
+            // to the gentle-run scan.
             let (ca, cb) = ([v[i][0] - centre[0], v[i][1] - centre[1]], [v[end][0] - centre[0], v[end][1] - centre[1]]);
             let angle = (cb[1].atan2(cb[0]) - ca[1].atan2(ca[0])).rem_euclid(2.0 * PI);
             let span = angle.min(2.0 * PI - angle);
+            let after = self.at(end + 1);
             if span < PI - 1e-6
-                && intersect(before, v[i], v[end], v[(end + 1) % n]).is_some()
-                && tangent(before, v[i], centre, len(i + n - 1) / (2.0 * r))
-                && tangent(v[(end + 1) % n], v[end], centre, len(end) / (2.0 * r))
+                && intersect(before, v[i], v[end], after).is_some()
+                && tangent(before, v[i], centre, self.len(i + n - 1) / (2.0 * r))
+                && tangent(after, v[end], centre, self.len(end) / (2.0 * r))
                 && touches(before, v[i])
-                && touches(v[end], v[(end + 1) % n])
-                && v[i..=end].iter().all(|p| (distance(*p, centre) - r).abs() <= tol)
+                && touches(v[end], after)
+                && self.on_circle(i..=end, centre, r)
             {
-                found = Some((end, r));
-                break;
+                return (Some((end, r)), end, fit);
             }
         }
-        if let Some((last, r)) = found {
-            arcs.push((i, last, r));
-            i = last;
-        } else {
-            // A run of three or more facets on one circle that met no tangent side is a curve
-            // (or a round outline), not scanned again from inside it, so a long curve is scanned
-            // once however uneven its facets. An arc can only start inside the run where a side
-            // meets the circle tangentially: the scan goes on at the first such corner, or after
-            // the run when it has none.
-            let on_one_circle = |(centre, r): (P2, f64)| v[i..=end].iter().all(|p| (distance(*p, centre) - r).abs() <= tol);
-            // A curve's facets are of a size; a long straight side and the first facets of a
-            // small round also fit one (huge) circle within the tolerance, and must not be
-            // skipped.
-            let (short, long) = (i..end).map(len).fold((f64::INFINITY, 0.0_f64), |(lo, hi), l| (lo.min(l), hi.max(l)));
-            i = match fit.circle() {
-                Some((centre, r)) if end > i + 2 && long <= CURVE_LEN_SPREAD * short && on_one_circle((centre, r)) => {
-                    (i + 1..end).find(|&j| tangent(v[j - 1], v[j], centre, len(j - 1) / (2.0 * r))).unwrap_or(end)
-                }
-                _ => i + 1,
-            };
-        }
-    }
-    let mut on_arc = vec![false; n];
-    for &(first, last, _) in &arcs {
-        on_arc[first..=last].iter_mut().for_each(|c| *c = true);
+        (None, end, fit)
     }
 
-    // A curved side is a run of at least three gentle facets — none part of a rounded corner,
-    // the corners at each facet's ends turning a little the same way — whose corners lie on one
-    // circle: an arc side from the run's first corner to its last. A run all the way round one
-    // circle is a round outline (read below as two corners and two semicircle arc sides); a
-    // gentle run on no circle is a non-circular curve and is refused.
-    // Length only decides whether a run carries on: a curve's first facet may follow a much
-    // longer straight side.
-    // A facet curves when a corner at either of its ends turns gently: a run may start right
-    // after a sharp junction and end right before one (an arc joined to a slanted side at more
-    // than MAX_CURVE_TURN, or closing onto a reflex corner, still spans all its facets).
-    // Whether the run really is one circle is the fit below; its lengths carry it on.
-    let curving =
-        |j: usize| !on_arc[j % n] && !on_arc[(j + 1) % n] && (turn(j).abs() <= MAX_CURVE_TURN || turn((j + 1) % n).abs() <= MAX_CURVE_TURN);
-    let carries_curve = |from: usize, to: usize| {
-        carries_on(from, to) || (len(to) <= GENTLE_LEN_SPREAD * len(from) && len(from) <= GENTLE_LEN_SPREAD * len(to))
-    };
-    let mut arc_sides: Vec<(usize, usize, P2, f64, bool)> = Vec::new(); // from corner, to corner, centre, radius, clockwise
-    let mut scanned = 0;
-    let mut j = 0;
-    while scanned < n {
-        if !curving(j) {
-            j = (j + 1) % n;
-            scanned += 1;
-            continue;
-        }
-        let first = j;
-        let mut steps = 1;
-        let mut run_dir = 0.0_f64;
-        // The run never crosses a sharp corner — two circular sides meeting there are fitted
-        // independently (the length-only carry would otherwise join them into one run whose
-        // single-circle fit fails) — and never reverses its turn: a zigzag of alternating
-        // gentle turns is straight sides, not a circular run, and fitting it would fail and
-        // reject a polygon the parent commit returned.
-        while steps < n {
-            let t = turn((first + steps) % n);
-            if t.abs() > MAX_CURVE_TURN || !curving((first + steps) % n) || !carries_curve(first + steps - 1, first + steps) {
-                break;
+    /// Where the rounded-corner scan goes on after a run from `i` to `end` that closed no corner.
+    /// A run of three or more facets on one circle that met no tangent side is a curve (or a round
+    /// outline), not scanned again from inside it, so a long curve is scanned once however uneven
+    /// its facets. An arc can only start inside the run where a side meets the circle
+    /// tangentially: the scan goes on at the first such corner, or after the run when it has none.
+    fn skip_curve(&self, i: usize, end: usize, fit: &CircleSums) -> usize {
+        // A curve's facets are of a size; a long straight side and the first facets of a small
+        // round also fit one (huge) circle within the tolerance, and must not be skipped.
+        let (short, long) = (i..end).map(|k| self.len(k)).fold((f64::INFINITY, 0.0_f64), |(lo, hi), l| (lo.min(l), hi.max(l)));
+        match fit.circle() {
+            Some((centre, r)) if end > i + 2 && long <= CURVE_LEN_SPREAD * short && self.on_circle(i..=end, centre, r) => {
+                (i + 1..end).find(|&j| tangent(self.v[j - 1], self.v[j], centre, self.len(j - 1) / (2.0 * r))).unwrap_or(end)
             }
-            if t.abs() > 1e-12 {
-                if run_dir == 0.0 {
-                    run_dir = t.signum();
-                } else if t.is_sign_positive() != run_dir.is_sign_positive() {
+            _ => i + 1,
+        }
+    }
+
+    /// The curved sides. A curved side is a run of at least three gentle facets — none part of a
+    /// rounded corner (`on_arc`), the corners at each facet's ends turning a little the same way —
+    /// whose corners lie on one circle: an arc side from the run's first corner to its last. A run
+    /// all the way round one circle is a round outline (read as two corners and two semicircle arc
+    /// sides); a gentle run on no circle is a non-circular curve and is refused.
+    fn curved_sides(&self, on_arc: &[bool]) -> Result<CurvedSides, Reason> {
+        let n = self.n;
+        // Length only decides whether a run carries on: a curve's first facet may follow a much
+        // longer straight side.
+        // A facet curves when a corner at either of its ends turns gently: a run may start right
+        // after a sharp junction and end right before one (an arc joined to a slanted side at more
+        // than MAX_CURVE_TURN, or closing onto a reflex corner, still spans all its facets).
+        // Whether the run really is one circle is the fit; its lengths carry it on.
+        let curving = |j: usize| {
+            !on_arc[j % n]
+                && !on_arc[(j + 1) % n]
+                && (self.turn(j).abs() <= MAX_CURVE_TURN || self.turn((j + 1) % n).abs() <= MAX_CURVE_TURN)
+        };
+        let carries_curve = |from: usize, to: usize| {
+            self.carries_on(from, to)
+                || (self.len(to) <= GENTLE_LEN_SPREAD * self.len(from) && self.len(from) <= GENTLE_LEN_SPREAD * self.len(to))
+        };
+        let mut arc_sides: Vec<CurvedSide> = Vec::new();
+        let mut scanned = 0;
+        let mut j = 0;
+        while scanned < n {
+            if !curving(j) {
+                j = (j + 1) % n;
+                scanned += 1;
+                continue;
+            }
+            let first = j;
+            let mut steps = 1;
+            let mut run_dir = 0.0_f64;
+            // The run never crosses a sharp corner — two circular sides meeting there are fitted
+            // independently (the length-only carry would otherwise join them into one run whose
+            // single-circle fit fails) — and never reverses its turn: a zigzag of alternating
+            // gentle turns is straight sides, not a circular run, and fitting it would fail and
+            // reject a polygon the parent commit returned.
+            while steps < n {
+                let t = self.turn((first + steps) % n);
+                if t.abs() > MAX_CURVE_TURN || !curving((first + steps) % n) || !carries_curve(first + steps - 1, first + steps) {
                     break;
                 }
-            }
-            steps += 1;
-        }
-        if steps >= 3 {
-            // Adjoining straight sides pass `curving` at a gentle junction when they are about as
-            // long as the arc's facets, but their far corners lie off the circle: trim the run to
-            // the corners that really lie on it, fitting again after each trim.
-            let mut lo = first;
-            let mut hi = first + steps; // the run's corners are v[lo..=hi]
-            let fitted = loop {
-                let w: Vec<P2> = (lo..=hi).map(|k| v[k % n]).collect();
-                let (short, long) =
-                    (lo..hi).map(|k| distance(v[k % n], v[(k + 1) % n])).fold((f64::INFINITY, 0.0_f64), |(a, b), l| (a.min(l), b.max(l)));
-                let Some((centre, r)) = fit_circle(&w) else {
-                    break None;
-                };
-                if long <= CURVE_LEN_SPREAD * short && w.iter().all(|p| (distance(*p, centre) - r).abs() <= tol) {
-                    break Some((centre, r));
-                }
-                // Trim an adjoining straight side: its far corner is a real polygon corner (a sharp
-                // turn there) and lies off the circle. A gently turning off-circle end is part of a
-                // non-circular curve, not a side: leave the fit failed instead of trimming into it.
-                let res = |k: usize| (distance(v[k % n], centre) - r).abs();
-                let removable = |k: usize| res(k) > tol && turn(k).abs() > MAX_CURVE_TURN;
-                if removable(lo) && (!removable(hi) || res(lo) >= res(hi)) {
-                    lo += 1;
-                } else if removable(hi) {
-                    hi -= 1;
-                } else {
-                    break None;
-                }
-                if hi - lo < 3 {
-                    break None;
-                }
-            };
-            let Some((centre, r)) = fitted else {
-                // A short gentle run that fits no circle is a polygonal run, not a curve: its
-                // sides stay straight edges instead of refusing the outline. A run all the way
-                // round that fits no circle may still be one ellipse (fitted to all its corners
-                // and accepted only when every one lies on it within the tolerance). Any other
-                // longer run is a non-circular curve and refused.
-                if steps <= SHORT_POLYGONAL_RUN {
-                    j = (first + steps) % n;
-                    scanned += steps;
-                    continue;
-                }
-                if steps == n
-                    && let Some(e) = fit_ellipse(&(first..first + steps).map(|k| v[k % n]).collect::<Vec<P2>>(), tol)
-                {
-                    return Ok((Vec::new(), Vec::new(), Vec::new(), Some(e)));
-                }
-                return Err(Reason::new("reason.outline.curved_side"));
-            };
-            let span = hi - lo;
-            // The signed sweep around the fitted circle: positive for a convex (counter-clockwise)
-            // arc side of a counter-clockwise outline, negative for a concave one (a notch). Both
-            // are arc sides; a concave one is emitted with its sweep direction (`cw`), and the
-            // sketch's counter-clockwise arcs carry it by running from the side's far corner back
-            // to its near one (see `polygon_sketch_arcs`).
-            let sweep: f64 = (lo..hi)
-                .map(|k| {
-                    let (p, q) = (v[k % n], v[(k + 1) % n]);
-                    let (u, w) = ([p[0] - centre[0], p[1] - centre[1]], [q[0] - centre[0], q[1] - centre[1]]);
-                    (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1])
-                })
-                .sum();
-            let cw = sweep < 0.0;
-            if sweep >= 2.0 * PI - 1e-6 || span == n && sweep > 0.0 {
-                // A run all the way round one circle is a round outline: two corners, nearly
-                // opposite on the fitted circle — the run's first corner and the run corner
-                // farthest from it, which the circle's fit already places near its antipode, so
-                // one linear scan finds it — with a semicircular arc side from the first to the
-                // second and one back. The sketch's curves are lines and arcs, so a full circle
-                // is written as the two arcs.
-                let first = v[lo % n];
-                let mut best = (lo + 1, 0.0);
-                for (k, p) in (lo + 1..=hi).map(|k| (k, v[k % n])) {
-                    let d = distance(first, p);
-                    if d > best.1 {
-                        best = (k, d);
+                if t.abs() > 1e-12 {
+                    if run_dir == 0.0 {
+                        run_dir = t.signum();
+                    } else if t.is_sign_positive() != run_dir.is_sign_positive() {
+                        break;
                     }
                 }
-                let (mut a, mut b) = (lo, best.0);
-                if (b + n - a) % n > n / 2 {
-                    std::mem::swap(&mut a, &mut b);
-                }
-                let arc = ArcSide { centre, r, cw: false };
-                return Ok((vec![v[a % n], v[b % n]], Vec::new(), vec![Some(arc), Some(arc)], None));
+                steps += 1;
             }
-            arc_sides.push((lo % n, hi % n, centre, r, cw));
+            if steps >= 3 {
+                let Some((lo, hi, centre, r)) = self.fit_run(first, first + steps) else {
+                    // A short gentle run that fits no circle is a polygonal run, not a curve: its
+                    // sides stay straight edges instead of refusing the outline. A run all the way
+                    // round that fits no circle may still be one ellipse (fitted to all its corners
+                    // and accepted only when every one lies on it within the tolerance). Any other
+                    // longer run is a non-circular curve and refused.
+                    if steps <= SHORT_POLYGONAL_RUN {
+                        j = (first + steps) % n;
+                        scanned += steps;
+                        continue;
+                    }
+                    if steps == n
+                        && let Some(e) = fit_ellipse(&(first..first + steps).map(|k| self.at(k)).collect::<Vec<P2>>(), self.tol)
+                    {
+                        return Ok(CurvedSides::Whole((Vec::new(), Vec::new(), Vec::new(), Some(e))));
+                    }
+                    return Err(Reason::new("reason.outline.curved_side"));
+                };
+                // The signed sweep around the fitted circle: positive for a convex (counter-clockwise)
+                // arc side of a counter-clockwise outline, negative for a concave one (a notch). Both
+                // are arc sides; a concave one is emitted with its sweep direction (`cw`), and the
+                // sketch's counter-clockwise arcs carry it by running from the side's far corner back
+                // to its near one (see `polygon_sketch_arcs`).
+                let sweep: f64 = (lo..hi)
+                    .map(|k| {
+                        let (p, q) = (self.at(k), self.at(k + 1));
+                        let (u, w) = ([p[0] - centre[0], p[1] - centre[1]], [q[0] - centre[0], q[1] - centre[1]]);
+                        (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1])
+                    })
+                    .sum();
+                if sweep >= 2.0 * PI - 1e-6 || hi - lo == n && sweep > 0.0 {
+                    return Ok(CurvedSides::Whole(self.round_outline(lo, hi, centre, r)));
+                }
+                arc_sides.push((lo % n, hi % n, centre, r, sweep < 0.0));
+            }
+            j = (first + steps) % n;
+            scanned += steps;
         }
-        j = (first + steps) % n;
-        scanned += steps;
-    }
-    if !arcs.is_empty() && !arc_sides.is_empty() {
-        return Err(Reason::new("reason.outline.rounded_and_arcs"));
+        Ok(CurvedSides::Sides(arc_sides))
     }
 
-    // A corner strictly inside an arc side's run is not a corner; a rounded corner becomes the
-    // point where its two sides meet; sharp corners stay.
-    let inside_arc_side = |k: usize| {
-        arc_sides.iter().any(|&(f, t, _, _, _)| {
-            let span = (t + n - f) % n;
-            let d = (k + n - f) % n;
-            span > 1 && d > 0 && d < span
-        })
-    };
-    let mut corners = Vec::new();
-    let mut corner_src = Vec::new();
-    let mut corner_r = Vec::new();
-    let mut k = 0;
-    while k < n {
-        if inside_arc_side(k) {
-            k += 1;
-            continue;
-        }
-        if let Some(&(first, last, r)) = arcs.iter().find(|a| a.0 == k) {
-            let corner =
-                intersect(v[(first + n - 1) % n], v[first], v[last], v[(last + 1) % n]).ok_or(Reason::new("reason.outline.round_end"))?;
-            corners.push(corner);
-            corner_src.push(first);
-            corner_r.push(r);
-            k = last + 1;
-        } else {
-            corners.push(v[k]);
-            corner_src.push(k);
-            corner_r.push(0.0);
-            k += 1;
+    /// Fits one circle to the gentle run of corners `lo..=hi`. Adjoining straight sides pass the
+    /// gentle test at a gentle junction when they are about as long as the arc's facets, but their
+    /// far corners lie off the circle: the run is trimmed to the corners that really lie on it,
+    /// fitting again after each trim. Returns the trimmed run and its circle.
+    fn fit_run(&self, mut lo: usize, mut hi: usize) -> Option<(usize, usize, P2, f64)> {
+        let tol = self.tol;
+        loop {
+            let w: Vec<P2> = (lo..=hi).map(|k| self.at(k)).collect();
+            let (short, long) = (lo..hi).map(|k| self.len(k)).fold((f64::INFINITY, 0.0_f64), |(a, b), l| (a.min(l), b.max(l)));
+            let (centre, r) = fit_circle(&w)?;
+            if long <= CURVE_LEN_SPREAD * short && w.iter().all(|p| (distance(*p, centre) - r).abs() <= tol) {
+                return Some((lo, hi, centre, r));
+            }
+            // Trim an adjoining straight side: its far corner is a real polygon corner (a sharp
+            // turn there) and lies off the circle. A gently turning off-circle end is part of a
+            // non-circular curve, not a side: leave the fit failed instead of trimming into it.
+            let res = |k: usize| (distance(self.at(k), centre) - r).abs();
+            let removable = |k: usize| res(k) > tol && self.turn(k).abs() > MAX_CURVE_TURN;
+            if removable(lo) && (!removable(hi) || res(lo) >= res(hi)) {
+                lo += 1;
+            } else if removable(hi) {
+                hi -= 1;
+            } else {
+                return None;
+            }
+            if hi - lo < 3 {
+                return None;
+            }
         }
     }
-    // Two corners with an arc side between them close a valid outline (a chord and its arc);
-    // fewer corners, or two straight sides, are degenerate.
-    if corners.len() < 2 || corners.len() == 2 && arc_sides.is_empty() {
-        return Err(Reason::new("reason.outline.degenerate"));
+
+    /// A run `lo..=hi` all the way round one circle as a round outline: two corners, nearly
+    /// opposite on the fitted circle — the run's first corner and the run corner farthest from
+    /// it, which the circle's fit already places near its antipode, so one linear scan finds it —
+    /// with a semicircular arc side from the first to the second and one back. The sketch's
+    /// curves are lines and arcs, so a full circle is written as the two arcs.
+    fn round_outline(&self, lo: usize, hi: usize, centre: P2, r: f64) -> OutlineShape {
+        let n = self.n;
+        let first = self.at(lo);
+        let mut best = (lo + 1, 0.0);
+        for (k, p) in (lo + 1..=hi).map(|k| (k, self.at(k))) {
+            let d = distance(first, p);
+            if d > best.1 {
+                best = (k, d);
+            }
+        }
+        let (mut a, mut b) = (lo, best.0);
+        if (b + n - a) % n > n / 2 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let arc = ArcSide { centre, r, cw: false };
+        (vec![self.at(a), self.at(b)], Vec::new(), vec![Some(arc), Some(arc)], None)
     }
-    // The fitted circle goes out as it is: snapping the centre and radius independently here would
-    // move the wall by more than the tolerance on small parts, and the wall check needs the exact
-    // fit. Only the output parameters snap, in `recognition`.
-    let arc_of = |src: usize| arc_sides.iter().find(|(f, _, _, _, _)| *f == src).map(|&(_, _, c, r, cw)| ArcSide { centre: c, r, cw });
-    let side_arcs: Vec<Option<ArcSide>> = corner_src.iter().map(|&src| arc_of(src)).collect();
-    if arcs.is_empty() {
-        return Ok((corners, Vec::new(), side_arcs, None));
+
+    /// The polygon's corners from the rounded corners `arcs` and the curved sides `arc_sides`. A
+    /// corner strictly inside an arc side's run is not a corner; a rounded corner becomes the point
+    /// where its two sides meet; sharp corners stay.
+    fn corners(&self, arcs: &[RoundedCorner], arc_sides: &[CurvedSide]) -> Result<OutlineShape, Reason> {
+        let (v, n) = (&self.v, self.n);
+        let inside_arc_side = |k: usize| {
+            arc_sides.iter().any(|&(f, t, _, _, _)| {
+                let span = (t + n - f) % n;
+                let d = (k + n - f) % n;
+                span > 1 && d > 0 && d < span
+            })
+        };
+        let mut corners = Vec::new();
+        let mut corner_src = Vec::new();
+        let mut corner_r = Vec::new();
+        let mut k = 0;
+        while k < n {
+            if inside_arc_side(k) {
+                k += 1;
+                continue;
+            }
+            if let Some(&(first, last, r)) = arcs.iter().find(|a| a.0 == k) {
+                let corner = intersect(self.at(first + n - 1), v[first], v[last], self.at(last + 1))
+                    .ok_or(Reason::new("reason.outline.round_end"))?;
+                corners.push(corner);
+                corner_src.push(first);
+                corner_r.push(r);
+                k = last + 1;
+            } else {
+                corners.push(v[k]);
+                corner_src.push(k);
+                corner_r.push(0.0);
+                k += 1;
+            }
+        }
+        // Two corners with an arc side between them close a valid outline (a chord and its arc);
+        // fewer corners, or two straight sides, are degenerate.
+        if corners.len() < 2 || corners.len() == 2 && arc_sides.is_empty() {
+            return Err(Reason::new("reason.outline.degenerate"));
+        }
+        // The fitted circle goes out as it is: snapping the centre and radius independently here
+        // would move the wall by more than the tolerance on small parts, and the wall check needs
+        // the exact fit. Only the output parameters snap, in `recognition`.
+        let arc_of = |src: usize| arc_sides.iter().find(|(f, _, _, _, _)| *f == src).map(|&(_, _, c, r, cw)| ArcSide { centre: c, r, cw });
+        let side_arcs: Vec<Option<ArcSide>> = corner_src.iter().map(|&src| arc_of(src)).collect();
+        if arcs.is_empty() {
+            return Ok((corners, Vec::new(), side_arcs, None));
+        }
+        if arcs.len() != corners.len() {
+            return Err(Reason::new("reason.outline.mixed_corners"));
+        }
+        Ok((corners, corner_r, side_arcs, None))
     }
-    if arcs.len() != corners.len() {
-        return Err(Reason::new("reason.outline.mixed_corners"));
-    }
-    Ok((corners, corner_r, side_arcs, None))
 }
 
 /// Running sums for a least-squares circle (Kåsa's algebraic fit) through points added one at a
