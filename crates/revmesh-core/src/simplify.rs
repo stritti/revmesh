@@ -80,16 +80,45 @@ fn q(v: f64) -> i64 {
 
 /// Stars larger than this are not ear-clipped (that is quadratic in the star size, and a fan's
 /// centre can have hundreds of thousands of facets); above it only a convex link is fanned.
-const MAX_EAR_CLIP_STAR: usize = 256;
+const MAX_EAR_CLIP_STAR: usize = 64;
 
 /// A plane whose welded corner count exceeds this is passed through unsimplified: building its
 /// weld map, coordinates and adjacency would allocate more than the sandbox budget allows next to
 /// the mesh and the sorted buckets (a plane of disjoint facets welds three corners per facet).
 const MAX_PLANE_VERTS: usize = 300_000;
 
-/// Total incident-facet entries the removal loop may scan before it stops with a partial (still
-/// lossless) result — a hard bound on the work, whatever the mesh's shape.
-const MAX_STAR_SCANS: u64 = 100_000_000;
+/// Total work units (incident-facet scans plus ear-clip O(k²) charges) the removal loop may
+/// spend before it stops with a partial (still lossless) result — a hard bound well under the
+/// sandbox's 10¹¹ fuel budget, whatever the mesh's shape.
+const MAX_STAR_SCANS: u64 = 2_000_000_000;
+
+/// Hard bound on the facet records one plane may hold while simplifying (16 bytes each, so this
+/// is ≈ 24 MiB): past it the removal loop stops and keeps the partial result.
+const MAX_LOCAL_FACETS: usize = 1_500_000;
+
+/// Rebuilds `local`, `dead` and `star_of` without the dead facets, remapping facet indices, so
+/// removal replacements do not accumulate on top of the dead records.
+fn compact(local: &mut Vec<Facet>, dead: &mut Vec<bool>, star_of: &mut Vec<Vec<u32>>) {
+    let mut remap = vec![0u32; local.len()];
+    let mut new_local: Vec<Facet> = Vec::with_capacity(local.len() - dead.iter().filter(|d| **d).count());
+    for (old, facet) in local.iter().enumerate() {
+        if !dead[old] {
+            remap[old] = new_local.len() as u32;
+            new_local.push(Facet { face: facet.face, orig: facet.orig });
+        }
+    }
+    let mut new_star = vec![Vec::new(); star_of.len()];
+    for (old, facet) in local.iter().enumerate() {
+        if !dead[old] {
+            for &corner in &facet.face {
+                new_star[corner as usize].push(remap[old]);
+            }
+        }
+    }
+    *local = new_local;
+    *dead = vec![false; local.len()];
+    *star_of = new_star;
+}
 
 /// The 2D cross product (signed area twice) of `a`, `b`, `c`.
 fn cross2(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
@@ -175,6 +204,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
     let mut work: VecDeque<u32> = (0..verts.len() as u32).collect();
     let mut scans_left = MAX_STAR_SCANS;
     let mut removed = 0usize;
+    let mut dead_count = 0usize;
 
     while *alive > target && scans_left > 0 {
         let Some(w) = work.pop_front() else { break };
@@ -254,19 +284,22 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             ring.reverse();
         }
         let mut fan: Vec<[u32; 3]> = Vec::with_capacity(k - 2);
+        // Ear-clipping is quadratic in the star size, and cascading removals grow a vertex's link
+        // (the hole around it) — a link larger than MAX_EAR_CLIP_STAR is therefore re-triangulated
+        // in linear time only when it is convex, as a fan from one corner (a triangle fan's centre
+        // with hundreds of thousands of rim facets would otherwise burn the fuel budget). All
+        // work is charged to the budget, which stops the loop on pathological shapes.
+        let convex = (0..k).all(|i| cross2(p2[ring[(i + k - 1) % k] as usize], p2[ring[i] as usize], p2[ring[(i + 1) % k] as usize]) > 0.0);
+        if k > MAX_EAR_CLIP_STAR && !convex {
+            continue; // a big non-convex link would cost O(k²): keep the vertex
+        }
         if k > MAX_EAR_CLIP_STAR {
-            // Ear-clipping is quadratic in the star size — a triangle fan's centre with hundreds
-            // of thousands of rim facets would burn the sandbox's fuel budget. Only a convex
-            // link can be re-triangulated in linear time, as a fan from one corner.
-            let convex =
-                (0..k).all(|i| cross2(p2[ring[(i + k - 1) % k] as usize], p2[ring[i] as usize], p2[ring[(i + 1) % k] as usize]) > 0.0);
-            if !convex {
-                continue; // high-valence and not convex: keep the vertex
-            }
+            scans_left = scans_left.saturating_sub(k as u64);
             for i in 1..k - 1 {
                 fan.push([ring[0], ring[i], ring[i + 1]]);
             }
         } else {
+            scans_left = scans_left.saturating_sub((k * k) as u64); // ear-clipping costs O(k²)
             let mut clipped = true;
             while ring.len() > 3 {
                 let m = ring.len();
@@ -319,6 +352,17 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             }
         }
         removed += 1;
+        dead_count += k;
+        // Dead facet records and their fan replacements would accumulate without bound on a
+        // densely tessellated face (review finding: 8.7M records, ~357 MiB on a 493k-facet box).
+        // Compact the topology once half of it is dead, and stop outright at the hard budget.
+        if dead_count * 2 > local.len() {
+            compact(&mut local, &mut dead, &mut star_of);
+            dead_count = 0;
+        }
+        if local.len() > MAX_LOCAL_FACETS {
+            break; // storage budget exhausted: keep the partial, still lossless result
+        }
     }
 
     let mut out: Vec<Triangle> = Vec::with_capacity(local.len() - dead.iter().filter(|d| **d).count());
@@ -551,6 +595,22 @@ pub(crate) mod tests {
         let simple = simplify_lossless(mesh.clone(), 12);
         assert_eq!(simple.triangles.len(), 16 * 60 - 4, "{}", simple.triangles.len());
         assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
+        assert_closed(&simple);
+    }
+
+    #[test]
+    fn dead_and_replacement_facets_do_not_accumulate() {
+        // The review's reproduction: a 350×350 grid box (492,800 facets, one plane holding 245k of
+        // them) accumulated 8.7M facet records (~357 MiB) before. With periodic compaction the
+        // topology stays bounded and the box still collapses to its boundary rings.
+        let mesh = grid_box(350, 60.0, 40.0, 6.0);
+        assert_eq!(mesh.triangles.len(), 492_800);
+        let simple = simplify_lossless(mesh.clone(), 12);
+        // The point of the merge is crossing the recognition gate, losslessly — not a minimal
+        // triangulation (a few non-convex cascade links may keep their vertex).
+        assert!(simple.triangles.len() <= crate::import::MAX_RECOGNITION_TRIANGLES, "{}", simple.triangles.len());
+        assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
+        assert_eq!(simple.bounds(), mesh.bounds());
         assert_closed(&simple);
     }
 }

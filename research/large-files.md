@@ -92,10 +92,16 @@ roadmap 7.6).
   110k disjoint triangles in one plane come back unchanged.
 - **Bounded removal-loop work.** The worklist dedupes pending vertices, each scanned star is
   compacted (dead entries pruned) so requeued vertices never rescan stale history, and
-  `MAX_STAR_SCANS` (100M incident-facet entries) caps the total; on exhaustion the loop stops
-  with a partial — still lossless — result (reviewer repro: ~10.75 billion entry checks on a
-  463k-triangle mesh). Regression test: 60×60 grid box collapses to its boundary rings in well
-  under a second.
+  `MAX_STAR_SCANS` (2×10⁹ work units: incident-facet scans plus ear-clip O(k²) charges — well
+  under the 10¹¹ fuel budget) caps the total; on exhaustion the loop stops with a partial —
+  still lossless — result (reviewer repro: ~10.75 billion entry checks on a 463k-triangle mesh).
+- **Bounded facet storage.** Dead facet records and their fan replacements no longer accumulate:
+  once half of a plane's facet table is dead it is compacted (rebuilt without the dead records,
+  indices remapped), with `MAX_LOCAL_FACETS` as a hard stop (reviewer repro: 8.7M records,
+  ~357 MiB on a 493k-facet box). Links grown by cascading removals are fanned in O(k) when
+  convex, skipped when a big link is non-convex, and ear-clipped only up to `MAX_EAR_CLIP_STAR`
+  (64) facets — regression test: the reviewer's 350×350 grid box (492,800 facets) crosses the
+  recognition gate losslessly in seconds.
 
 ## Verification
 
