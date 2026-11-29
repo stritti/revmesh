@@ -129,104 +129,40 @@ struct Facet {
     orig: u32,
 }
 
+/// One plane's welded topology while it is simplified.
+struct Plane {
+    /// Local id → 3D corner.
+    verts: Vec<Vec3>,
+    /// Local id → 2D projection in the plane's (u, v) basis.
+    p2: Vec<[f64; 2]>,
+    /// The facets taking part in the removal, originals first, then the fans that replace stars.
+    local: Vec<Facet>,
+    /// Local id whose weld cell holds distinct coordinates.
+    ambiguous: Vec<bool>,
+    /// Local id that no removal may use.
+    locked: Vec<bool>,
+    /// Mesh triangles that welded to fewer than three corners and pass through unchanged.
+    passthrough: HashSet<u32>,
+    /// Vertex → incident facets (dead ones are filtered when read).
+    star_of: Vec<Vec<u32>>,
+    dead: Vec<bool>,
+}
+
 /// Simplifies one plane's facets: removes every vertex whose link within this plane is a single
 /// cycle — those are exactly the vertices an exporter added inside a flat region — and
 /// re-triangulates each removed star as an ear-clipped fan of the same planar polygon, so the
 /// covered surface is identical. Appends the plane's output facets (surviving originals, then the
 /// new fans) to `out` — directly, without an intermediate buffer — and returns how many vertices
 /// were removed. `alive` is the mesh-wide count of living triangles and stops the work at `target`.
-#[allow(clippy::too_many_lines, clippy::many_single_char_names)] // points a, b, c and axes u, v, n, as in the geometry
 fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, target: usize, out: &mut Vec<Triangle>) -> usize {
-    // A 2D basis of the plane, from its first facet (which is non-degenerate).
-    let [a0, b0, c0] = mesh.triangles[tris[0] as usize];
-    let n = cross(sub(b0, a0), sub(c0, a0));
-    let n = n.map(|v| v / length(n));
-    let u = sub(b0, a0).map(|v| v / length(sub(b0, a0)));
-    let v = cross(n, u);
-
-    // Weld the plane's corners on the weld grid: quantised 2D key → local id.
-    let mut ids: HashMap<(i64, i64), u32> = HashMap::new();
-    let mut verts: Vec<Vec3> = Vec::new(); // local id → 3D corner
-    let mut p2: Vec<[f64; 2]> = Vec::new(); // local id → 2D projection
-    let mut local: Vec<Facet> = Vec::with_capacity(tris.len());
-    let mut passthrough: Vec<(u32, [u32; 3])> = Vec::new(); // facets that weld to fewer than 3 corners
-    let mut ambiguous: Vec<bool> = Vec::new(); // local id whose cell holds distinct coordinates
-    for &ti in tris {
-        let tri = mesh.triangles[ti as usize];
-        let mut face = [0u32; 3];
-        for (k, point) in tri.iter().enumerate() {
-            let d = sub(*point, a0);
-            let xy = [dot(d, u), dot(d, v)];
-            let key = ((xy[0] / grid).round() as i64, (xy[1] / grid).round() as i64);
-            face[k] = match ids.entry(key) {
-                Entry::Occupied(e) => {
-                    let id = *e.get();
-                    // A cell holding two distinct coordinates keeps one representative: a removal
-                    // around it would emit replacement facets with that representative while
-                    // surviving facets keep their own coordinate, cracking the closed mesh.
-                    if verts[id as usize].iter().zip(point.iter()).any(|(a, b)| a.to_bits() != b.to_bits()) {
-                        ambiguous[id as usize] = true;
-                    }
-                    id
-                }
-                Entry::Vacant(e) => {
-                    let id = verts.len() as u32;
-                    verts.push(*point);
-                    p2.push(xy);
-                    ambiguous.push(false);
-                    e.insert(id);
-                    id
-                }
-            };
-        }
-        if face[0] == face[1] || face[1] == face[2] || face[2] == face[0] {
-            passthrough.push((ti, face));
-        } else {
-            local.push(Facet { face, orig: ti });
-        }
-        // Bound the per-plane topology: a plane holding hundreds of thousands of disjoint facets
-        // would allocate more weld map, coordinate and adjacency entries than the sandbox budget
-        // allows next to the mesh and the buckets — release the partial topology first, then pass
-        // such a plane through unsimplified, straight into the outer output.
-        if verts.len() > MAX_PLANE_VERTS {
-            drop(ids);
-            drop(verts);
-            drop(p2);
-            drop(local);
-            drop(passthrough);
-            drop(ambiguous);
-            out.extend(tris.iter().map(|&ti| mesh.triangles[ti as usize]));
-            return 0;
-        }
-    }
-    // A facet that welded away a corner is kept as it is and excluded from the adjacency; its
-    // corners must not be removed either, or the re-triangulation would run across the retained
-    // sliver and break the topology. A weld cell combining distinct coordinates is locked the
-    // same way: no removal may use its representative.
-    let mut locked = vec![false; verts.len()];
-    for (i, &cell) in ambiguous.iter().enumerate() {
-        locked[i] = cell;
-    }
-    let passthrough: HashSet<u32> = passthrough
-        .iter()
-        .map(|&(ti, face)| {
-            for &corner in &face {
-                locked[corner as usize] = true;
-            }
-            ti
-        })
-        .collect();
-
-    // Vertex → incident facets (dead ones are filtered when read).
-    let mut star_of: Vec<Vec<u32>> = vec![Vec::new(); verts.len()];
-    for (ti, facet) in local.iter().enumerate() {
-        for &corner in &facet.face {
-            star_of[corner as usize].push(ti as u32);
-        }
-    }
-    let mut dead = vec![false; local.len()];
-    let mut queued = vec![true; verts.len()];
-    let mut work: VecDeque<u32> = (0..verts.len() as u32).collect();
+    let Some(mut plane) = Plane::weld(mesh, tris, grid) else {
+        // Too many corners for the sandbox budget: the plane passes through unsimplified.
+        out.extend(tris.iter().map(|&ti| mesh.triangles[ti as usize]));
+        return 0;
+    };
+    let verts = plane.verts.len();
+    let mut queued = vec![true; verts];
+    let mut work: VecDeque<u32> = (0..verts as u32).collect();
     let mut scans_left = MAX_STAR_SCANS;
     let mut removed = 0usize;
     let mut dead_count = 0usize;
@@ -234,24 +170,140 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
     while *alive > target && scans_left > 0 {
         let Some(w) = work.pop_front() else { break };
         queued[w as usize] = false;
-        if locked[w as usize] {
+        if plane.locked[w as usize] {
             continue;
         }
-        let star: Vec<u32> = star_of[w as usize].iter().copied().filter(|&ti| !dead[ti as usize]).collect();
+        let star: Vec<u32> = plane.star_of[w as usize].iter().copied().filter(|&ti| !plane.dead[ti as usize]).collect();
         // Count the scan and prune the dead entries, so a requeued vertex never rescans the whole
         // history of its removed stars; each entry is also queued at most once at a time.
         scans_left = scans_left.saturating_sub(star.len() as u64);
-        star_of[w as usize].clone_from(&star);
+        plane.star_of[w as usize].clone_from(&star);
         let k = star.len();
         if k < 3 {
             continue;
         }
-        // The link of w: the opposite edge of every star facet. A removable vertex's link is one
-        // cycle — k distinct edges over k link vertices, each of degree 2. A boundary vertex of
-        // the plane's region has a path link; a non-manifold one a repeated edge.
+        let Some(cycle) = plane.link_cycle(w, &star, &mut scans_left) else { continue };
+        let Some(fan) = plane.triangulate_link(&cycle, &mut scans_left) else { continue };
+        plane.replace_star(&star, &fan);
+        *alive -= 2; // a star of k facets is replaced by k − 2
+        for &corner in &cycle {
+            if !queued[corner as usize] && !plane.locked[corner as usize] {
+                queued[corner as usize] = true;
+                work.push_back(corner);
+            }
+        }
+        removed += 1;
+        dead_count += k;
+        // Dead facet records and their fan replacements would accumulate without bound on a
+        // densely tessellated face (review finding: 8.7M records, ~357 MiB on a 493k-facet box).
+        // Compact the topology once half of it is dead, and stop outright at the hard budget.
+        if dead_count * 2 > plane.local.len() {
+            compact(&mut plane.local, &mut plane.dead, &mut plane.star_of);
+            dead_count = 0;
+        }
+        if plane.local.len() > MAX_LOCAL_FACETS {
+            break; // storage budget exhausted: keep the partial, still lossless result
+        }
+    }
+    plane.emit(mesh, tris, out);
+    removed
+}
+
+impl Plane {
+    /// Welds the plane's corners on the weld grid and builds its adjacency, or returns `None`
+    /// when the plane has more corners than [`MAX_PLANE_VERTS`] (the partial topology is released
+    /// before returning, so the caller can pass the plane through within the sandbox budget).
+    #[allow(clippy::many_single_char_names)] // points a, b, c and axes u, v, n, as in the geometry
+    fn weld(mesh: &Mesh, tris: &[u32], grid: f64) -> Option<Self> {
+        // A 2D basis of the plane, from its first facet (which is non-degenerate).
+        let [a0, b0, c0] = mesh.triangles[tris[0] as usize];
+        let n = cross(sub(b0, a0), sub(c0, a0));
+        let n = n.map(|v| v / length(n));
+        let u = sub(b0, a0).map(|v| v / length(sub(b0, a0)));
+        let v = cross(n, u);
+
+        // Quantised 2D key → local id.
+        let mut ids: HashMap<(i64, i64), u32> = HashMap::new();
+        let mut verts: Vec<Vec3> = Vec::new();
+        let mut p2: Vec<[f64; 2]> = Vec::new();
+        let mut local: Vec<Facet> = Vec::with_capacity(tris.len());
+        let mut passthrough: Vec<(u32, [u32; 3])> = Vec::new(); // facets that weld to fewer than 3 corners
+        let mut ambiguous: Vec<bool> = Vec::new();
+        for &ti in tris {
+            let tri = mesh.triangles[ti as usize];
+            let mut face = [0u32; 3];
+            for (k, point) in tri.iter().enumerate() {
+                let d = sub(*point, a0);
+                let xy = [dot(d, u), dot(d, v)];
+                let key = ((xy[0] / grid).round() as i64, (xy[1] / grid).round() as i64);
+                face[k] = match ids.entry(key) {
+                    Entry::Occupied(e) => {
+                        let id = *e.get();
+                        // A cell holding two distinct coordinates keeps one representative: a removal
+                        // around it would emit replacement facets with that representative while
+                        // surviving facets keep their own coordinate, cracking the closed mesh.
+                        if verts[id as usize].iter().zip(point.iter()).any(|(a, b)| a.to_bits() != b.to_bits()) {
+                            ambiguous[id as usize] = true;
+                        }
+                        id
+                    }
+                    Entry::Vacant(e) => {
+                        let id = verts.len() as u32;
+                        verts.push(*point);
+                        p2.push(xy);
+                        ambiguous.push(false);
+                        e.insert(id);
+                        id
+                    }
+                };
+            }
+            if face[0] == face[1] || face[1] == face[2] || face[2] == face[0] {
+                passthrough.push((ti, face));
+            } else {
+                local.push(Facet { face, orig: ti });
+            }
+            // Bound the per-plane topology: a plane holding hundreds of thousands of disjoint facets
+            // would allocate more weld map, coordinate and adjacency entries than the sandbox budget
+            // allows next to the mesh and the buckets — release the partial topology first (it is
+            // dropped on return), then the caller passes such a plane through unsimplified.
+            if verts.len() > MAX_PLANE_VERTS {
+                return None;
+            }
+        }
+        drop(ids);
+        // A facet that welded away a corner is kept as it is and excluded from the adjacency; its
+        // corners must not be removed either, or the re-triangulation would run across the retained
+        // sliver and break the topology. A weld cell combining distinct coordinates is locked the
+        // same way: no removal may use its representative.
+        let mut locked = ambiguous.clone();
+        let passthrough: HashSet<u32> = passthrough
+            .iter()
+            .map(|&(ti, face)| {
+                for &corner in &face {
+                    locked[corner as usize] = true;
+                }
+                ti
+            })
+            .collect();
+        let mut star_of: Vec<Vec<u32>> = vec![Vec::new(); verts.len()];
+        for (ti, facet) in local.iter().enumerate() {
+            for &corner in &facet.face {
+                star_of[corner as usize].push(ti as u32);
+            }
+        }
+        let dead = vec![false; local.len()];
+        Some(Self { verts, p2, local, ambiguous, locked, passthrough, star_of, dead })
+    }
+
+    /// The link of `w` (the opposite edge of every facet of its living `star`) as one cycle of
+    /// link vertices, or `None` when `w` must stay. A removable vertex's link is one cycle — k
+    /// distinct edges over k link vertices, each of degree 2. A boundary vertex of the plane's
+    /// region has a path link; a non-manifold one a repeated edge; a bowtie two cycles.
+    fn link_cycle(&self, w: u32, star: &[u32], scans_left: &mut u64) -> Option<Vec<u32>> {
+        let k = star.len();
         let mut edges: Vec<(u32, u32)> = Vec::with_capacity(k);
-        for &ti in &star {
-            let face = local[ti as usize].face;
+        for &ti in star {
+            let face = self.local[ti as usize].face;
             let (a, b) = if face[0] == w {
                 (face[1], face[2])
             } else if face[1] == w {
@@ -263,33 +315,10 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         }
         edges.sort_unstable();
         if edges.windows(2).any(|pair| pair[0] == pair[1]) {
-            continue;
+            return None;
         }
-        // A link vertex whose weld cell combines distinct coordinates must not appear in a
-        // replacement fan while a facet outside this star survives with its own coordinate there:
-        // the fan would carry the representative coordinate and the shared edge would crack
-        // (review finding). Facets inside the star die with it and cannot crack anything.
-        if edges.iter().any(|&(a, b)| ambiguous[a as usize] || ambiguous[b as usize]) {
-            let mut star_sorted = star.clone();
-            star_sorted.sort_unstable();
-            let mut clash = false;
-            'outer: for &(a, b) in &edges {
-                for x in [a, b] {
-                    if !ambiguous[x as usize] {
-                        continue;
-                    }
-                    for &ti in &star_of[x as usize] {
-                        scans_left = scans_left.saturating_sub(1);
-                        if !dead[ti as usize] && star_sorted.binary_search(&ti).is_err() {
-                            clash = true;
-                            break 'outer;
-                        }
-                    }
-                }
-            }
-            if clash {
-                continue;
-            }
+        if self.ambiguous_clash(&edges, star, scans_left) {
+            return None;
         }
         let mut adj: HashMap<u32, [u32; 2]> = HashMap::with_capacity(k);
         for &(a, b) in &edges {
@@ -299,7 +328,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             }
         }
         if adj.len() != k || adj.values().any(|n| n[0] == u32::MAX || n[1] == u32::MAX) {
-            continue;
+            return None;
         }
         // Walk the cycle from any link vertex.
         let start = edges[0].0;
@@ -315,12 +344,42 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             prev = cur;
             cur = next;
         }
-        if cycle.len() != k {
-            continue; // the link is more than one cycle (a bowtie): keep the vertex
+        (cycle.len() == k).then_some(cycle) // more than one cycle (a bowtie): keep the vertex
+    }
+
+    /// Whether a link vertex whose weld cell combines distinct coordinates is still used by a
+    /// living facet outside `star`. Such a vertex must not appear in a replacement fan: the fan
+    /// would carry the representative coordinate and the shared edge would crack (review
+    /// finding). Facets inside the star die with it and cannot crack anything.
+    fn ambiguous_clash(&self, edges: &[(u32, u32)], star: &[u32], scans_left: &mut u64) -> bool {
+        if !edges.iter().any(|&(a, b)| self.ambiguous[a as usize] || self.ambiguous[b as usize]) {
+            return false;
         }
-        // Ear-clip the link polygon (counter-clockwise in the (u, v) basis) into k − 2 facets.
-        // Only commit when the whole polygon triangulates; otherwise keep the star.
-        let mut ring = cycle.clone();
+        let mut star_sorted = star.to_vec();
+        star_sorted.sort_unstable();
+        for &(a, b) in edges {
+            for x in [a, b] {
+                if !self.ambiguous[x as usize] {
+                    continue;
+                }
+                for &ti in &self.star_of[x as usize] {
+                    *scans_left = scans_left.saturating_sub(1);
+                    if !self.dead[ti as usize] && star_sorted.binary_search(&ti).is_err() {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Re-triangulates the link polygon `cycle` into k − 2 facets, counter-clockwise in the
+    /// (u, v) basis, or returns `None` when the whole polygon does not triangulate (the star is
+    /// then kept). The work is charged to `scans_left`.
+    fn triangulate_link(&self, cycle: &[u32], scans_left: &mut u64) -> Option<Vec<[u32; 3]>> {
+        let p2 = &self.p2;
+        let k = cycle.len();
+        let mut ring = cycle.to_vec();
         let area: f64 = ring
             .iter()
             .enumerate()
@@ -340,100 +399,81 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         // in linear time only when it is convex, as a fan from one corner (a triangle fan's centre
         // with hundreds of thousands of rim facets would otherwise burn the fuel budget). All
         // work is charged to the budget, which stops the loop on pathological shapes.
-        let convex = (0..k).all(|i| turn(p2[ring[(i + k - 1) % k] as usize], p2[ring[i] as usize], p2[ring[(i + 1) % k] as usize]) > 0.0);
-        if k > MAX_EAR_CLIP_STAR && !convex {
-            continue; // a big non-convex link would cost O(k²): keep the vertex
-        }
         if k > MAX_EAR_CLIP_STAR {
-            scans_left = scans_left.saturating_sub(k as u64);
+            let convex =
+                (0..k).all(|i| turn(p2[ring[(i + k - 1) % k] as usize], p2[ring[i] as usize], p2[ring[(i + 1) % k] as usize]) > 0.0);
+            if !convex {
+                return None; // a big non-convex link would cost O(k²): keep the vertex
+            }
+            *scans_left = scans_left.saturating_sub(k as u64);
             for i in 1..k - 1 {
                 fan.push([ring[0], ring[i], ring[i + 1]]);
             }
-        } else {
-            scans_left = scans_left.saturating_sub((k * k) as u64); // ear-clipping costs O(k²)
-            let mut clipped = true;
-            while ring.len() > 3 {
-                let m = ring.len();
-                let ear = (0..m).find(|&i| {
-                    let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
-                    if turn(p2[a as usize], p2[b as usize], p2[c as usize]) <= 0.0 {
-                        return false; // reflex or straight corner
-                    }
-                    !(0..m).any(|j| {
-                        let (ja, jb, jc) = ((i + m - 1) % m, i, (i + 1) % m);
-                        j != ja
-                            && j != jb
-                            && j != jc
-                            && turn(p2[a as usize], p2[b as usize], p2[ring[j] as usize]) >= 0.0
-                            && turn(p2[b as usize], p2[c as usize], p2[ring[j] as usize]) >= 0.0
-                            && turn(p2[c as usize], p2[a as usize], p2[ring[j] as usize]) >= 0.0
-                    })
-                });
-                let Some(i) = ear else {
-                    clipped = false;
-                    break;
-                };
-                let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
-                fan.push([a, b, c]);
-                ring.remove(i);
-            }
-            if clipped && ring.len() == 3 {
-                fan.push([ring[0], ring[1], ring[2]]);
-            }
-            if !clipped || fan.len() != k - 2 {
-                continue;
-            }
+            return Some(fan);
         }
-        for &ti in &star {
-            dead[ti as usize] = true;
+        *scans_left = scans_left.saturating_sub((k * k) as u64); // ear-clipping costs O(k²)
+        while ring.len() > 3 {
+            let m = ring.len();
+            let i = (0..m).find(|&i| is_ear(p2, &ring, i))?;
+            fan.push([ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]]);
+            ring.remove(i);
         }
-        *alive -= 2; // a star of k facets is replaced by k − 2
-        for face in &fan {
-            let ti = local.len() as u32;
-            local.push(Facet { face: *face, orig: u32::MAX });
-            dead.push(false);
+        fan.push([ring[0], ring[1], ring[2]]);
+        (fan.len() == k - 2).then_some(fan)
+    }
+
+    /// Kills the facets of `star` and adds the facets of its replacement `fan`.
+    fn replace_star(&mut self, star: &[u32], fan: &[[u32; 3]]) {
+        for &ti in star {
+            self.dead[ti as usize] = true;
+        }
+        for face in fan {
+            let ti = self.local.len() as u32;
+            self.local.push(Facet { face: *face, orig: u32::MAX });
+            self.dead.push(false);
             for &corner in face {
-                star_of[corner as usize].push(ti);
+                self.star_of[corner as usize].push(ti);
             }
-        }
-        for &corner in &cycle {
-            if !queued[corner as usize] && !locked[corner as usize] {
-                queued[corner as usize] = true;
-                work.push_back(corner);
-            }
-        }
-        removed += 1;
-        dead_count += k;
-        // Dead facet records and their fan replacements would accumulate without bound on a
-        // densely tessellated face (review finding: 8.7M records, ~357 MiB on a 493k-facet box).
-        // Compact the topology once half of it is dead, and stop outright at the hard budget.
-        if dead_count * 2 > local.len() {
-            compact(&mut local, &mut dead, &mut star_of);
-            dead_count = 0;
-        }
-        if local.len() > MAX_LOCAL_FACETS {
-            break; // storage budget exhausted: keep the partial, still lossless result
         }
     }
 
-    out.reserve(local.len() - dead.iter().filter(|d| **d).count());
-    for &orig in tris {
-        if passthrough.contains(&orig) {
-            out.push(mesh.triangles[orig as usize]);
+    /// Appends the plane's output facets to `out`: the passed-through originals in input order,
+    /// then the living facets (original coordinates for survivors, welded ones for fans).
+    fn emit(self, mesh: &Mesh, tris: &[u32], out: &mut Vec<Triangle>) {
+        out.reserve(self.local.len() - self.dead.iter().filter(|d| **d).count());
+        for &orig in tris {
+            if self.passthrough.contains(&orig) {
+                out.push(mesh.triangles[orig as usize]);
+            }
+        }
+        for (li, facet) in self.local.iter().enumerate() {
+            if self.dead[li] {
+                continue;
+            }
+            let [a, b, c] = facet.face;
+            out.push(if facet.orig == u32::MAX {
+                [self.verts[a as usize], self.verts[b as usize], self.verts[c as usize]]
+            } else {
+                mesh.triangles[facet.orig as usize]
+            });
         }
     }
-    for (li, facet) in local.iter().enumerate() {
-        if dead[li] {
-            continue;
-        }
-        let [a, b, c] = facet.face;
-        out.push(if facet.orig == u32::MAX {
-            [verts[a as usize], verts[b as usize], verts[c as usize]]
-        } else {
-            mesh.triangles[facet.orig as usize]
-        });
+}
+
+/// Whether corner `i` of `ring` is an ear: it turns left (strictly) and no other corner of the
+/// ring lies inside or on its triangle.
+#[allow(clippy::many_single_char_names)] // points a, b, c, p and ring indices, as in the geometry
+fn is_ear(p2: &[[f64; 2]], ring: &[u32], i: usize) -> bool {
+    let m = ring.len();
+    let (ja, jb, jc) = ((i + m - 1) % m, i, (i + 1) % m);
+    let (a, b, c) = (p2[ring[ja] as usize], p2[ring[jb] as usize], p2[ring[jc] as usize]);
+    if turn(a, b, c) <= 0.0 {
+        return false; // reflex or straight corner
     }
-    removed
+    !(0..m).any(|j| {
+        let p = p2[ring[j] as usize];
+        j != ja && j != jb && j != jc && turn(a, b, p) >= 0.0 && turn(b, c, p) >= 0.0 && turn(c, a, p) >= 0.0
+    })
 }
 
 #[cfg(test)]
