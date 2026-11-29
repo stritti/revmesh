@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 use crate::design::{Design, FeatureKind, Param};
 use crate::i18n::Locale;
+use crate::mesh::Mesh;
 
 /// The open document's state the plan adapts to, read by the plugin through `document.inspect`
 /// and `model.body_features`.
@@ -78,6 +79,14 @@ pub enum ConvertError {
     /// The rebuilt body's volume differs from the mesh body's by more than the gate allows, in
     /// percent.
     VolumeMismatch(f64),
+    /// `inspect.measure` gave no volume for the rebuilt body, so the volume gate cannot decide;
+    /// the conversion is refused rather than accepted unchecked.
+    VolumeUnmeasured,
+    /// `model.body_features` lists no feature for the selected body.
+    BodyNotFound,
+    /// A command's reply lacks what the conversion needs or holds something invalid; the
+    /// command's name.
+    BadReply(&'static str),
 }
 
 impl ConvertError {
@@ -91,16 +100,87 @@ impl ConvertError {
                 let percent = locale.decimal(&format!("{percent:+.2}"));
                 locale.format("convert.volume_mismatch", &[("percent", &percent)])
             }
+            Self::VolumeUnmeasured => locale.text("convert.volume_unmeasured").to_owned(),
+            Self::BodyNotFound => locale.text("convert.body_not_found").to_owned(),
+            Self::BadReply(command) => locale.format("convert.bad_reply", &[("command", command)]),
         }
     }
 }
 
 /// The acceptance gate for a converted body — the import's own gate: the rebuilt body's volume
-/// must match the mesh body's within [`crate::plate::MAX_VOLUME_ERROR`], else the conversion is
-/// refused and the host discards the whole transaction, leaving the design as it was.
-pub fn volume_gate(rebuilt_mm3: f64, mesh_mm3: f64) -> Result<(), ConvertError> {
-    let percent = (rebuilt_mm3 / mesh_mm3 - 1.0) * 100.0;
-    if percent.abs() > crate::plate::MAX_VOLUME_ERROR * 100.0 { Err(ConvertError::VolumeMismatch(percent)) } else { Ok(()) }
+/// must match the mesh body's within [`crate::check::MAX_VOLUME_ERROR`], else the conversion is
+/// refused and the host discards the whole transaction, leaving the design as it was. A missing
+/// measurement (`None`, see [`rebuilt_volume`]) is refused too: exact or nothing.
+pub fn volume_gate(rebuilt_mm3: Option<f64>, mesh_mm3: f64) -> Result<(), ConvertError> {
+    let rebuilt_mm3 = rebuilt_mm3.ok_or(ConvertError::VolumeUnmeasured)?;
+    if crate::check::volume_matches(rebuilt_mm3, mesh_mm3) {
+        Ok(())
+    } else {
+        Err(ConvertError::VolumeMismatch(crate::check::volume_error(rebuilt_mm3, mesh_mm3) * 100.0))
+    }
+}
+
+/// The rebuilt body's volume from an `inspect.measure` reply: the first body's `volume_mm3`, or
+/// the total's when the reply lists no bodies.
+#[must_use]
+pub fn rebuilt_volume(measured: &Value) -> Option<f64> {
+    measured
+        .pointer("/bodies/0/volume_mm3")
+        .and_then(Value::as_f64)
+        .or_else(|| measured.pointer("/total/volume_mm3").and_then(Value::as_f64))
+}
+
+impl ExistingDoc {
+    /// The open document's state from the replies of `document.inspect` (`timeline` ids and
+    /// `params` names) and `model.body_features` (which features build which body), for the
+    /// selected mesh `body`. The body's import feature is the first in its list; it is shared
+    /// when another body lists it too.
+    pub fn from_replies(inspect: &Value, body_features: &Value, body: &str) -> Result<Self, ConvertError> {
+        let max_feature_id = inspect
+            .pointer("/timeline")
+            .and_then(Value::as_array)
+            .and_then(|rows| rows.iter().filter_map(|r| r["id"].as_u64()).max())
+            .unwrap_or(0);
+        let max_feature_id = u32::try_from(max_feature_id).map_err(|_| ConvertError::BadReply("document.inspect"))?;
+        let param_names = inspect
+            .pointer("/params")
+            .and_then(Value::as_array)
+            .map(|ps| ps.iter().filter_map(|p| p["name"].as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        let bodies = body_features.pointer("/bodies").and_then(Value::as_array).ok_or(ConvertError::BadReply("model.body_features"))?;
+        let import_feature = bodies
+            .iter()
+            .find(|b| b["body"].as_str() == Some(body))
+            .and_then(|b| b.pointer("/features/0/id"))
+            .and_then(Value::as_u64)
+            .ok_or(ConvertError::BodyNotFound)?;
+        let import_feature_shared = bodies.iter().any(|b| {
+            b["body"].as_str() != Some(body)
+                && b.pointer("/features")
+                    .and_then(Value::as_array)
+                    .is_some_and(|fs| fs.iter().any(|f| f["id"].as_u64() == Some(import_feature)))
+        });
+        Ok(Self { max_feature_id, param_names, body: body.to_owned(), import_feature, import_feature_shared })
+    }
+}
+
+/// The body's mesh from a `model.mesh` reply: shared `positions` (`[x, y, z]`, component-local
+/// millimetres) and `triangles` (three indices into `positions` each).
+pub fn mesh_from_model_reply(reply: &Value) -> Result<Mesh, ConvertError> {
+    const BAD: ConvertError = ConvertError::BadReply("model.mesh");
+    let positions = reply.get("positions").and_then(Value::as_array).ok_or(BAD)?;
+    let triangles = reply.get("triangles").and_then(Value::as_array).ok_or(BAD)?;
+    let point = |index: &Value| -> Option<[f64; 3]> {
+        let p = positions.get(usize::try_from(index.as_u64()?).ok()?)?.as_array().filter(|p| p.len() == 3)?;
+        Some([p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?])
+    };
+    let mut out = Vec::with_capacity(triangles.len());
+    for t in triangles {
+        let idx = t.as_array().filter(|t| t.len() == 3).ok_or(BAD)?;
+        let (Some(a), Some(b), Some(c)) = (point(&idx[0]), point(&idx[1]), point(&idx[2])) else { return Err(BAD) };
+        out.push([a, b, c]);
+    }
+    Ok(Mesh::new(out))
 }
 
 /// Adapts `design` (a recognised import result) to the open document `doc`. The design's own
@@ -131,10 +211,7 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         // Scope solid-modifying features to the converted body: without `participants` a cut
         // (a through-all extrusion, a hole, a cylinder) works on every body of the component and
         // would modify siblings in a multi-body design too.
-        let new_body = obj.get("operation").and_then(Value::as_str) == Some("new_body");
-        if matches!(obj.get("type").and_then(Value::as_str), Some("extrude" | "hole" | "cylinder" | "cone" | "box" | "pattern"))
-            && !new_body
-        {
+        if feature.kind.modifies_existing_solid() {
             obj.insert("participants".into(), json!([doc.body]));
         }
         if let FeatureKind::Extrude { sketch, .. } = &feature.kind {
@@ -165,11 +242,11 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         if let Some(constraints) = &constraints {
             for c in constraints.iter().filter_map(|c| c.get("param")).filter_map(Value::as_str) {
                 // (each dimension's parameter, brought once)
-                if !brought.contains(&c.to_owned())
+                if !brought.iter().any(|b| b == c)
                     && let Some(p) = design.params.iter().find(|p| p.model && p.name == c)
                 {
                     brought.push(p.name.clone());
-                    params.push(step_param(p));
+                    params.push(command_param(p));
                 }
             }
         }
@@ -181,7 +258,7 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         if !brought.contains(&p.name) {
             brought.push(p.name.clone());
             if let Some(first) = steps.first_mut() {
-                first.params.push(step_param(p));
+                first.params.push(command_param(p));
             }
         }
     }
@@ -210,11 +287,6 @@ pub fn command_param(p: &Param) -> Value {
         obj.remove("unit");
     }
     v
-}
-
-/// One step parameter, as [`command_param`].
-fn step_param(p: &Param) -> Value {
-    command_param(p)
 }
 
 /// Rewrites the `F<id>:…` feature ids in a topological edge name (`F2:side:l1|F2:top`), leaving
@@ -347,15 +419,97 @@ mod tests {
 
     #[test]
     fn the_volume_gate_allows_one_percent_and_refuses_more() {
-        assert!(volume_gate(100.0, 100.0).is_ok());
-        assert!(volume_gate(100.9, 100.0).is_ok(), "0.9% is within the 1% gate");
-        assert!(volume_gate(99.2, 100.0).is_ok(), "-0.8% is within the gate");
-        let err = volume_gate(101.5, 100.0).expect_err("1.5% is over the gate");
+        assert!(volume_gate(Some(100.0), 100.0).is_ok());
+        assert!(volume_gate(Some(100.9), 100.0).is_ok(), "0.9% is within the 1% gate");
+        assert!(volume_gate(Some(99.2), 100.0).is_ok(), "-0.8% is within the gate");
+        let err = volume_gate(Some(101.5), 100.0).expect_err("1.5% is over the gate");
         let ConvertError::VolumeMismatch(percent) = err else { panic!("a volume mismatch: {err:?}") };
         assert!((percent - 1.5).abs() < 1e-9, "{percent}");
         let message = err.message(Locale::En);
         assert!(message.contains('1') && message.contains('%'), "{message}");
-        assert!(volume_gate(98.9, 100.0).is_err(), "-1.1% is over the gate too");
+        assert!(volume_gate(Some(98.9), 100.0).is_err(), "-1.1% is over the gate too");
+        assert!(volume_gate(Some(f64::NAN), 100.0).is_err(), "a NaN volume is no match");
+    }
+
+    #[test]
+    fn a_missing_volume_refuses_the_conversion() {
+        assert_eq!(volume_gate(None, 100.0), Err(ConvertError::VolumeUnmeasured));
+        assert!(!ConvertError::VolumeUnmeasured.message(Locale::De).is_empty(), "the refusal has a German message");
+        assert_eq!(rebuilt_volume(&json!({"bodies": [{"volume_mm3": 12.5}]})), Some(12.5));
+        assert_eq!(rebuilt_volume(&json!({"bodies": [], "total": {"volume_mm3": 7.0}})), Some(7.0));
+        assert_eq!(rebuilt_volume(&json!({"bodies": [{"area_mm2": 3.0}]})), None);
+        assert_eq!(rebuilt_volume(&json!({})), None);
+    }
+
+    #[test]
+    fn the_document_state_is_read_from_the_replies() {
+        let inspect = json!({"timeline": [{"id": 4}, {"id": 9}, {"name": "no id"}], "params": [{"name": "width"}, {"name": "depth"}]});
+        let features = json!({"bodies": [
+            {"body": "Block", "features": [{"id": 3}, {"id": 9}]},
+            {"body": "Other", "features": [{"id": 4}]},
+        ]});
+        let doc = ExistingDoc::from_replies(&inspect, &features, "Block").expect("a doc");
+        assert_eq!(doc.max_feature_id, 9);
+        assert_eq!(doc.param_names, vec!["width".to_owned(), "depth".to_owned()]);
+        assert_eq!(doc.import_feature, 3);
+        assert!(!doc.import_feature_shared);
+        // An empty document starts at id 0 and has no parameters.
+        let empty = ExistingDoc::from_replies(&json!({}), &features, "Other").expect("a doc");
+        assert_eq!((empty.max_feature_id, empty.param_names.len(), empty.import_feature), (0, 0, 4));
+    }
+
+    #[test]
+    fn a_shared_missing_or_unreadable_import_feature_is_detected() {
+        let shared = json!({"bodies": [
+            {"body": "A", "features": [{"id": 2}]},
+            {"body": "B", "features": [{"id": 2}, {"id": 5}]},
+        ]});
+        assert!(ExistingDoc::from_replies(&json!({}), &shared, "A").expect("a doc").import_feature_shared);
+        assert_eq!(ExistingDoc::from_replies(&json!({}), &shared, "C"), Err(ConvertError::BodyNotFound));
+        assert_eq!(ExistingDoc::from_replies(&json!({}), &json!({}), "A"), Err(ConvertError::BadReply("model.body_features")));
+        let huge = json!({"timeline": [{"id": u64::from(u32::MAX) + 1}]});
+        assert_eq!(ExistingDoc::from_replies(&huge, &shared, "A"), Err(ConvertError::BadReply("document.inspect")));
+        assert!(ConvertError::BadReply("model.mesh").message(Locale::En).contains("model.mesh"));
+        assert!(!ConvertError::BodyNotFound.message(Locale::De).is_empty(), "the refusal has a German message");
+    }
+
+    #[test]
+    fn the_mesh_is_rebuilt_from_the_model_mesh_reply() {
+        let reply = json!({"positions": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], "triangles": [[0, 2, 1], [0, 1, 3]]});
+        let mesh = mesh_from_model_reply(&reply).expect("a mesh");
+        assert_eq!(mesh.triangles.len(), 2);
+        assert_eq!(mesh.triangles[1], [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+        let bad = ConvertError::BadReply("model.mesh");
+        for reply in [
+            json!({"triangles": [[0, 1, 2]]}),
+            json!({"positions": [[0, 0, 0]]}),
+            json!({"positions": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "triangles": [[0, 1]]}),
+            json!({"positions": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "triangles": [[0, 1, 3]]}),
+            json!({"positions": [[0, 0, 0], [1, 0], [0, 1, 0]], "triangles": [[0, 1, 2]]}),
+            json!({"positions": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "triangles": [[0, -1, 2]]}),
+        ] {
+            assert_eq!(mesh_from_model_reply(&reply), Err(bad.clone()), "{reply}");
+        }
+    }
+
+    #[test]
+    fn only_features_on_existing_material_are_scoped() {
+        use crate::design::Operation;
+        let boxed = |operation| FeatureKind::Box {
+            corner: ["0".into(), "0".into(), "0".into()],
+            length: "1".into(),
+            width: "1".into(),
+            height: "1".into(),
+            operation,
+        };
+        assert!(!boxed(Operation::NewBody).modifies_existing_solid(), "a new body is not scoped");
+        for operation in [Operation::Cut, Operation::Join, Operation::Intersect] {
+            assert!(boxed(operation).modifies_existing_solid(), "{operation:?}");
+        }
+        let moved = FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()] };
+        assert!(!moved.modifies_existing_solid(), "a move names its bodies itself");
+        let fillet = FeatureKind::Fillet { edge_names: vec![], edges: vec![], radius: "1".into() };
+        assert!(!fillet.modifies_existing_solid(), "a fillet names its edges itself");
     }
 
     #[test]

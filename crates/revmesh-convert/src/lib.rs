@@ -13,8 +13,10 @@
 //! modified, and a mesh body whose import feature also builds other bodies is refused rather
 //! than deleted with them.
 //!
-//! The plan of what to write is computed in [`revmesh_core::convert`], natively tested; this
-//! crate only moves JSON between SolidCraft and the core. The host hands a plugin a body's mesh
+//! The plan of what to write, the reading of every command reply (`document.inspect`,
+//! `model.body_features`, `model.mesh`, `inspect.measure`) and the volume gate live in
+//! [`revmesh_core::convert`], natively tested; this crate only runs the commands and moves JSON
+//! between SolidCraft and the core. The host hands a plugin a body's mesh
 //! up to 16,384 triangles (`model.mesh`'s transfer budget), so larger bodies are refused with
 //! the host's reason and stay meshes — same policy as the importer's recognition ceiling.
 //!
@@ -33,9 +35,8 @@ wit_bindgen::generate!({ path: "../revmesh-plugin/wit", world: "command-plugin" 
 use craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
 use craft::plugin::{commands, control, log};
 use exports::craft::plugin::entry::Guest;
-use revmesh_core::convert::{self, ExistingDoc};
+use revmesh_core::convert::{self, ConvertError, ExistingDoc};
 use revmesh_core::import::{self, ImportOptions};
-use revmesh_core::mesh::Mesh;
 use revmesh_core::{Locale, import_mesh};
 use serde_json::{Value, json};
 
@@ -53,38 +54,18 @@ impl Guest for Convert {
         // The open document's state: highest feature id and the parameter names (the new
         // features number past the existing ones; a clashing parameter refuses the conversion).
         let inspect = run("document.inspect", &json!({"timeline": true, "bodies": "names"}))?;
-        let max_feature_id = inspect
-            .pointer("/timeline")
-            .and_then(Value::as_array)
-            .map(|rows| rows.iter().filter_map(|r| r["id"].as_u64()).max().unwrap_or(0))
-            .unwrap_or(0) as u32;
-        let param_names: Vec<String> = inspect
-            .pointer("/params")
-            .and_then(Value::as_array)
-            .map(|ps| ps.iter().filter_map(|p| p["name"].as_str().map(str::to_owned)).collect())
-            .unwrap_or_default();
-        // The feature that created the mesh body (the first in its list); it is deleted once the
+        // The feature that created the mesh body (the first in its list) is deleted once the
         // parametric history is in, which also frees the body's name for the rebuilt body. When
         // that feature also builds other bodies (one mesh_import, several meshes), deleting it
         // would remove them too, so the conversion is refused in plan_convert.
-        let all_bodies = run("model.body_features", &json!({}))?;
-        let bodies = all_bodies.pointer("/bodies").and_then(Value::as_array);
-        let own = bodies.and_then(|bs| bs.iter().find(|b| b["body"].as_str() == Some(body.as_str())));
-        let import_feature = own
-            .and_then(|b| b.pointer("/features/0/id"))
-            .and_then(Value::as_u64)
-            .ok_or_else(|| invalid("body", locale.text("convert.body.required")))?;
-        let import_feature_shared = bodies.is_some_and(|bs| {
-            bs.iter().any(|b| {
-                b["body"].as_str() != Some(body.as_str())
-                    && b.pointer("/features")
-                        .and_then(Value::as_array)
-                        .is_some_and(|fs| fs.iter().any(|f| f["id"].as_u64() == Some(import_feature)))
-            })
-        });
+        let body_features = run("model.body_features", &json!({}))?;
+        let existing = ExistingDoc::from_replies(&inspect, &body_features, &body).map_err(|e| match e {
+            ConvertError::BodyNotFound => invalid("body", e.message(locale)),
+            other => PluginError::Unsupported(other.message(locale)),
+        })?;
         control::progress(0.15, locale.text("progress.converting"));
         let reply = run("model.mesh", &json!({"body": body})).map_err(|e| mesh_read_failed(e, locale))?;
-        let mesh = mesh_from_reply(&reply, &body)?;
+        let mesh = convert::mesh_from_model_reply(&reply).map_err(|e| invalid("body", e.message(locale)))?;
         control::progress(0.3, locale.text("progress.recognising"));
         let options = ImportOptions { locale, ..ImportOptions::default() };
         let result = import_mesh(&mesh, &body, &options);
@@ -94,11 +75,7 @@ impl Guest for Convert {
             log::log(log::Level::Info, &result.report.summary);
             return Ok(result.report.to_json());
         }
-        let plan = convert::plan_convert(
-            &result.design,
-            &ExistingDoc { max_feature_id, param_names, body: body.clone(), import_feature, import_feature_shared },
-        )
-        .map_err(|e| PluginError::Unsupported(e.message(locale)))?;
+        let plan = convert::plan_convert(&result.design, &existing).map_err(|e| PluginError::Unsupported(e.message(locale)))?;
         control::progress(0.45, locale.text("progress.writing"));
         run("timeline.delete", &json!({"features": plan.delete_features}))?;
         for p in &plan.user_params {
@@ -121,13 +98,8 @@ impl Guest for Convert {
         // the rebuilt body must match the mesh's volume within 1%, else the run fails and the host
         // discards the whole transaction.
         let measured = run("inspect.measure", &json!({"bodies": [plan.new_body]}))?;
-        let volume = measured
-            .pointer("/bodies/0/volume_mm3")
-            .and_then(Value::as_f64)
-            .or_else(|| measured.pointer("/total/volume_mm3").and_then(Value::as_f64));
-        if let Some(volume) = volume {
-            convert::volume_gate(volume, mesh.volume()).map_err(|e| PluginError::Unsupported(e.message(locale)))?;
-        }
+        // No volume in the reply is a refusal too (exact or nothing), never an unchecked accept.
+        convert::volume_gate(convert::rebuilt_volume(&measured), mesh.volume()).map_err(|e| PluginError::Unsupported(e.message(locale)))?;
         control::progress(1.0, locale.text("progress.done"));
         Ok(result.report.to_json())
     }
@@ -160,31 +132,6 @@ fn mesh_read_failed(error: PluginError, locale: Locale) -> PluginError {
         }
         other => other,
     }
-}
-
-/// Rebuilds the mesh from `model.mesh`'s reply: shared `positions` and `triangles` indices,
-/// component-local millimetres.
-fn mesh_from_reply(reply: &Value, body: &str) -> Result<Mesh, PluginError> {
-    let positions = reply.get("positions").and_then(Value::as_array).ok_or_else(|| invalid("body", format!("no positions for {body}")))?;
-    let triangles = reply.get("triangles").and_then(Value::as_array).ok_or_else(|| invalid("body", format!("no triangles for {body}")))?;
-    let point = |i: u64| -> Option<[f64; 3]> {
-        let p = positions.get(usize::try_from(i).ok()?)?;
-        Some([p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?])
-    };
-    let mut out = Vec::with_capacity(triangles.len());
-    for t in triangles {
-        let Some(idx) = t.as_array().filter(|t| t.len() == 3) else {
-            return Err(invalid("body", format!("a triangle of {body} is not three indices")));
-        };
-        let (Some(a), Some(b), Some(c)) = (idx[0].as_u64(), idx[1].as_u64(), idx[2].as_u64()) else {
-            return Err(invalid("body", format!("a triangle of {body} is not three indices")));
-        };
-        let (Some(pa), Some(pb), Some(pc)) = (point(a), point(b), point(c)) else {
-            return Err(invalid("body", format!("a triangle of {body} names a missing corner")));
-        };
-        out.push([pa, pb, pc]);
-    }
-    Ok(Mesh::new(out))
 }
 
 /// The language this component was built for: `REVMESH_LOCALE` at compile time (`cargo xtask

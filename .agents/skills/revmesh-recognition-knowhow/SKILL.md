@@ -121,7 +121,7 @@ exactly and reports Hausdorff/RMS/volume.
 
 revmesh today (the deterministic analogue): exact-or-nothing recognition
 (`plate/mod.rs::tolerance`), the rebuilt part's volume must match the mesh's within
-`MAX_VOLUME_ERROR = 1%` (`plate/mod.rs`), the rebuild is checked in SolidCraft and re-exported
+`MAX_VOLUME_ERROR = 1%` (`check.rs`, `volume_matches`), the rebuild is checked in SolidCraft and re-exported
 compared by Hausdorff in `cargo xtask check` (`src/check.rs`; gates as mesh2cad: deviation ≤
 `max(4 · 0.1% · diagonal, 0.1 mm)`, volume ≤ 1%). Anything not recognised becomes a mesh body
 with the reason in the loss report — the part is never lost.

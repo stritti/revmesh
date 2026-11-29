@@ -74,20 +74,7 @@ impl PlyReason {
 
 impl fmt::Display for PlyReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnexpectedKeyword(keyword) => write!(f, "unexpected {keyword}"),
-            Self::UnsupportedFormat(format) => write!(f, "unsupported PLY format {format}"),
-            Self::MissingVertex => f.write_str("the header has no vertex element"),
-            Self::NoVertexCoords => f.write_str("the vertex element has no x, y and z coordinates"),
-            Self::MissingFace => f.write_str("the header has no face element"),
-            Self::NoFaceList => f.write_str("the face element has no vertex index list"),
-            Self::InvalidPolygon => f.write_str("face could not be triangulated"),
-            Self::BadNumber => f.write_str("bad number"),
-            Self::Truncated => f.write_str("the file ends before all records are read"),
-            Self::IndexOutOfRange(n) => write!(f, "vertex index {n} is out of range"),
-            Self::FaceTooSmall(n) => write!(f, "a face has fewer than three corners, this one has {n}"),
-            Self::LineTooLong => f.write_str("a line is too long"),
-        }
+        f.write_str(&self.message(Locale::En))
     }
 }
 

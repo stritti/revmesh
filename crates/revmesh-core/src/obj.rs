@@ -35,6 +35,9 @@ pub enum ObjReason {
     IndexOutOfRange(usize),
     /// A face with fewer than three corners.
     FaceTooSmall(usize),
+    /// A line longer than the reader holds (4 MiB), refused so a crafted file cannot grow the
+    /// pending buffer without bound.
+    LineTooLong,
 }
 
 impl ObjReason {
@@ -48,20 +51,14 @@ impl ObjReason {
             Self::BadFace => locale.text("obj.syntax.reason.bad_face").to_owned(),
             Self::IndexOutOfRange(n) => locale.format("obj.syntax.reason.index_out_of_range", &[("n", n)]),
             Self::FaceTooSmall(n) => locale.format("obj.syntax.reason.face_too_small", &[("n", n)]),
+            Self::LineTooLong => locale.text("obj.syntax.reason.line_too_long").to_owned(),
         }
     }
 }
 
 impl fmt::Display for ObjReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::VertexNotThree => f.write_str("a vertex line has three coordinates"),
-            Self::BadCoordinate => f.write_str("bad coordinate"),
-            Self::InvalidPolygon => f.write_str("face could not be triangulated"),
-            Self::BadFace => f.write_str("a face lists vertex indices"),
-            Self::IndexOutOfRange(n) => write!(f, "vertex index {n} is out of range"),
-            Self::FaceTooSmall(n) => write!(f, "a face has fewer than three corners, this one has {n}"),
-        }
+        f.write_str(&self.message(Locale::En))
     }
 }
 
@@ -107,7 +104,7 @@ impl ObjReader {
 
     fn check_pending(&self) -> Result<(), MeshError> {
         if self.pending.len() > LINE_MAX {
-            return Err(MeshError::Obj { line: self.line + 1, reason: ObjReason::BadFace });
+            return Err(MeshError::Obj { line: self.line + 1, reason: ObjReason::LineTooLong });
         }
         Ok(())
     }
@@ -278,6 +275,7 @@ mod tests {
         let mut r = ObjReader::new(b"v", (LINE_MAX + 2) as u64);
         r.push(b"v 0 0 0\n").expect("push");
         let err = r.push(&vec![b'#'; LINE_MAX + 1]).expect_err("too long");
-        assert!(matches!(err, MeshError::Obj { line: 2, .. }), "{err:?}");
+        assert!(matches!(err, MeshError::Obj { line: 2, reason: ObjReason::LineTooLong }), "{err:?}");
+        assert_eq!(ObjReason::LineTooLong.to_string(), "a line is longer than 4 MiB");
     }
 }

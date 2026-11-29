@@ -6,7 +6,7 @@ use crate::design::{Design, DesignBuilder, FeatureKind, MeshData};
 use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
-use crate::recognize::{Recognition, recognize};
+use crate::recognize::{Prism, Recognition, recognize};
 use crate::report::{LossItem, LossReport, Severity};
 
 /// Volume changes from smoothing facets below this fraction are not worth a line in the report.
@@ -220,25 +220,6 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
     let body = body_name(file_name);
     let locale = options.locale;
     let found = recognize(mesh);
-    // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it is —
-    // but SolidCraft's origin-plane sketches with translate-only moves cannot place it, so the
-    // mesh is kept.
-    if let Recognition::Slanted { prism, .. } = &found {
-        let summary = match &**prism {
-            Recognition::Plate { plate, .. } => plate.describe_in(locale),
-            Recognition::Profile { profile, .. } => profile.describe_in(locale),
-            _ => unreachable!("a slanted prism is a plate or a profile"),
-        };
-        let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
-        result.report.push(LossItem {
-            severity: Severity::Degraded,
-            title: locale.text("report.slanted.title").into(),
-            subject: body,
-            message: locale.format("report.slanted.message", &[("summary", &summary)]),
-            code: "revmesh.slanted",
-        });
-        return result;
-    }
     let recognised = match &found {
         Recognition::Plate { plate, offset } => Ok((plate.to_design_at("", *offset), plate.describe_in(locale), plate.volume())),
         Recognition::Profile { profile, offset, axis } => {
@@ -248,8 +229,25 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
         Recognition::Stack { spec, offset, axis } => {
             Ok((spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), spec.volume()))
         }
+        // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it
+        // is — but SolidCraft's origin-plane sketches with translate-only moves cannot place it,
+        // so the mesh is kept.
+        Recognition::Slanted { prism, .. } => {
+            let summary = match &**prism {
+                Prism::Plate { plate, .. } => plate.describe_in(locale),
+                Prism::Profile { profile, .. } => profile.describe_in(locale),
+            };
+            let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
+            result.report.push(LossItem {
+                severity: Severity::Degraded,
+                title: locale.text("report.slanted.title").into(),
+                subject: body,
+                message: locale.format("report.slanted.message", &[("summary", &summary)]),
+                code: "revmesh.slanted",
+            });
+            return result;
+        }
         Recognition::Unrecognized { reason } => Err(reason.clone()),
-        Recognition::Slanted { .. } => unreachable!("a slanted prism is kept as a mesh above"),
     };
     match recognised {
         Ok((design, summary, volume)) => {

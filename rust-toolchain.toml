@@ -1,5 +1,7 @@
 [toolchain]
-channel = "stable"
+# Pinned so a new stable release cannot turn CI red without a code change; Dependabot
+# (`rust-toolchain` ecosystem) proposes the update.
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]
 profile = "minimal"
