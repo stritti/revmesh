@@ -35,7 +35,7 @@ body:
     attributes:
       label: SolidCraft version
       description: Help › About, or `solidcraft-cli --version`.
-      placeholder: "0.51.2"
+      placeholder: "0.52.0"
     validations:
       required: true
   - type: dropdown
