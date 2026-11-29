@@ -23,7 +23,8 @@ pub(super) enum Wall {
     /// `corner` than its tangent points (`t`); the rest of the circle lies farther away.
     Arc { centre: P2, r: f64, corner: P2, t: f64 },
     /// An arc side of the outline: on the circle about `centre` of radius `r`, within the span
-    /// from `a` to `b` counter-clockwise.
+    /// from `a` to `b` counter-clockwise (a concave side's span runs the other way round, so its
+    /// endpoints are stored swapped).
     ArcSide { centre: P2, r: f64, a: P2, b: P2 },
     /// A hole's bore, as fitted (not as its rounded parameters).
     Circle(P2, f64),
@@ -150,10 +151,13 @@ impl Walls {
             *end += 1;
             labels.push(format!("slot {} end {}", slot + 1, *end));
         }
-        // Each arc side of the outline is a wall itself, labelled `arc side <i>`.
+        // Each arc side of the outline is a wall itself, labelled `arc side <i>`. A concave side
+        // sweeps clockwise from corner i to corner i+1; the span is read counter-clockwise, so
+        // its endpoints go in swapped.
         for (i, side) in arc_sides.iter().enumerate() {
-            if let Some(a) = side {
-                walls.push(Wall::ArcSide { centre: a.centre, r: a.r, a: corners[i], b: corners[(i + 1) % n] });
+            if let Some(arc) = side {
+                let (a, b) = if arc.cw { (corners[(i + 1) % n], corners[i]) } else { (corners[i], corners[(i + 1) % n]) };
+                walls.push(Wall::ArcSide { centre: arc.centre, r: arc.r, a, b });
                 labels.push(format!("arc side {}", i + 1));
             }
         }
@@ -176,8 +180,9 @@ impl Walls {
             let rounds = corner_rounds(ring, &cutout.fillet_rs);
             for i in 0..m_len {
                 let num = m + 1 + cutout_base;
-                if let Some(a) = arc_sides.get(i).copied().flatten() {
-                    walls.push(Wall::ArcSide { centre: a.centre, r: a.r, a: ring[i], b: ring[(i + 1) % m_len] });
+                if let Some(arc) = arc_sides.get(i).copied().flatten() {
+                    let (a, b) = if arc.cw { (ring[(i + 1) % m_len], ring[i]) } else { (ring[i], ring[(i + 1) % m_len]) };
+                    walls.push(Wall::ArcSide { centre: arc.centre, r: arc.r, a, b });
                     labels.push(format!("cut-out {num}, arc side {}", i + 1));
                 } else {
                     let d = unit(ring[i], ring[(i + 1) % m_len]);

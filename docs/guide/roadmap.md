@@ -6,14 +6,10 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 
 ## Open points, prioritised
 
-1. **Item 5.2 remainder** — concave arc sides still import as a mesh (round outlines are done in
-   v0.4.0; D-shaped and rounded-corner cut-outs are done, **unreleased**). Next in the roadmap's own
-   sequence (reworkable sketches are what sets revmesh apart beyond mesh2cad parity) and builds
-   directly on the arc sides 5.2 just added.
-2. **Converting a mesh body already in the open design** ([issue #70](https://github.com/stritti/revmesh/issues/70)):
+1. **Converting a mesh body already in the open design** ([issue #70](https://github.com/stritti/revmesh/issues/70)):
    the spike ([research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md))
-   showed this needs a second `command-plugin` package — a separate feature track after the
-   sketch work.
+   showed this needs a second `command-plugin` package — a separate feature track, now that the
+   sketch work (item 5, reworkable sketches) is done.
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 
@@ -83,8 +79,10 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       `Diameter`) — D-shaped cut-outs and rounded-corner cut-outs (done, **unreleased**: a
       cut-out's loop is accepted with arc sides — a D-shape of two corners
       included, a full circle excluded — or with every corner rounded, cut sharp and then
-      filleted on its vertical edges, `cutout_<n>_fillet_r` per radius group) — concave arc
-      sides stay a mesh
+      filleted on its vertical edges, `cutout_<n>_fillet_r` per radius group) — concave arc sides
+      (done, **unreleased**: a concave side sweeps clockwise round its circle, and the sketch's
+      counter-clockwise `arc` runs from the side's far corner back to its near one, so that sweep
+      is the notch) — a curve that is no circular arc stays a mesh
    3. (done in v0.1.0-beta.6–v0.2.0 for pockets of any straight-sided outline, for steps down from the top face
       several levels deep along Z, for headed holes opening on a step's level — measured from
       the level and drilled from it, a rounded rim filleted on the pocket's start edge — and

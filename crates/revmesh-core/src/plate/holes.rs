@@ -512,14 +512,14 @@ pub(super) const MAX_CUTOUT_CORNERS: usize = 24;
 
 pub(super) const MIN_CUTOUT_TURN: f64 = 15.0 * PI / 180.0;
 
-/// A cut-out of straight sides, arc sides or rounded corners, as a shape: its corners
-/// counter-clockwise and the arc per side (`None` for a straight side), one radius per corner
-/// when they are rounded. Straight sides first, as [`polygon_cutout`] reads them; a loop of
-/// gentle corners that is no straight-sided polygon is read like an outline (see
+/// A cut-out of straight sides, arc sides (convex or concave) or rounded corners, as a shape:
+/// its corners counter-clockwise and the arc per side (`None` for a straight side), one radius
+/// per corner when they are rounded. Straight sides first, as [`polygon_cutout`] reads them; a
+/// loop of gentle corners that is no straight-sided polygon is read like an outline (see
 /// [`outline_shape`]) and accepted when it has arc sides and no rounded corners — a D-shape of
 /// two corners and its arc included, but a full circle excluded (that is a hole's shape) — or
-/// when every corner is rounded and no side is curved. A concave arc, a non-circular curve and
-/// rounded corners mixed with arc sides all stay a mesh.
+/// when every corner is rounded and no side is curved. A non-circular curve and rounded corners
+/// mixed with arc sides stay a mesh.
 pub(super) fn cutout_shape(ring: &[P2], tol: f64) -> Option<CutoutSpec> {
     if let Some(corners) = polygon_cutout(ring, tol) {
         let mut corners = corners;

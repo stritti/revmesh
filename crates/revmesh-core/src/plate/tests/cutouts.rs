@@ -118,7 +118,7 @@ fn recognises_the_arc_sided_cut_out_fixture() {
 #[test]
 fn arc_sided_cut_out_is_recognised() {
     let corners: Vec<P2> = vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]];
-    let arcs: Vec<Option<ArcSide>> = vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0 }), None];
+    let arcs: Vec<Option<ArcSide>> = vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0, cw: false }), None];
     let mesh = plate_with_cutout(synth::faceted_polygon(&corners, &arcs, 8));
     let (plate, _) = found_profile(&mesh);
     assert_eq!(plate.cutouts.len(), 1);
@@ -152,20 +152,39 @@ fn rounded_corner_cut_out_is_recognised() {
     }
 }
 
-/// A concave arc side in a cut-out (a notch bowing into the opening) is refused, as in outlines:
-/// the sketch arcs are counter-clockwise, so emitting it would rebuild the complementary bulge.
+/// A concave arc side in a cut-out (a notch bowing into the opening) is recognised, as in
+/// outlines: a 20 x 20 square whose top side is an arc about [20, 40] (in the material) bulging
+/// down into the opening — a clockwise (concave) sweep in the counter-clockwise loop — reads as
+/// four corners with `cw` on the arc side, the segment comes out of the opening's area, and the
+/// deviation report measures the arc side as `cut-out 1, arc side 3`.
 #[test]
-fn concave_arc_cut_out_is_refused() {
-    // A 20 x 20 square whose top side is an arc about [20, 40] (in the material) bulging down
-    // into the opening: a clockwise (concave) sweep in the counter-clockwise loop.
+fn concave_arc_cut_out_is_recognised() {
     let r = (200.0_f64).sqrt();
     let mut ring: Vec<P2> = vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0]];
-    for k in 1..16 {
-        let t = -PI / 4.0 - (PI / 2.0) * f64::from(k) / 16.0; // clockwise from -45 deg to -135 deg
+    for k in 1..32 {
+        let t = -PI / 4.0 - (PI / 2.0) * f64::from(k) / 32.0; // clockwise from -45 deg to -135 deg
         ring.push([20.0 + r * t.cos(), 40.0 + r * t.sin()]);
     }
     ring.push([10.0, 30.0]);
-    reason(&plate_with_cutout(ring));
+    let mesh = plate_with_cutout(ring);
+    let (plate, _) = found_profile(&mesh);
+    assert_eq!(plate.cutouts.len(), 1);
+    let c = &plate.cutouts[0];
+    assert_eq!(c.corners, [[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]);
+    let arc = c.arcs[2].expect("the top side is an arc side");
+    assert!(arc.cw, "concave: {arc:?}");
+    assert!((arc.r - r).abs() < 1e-3, "{arc:?}");
+    assert!((arc.centre[0] - 20.0).abs() < 1e-3 && (arc.centre[1] - 40.0).abs() < 1e-3, "{arc:?}");
+    // The opening is the square minus the arc's 90 deg segment; the volume gate checks it too.
+    let theta = PI / 2.0;
+    let segment = 0.5 * r * r * (theta - theta.sin());
+    let want = (80.0 * 50.0 - (400.0 - segment)) * 6.0;
+    assert!((plate.volume() - want).abs() / want < 0.01, "{} vs {want}", plate.volume());
+    assert!((plate.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", plate.volume(), mesh.volume());
+    let deviations = crate::plate::face_deviations(&mesh);
+    let arc_side = deviations.iter().find(|(label, _)| label.contains("arc side")).expect("the arc side is reported");
+    assert!(arc_side.0.contains("cut-out 1, arc side 3"), "{}", arc_side.0);
+    assert!(arc_side.1 < 0.01, "the facets' sagitta, in mm: {}", arc_side.1);
 }
 
 /// A spec's rounded cut-out synthesises with its rounds (`synth::profile` tessellates it like

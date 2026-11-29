@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::mesh::snap_dim;
+use crate::recognize::ArcSide;
 
 /// A sketch: points, curves between them, and constraints on both.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,7 +84,9 @@ pub enum SketchCurve {
         #[serde(skip_serializing_if = "Option::is_none")]
         link: Option<String>,
     },
-    /// An arc about centre `c`, counter-clockwise from point `a` to point `b`.
+    /// An arc about centre `c`, counter-clockwise from point `a` to point `b`. A concave side's
+    /// arc runs from the side's far corner back to its near one, so the counter-clockwise sweep
+    /// from `a` to `b` is the notch itself.
     Arc {
         /// `a<n>`.
         id: String,
@@ -567,25 +570,27 @@ pub fn line_arc_tangent(line_from: [f64; 2], corner: [f64; 2], centre: [f64; 2],
     (r - dist).abs() <= 1e-3 * r.max(1.0)
 }
 
-/// A closed polygon through `corners` (counter-clockwise) where side `i` is the arc about
-/// `arcs[i].0` with radius `arcs[i].1` when `Some`, else a straight line — like
-/// [`polygon_sketch_dimensioned`], with a `Length` constraint on each driving line side
-/// (`lens[i]`) and a `Diameter` constraint on each driving arc side (`arc_params[i]`, the model
-/// parameter behind the side's `arc_<i>_d` user parameter). An arc side's centre is a free
-/// sketch point: the solver places it equidistant from the side's two corners at the driving
-/// diameter, so the centre follows the corners when a parameter changes — like a slot's arc
-/// centres, which are free points too — and the sketch stays solvable. A straight side whose
-/// shared corner with an arc side turns gently is held tangent to the arc (as a slot's sides
-/// are), which keeps a driving diameter change solvable to first order even for a
-/// semicircular side. Arc side pairs in `arc_equals` share one radius (`Equal`, as a slot's
-/// ends do) and only the first of a pair drives — unless they share their centre point and
-/// their two endpoints (a full circle's two semicircles), when the shared centre ties their
-/// radii and no `Equal` is emitted. `arcs` and `arc_params` are parallel to `corners`.
+/// A closed polygon through `corners` (counter-clockwise) where side `i` is the arc `arcs[i]`
+/// when `Some`, else a straight line — like [`polygon_sketch_dimensioned`], with a `Length`
+/// constraint on each driving line side (`lens[i]`) and a `Diameter` constraint on each driving
+/// arc side (`arc_params[i]`, the model parameter behind the side's `arc_<i>_d` user parameter).
+/// An arc side's centre is a free sketch point: the solver places it equidistant from the side's
+/// two corners at the driving diameter, so the centre follows the corners when a parameter
+/// changes — like a slot's arc centres, which are free points too — and the sketch stays
+/// solvable. A straight side whose shared corner with an arc side turns gently is held tangent
+/// to the arc (as a slot's sides are), which keeps a driving diameter change solvable to first
+/// order even for a semicircular side. Arc side pairs in `arc_equals` share one radius (`Equal`,
+/// as a slot's ends do) and only the first of a pair drives — unless they share their centre
+/// point and their two endpoints (a full circle's two semicircles), when the shared centre ties
+/// their radii and no `Equal` is emitted. A concave arc side (`cw`) sweeps clockwise from corner
+/// `i` to corner `i + 1`; the sketch's arcs run counter-clockwise, so its curve is emitted with
+/// the two endpoints swapped and the counter-clockwise sweep between them is the notch.
+/// `arcs` and `arc_params` are parallel to `corners`.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn polygon_sketch_arcs(
     corners: &[[f64; 2]],
-    arcs: &[Option<([f64; 2], f64)>],
+    arcs: &[Option<ArcSide>],
     lens: &[Option<String>],
     arc_params: &[Option<String>],
     arc_equals: &[(usize, usize)],
@@ -595,19 +600,19 @@ pub fn polygon_sketch_arcs(
     points.extend(corners.iter().enumerate().map(|(i, c)| SketchPoint::new(format!("p{}", i + 1), *c, false)));
     let mut centre_of = vec![None; n];
     for (i, arc) in arcs.iter().enumerate() {
-        if let Some((centre, _)) = arc {
+        if let Some(arc) = arc {
             // An arc side whose centre an earlier arc side already has (a full circle's two
             // semicircles) refers to that centre point instead of adding a coincident one.
             let shared = (0..i).find(|&j| {
-                arcs[j].is_some_and(|(c, rj)| {
-                    (c[0] - centre[0]).hypot(c[1] - centre[1]) <= 1e-9 * rj.max(arc.map_or(0.0, |(_, r)| r)).max(1.0)
+                arcs[j].is_some_and(|prev| {
+                    (prev.centre[0] - arc.centre[0]).hypot(prev.centre[1] - arc.centre[1]) <= 1e-9 * prev.r.max(arc.r).max(1.0)
                 })
             });
             let idx = if let Some(idx) = shared.and_then(|j| centre_of[j]) {
                 idx
             } else {
                 let idx = points.len();
-                points.push(SketchPoint::new(format!("p{idx}"), *centre, false));
+                points.push(SketchPoint::new(format!("p{idx}"), arc.centre, false));
                 idx
             };
             centre_of[i] = Some(idx);
@@ -620,16 +625,20 @@ pub fn polygon_sketch_arcs(
     let mut side_curve = vec![0_usize; n];
     for i in 0..n {
         let (a, b) = (corners[i], corners[(i + 1) % n]);
-        if let (Some((_, r)), Some(ci)) = (arcs[i], centre_of[i]) {
+        if let (Some(arc), Some(ci)) = (arcs[i], centre_of[i]) {
             n_arcs += 1;
             let curve = curves.len();
             side_curve[i] = curve;
-            curves.push(SketchCurve::Arc { id: format!("a{n_arcs}"), c: ci, a: i + 1, b: (i + 1) % n + 1, construction: false });
+            // The sketch's arcs run counter-clockwise from `a` to `b`; a concave side sweeps
+            // clockwise from corner i to corner i+1, so its curve runs from the far corner back
+            // to the near one, and the counter-clockwise sweep between them is the notch.
+            let (pa, pb) = if arc.cw { ((i + 1) % n + 1, i + 1) } else { (i + 1, (i + 1) % n + 1) };
+            curves.push(SketchCurve::Arc { id: format!("a{n_arcs}"), c: ci, a: pa, b: pb, construction: false });
             if let Some(param) = arc_params.get(i).and_then(Clone::clone) {
                 constraints.push(Constraint::Diameter {
                     id: format!("k{}", constraints.len() + 1),
                     c: curve,
-                    value: snap_dim(2.0 * r),
+                    value: snap_dim(2.0 * arc.r),
                     param,
                 });
             }
@@ -659,13 +668,13 @@ pub fn polygon_sketch_arcs(
     // Without it, growing a semicircular side's diameter would need its centre to slide off the
     // chord — second order, which no solver does from the snapped position.
     for i in 0..n {
-        let Some((centre, r)) = arcs[i] else { continue };
+        let Some(arc) = arcs[i] else { continue };
         let prev = (i + n - 1) % n;
-        if arcs[prev].is_none() && line_arc_tangent(corners[prev], corners[i], centre, r) {
+        if arcs[prev].is_none() && line_arc_tangent(corners[prev], corners[i], arc.centre, arc.r) {
             constraints.push(Constraint::Tangent { id: format!("k{}", constraints.len() + 1), a: side_curve[prev], b: side_curve[i] });
         }
         let next = (i + 1) % n;
-        if arcs[next].is_none() && line_arc_tangent(corners[(i + 2) % n], corners[next], centre, r) {
+        if arcs[next].is_none() && line_arc_tangent(corners[(i + 2) % n], corners[next], arc.centre, arc.r) {
             constraints.push(Constraint::Tangent { id: format!("k{}", constraints.len() + 1), a: side_curve[i], b: side_curve[next] });
         }
     }

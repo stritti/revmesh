@@ -548,7 +548,7 @@ fn outline_arc_sides_become_sketch_arcs() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
@@ -613,7 +613,12 @@ fn stadium_straight_sides_do_not_drive_beside_arc_sides() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre: [40.0, 20.0], r: 10.0 }), None, Some(ArcSide { centre: [0.0, 20.0], r: 10.0 })],
+        arcs: vec![
+            None,
+            Some(ArcSide { centre: [40.0, 20.0], r: 10.0, cw: false }),
+            None,
+            Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
+        ],
         outline_fillet_rs: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
@@ -1264,7 +1269,7 @@ fn arc_side_extrema_count_towards_the_reported_size() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     assert_eq!(bulge.size(), [60.0, 70.0], "the semicircle's top at y = 70 bounds the report");
@@ -1278,7 +1283,12 @@ fn arc_side_extrema_count_towards_the_reported_size() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre: [40.0, 20.0], r: 10.0 }), None, Some(ArcSide { centre: [0.0, 20.0], r: 10.0 })],
+        arcs: vec![
+            None,
+            Some(ArcSide { centre: [40.0, 20.0], r: 10.0, cw: false }),
+            None,
+            Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
+        ],
         outline_fillet_rs: Vec::new(),
     };
     assert_eq!(stadium.size(), [60.0, 20.0], "the arc ends' bulges to x = -10 and x = 50 bound the report");
@@ -1303,7 +1313,7 @@ fn chord_arc_junctions_get_no_tangent_constraint() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r }), None],
+        arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
@@ -1331,7 +1341,7 @@ fn a_round_outline_becomes_two_arcs_about_one_centre() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![Some(ArcSide { centre, r }), Some(ArcSide { centre, r })],
+        arcs: vec![Some(ArcSide { centre, r, cw: false }), Some(ArcSide { centre, r, cw: false })],
         outline_fillet_rs: Vec::new(),
     };
     assert!(spec.is_round());
@@ -1377,7 +1387,7 @@ fn concentric_arc_sides_keep_their_own_diameters() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre, r: 5.0 }), None, Some(ArcSide { centre, r: 10.0 })],
+        arcs: vec![None, Some(ArcSide { centre, r: 5.0, cw: false }), None, Some(ArcSide { centre, r: 10.0, cw: false })],
         outline_fillet_rs: Vec::new(),
     };
     assert!(!spec.is_round());
@@ -1585,7 +1595,7 @@ fn arc_sided_cut_out_gets_its_own_arc_sketch() {
         bosses: vec![],
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
-            arcs: vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0 }), None],
+            arcs: vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0, cw: false }), None],
             fillet_rs: Vec::new(),
         }],
         arcs: Vec::new(),
@@ -1664,7 +1674,7 @@ fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
             cutout(&[[10.0, 10.0], [20.0, 10.0], [15.0, 20.0]]),
             CutoutSpec {
                 corners: vec![[30.0, 10.0], [50.0, 10.0], [50.0, 30.0], [30.0, 30.0]],
-                arcs: vec![None, None, Some(ArcSide { centre: [40.0, 30.0], r: 10.0 }), None],
+                arcs: vec![None, None, Some(ArcSide { centre: [40.0, 30.0], r: 10.0, cw: false }), None],
                 fillet_rs: Vec::new(),
             },
         ],
@@ -1708,7 +1718,7 @@ fn a_d_shaped_cut_out_becomes_one_arc_and_a_chord() {
         bosses: vec![],
         cutouts: vec![CutoutSpec {
             corners: vec![[38.0, 25.0], [42.0, 25.0]],
-            arcs: vec![None, Some(ArcSide { centre: [40.0, 25.0], r: 2.0 })],
+            arcs: vec![None, Some(ArcSide { centre: [40.0, 25.0], r: 2.0, cw: false })],
             fillet_rs: Vec::new(),
         }],
         arcs: Vec::new(),
@@ -1731,6 +1741,94 @@ fn a_d_shaped_cut_out_becomes_one_arc_and_a_chord() {
     // The volume counts the semicircle (theta = pi): half a disk of radius 2.
     let segment = 0.5 * 2.0 * 2.0 * std::f64::consts::PI;
     assert!((spec.volume() - (60.0 * 40.0 - segment) * 5.0).abs() < 1e-9, "{}", spec.volume());
+}
+
+/// Roadmap 5.2: a concave arc side (a notch) is emitted as an `arc` curve running from the
+/// side's far corner back to its near one — the sketch's arcs are counter-clockwise, so the
+/// clockwise sweep from corner i to corner i+1 is the counter-clockwise arc between them the
+/// other way round. Its `Diameter` drives as usual (`arc_<i>_d`), and the volume subtracts the
+/// arc's segment from the chord polygon.
+#[test]
+fn a_concave_arc_side_is_emitted_with_swapped_endpoints() {
+    // A 60 x 40 plate with a radius-5 semicircular notch in its top edge, from [50, 40] to
+    // [40, 40] about [45, 40].
+    let spec = ProfileSpec {
+        outline_pockets: vec![],
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [50.0, 40.0], [40.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: vec![None, None, None, Some(ArcSide { centre: [45.0, 40.0], r: 5.0, cw: true }), None, None],
+        outline_fillet_rs: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let sketch = &json["features"][0]["sketch"];
+    let curves = sketch["curves"].as_array().expect("curves");
+    let arc = curves.iter().find(|c| c["type"] == "arc").expect("one arc curve");
+    // Side 3 runs from corner 3 (point p4) to corner 4 (point p5) in the loop; a concave side's
+    // curve runs the other way round.
+    assert_eq!(arc["a"].as_u64(), Some(5), "{arc}");
+    assert_eq!(arc["b"].as_u64(), Some(4), "{arc}");
+    let constraints = sketch["constraints"].as_array().expect("constraints");
+    let diams: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "diameter").collect();
+    assert_eq!(diams.len(), 1, "one Diameter, on the arc");
+    assert_eq!(diams[0]["value"].as_f64().expect("value"), 10.0);
+    let params = json["params"].as_array().expect("params");
+    let model = diams[0]["param"].as_str().expect("param");
+    let p = params.iter().find(|p| p["name"] == model).expect("the model param");
+    assert_eq!(p["expr"].as_str().expect("expr"), "arc_4_d");
+    assert!(params.iter().any(|p| p["name"] == "arc_4_d" && p["expr"].as_str() == Some("10 mm")), "the user param");
+    // The volume subtracts the semicircular segment (theta = pi) from the chord rectangle.
+    let segment = 0.5 * 5.0 * 5.0 * std::f64::consts::PI;
+    assert!((spec.volume() - (60.0 * 40.0 - segment) * 5.0).abs() < 1e-9, "{}", spec.volume());
+}
+
+/// A concave arc side in a cut-out is emitted swapped the same way, its `Diameter` driven by
+/// `cutout_<n>_arc_<i>_d`.
+#[test]
+fn a_concave_arc_side_in_a_cut_out_is_emitted_swapped() {
+    // A 20 x 20 square whose top side is an arc about [20, 40] bulging down into the opening.
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
+            arcs: vec![None, None, Some(ArcSide { centre: [20.0, 40.0], r: (200.0_f64).sqrt(), cw: true }), None],
+            fillet_rs: Vec::new(),
+        }],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let features = json["features"].as_array().expect("features");
+    let sketch = &features[3]["sketch"]; // Cutout1Sketch
+    let curves = sketch["curves"].as_array().expect("curves");
+    let arc = curves.iter().find(|c| c["type"] == "arc").expect("one arc curve");
+    // Side 3 runs from p3 to p4 in the loop; the concave side's curve runs from p4 back to p3.
+    assert_eq!(arc["a"].as_u64(), Some(4), "{arc}");
+    assert_eq!(arc["b"].as_u64(), Some(3), "{arc}");
+    let constraints = sketch["constraints"].as_array().expect("constraints");
+    let diams: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "diameter").collect();
+    assert_eq!(diams.len(), 1);
+    let params = json["params"].as_array().expect("params");
+    let model = diams[0]["param"].as_str().expect("param");
+    let p = params.iter().find(|p| p["name"] == model).expect("the model param");
+    assert_eq!(p["expr"].as_str().expect("expr"), "cutout_1_arc_3_d");
+    // The volume subtracts the arc's 90 deg segment from the square.
+    let theta = std::f64::consts::FRAC_PI_2;
+    let r = (200.0_f64).sqrt();
+    let segment = 0.5 * r * r * (theta - theta.sin());
+    assert!((spec.volume() - (60.0 * 40.0 - (400.0 - segment)) * 5.0).abs() < 1e-9, "{}", spec.volume());
 }
 
 /// Roadmap 5.2: a cut-out whose every corner is rounded is cut sharp and then filleted on its

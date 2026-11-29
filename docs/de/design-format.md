@@ -158,8 +158,10 @@ ihre Länge ist der Durchmesser des Bogens. Ein D-förmiger Ausschnitt (zwei Eck
 bloß ein solcher mit Bogen-Seiten. Ein Ausschnitt, dessen Ecken alle verrundet sind, wird scharf gezeichnet und
 dann an seinen vertikalen Kanten verrundet: `Cutout<n>Fillet<g>` nach dem Schnitt `Cutout<n>`, eine pro
 Radiusgruppe, mit `F<cut>:side:l<i>|F<cut>:side:l<i+1>` pro Ecke, Radius `cutout_<n>_fillet_r` (oder
-`cutout_<n>_fillet_r_<g>` pro Gruppe). Eine konkave Bogen-Seite und eine Kurve, die kein Kreisbogen ist,
-bleiben ein Netz.
+`cutout_<n>_fillet_r_<g>` pro Gruppe). Eine konkave Bogen-Seite ist eine `arc`-Kurve, die von der
+fernen Ecke der Seite zurück zu ihrer nahen läuft (die `arc`s der Skizze laufen gegen den
+Uhrzeigersinn, also ist diese Sequenz die Kerbe); eine Kurve, die kein Kreisbogen ist, bleibt ein
+Netz.
 
 ## Zapfen
 
@@ -307,7 +309,9 @@ Bogen-Seiten, die durch solche tangentialen geraden Seiten verbunden sind (die E
 eine `equal`-Bedingung einen Radius, nur die erste treibt ihren `Diameter`. Die geraden Seiten behalten ihre
 `Length`-Bedingungen — außer der einer Bogen-Seite gegenüberliegenden Seite, die tangential an beide Nachbarn in
 einem vierseitigen Ring stößt (eine halbrunde Seite an einem Rechteck): Die Tangenten machen ihre Länge zum
-Durchmesser des Bogens, daher ist sie abgeleitet. Das L-Winkelstück aus `plugin/revmesh/tests/l-bracket.stl`
+Durchmesser des Bogens, daher ist sie abgeleitet. Eine konkave Bogen-Seite (eine Kerbe) läuft im Uhrzeigersinn
+von ihrer Ecke zur nächsten, und ihre `arc`-Kurve wird mit vertauschten Endpunkten ausgegeben, sodass der gegen
+den Uhrzeigersinn laufende Bogen von `a` nach `b` die Kerbe ist. Das L-Winkelstück aus `plugin/revmesh/tests/l-bracket.stl`
 importiert in `solidcraft-cli 0.51.2` auf 6.118.29 mm³, wie gerechnet; `outline_fillet_r = 4`, `hole_1_d = 8`,
 `hole_2_x = 50` und `base_z = 8` bauen jede Feature fehlerfrei auf 9.461.81 mm³ neu, ebenfalls wie gerechnet.
 

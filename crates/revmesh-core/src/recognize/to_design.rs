@@ -227,8 +227,7 @@ impl ProfileSpec {
         let outline_angle = if has_arcs { None } else { side_angle_param(&mut b, "outline", &self.corners) };
         let sketch_geom = if has_arcs {
             let arc_params = arc_side_params(&mut b, "arc", arcs, &dim);
-            let geom: Vec<Option<([f64; 2], f64)>> = arcs.iter().map(|a| a.map(|a| (a.centre, a.r))).collect();
-            polygon_sketch_arcs(&self.corners, &geom, &outline_lens, &arc_params, &arc_equals)
+            polygon_sketch_arcs(&self.corners, arcs, &outline_lens, &arc_params, &arc_equals)
         } else {
             polygon_sketch_dimensioned(&self.corners, &outline_lens, outline_angle.as_ref())
         };
@@ -592,13 +591,15 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
         let p = format!("cutout_{}", k + 1);
         let poly: Vec<[f64; 2]> = c.corners.iter().map(|q| axis.sketch_point(at, *q).map(snap_mm)).collect();
         let sketch_geom = if c.has_arcs() {
-            let arcs: Vec<Option<ArcSide>> =
-                c.arc_sides().iter().map(|a| a.map(|a| ArcSide { centre: axis.sketch_point(at, a.centre).map(snap_mm), r: a.r })).collect();
+            let arcs: Vec<Option<ArcSide>> = c
+                .arc_sides()
+                .iter()
+                .map(|a| a.map(|a| ArcSide { centre: axis.sketch_point(at, a.centre).map(snap_mm), r: a.r, cw: a.cw }))
+                .collect();
             let (dim, arc_equals) = arc_polygon_dim(&poly, &arcs);
             let lens = side_len_params(b, &p, &poly, &arcs, &dim);
             let arc_params = arc_side_params(b, &format!("{p}_arc"), &arcs, &dim);
-            let geom: Vec<Option<([f64; 2], f64)>> = arcs.iter().map(|a| a.map(|a| (a.centre, a.r))).collect();
-            polygon_sketch_arcs(&poly, &geom, &lens, &arc_params, &arc_equals)
+            polygon_sketch_arcs(&poly, &arcs, &lens, &arc_params, &arc_equals)
         } else {
             let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &polygon_dim(&poly));
             let angle = side_angle_param(b, &p, &poly);

@@ -395,14 +395,29 @@ impl PlateSpec {
 }
 
 /// An arc side of an outline or a cut-out: the side from corner `i` to corner `i + 1` (wrapping
-/// round) is the arc of the circle about `centre` with radius `r`, bulging away from the
-/// polygon's interior (the loop runs counter-clockwise).
+/// round) is the arc of the circle about `centre` with radius `r`. The loop runs
+/// counter-clockwise, so a convex side (`cw` false) sweeps counter-clockwise and bulges away
+/// from the polygon's interior; a concave side (`cw` true, a notch) sweeps clockwise and bulges
+/// into it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ArcSide {
     /// The arc's centre.
     pub centre: [f64; 2],
     /// The arc's radius.
     pub r: f64,
+    /// Whether the arc sweeps clockwise from corner `i` to corner `i + 1` (a concave side).
+    pub cw: bool,
+}
+
+impl ArcSide {
+    /// The signed sweep of the arc from `a` to `b` about the centre, in radians: positive
+    /// (counter-clockwise) for a convex side, negative (clockwise) for a concave one.
+    #[must_use]
+    pub fn sweep(&self, a: [f64; 2], b: [f64; 2]) -> f64 {
+        let angle = |p: [f64; 2]| (p[1] - self.centre[1]).atan2(p[0] - self.centre[0]);
+        let ccw = (angle(b) - angle(a)).rem_euclid(2.0 * std::f64::consts::PI);
+        if self.cw { ccw - 2.0 * std::f64::consts::PI } else { ccw }
+    }
 }
 
 /// An opening through the plate: a polygon of straight sides, or of straight and arc sides, or
@@ -540,6 +555,7 @@ impl ProfileSpec {
     /// The size of the outline's bounding box along X and Y, arc sides' bulges included: an arc
     /// can reach past its endpoints' box, and the reported dimensions must cover it.
     #[must_use]
+    #[allow(clippy::many_single_char_names)] // n and the corners a, b, as in the geometry
     pub fn size(&self) -> [f64; 2] {
         use std::f64::consts::PI;
         let n = self.corners.len();
@@ -554,16 +570,17 @@ impl ProfileSpec {
         for c in &self.corners {
             take(*c);
         }
-        // An arc side's circle extrema that lie within its counter-clockwise sweep from one
-        // corner to the next bound the outline too.
+        // An arc side's circle extrema that lie within its sweep from one corner to the next
+        // (either way round) bound the outline too.
         for (i, arc) in self.arc_sides().iter().enumerate() {
             let Some(arc) = arc else { continue };
             let (a, b) = (self.corners[i], self.corners[(i + 1) % n]);
             let angle = |p: [f64; 2]| (p[1] - arc.centre[1]).atan2(p[0] - arc.centre[0]);
-            let (from, sweep) = (angle(a), (angle(b) - angle(a)).rem_euclid(2.0 * PI));
+            let (from, sweep) = (angle(a), arc.sweep(a, b));
             for k in 0..4 {
                 let t = f64::from(k) * PI / 2.0;
-                if (t - from).rem_euclid(2.0 * PI) <= sweep {
+                let d = if sweep >= 0.0 { (t - from).rem_euclid(2.0 * PI) } else { (from - t).rem_euclid(2.0 * PI) };
+                if d <= sweep.abs() {
                     take([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
                 }
             }
@@ -602,15 +619,13 @@ fn polygon_area(corners: &[[f64; 2]]) -> f64 {
 
 /// The signed area a closed polygon of `corners` (counter-clockwise: positive) with arc sides
 /// `arcs` encloses: the chord polygon's plus each arc side's circular segment between chord and
-/// arc.
+/// arc, signed by the sweep — added for a convex side, subtracted for a concave one.
 fn polygon_area_arcs(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> f64 {
     let n = corners.len();
     let mut area = (0..n).map(|i| corners[i][0] * corners[(i + 1) % n][1] - corners[(i + 1) % n][0] * corners[i][1]).sum::<f64>() / 2.0;
     for (i, arc) in arcs.iter().enumerate() {
         let Some(arc) = arc else { continue };
-        let (a, b) = (corners[i], corners[(i + 1) % n]);
-        let (ca, cb) = ([a[0] - arc.centre[0], a[1] - arc.centre[1]], [b[0] - arc.centre[0], b[1] - arc.centre[1]]);
-        let theta = (cb[1].atan2(cb[0]) - ca[1].atan2(ca[0])).rem_euclid(2.0 * std::f64::consts::PI);
+        let theta = arc.sweep(corners[i], corners[(i + 1) % n]);
         area += 0.5 * arc.r * arc.r * (theta - theta.sin());
     }
     area

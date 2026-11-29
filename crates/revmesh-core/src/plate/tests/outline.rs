@@ -127,7 +127,7 @@ fn recognises_an_arc_side_in_the_outline() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     for segments in [4, 32] {
@@ -154,7 +154,12 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre: [40.0, 20.0], r: 10.0 }), None, Some(ArcSide { centre: [0.0, 20.0], r: 10.0 })],
+        arcs: vec![
+            None,
+            Some(ArcSide { centre: [40.0, 20.0], r: 10.0, cw: false }),
+            None,
+            Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
+        ],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = synth::profile(&shape, 16, [0.0; 3]);
@@ -171,7 +176,12 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre: [50.0, 10.0], r: 10.0 }), None, Some(ArcSide { centre: [10.0, 10.0], r: 10.0 })],
+        arcs: vec![
+            None,
+            Some(ArcSide { centre: [50.0, 10.0], r: 10.0, cw: false }),
+            None,
+            Some(ArcSide { centre: [10.0, 10.0], r: 10.0, cw: false }),
+        ],
         outline_fillet_rs: Vec::new(),
     };
     assert_eq!(profile, expected);
@@ -399,7 +409,7 @@ fn arc_run_starts_after_a_sharp_junction() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [60.0, 40.0], r: 30.0 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [60.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = synth::profile(&expected, 16, [0.0; 3]);
@@ -423,7 +433,11 @@ fn arc_sides_meeting_at_a_sharp_corner_are_fitted_independently() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre: [-5.0, 0.0], r: 25.0 }), Some(ArcSide { centre: [25.0, 0.0], r: 25.0 })],
+        arcs: vec![
+            None,
+            Some(ArcSide { centre: [-5.0, 0.0], r: 25.0, cw: false }),
+            Some(ArcSide { centre: [25.0, 0.0], r: 25.0, cw: false }),
+        ],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = synth::profile(&expected, 32, [0.0; 3]);
@@ -449,7 +463,7 @@ fn chord_and_arc_close_a_two_corner_outline() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![Some(ArcSide { centre: [cx, cy], r }), None],
+        arcs: vec![Some(ArcSide { centre: [cx, cy], r, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = synth::profile(&shape, 16, [0.0; 3]);
@@ -465,7 +479,7 @@ fn chord_and_arc_close_a_two_corner_outline() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r }), None],
+        arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     assert_eq!(profile, expected);
@@ -486,7 +500,7 @@ fn banded_arc_walls_pass_the_wall_checks() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = banded(&synth::profile(&spec, 8, [0.0; 3]), 0.0, [30.0, 20.0]);
@@ -508,7 +522,7 @@ fn arc_radius_covers_its_snapped_chord() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [30.0004, 40.0], r: 30.0004 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [30.0004, 40.0], r: 30.0004, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = synth::profile(&spec, 32, [0.0; 3]);
@@ -518,11 +532,12 @@ fn arc_radius_covers_its_snapped_chord() {
     assert!(2.0 * arc.r >= chord - 1e-9, "diameter {} < chord {chord}", 2.0 * arc.r);
 }
 
-/// A concave arc side (a notch) sweeps clockwise around its circle; the sketch arcs are
-/// counter-clockwise, so emitting it would rebuild the complementary bulge and the volume gate
-/// would still pass — the run is refused instead.
+/// A concave arc side (a notch) sweeps clockwise around its circle and is recognised as an arc
+/// side with `cw` set: a 100 x 100 plate with a radius-1 semicircular notch in its top edge reads
+/// as six corners with the arc side between the notch's two ends, and the rebuilt volume matches
+/// the mesh's (the segment comes out of the chord polygon's area).
 #[test]
-fn a_concave_arc_side_is_refused() {
+fn a_concave_arc_side_is_recognised() {
     let (cx, cy, r) = (50.0, 100.0, 1.0);
     let seg = 32;
     let mut outline: Vec<P2> = vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [cx + r, cy]];
@@ -533,8 +548,46 @@ fn a_concave_arc_side_is_refused() {
     outline.push([cx - r, cy]);
     outline.push([0.0, 100.0]);
     let mesh = synth::prism(&outline, &[], 4.0, [0.0; 3]);
-    let why = reason(&mesh);
-    assert!(why.contains("concave arc side"), "{why}");
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    for mesh in [&mesh, &reread] {
+        let (profile, offset) = found_profile(mesh);
+        assert_eq!(offset, [0.0; 3]);
+        assert_eq!(profile.corners.len(), 6, "the notch's two ends stay corners: {:?}", profile.corners);
+        let arcs: Vec<ArcSide> = profile.arc_sides().iter().flatten().copied().collect();
+        assert_eq!(arcs.len(), 1, "one arc side: {:?}", profile.arc_sides());
+        let arc = arcs[0];
+        assert!(arc.cw, "concave: {arc:?}");
+        assert!((arc.r - r).abs() < 1e-3, "{arc:?}");
+        assert!((arc.centre[0] - cx).abs() < 1e-3 && (arc.centre[1] - cy).abs() < 1e-3, "{arc:?}");
+        assert!((profile.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", profile.volume(), mesh.volume());
+    }
+}
+
+/// A spec with a concave arc side synthesises with the notch faceted clockwise, so a
+/// spec-to-mesh round trip — through a binary STL's single precision — recognises the same spec
+/// back.
+#[test]
+fn a_spec_with_a_concave_arc_side_round_trips_through_a_mesh() {
+    let expected = ProfileSpec {
+        outline_pockets: vec![],
+        corners: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [51.0, 100.0], [49.0, 100.0], [0.0, 100.0]],
+        z: 4.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: vec![None, None, None, Some(ArcSide { centre: [50.0, 100.0], r: 1.0, cw: true }), None, None],
+        outline_fillet_rs: Vec::new(),
+    };
+    let mesh = synth::profile(&expected, 32, [0.0; 3]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    for mesh in [&mesh, &reread] {
+        let (profile, offset) = found_profile(mesh);
+        assert_eq!(offset, [0.0; 3]);
+        assert_eq!(profile, expected);
+    }
 }
 
 /// Straight sides about as long as the arc's facets adjoin a gentle junction and would be carried
@@ -553,7 +606,7 @@ fn adjoining_short_straight_sides_are_trimmed_from_the_arc_fit() {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 5.0], r: 30.0 }), None],
+        arcs: vec![None, None, Some(ArcSide { centre: [30.0, 5.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
     };
     let mesh = synth::profile(&expected, 16, [0.0; 3]);
@@ -587,7 +640,7 @@ fn arc_sides_keep_the_exact_fit_and_only_the_params_snap() {
     assert_eq!(offset, [0.0; 3]);
     let arcs: Vec<ArcSide> = profile.arc_sides().iter().flatten().copied().collect();
     // Centre and radius snap to 1 um, and the radius covers half the snapped chord (10.001 / 2).
-    assert_eq!(arcs, vec![ArcSide { centre: [5.0, 5.0], r: 5.0005 }], "the params snap to 1 um");
+    assert_eq!(arcs, vec![ArcSide { centre: [5.0, 5.0], r: 5.0005, cw: false }], "the params snap to 1 um");
 }
 
 /// A run all the way round one circle reads as a round outline: the run's two farthest corners

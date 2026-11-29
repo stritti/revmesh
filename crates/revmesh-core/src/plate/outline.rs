@@ -11,10 +11,11 @@ use std::f64::consts::PI;
 
 /// Reads `outline` (counter-clockwise) as a polygon of sides whose corners are all sharp or all
 /// rounded (each with its own radius), where any side may instead be a circular arc (a curved
-/// side). A run all the way round one circle is a round outline, read as two corners opposite
-/// each other on the circle with a semicircular arc side between them either way (a full
-/// circle is two arc sides: the sketch's curves are lines and arcs). Returns the corners as if
-/// they were sharp, one radius per corner parallel to them (empty when every corner is
+/// side, convex or concave — a concave one sweeps clockwise round its circle and bulges into
+/// the outline). A run all the way round one circle is a round outline, read as two corners
+/// opposite each other on the circle with a semicircular arc side between them either way (a
+/// full circle is two arc sides: the sketch's curves are lines and arcs). Returns the corners
+/// as if they were sharp, one radius per corner parallel to them (empty when every corner is
 /// sharp), and for each side the arc it is (`None` for a straight side).
 #[allow(clippy::too_many_lines)] // one scan, read best in one piece
 #[allow(clippy::type_complexity)] // corners, radius per corner, arc per side
@@ -143,7 +144,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
     let carries_curve = |from: usize, to: usize| {
         carries_on(from, to) || (len(to) <= GENTLE_LEN_SPREAD * len(from) && len(from) <= GENTLE_LEN_SPREAD * len(to))
     };
-    let mut arc_sides: Vec<(usize, usize, P2, f64)> = Vec::new(); // from corner, to corner, centre, radius
+    let mut arc_sides: Vec<(usize, usize, P2, f64, bool)> = Vec::new(); // from corner, to corner, centre, radius, clockwise
     let mut scanned = 0;
     let mut j = 0;
     while scanned < n {
@@ -219,9 +220,10 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
             };
             let span = hi - lo;
             // The signed sweep around the fitted circle: positive for a convex (counter-clockwise)
-            // arc side of a counter-clockwise outline. A negative sweep is a concave arc side (a
-            // notch); the sketch arcs are counter-clockwise, so emitting it would rebuild the
-            // complementary bulge: refuse it.
+            // arc side of a counter-clockwise outline, negative for a concave one (a notch). Both
+            // are arc sides; a concave one is emitted with its sweep direction (`cw`), and the
+            // sketch's counter-clockwise arcs carry it by running from the side's far corner back
+            // to its near one (see `polygon_sketch_arcs`).
             let sweep: f64 = (lo..hi)
                 .map(|k| {
                     let (p, q) = (v[k % n], v[(k + 1) % n]);
@@ -229,10 +231,8 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
                     (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1])
                 })
                 .sum();
-            if sweep < 0.0 {
-                return Err("the outline has a concave arc side (only convex arc sides are recognised so far)".into());
-            }
-            if span == n || sweep >= 2.0 * PI - 1e-6 {
+            let cw = sweep < 0.0;
+            if sweep >= 2.0 * PI - 1e-6 || span == n && sweep > 0.0 {
                 // A run all the way round one circle is a round outline: two corners, nearly
                 // opposite on the fitted circle — the run's first corner and the run corner
                 // farthest from it, which the circle's fit already places near its antipode, so
@@ -251,10 +251,10 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
                 if (b + n - a) % n > n / 2 {
                     std::mem::swap(&mut a, &mut b);
                 }
-                let arc = ArcSide { centre, r };
+                let arc = ArcSide { centre, r, cw: false };
                 return Ok((vec![v[a % n], v[b % n]], Vec::new(), vec![Some(arc), Some(arc)]));
             }
-            arc_sides.push((lo % n, hi % n, centre, r));
+            arc_sides.push((lo % n, hi % n, centre, r, cw));
         }
         j = (first + steps) % n;
         scanned += steps;
@@ -266,7 +266,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
     // A corner strictly inside an arc side's run is not a corner; a rounded corner becomes the
     // point where its two sides meet; sharp corners stay.
     let inside_arc_side = |k: usize| {
-        arc_sides.iter().any(|&(f, t, _, _)| {
+        arc_sides.iter().any(|&(f, t, _, _, _)| {
             let span = (t + n - f) % n;
             let d = (k + n - f) % n;
             span > 1 && d > 0 && d < span
@@ -303,7 +303,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
     // The fitted circle goes out as it is: snapping the centre and radius independently here would
     // move the wall by more than the tolerance on small parts, and the wall check needs the exact
     // fit. Only the output parameters snap, in `recognition`.
-    let arc_of = |src: usize| arc_sides.iter().find(|(f, _, _, _)| *f == src).map(|&(_, _, c, r)| ArcSide { centre: c, r });
+    let arc_of = |src: usize| arc_sides.iter().find(|(f, _, _, _, _)| *f == src).map(|&(_, _, c, r, cw)| ArcSide { centre: c, r, cw });
     let side_arcs: Vec<Option<ArcSide>> = corner_src.iter().map(|&src| arc_of(src)).collect();
     if arcs.is_empty() {
         return Ok((corners, Vec::new(), side_arcs));

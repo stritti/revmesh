@@ -171,8 +171,8 @@ pub fn faceted_polygon(corners: &[P2], arcs: &[Option<ArcSide>], segments: usize
 }
 
 /// The outline's corners with each arc side faceted into about `segments` facets per quarter
-/// circle, as a CAD exporter meshes it.
-#[allow(clippy::cast_sign_loss)] // theta is in (0, 2 pi], so the quarter count is at least 1
+/// circle, as a CAD exporter meshes it. A concave side (`cw`) is faceted clockwise.
+#[allow(clippy::cast_sign_loss)] // theta's absolute value is in (0, 2 pi], so the quarter count is at least 1
 fn expand_arcs(corners: &[P2], arcs: &[Option<ArcSide>], segments: usize) -> Vec<P2> {
     let n = corners.len();
     let mut out = Vec::new();
@@ -182,8 +182,9 @@ fn expand_arcs(corners: &[P2], arcs: &[Option<ArcSide>], segments: usize) -> Vec
         if let Some(arc) = arcs.get(i).copied().flatten() {
             let b = corners[(i + 1) % n];
             let aa = (a[1] - arc.centre[1]).atan2(a[0] - arc.centre[0]);
-            let theta = ((b[1] - arc.centre[1]).atan2(b[0] - arc.centre[0]) - aa).rem_euclid(2.0 * std::f64::consts::PI);
-            let steps = (((theta / (std::f64::consts::PI / 2.0)).round() as usize).max(1)) * segments;
+            let ccw = ((b[1] - arc.centre[1]).atan2(b[0] - arc.centre[0]) - aa).rem_euclid(2.0 * std::f64::consts::PI);
+            let theta = if arc.cw { ccw - 2.0 * std::f64::consts::PI } else { ccw };
+            let steps = (((theta.abs() / (std::f64::consts::PI / 2.0)).round() as usize).max(1)) * segments;
             for k in 1..steps {
                 let t = aa + theta * k as f64 / steps as f64;
                 out.push([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
