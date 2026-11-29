@@ -113,6 +113,19 @@ roadmap 7.6).
   `check_design_budget` right after `convert_units` (`MAX_DESIGN_BYTES` = 240 MiB, worst-case
   estimate via `design::serialized_size_estimate`) and fails cleanly with
   `MeshError::DesignTooLarge` instead of letting the host refuse the design mid-write.
+- **Weld cells with distinct coordinates never crack the mesh.** A weld cell that receives two
+  distinct corner coordinates keeps one representative; a removal whose link contains such a
+  vertex used to emit fan facets with the representative while surviving facets kept their own
+  coordinate, opening cracks (reviewer repro: two unit boxes offset by 1e-6 plus a closed
+  cylinder — eight unmatched edges). Such a vertex is now locked, and a removal is skipped when a
+  facet outside its star survives at an ambiguous link vertex (facets inside the star die with it
+  and cannot crack anything). Regression test: the two-box repro stays closed while an unrelated
+  box still merges.
+- **Degenerate facets count towards the target.** Zero-area facets pass through unchanged, but
+  were subtracted from the alive count, so the loop stopped with the returned total above the
+  target (reviewer repro: 372,400 facets incl. 10,000 zero-area stopped at 345,000 for a 335,000
+  target) and recognition was skipped needlessly. `alive` now counts every facet that ends up in
+  the output, so `simplify_lossless(mesh, target)` really returns at most `target` triangles.
 
 ## Verification
 

@@ -14,7 +14,7 @@
 //! Everything is deterministic: buckets are a `BTreeMap`, candidates are processed in id order
 //! from a FIFO worklist, and the local weld map is never iterated.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque, hash_map::Entry};
 
 use crate::mesh::{Mesh, Triangle, Vec3, cross, dot, length, sub};
 use crate::plate::{WELD_GRID_TOL, tolerance};
@@ -53,7 +53,9 @@ pub(crate) fn simplify_lossless(mesh: Mesh, target: usize) -> Mesh {
         bucketed.push((key, i as u32));
     }
     bucketed.sort_unstable(); // by key, then index — deterministic
-    let mut alive = n - out.len();
+    // `alive` counts every facet that will end up in the output, the degenerate passthrough ones
+    // included, so stopping at `target` really returns a mesh of at most `target` triangles.
+    let mut alive = n;
     let mut changed = false;
     let mut start = 0;
     while start < bucketed.len() {
@@ -152,6 +154,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
     let mut p2: Vec<[f64; 2]> = Vec::new(); // local id → 2D projection
     let mut local: Vec<Facet> = Vec::with_capacity(tris.len());
     let mut passthrough: Vec<(u32, [u32; 3])> = Vec::new(); // facets that weld to fewer than 3 corners
+    let mut ambiguous: Vec<bool> = Vec::new(); // local id whose cell holds distinct coordinates
     for &ti in tris {
         let tri = mesh.triangles[ti as usize];
         let mut face = [0u32; 3];
@@ -159,11 +162,26 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             let d = sub(*point, a0);
             let xy = [dot(d, u), dot(d, v)];
             let key = ((xy[0] / grid).round() as i64, (xy[1] / grid).round() as i64);
-            face[k] = *ids.entry(key).or_insert_with(|| {
-                verts.push(*point);
-                p2.push(xy);
-                verts.len() as u32 - 1
-            });
+            face[k] = match ids.entry(key) {
+                Entry::Occupied(e) => {
+                    let id = *e.get();
+                    // A cell holding two distinct coordinates keeps one representative: a removal
+                    // around it would emit replacement facets with that representative while
+                    // surviving facets keep their own coordinate, cracking the closed mesh.
+                    if verts[id as usize].iter().zip(point.iter()).any(|(a, b)| a.to_bits() != b.to_bits()) {
+                        ambiguous[id as usize] = true;
+                    }
+                    id
+                }
+                Entry::Vacant(e) => {
+                    let id = verts.len() as u32;
+                    verts.push(*point);
+                    p2.push(xy);
+                    ambiguous.push(false);
+                    e.insert(id);
+                    id
+                }
+            };
         }
         if face[0] == face[1] || face[1] == face[2] || face[2] == face[0] {
             passthrough.push((ti, face));
@@ -180,14 +198,19 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             drop(p2);
             drop(local);
             drop(passthrough);
+            drop(ambiguous);
             out.extend(tris.iter().map(|&ti| mesh.triangles[ti as usize]));
             return 0;
         }
     }
     // A facet that welded away a corner is kept as it is and excluded from the adjacency; its
     // corners must not be removed either, or the re-triangulation would run across the retained
-    // sliver and break the topology.
+    // sliver and break the topology. A weld cell combining distinct coordinates is locked the
+    // same way: no removal may use its representative.
     let mut locked = vec![false; verts.len()];
+    for (i, &cell) in ambiguous.iter().enumerate() {
+        locked[i] = cell;
+    }
     let passthrough: HashSet<u32> = passthrough
         .iter()
         .map(|&(ti, face)| {
@@ -245,6 +268,32 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         edges.sort_unstable();
         if edges.windows(2).any(|pair| pair[0] == pair[1]) {
             continue;
+        }
+        // A link vertex whose weld cell combines distinct coordinates must not appear in a
+        // replacement fan while a facet outside this star survives with its own coordinate there:
+        // the fan would carry the representative coordinate and the shared edge would crack
+        // (review finding). Facets inside the star die with it and cannot crack anything.
+        if edges.iter().any(|&(a, b)| ambiguous[a as usize] || ambiguous[b as usize]) {
+            let mut star_sorted = star.clone();
+            star_sorted.sort_unstable();
+            let mut clash = false;
+            'outer: for &(a, b) in &edges {
+                for x in [a, b] {
+                    if !ambiguous[x as usize] {
+                        continue;
+                    }
+                    for &ti in &star_of[x as usize] {
+                        scans_left = scans_left.saturating_sub(1);
+                        if !dead[ti as usize] && star_sorted.binary_search(&ti).is_err() {
+                            clash = true;
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+            if clash {
+                continue;
+            }
         }
         let mut adj: HashMap<u32, [u32; 2]> = HashMap::with_capacity(k);
         for &(a, b) in &edges {
@@ -618,5 +667,39 @@ pub(crate) mod tests {
         assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
         assert_eq!(simple.bounds(), mesh.bounds());
         assert_closed(&simple);
+    }
+
+    #[test]
+    fn weld_cells_with_distinct_coordinates_never_crack_the_mesh() {
+        // Review finding: two coplanar regions whose boundary corners land in one weld cell get a
+        // single representative coordinate; a removal next to such a cell used to emit fan facets
+        // with that representative while surviving facets kept their own coordinate, opening
+        // cracks in a closed mesh. Two unit boxes offset by less than the weld grid reproduce it;
+        // a third, far-away box shows unrelated interior vertices still merge.
+        let eps = 1e-6;
+        let mut tris = grid_box(2, 1.0, 1.0, 1.0).triangles;
+        tris.extend(grid_box(2, 1.0, 1.0, 1.0).triangles.iter().map(|t| t.map(|p| [p[0] + 1.0 + eps, p[1] + 1.0 + eps, p[2]])));
+        tris.extend(grid_box(4, 1.0, 1.0, 1.0).triangles.iter().map(|t| t.map(|p| [p[0] + 100.0, p[1] + 100.0, p[2]])));
+        let mesh = Mesh::new(tris);
+        let simple = simplify_lossless(mesh.clone(), 10);
+        assert!(simple.triangles.len() < mesh.triangles.len(), "unrelated interior vertices still merge");
+        assert_closed(&simple);
+        assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
+        assert_eq!(simple.bounds(), mesh.bounds());
+    }
+
+    #[test]
+    fn degenerate_facets_count_towards_the_target() {
+        // Review finding: zero-area facets pass through, but they were subtracted from the alive
+        // count, so the loop stopped with the total above the target and recognition was skipped
+        // needlessly. The target is on the returned mesh, degenerates included.
+        let mut tris = grid_box(300, 60.0, 40.0, 6.0).triangles; // 362,400 facets
+        tris.extend(vec![[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [2.0, 2.0, 2.0]]; 10_000]); // zero-area
+        let mesh = Mesh::new(tris);
+        assert_eq!(mesh.triangles.len(), 372_400);
+        let simple = simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
+        assert!(simple.triangles.len() <= crate::import::MAX_RECOGNITION_TRIANGLES, "{}", simple.triangles.len());
+        assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
+        assert_eq!(simple.bounds(), mesh.bounds());
     }
 }
