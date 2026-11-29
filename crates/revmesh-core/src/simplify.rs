@@ -82,6 +82,15 @@ fn q(v: f64) -> i64 {
 /// centre can have hundreds of thousands of facets); above it only a convex link is fanned.
 const MAX_EAR_CLIP_STAR: usize = 256;
 
+/// A plane whose welded corner count exceeds this is passed through unsimplified: building its
+/// weld map, coordinates and adjacency would allocate more than the sandbox budget allows next to
+/// the mesh and the sorted buckets (a plane of disjoint facets welds three corners per facet).
+const MAX_PLANE_VERTS: usize = 300_000;
+
+/// Total incident-facet entries the removal loop may scan before it stops with a partial (still
+/// lossless) result — a hard bound on the work, whatever the mesh's shape.
+const MAX_STAR_SCANS: u64 = 100_000_000;
+
 /// The 2D cross product (signed area twice) of `a`, `b`, `c`.
 fn cross2(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -133,6 +142,12 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         } else {
             local.push(Facet { face, orig: ti });
         }
+        // Bound the per-plane topology: a plane holding hundreds of thousands of disjoint facets
+        // would allocate more weld map, coordinate and adjacency entries than the sandbox budget
+        // allows next to the mesh and the buckets — pass such a plane through unsimplified.
+        if verts.len() > MAX_PLANE_VERTS {
+            return (tris.iter().map(|&ti| mesh.triangles[ti as usize]).collect(), 0);
+        }
     }
     // A facet that welded away a corner is kept as it is and excluded from the adjacency; its
     // corners must not be removed either, or the re-triangulation would run across the retained
@@ -156,15 +171,22 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         }
     }
     let mut dead = vec![false; local.len()];
+    let mut queued = vec![true; verts.len()];
     let mut work: VecDeque<u32> = (0..verts.len() as u32).collect();
+    let mut scans_left = MAX_STAR_SCANS;
     let mut removed = 0usize;
 
-    while *alive > target {
+    while *alive > target && scans_left > 0 {
         let Some(w) = work.pop_front() else { break };
+        queued[w as usize] = false;
         if locked[w as usize] {
             continue;
         }
         let star: Vec<u32> = star_of[w as usize].iter().copied().filter(|&ti| !dead[ti as usize]).collect();
+        // Count the scan and prune the dead entries, so a requeued vertex never rescans the whole
+        // history of its removed stars; each entry is also queued at most once at a time.
+        scans_left = scans_left.saturating_sub(star.len() as u64);
+        star_of[w as usize].clone_from(&star);
         let k = star.len();
         if k < 3 {
             continue;
@@ -291,7 +313,10 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             }
         }
         for &corner in &cycle {
-            work.push_back(corner);
+            if !queued[corner as usize] && !locked[corner as usize] {
+                queued[corner as usize] = true;
+                work.push_back(corner);
+            }
         }
         removed += 1;
     }
@@ -499,5 +524,33 @@ pub(crate) mod tests {
         tris.push([centre, [centre[0] + eps[0], centre[1] + eps[1], centre[2]], rim(1)]); // not collinear: a real sliver
         let mesh = Mesh::new(tris);
         assert_eq!(simplify_lossless(mesh.clone(), 2), mesh, "the welded sliver locks its corners");
+    }
+
+    #[test]
+    fn a_plane_with_too_many_disjoint_corners_is_passed_through() {
+        // Many disjoint triangles sharing one plane: the welded corner count would exceed
+        // MAX_PLANE_VERTS, so the plane is not simplified at all — building its topology would
+        // allocate more than the sandbox budget allows (review finding: ~244 MiB repro).
+        let count = 110_000usize; // 3 disjoint corners each: 330k > MAX_PLANE_VERTS
+        let tris: Vec<Triangle> = (0..count)
+            .map(|i| {
+                let x = 0.02 * i as f64;
+                [[x, 0.0, 0.0], [x + 0.005, 0.0, 0.0], [x, 0.005, 0.0]]
+            })
+            .collect();
+        let mesh = Mesh::new(tris);
+        assert_eq!(simplify_lossless(mesh.clone(), 2), mesh);
+    }
+
+    #[test]
+    fn a_larger_grid_box_collapses_quickly() {
+        // Many removals with requeued neighbours: the worklist dedupes and prunes dead adjacency,
+        // so this stays linear-ish instead of rescanning stale star entries (review finding:
+        // ~10.75 billion entry checks on a 463k-triangle mesh).
+        let mesh = grid_box(60, 60.0, 40.0, 6.0);
+        let simple = simplify_lossless(mesh.clone(), 12);
+        assert_eq!(simple.triangles.len(), 16 * 60 - 4, "{}", simple.triangles.len());
+        assert!((simple.volume() - mesh.volume()).abs() < 1e-9 * mesh.volume().abs());
+        assert_closed(&simple);
     }
 }

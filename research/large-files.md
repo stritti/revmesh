@@ -85,6 +85,17 @@ roadmap 7.6).
   cells passes through outside the adjacency; vertices incident to such facets are marked
   non-removable, so a removal can never re-triangulate across a retained sliver and corrupt the
   topology. Regression test: fan plus a sub-grid sliver stays unchanged.
+- **Per-plane topology budget.** A plane whose welded corner count would exceed `MAX_PLANE_VERTS`
+  (300k) is passed through unsimplified — a plane of disjoint facets welds three corners per
+  facet and would otherwise allocate more next to the mesh and the buckets than the sandbox
+  allows (reviewer repro: ~244 MiB peak on 400k disjoint coplanar facets). Regression test:
+  110k disjoint triangles in one plane come back unchanged.
+- **Bounded removal-loop work.** The worklist dedupes pending vertices, each scanned star is
+  compacted (dead entries pruned) so requeued vertices never rescan stale history, and
+  `MAX_STAR_SCANS` (100M incident-facet entries) caps the total; on exhaustion the loop stops
+  with a partial — still lossless — result (reviewer repro: ~10.75 billion entry checks on a
+  463k-triangle mesh). Regression test: 60×60 grid box collapses to its boundary rings in well
+  under a second.
 
 ## Verification
 
