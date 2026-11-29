@@ -334,6 +334,8 @@ impl PlateSpec {
             // extrusion's); recognize() tries Z first and never converts it to a profile.
             // Side bosses only attach in the Z frame, so they are always empty here.
             arcs: Vec::new(),
+
+            ellipse: None,
         }
     }
 
@@ -361,6 +363,7 @@ impl PlateSpec {
             ],
             &self.outline_fillet_rs,
             self.edge_fillet_r,
+            false,
         )
     }
 
@@ -420,6 +423,51 @@ impl ArcSide {
     }
 }
 
+/// A full ellipse: an outline or a cut-out loop that is one ellipse all the way round, written as
+/// one `Ellipse` sketch curve. `a` and `b` are the semi-axes (`a >= b`), `angle` the major axis's
+/// direction from the sketch's X axis in radians.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EllipseSpec {
+    /// The centre.
+    pub centre: [f64; 2],
+    /// The semi-major axis.
+    pub a: f64,
+    /// The semi-minor axis.
+    pub b: f64,
+    /// The major axis's angle from the sketch's X axis, radians.
+    pub angle: f64,
+}
+
+impl EllipseSpec {
+    /// The area the ellipse encloses.
+    #[must_use]
+    pub fn area(&self) -> f64 {
+        std::f64::consts::PI * self.a * self.b
+    }
+
+    /// The ellipse's bounding box's size along X and Y.
+    #[must_use]
+    pub fn size(&self) -> [f64; 2] {
+        let (s, c) = self.angle.sin_cos();
+        let (aa, bb) = (self.a * self.a, self.b * self.b);
+        [2.0 * (aa * c * c + bb * s * s).sqrt(), 2.0 * (aa * s * s + bb * c * c).sqrt()]
+    }
+
+    /// The point at the end of the major axis, `a` from the centre along `angle`.
+    #[must_use]
+    pub fn major_end(&self) -> [f64; 2] {
+        let (s, c) = self.angle.sin_cos();
+        [self.centre[0] + self.a * c, self.centre[1] + self.a * s]
+    }
+
+    /// The ellipse's smallest radius of curvature (at the major axis's ends), which bounds a
+    /// chord's sagitta like a circle's radius does.
+    #[must_use]
+    pub fn min_curvature_radius(&self) -> f64 {
+        self.b * self.b / self.a
+    }
+}
+
 /// An opening through the plate: a polygon of straight sides, or of straight and arc sides, or
 /// with every corner rounded, its corners counter-clockwise from the lowest, the leftmost of
 /// those.
@@ -433,6 +481,8 @@ pub struct CutoutSpec {
     /// One radius per corner, parallel to `corners`, when every corner is rounded; empty when
     /// the corners are sharp. Arc sides and rounded corners do not mix in one cut-out.
     pub fillet_rs: Vec<f64>,
+    /// The whole loop is one ellipse, when `Some`; then `corners` and `arcs` are empty.
+    pub ellipse: Option<EllipseSpec>,
 }
 
 impl CutoutSpec {
@@ -460,6 +510,9 @@ impl CutoutSpec {
     #[must_use]
     #[allow(clippy::many_single_char_names)] // n and the corners a, c, b, as in the geometry
     pub fn area(&self) -> f64 {
+        if let Some(e) = &self.ellipse {
+            return e.area();
+        }
         let n = self.corners.len();
         let mut area = polygon_area_arcs(&self.corners, self.arc_sides()).abs();
         for (i, &r) in self.fillet_rs.iter().enumerate() {
@@ -481,6 +534,8 @@ pub struct ProfileSpec {
     /// `arcs[i]` is the arc side from corner `i` to corner `i + 1` when that side is curved,
     /// `None` when it is a straight line. Empty when every side is straight.
     pub arcs: Vec<Option<ArcSide>>,
+    /// The whole outline is one ellipse, when `Some`; then `corners` and `arcs` are empty.
+    pub ellipse: Option<EllipseSpec>,
     /// Thickness along Z.
     pub z: f64,
     /// Through holes.
@@ -538,7 +593,7 @@ impl ProfileSpec {
             locale,
             [size[0], size[1], self.z],
             self.is_round(),
-            Some(self.corners.len()),
+            self.ellipse.is_none().then_some(self.corners.len()),
             [
                 self.holes.len(),
                 self.slots.len(),
@@ -549,6 +604,7 @@ impl ProfileSpec {
             ],
             &self.outline_fillet_rs,
             None,
+            self.ellipse.is_some(),
         )
     }
 
@@ -558,6 +614,9 @@ impl ProfileSpec {
     #[allow(clippy::many_single_char_names)] // n and the corners a, b, as in the geometry
     pub fn size(&self) -> [f64; 2] {
         use std::f64::consts::PI;
+        if let Some(e) = &self.ellipse {
+            return e.size();
+        }
         let n = self.corners.len();
         let mut min = [f64::INFINITY; 2];
         let mut max = [f64::NEG_INFINITY; 2];
@@ -593,7 +652,7 @@ impl ProfileSpec {
     #[allow(clippy::many_single_char_names)] // n and the corners a, c, b, as in the geometry
     pub fn volume(&self) -> f64 {
         let n = self.corners.len();
-        let mut area = polygon_area_arcs(&self.corners, self.arc_sides());
+        let mut area = if let Some(e) = &self.ellipse { e.area() } else { polygon_area_arcs(&self.corners, self.arc_sides()) };
         for i in 0..n {
             let r = self.outline_fillet_rs.get(i).copied().unwrap_or(0.0);
             if r > 0.0 {
@@ -638,6 +697,7 @@ fn blocks(pads: &[PadSpec], pockets: &[PocketSpec]) -> f64 {
 
 /// `counts` are the holes, the slots, the bosses, the cut-outs, the pads and the pockets. A
 /// `round` outline (a full circle) is described as such, not as an `n`-sided one.
+#[allow(clippy::too_many_arguments)] // one summary's inputs, one describe
 fn describe(
     locale: Locale,
     size: [f64; 3],
@@ -646,12 +706,15 @@ fn describe(
     counts: [usize; 6],
     fillet_rs: &[f64],
     edge_r: Option<f64>,
+    ellipse: bool,
 ) -> String {
     let number = |v: f64| locale.decimal(&fmt_number(v));
     let [x, y, z] = size.map(number);
     let mut parts = Vec::new();
     if round {
         parts.push(locale.text("summary.round_outline").to_owned());
+    } else if ellipse {
+        parts.push(locale.text("summary.ellipse_outline").to_owned());
     } else if let Some(n) = sides {
         parts.push(locale.format("summary.outline", &[("n", &n)]));
     }

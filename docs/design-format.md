@@ -35,7 +35,7 @@ to features (sketch dimensions) and are driven by an expression.
 
 | `type` | Key fields | Notes |
 |---|---|---|
-| `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Point 0 is the fixed origin. Curves and constraints refer to points and curves by **index**. A `length` constraint names its model parameter in `param`. |
+| `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Point 0 is the fixed origin. Curves are `line`, `arc` and `ellipse`; constraints include `length`, `diameter`, `radius`, `angle` and the rest. Curves and constraints refer to points and curves by **index**. A `length`/`diameter`/`radius` constraint names its model parameter in `param`. |
 | `extrude` | `sketch` (feature id), `profiles: {"type":"all"}`, `extent: {distance, convention:"total_distance", direction:"positive"}`, `operation: "new_body"` | `body_names` lists the body it creates. A cut through everything both ways from its sketch: `extent: {distance: "0", convention: "total_distance", direction: "symmetric", through_all: true}`, `operation: "cut"`. |
 | `hole` | `position` (numbers), `at` (three expressions), `direction`, `diameter`, `depth` (a blind hole's, from the face; through all without it), `hole: {"type":"simple"}`, `{"type":"counterbore", cb_diameter, cb_depth}` or `{"type":"countersink", cs_diameter, cs_angle}` | `at` follows parameters; `position` is the pick SolidCraft starts from. A hole whose counterbore or countersink is on the bottom face starts there with `direction: [0, 0, 1]`. A headed hole opening on a step's level (a pocket floor facing up) is drilled from that level: `at`'s axis expression is the level's face `<top> - pocket_<n>_depth`, and a rounded rim there is filleted on the pocket's start edge (`F<Pocket<n>>:start\|F<hole>:bore:side:0`), written after that pocket. `cs_angle` is the cone's full angle; a parameter in degrees drives it. |
 | `fillet` | `edge_names`, `edges` (one point per edge), `radius` | See below. |
@@ -159,7 +159,9 @@ edges: `Cutout<n>Fillet<g>` after the `Cutout<n>` cut, one per radius group, nam
 `F<cut>:side:l<i>|F<cut>:side:l<i+1>` per corner, radius `cutout_<n>_fillet_r` (or
 `cutout_<n>_fillet_r_<g>` per group). A concave arc side is an `arc` curve running from the
 side's far corner back to its near one (the sketch's arcs are counter-clockwise, so that sweep
-is the notch); a curve that is no circular arc stays a mesh.
+is the notch); a cut-out that is one full ellipse is drawn as one `ellipse` curve (see Ellipse
+sketches below), dimensioned by `cutout_<n>_ellipse_a`/`_b`/`_angle`; a curve that is no circular
+arc or full ellipse stays a mesh.
 
 ## Bosses
 
@@ -255,6 +257,23 @@ arc centres, with its midpoint `p5`. Its constraints:
 
 The sketch's `counters` then include `"a": 2` and `"j": 1`.
 
+## Ellipse sketches
+
+An elliptical outline (or an elliptical cut-out) is drawn as SolidCraft's ellipse tool draws it:
+the ellipse curve `e1` (`{"type": "ellipse", "c", "m", "r"}`, about centre point `c` through the
+major-axis end point `m` with minor radius `r`), the construction line `l1` from the centre to
+the major-axis end, and the sketch's X axis linked in as the construction line `l2` (as a slot's
+`l4`). Its constraints:
+
+- `length` (`l`) of `l1`, driven by the model parameter behind `ellipse_a` (or
+  `cutout_<n>_ellipse_a`) — the semi-major axis
+- `radius` (`c`) of `e1`, driven by the model parameter behind `ellipse_b` (or
+  `cutout_<n>_ellipse_b`) — the semi-minor axis
+- `angle` (`a`, `b`: curve indices, `value` in radians, its model parameter in degrees) between
+  `l2` and `l1`, driven by `ellipse_angle` (or `cutout_<n>_ellipse_angle`)
+
+The sketch's `counters` then include `"e": 1` and `"j": 1`.
+
 `slots.stl` (exported by SolidCraft: an 80 x 50 x 8 plate with a 20 x 6 slot along X, a 15 x 8
 one along Y, a 16 x 5 one at 30 degrees and an Ø5 hole) imports to 28,497.522 mm³, the volume
 SolidCraft measured for the part it exported. Changing every slot's sizes, moving two of them,
@@ -315,7 +334,11 @@ notch. The
 L-bracket of `plugin/revmesh/tests/l-bracket.stl` imports
 in `solidcraft-cli 0.52.0` to 6,118.29 mm³ as computed; setting `outline_fillet_r = 4`,
 `hole_1_d = 8`, `hole_2_x = 50` and `base_z = 8` rebuilt every feature without errors to
-9,461.81 mm³, again as computed.
+9,461.81 mm³, again as computed. An elliptical outline is one `ellipse` curve as in Ellipse
+sketches, with no sides to dimension: `ellipse_a`, `ellipse_b` and `ellipse_angle` are the whole
+outline's parameters. `plugin/revmesh/tests/ellipse.stl` (semi-axes 40 x 25 mm turned 20°, 6 mm
+thick) imports in `solidcraft-cli 0.52.0` to 18,849.556 mm³, and setting `ellipse_a = 50`,
+`ellipse_b = 30` and `ellipse_angle = 45` rebuilt every feature without errors.
 
 Since revmesh keeps a part where it is in the file, the sketch and extrusion stay at the
 origin and a `move` feature right after the extrusion takes the body there: for a rectangular

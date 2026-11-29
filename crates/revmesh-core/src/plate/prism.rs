@@ -15,7 +15,7 @@ use super::{
 };
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
 use crate::recognize::{
-    ArcSide, Blind, CutoutSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, ProfileSpec, Recognition, SlotSpec,
+    ArcSide, Blind, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, ProfileSpec, Recognition, SlotSpec,
 };
 
 use super::holes::Footprint;
@@ -41,12 +41,12 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
     // better written as an intersection of extrusions (roadmap 5.3).
     let steps = if allow_steps { step_levels(&faces, size[2], tol)? } else { Vec::new() };
     let face_loops = face_outlines(&faces, &steps, size[2], tol)?;
-    let (corners, radii, side_arcs) = outline_shape(&face_loops.outline, tol)?;
+    let (corners, radii, side_arcs, ellipse) = outline_shape(&face_loops.outline, tol)?;
     let rim = rim_fillet(&face_loops.outline, &corners, &radii, size, tol);
     let mut cutouts = pair_cutouts(&faces, &face_loops, size[2], tol)?;
     add_steps(&mut cutouts, &steps, size[2], tol)?;
     check_prism(&faces, mesh_volume, size[2], &cutouts.stepped, &cutouts.blinds, rim.as_ref())?;
-    check_walls(mesh, bounds.min, bounds.max[2], &faces, &corners, &radii, &side_arcs, &cutouts, scale, tol, rim.as_ref())?;
+    check_walls(mesh, bounds.min, bounds.max[2], &faces, &corners, &radii, &side_arcs, ellipse, &cutouts, scale, tol, rim.as_ref())?;
     // A cut-out whose corners are all rounded is written as a sharp cut plus a fillet of its
     // vertical edges: every sharp corner must lie in the top face's material, or the sharp cut
     // would open a notch through the outline or another opening and the fillet's edges would
@@ -66,7 +66,7 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
         }
     }
     let offset = bounds.min.map(snap_mm);
-    recognition(&corners, &radii, side_arcs, cutouts, size, offset, mesh_volume, rim.as_ref())
+    recognition(&corners, &radii, side_arcs, ellipse, cutouts, size, offset, mesh_volume, rim.as_ref())
 }
 
 /// A box rounded all over (mesh2cad's `edge_fillet_r`): its rim radius and size, for the checks
@@ -401,7 +401,26 @@ pub(super) fn pair_polygons(
     let loops = &face_loops.loops;
     let bottom_loops = &face_loops.bottom_loops;
     let same_polygon = |a: &CutoutSpec, b: &CutoutSpec| {
-        a.corners.len() == b.corners.len() && a.corners.iter().all(|p| b.corners.iter().any(|q| distance(*p, *q) <= tol))
+        // Two elliptical cut-outs match when their ellipses agree (an empty corner list alone
+        // would match any two ellipse cut-outs, however different).
+        if let (Some(ea), Some(eb)) = (&a.ellipse, &b.ellipse) {
+            // The angle is mod π (the ellipse has no direction) and measured as an arc it moves
+            // the wall by `a * d`.
+            let d = (ea.angle - eb.angle).rem_euclid(std::f64::consts::PI);
+            return distance(ea.centre, eb.centre) <= tol
+                && (ea.a - eb.a).abs() <= tol
+                && (ea.b - eb.b).abs() <= tol
+                && d.min(std::f64::consts::PI - d) * ea.a.max(1.0) <= tol;
+        }
+        a.ellipse.is_none()
+            && b.ellipse.is_none()
+            && a.corners.len() == b.corners.len()
+            && a.corners.iter().all(|p| b.corners.iter().any(|q| distance(*p, *q) <= tol))
+    };
+    // A cut-out's lowest, leftmost corner orders them; an elliptical one's centre does.
+    let key = |c: &CutoutSpec| match &c.ellipse {
+        Some(e) => e.centre,
+        None => c.corners[0],
     };
     let pocket = |ring: &[P2], face_z: f64, inward: f64| -> Result<BlindHole, String> {
         let foot = match axis_rectangle(ring, tol) {
@@ -432,7 +451,8 @@ pub(super) fn pair_polygons(
                 out.wall_loops.push(loops[*k].clone());
                 out.cutout_src.push(*k);
                 // The shape is counter-clockwise already; its first corner is the lowest, the
-                // leftmost of those, and the arc sides rotate with the corners.
+                // leftmost of those, and the arc sides rotate with the corners. An elliptical
+                // cut-out has no corners to rotate.
                 let mut c = c.clone();
                 let first = (0..c.corners.len())
                     .min_by(|&a, &b| c.corners[a][1].total_cmp(&c.corners[b][1]).then(c.corners[a][0].total_cmp(&c.corners[b][0])));
@@ -454,9 +474,8 @@ pub(super) fn pair_polygons(
     }
     let mut order: Vec<usize> = (0..out.cutouts.len()).collect();
     order.sort_by(|&a, &b| {
-        out.cutouts[a].corners[0][1]
-            .total_cmp(&out.cutouts[b].corners[0][1])
-            .then(out.cutouts[a].corners[0][0].total_cmp(&out.cutouts[b].corners[0][0]))
+        let (ka, kb) = (key(&out.cutouts[a]), key(&out.cutouts[b]));
+        ka[1].total_cmp(&kb[1]).then(ka[0].total_cmp(&kb[0]))
     });
     out.cutouts = order.iter().map(|&i| out.cutouts[i].clone()).collect();
     out.cutout_src = order.iter().map(|&i| out.cutout_src[i]).collect();
@@ -797,10 +816,12 @@ pub(super) fn check_prism(
 /// The wall index over the outline's sides and the cut-outs' walls, as `check_walls` checks
 /// them: on a rounded rim the top outline is the inner rectangle, which lies inside the rounded
 /// box, so its segments must not count as walls — only the cut-outs' walls stay.
+#[allow(clippy::too_many_arguments)] // the outline, its ellipse, the cut-outs, the frame, one check
 fn walls_of(
     corners: &[P2],
     radii: &[f64],
     arc_sides: &[Option<ArcSide>],
+    ellipse: Option<EllipseSpec>,
     cutouts: &PlateCutouts,
     scale: f64,
     tol: f64,
@@ -814,6 +835,7 @@ fn walls_of(
         &cutouts.circles,
         &cutouts.slot_arcs,
         arc_sides,
+        ellipse,
         wall_loops,
         &cutouts.cutouts,
         &slot_sides_of(cutouts),
@@ -866,7 +888,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         let faces = split_faces(mesh, bounds.min, bounds.max[2], tol)?;
         let steps = step_levels(&faces, size[2], tol)?;
         let face_loops = face_outlines(&faces, &steps, size[2], tol)?;
-        let (corners, radii, side_arcs) = outline_shape(&face_loops.outline, tol)?;
+        let (corners, radii, side_arcs, ellipse) = outline_shape(&face_loops.outline, tol)?;
         let rim = rim_fillet(&face_loops.outline, &corners, &radii, size, tol);
         let mut cutouts = pair_cutouts(&faces, &face_loops, size[2], tol)?;
         add_steps(&mut cutouts, &steps, size[2], tol)?;
@@ -877,7 +899,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         // measured directly, and only its holes' circles are indexed.
         let slot_sides = slot_sides_of(&cutouts);
         let walls = if rim.is_some() {
-            Walls::new(&[], &[], &cutouts.circles, &cutouts.slot_arcs, &[], &[], &[], &slot_sides, &[], 0, scale, tol)
+            Walls::new(&[], &[], &cutouts.circles, &cutouts.slot_arcs, &[], None, &[], &[], &slot_sides, &[], 0, scale, tol)
         } else {
             Walls::new(
                 &corners,
@@ -885,6 +907,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
                 &cutouts.circles,
                 &cutouts.slot_arcs,
                 &side_arcs,
+                ellipse,
                 &[],
                 &cutouts.cutouts,
                 &slot_sides,
@@ -1034,7 +1057,7 @@ pub(crate) fn walls_deviations(
         let size = bounds.size();
         let scale = size[0].max(size[1]).max(size[2]);
         let tol = tolerance(scale);
-        let mut walls = Walls::new(outline, &[], circles, &[], &[], &[], cutouts, &[], cuts, cutout_base, scale, tol);
+        let mut walls = Walls::new(outline, &[], circles, &[], &[], None, &[], cutouts, &[], cuts, cutout_base, scale, tol);
         for label in &mut walls.labels {
             *label = format!("{prefix} {label}");
         }
@@ -1143,6 +1166,7 @@ pub(super) fn check_walls(
     corners: &[P2],
     radii: &[f64],
     arc_sides: &[Option<ArcSide>],
+    ellipse: Option<EllipseSpec>,
     cutouts: &PlateCutouts,
     scale: f64,
     tol: f64,
@@ -1174,7 +1198,7 @@ pub(super) fn check_walls(
     }) {
         return Err(NOT_FLAT.into());
     }
-    let walls = walls_of(corners, radii, arc_sides, cutouts, scale, tol, rim);
+    let walls = walls_of(corners, radii, arc_sides, ellipse, cutouts, scale, tol, rim);
     let in_step = |p: Vec3| cutouts.stepped.iter().any(|s| s.holds(p, tol)) || cutouts.blinds.iter().any(|b| b.holds(p, tol));
     let split_chords = std::cell::OnceCell::new();
     let split_chords = || {
@@ -1226,6 +1250,8 @@ pub(super) fn check_walls(
         .chain(cutouts.slot_arcs.iter().map(|(_, _, r, _, _)| *r))
         .chain(arc_sides.iter().flatten().map(|a| a.r))
         .chain(radii.iter().copied())
+        .chain(ellipse.iter().map(EllipseSpec::min_curvature_radius))
+        .chain(cutouts.cutouts.iter().flat_map(|c| c.ellipse.iter().map(EllipseSpec::min_curvature_radius)))
         .chain(cutouts.cutouts.iter().flat_map(|c| c.fillet_rs.iter().copied()).filter(|&r| r > 0.0))
         .chain(rim.map(|r| r.r))
         .fold(f64::INFINITY, f64::min);
@@ -1253,12 +1279,26 @@ pub(super) fn check_walls(
     Ok(())
 }
 
+/// The ellipse's output parameters snap to micrometres and a hundredth of a degree, as the
+/// outline's corners and the slots' angles do.
+fn snap_ellipse(e: EllipseSpec) -> EllipseSpec {
+    EllipseSpec {
+        centre: e.centre.map(snap_mm),
+        a: snap_mm(e.a),
+        b: snap_mm(e.b),
+        angle: ((e.angle.to_degrees() * 100.0).round() / 100.0).to_radians(),
+    }
+}
+
 /// The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall checks
 /// above kept the exact fits. An arc's radius must cover half its snapped corners' distance, or
 /// the sketch's Diameter constraint has no solution.
 fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
     for c in cutouts.iter_mut() {
         c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
+        if let Some(e) = c.ellipse {
+            c.ellipse = Some(snap_ellipse(e));
+        }
         if c.fillet_rs.len() == c.corners.len() {
             c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_mm(r)).collect();
         } else {
@@ -1283,6 +1323,7 @@ pub(super) fn recognition(
     corners: &[P2],
     radii: &[f64],
     side_arcs: Vec<Option<ArcSide>>,
+    ellipse: Option<EllipseSpec>,
     cutouts: PlateCutouts,
     size: Vec3,
     offset: Vec3,
@@ -1381,6 +1422,7 @@ pub(super) fn recognition(
         let profile = ProfileSpec {
             corners,
             arcs,
+            ellipse: ellipse.map(snap_ellipse),
             z,
             holes,
             slots,

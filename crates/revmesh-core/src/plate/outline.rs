@@ -1,12 +1,12 @@
 //! Reading the top face's outline as straight sides with rounded corners, and the area the
 //! roundings take.
 
-use super::geometry::{distance, fit_circle, line_distance};
+use super::geometry::{distance, fit_circle, fit_ellipse, line_distance};
 use super::{
     CARRY_LEN_SHARE, CARRY_TURN_SHARE, COLLINEAR_SIN, CURVE_LEN_SPREAD, GENTLE_LEN_SPREAD, MAX_CURVE_TURN, MAX_FACET_TURN, P2,
     PARALLEL_DENOM, SHORT_POLYGONAL_RUN,
 };
-use crate::recognize::ArcSide;
+use crate::recognize::{ArcSide, EllipseSpec};
 use std::f64::consts::PI;
 
 /// Reads `outline` (counter-clockwise) as a polygon of sides whose corners are all sharp or all
@@ -14,12 +14,14 @@ use std::f64::consts::PI;
 /// side, convex or concave — a concave one sweeps clockwise round its circle and bulges into
 /// the outline). A run all the way round one circle is a round outline, read as two corners
 /// opposite each other on the circle with a semicircular arc side between them either way (a
-/// full circle is two arc sides: the sketch's curves are lines and arcs). Returns the corners
-/// as if they were sharp, one radius per corner parallel to them (empty when every corner is
-/// sharp), and for each side the arc it is (`None` for a straight side).
+/// full circle is two arc sides: the sketch's curves are lines and arcs); a run all the way
+/// round one ellipse is an elliptical outline, read as one `EllipseSpec` with no corners. Returns
+/// the corners as if they were sharp, one radius per corner parallel to them (empty when every
+/// corner is sharp), for each side the arc it is (`None` for a straight side), and the ellipse
+/// when the whole loop is one (`None` otherwise).
 #[allow(clippy::too_many_lines)] // one scan, read best in one piece
-#[allow(clippy::type_complexity)] // corners, radius per corner, arc per side
-pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>), String> {
+#[allow(clippy::type_complexity)] // corners, radius per corner, arc per side, ellipse
+pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>, Option<EllipseSpec>), String> {
     let mut v = merge_collinear(outline);
     let n = v.len();
     if n < 3 {
@@ -209,14 +211,21 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
             };
             let Some((centre, r)) = fitted else {
                 // A short gentle run that fits no circle is a polygonal run, not a curve: its
-                // sides stay straight edges instead of refusing the outline. A longer run that
-                // fits no circle is a non-circular curve and refused.
+                // sides stay straight edges instead of refusing the outline. A run all the way
+                // round that fits no circle may still be one ellipse (fitted to all its corners
+                // and accepted only when every one lies on it within the tolerance). Any other
+                // longer run is a non-circular curve and refused.
                 if steps <= SHORT_POLYGONAL_RUN {
                     j = (first + steps) % n;
                     scanned += steps;
                     continue;
                 }
-                return Err("the outline has a curved side that is not a circular arc (only arc sides are recognised so far)".into());
+                if steps == n
+                    && let Some(e) = fit_ellipse(&(first..first + steps).map(|k| v[k % n]).collect::<Vec<P2>>(), tol)
+                {
+                    return Ok((Vec::new(), Vec::new(), Vec::new(), Some(e)));
+                }
+                return Err("the outline has a curved side that is not a circular arc or a full ellipse (only arc sides and full ellipses are recognised so far)".into());
             };
             let span = hi - lo;
             // The signed sweep around the fitted circle: positive for a convex (counter-clockwise)
@@ -252,7 +261,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
                     std::mem::swap(&mut a, &mut b);
                 }
                 let arc = ArcSide { centre, r, cw: false };
-                return Ok((vec![v[a % n], v[b % n]], Vec::new(), vec![Some(arc), Some(arc)]));
+                return Ok((vec![v[a % n], v[b % n]], Vec::new(), vec![Some(arc), Some(arc)], None));
             }
             arc_sides.push((lo % n, hi % n, centre, r, cw));
         }
@@ -306,12 +315,12 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
     let arc_of = |src: usize| arc_sides.iter().find(|(f, _, _, _, _)| *f == src).map(|&(_, _, c, r, cw)| ArcSide { centre: c, r, cw });
     let side_arcs: Vec<Option<ArcSide>> = corner_src.iter().map(|&src| arc_of(src)).collect();
     if arcs.is_empty() {
-        return Ok((corners, Vec::new(), side_arcs));
+        return Ok((corners, Vec::new(), side_arcs, None));
     }
     if arcs.len() != corners.len() {
         return Err("only some corners of the outline are rounded (mixed corners are not recognised yet)".into());
     }
-    Ok((corners, corner_r, side_arcs))
+    Ok((corners, corner_r, side_arcs, None))
 }
 
 /// Running sums for a least-squares circle (Kåsa's algebraic fit) through points added one at a

@@ -49,6 +49,8 @@ fn ell(r: Option<f64>) -> ProfileSpec {
         slots: vec![],
         outline_fillet_rs: r.map_or_else(Vec::new, |r| vec![r; 6]),
         arcs: Vec::new(),
+
+        ellipse: None,
     }
 }
 
@@ -64,6 +66,19 @@ fn found_profile(mesh: &Mesh) -> (ProfileSpec, Vec3) {
         Recognition::Profile { profile, offset, .. } => (profile, offset),
         other => panic!("not recognised as a profile: {other:?}"),
     }
+}
+
+/// A superellipse's ring (`|dx/a|^p + |dy/b|^p = 1`, here `p = 4`, a squircle), faceted into `n`
+/// corners: a full loop of gentle corners that is neither a circle nor an ellipse, so it stays a
+/// mesh.
+fn squircle(centre: P2, a: f64, b: f64, n: usize) -> Vec<P2> {
+    (0..n)
+        .map(|i| {
+            let t = 2.0 * PI * i as f64 / n as f64;
+            let (c, s) = (t.cos(), t.sin());
+            [centre[0] + a * c.signum() * c.abs().powf(0.5), centre[1] + b * s.signum() * s.abs().powf(0.5)]
+        })
+        .collect()
 }
 
 fn reason(mesh: &Mesh) -> String {

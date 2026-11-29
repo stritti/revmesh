@@ -6,9 +6,11 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 
 ## Open points, prioritised
 
-1. **Curved sides that are no circular arcs** (ellipses, splines) in outlines and cut-outs: still
-   mesh-only — see [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became
-   parametric (roadmap 5.2); these are the rest of the curve gap in reworkable sketches (item 5).
+1. **Curved sides that are no circular arcs or full ellipses** (splines, partial conics) in
+   outlines and cut-outs: still mesh-only — see
+   [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became parametric
+   (roadmap 5.2) and full ellipses did too (**unreleased**, roadmap 5.2); these are the rest of
+   the curve gap in reworkable sketches (item 5).
 2. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    files up to 64 MiB now import and meshes up to 500k triangles are simplified losslessly before
@@ -87,7 +89,15 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       filleted on its vertical edges, `cutout_<n>_fillet_r` per radius group) — concave arc sides
       (done, **unreleased**: a concave side sweeps clockwise round its circle, and the sketch's
       counter-clockwise `arc` runs from the side's far corner back to its near one, so that sweep
-      is the notch) — a curve that is no circular arc stays a mesh
+      is the notch) — full ellipses (done, **unreleased**: a run all the way round one ellipse is
+      fitted by its centroid and covariance eigenvectors, then Gauss-Newton on the algebraic
+      residual, and read as one `EllipseSpec` with no corners — in `plate/geometry.rs::fit_ellipse`,
+      recognised in `plate/outline.rs::outline_shape`, written as one `SketchCurve::Ellipse` with
+      a `Length` on the construction centreline (`ellipse_a`), a `Radius` on the curve
+      (`ellipse_b`) and an `Angle` from the sketch's X axis (`ellipse_angle`), as
+      `ellipse_sketch` in `crates/revmesh-core/src/design/sketch.rs`; a cut-out that is one full
+      ellipse gets `cutout_<n>_ellipse_a`/`_b`/`_angle`) — a curve that is no circular arc or full
+      ellipse (a spline, a partial conic) stays a mesh
    3. (done in v0.1.0-beta.6–v0.2.0 for pockets of any straight-sided outline, for steps down from the top face
       several levels deep along Z, for headed holes opening on a step's level — measured from
       the level and drilled from it, a rounded rim filleted on the pocket's start edge — and

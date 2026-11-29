@@ -31,8 +31,8 @@ mod to_design;
 pub use axis::{Axis, Frame};
 pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion};
 pub use spec::{
-    ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec,
-    SideBossSpec, SlotSpec, Wall,
+    ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
+    ProfileSpec, SideBossSpec, SlotSpec, Wall,
 };
 pub use stack::{Band, Chamfer, StackSpec};
 
@@ -83,7 +83,10 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
                 // The design numbers `cutout_<n>_*` across all extrusions in spec order.
                 let cutout_base: usize = spec.extrusions.iter().take_while(|e| e.axis != axis).map(|e| e.cutouts.len()).sum();
                 let cutouts: Vec<CutoutSpec> = extrusion.map_or_else(Vec::new, |e| {
-                    e.cutouts.iter().map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new() }).collect()
+                    e.cutouts
+                        .iter()
+                        .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+                        .collect()
                 });
                 // The cut's design-wide number travels with it, so the report's `cut <n>` matches
                 // the design's `cut_<n>_*` parameters across axes.
@@ -113,8 +116,11 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
             let in_frame = Mesh::new(rotated.triangles.iter().map(|t| t.map(|p| crate::mesh::sub(p, min))).collect());
             let mut out = Vec::new();
             for (k, band) in spec.bands.iter().enumerate() {
-                let cutouts: Vec<CutoutSpec> =
-                    band.cutouts.iter().map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new() }).collect();
+                let cutouts: Vec<CutoutSpec> = band
+                    .cutouts
+                    .iter()
+                    .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+                    .collect();
                 // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
                 let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();
                 let prefix = format!("band {}", k + 1);
