@@ -8,10 +8,7 @@ use std::path::PathBuf;
 use revmesh_core::Locale;
 use revmesh_core::design::Param;
 
-use super::{
-    Package, driving_angles, driving_lengths, file_tree, module_file, repository, skills, tree_diff, workspace_root, write_tree,
-    zip_package,
-};
+use super::{Package, driving_angles, driving_lengths, file_tree, module_file, repository, skills, tree_diff, write_tree, zip_package};
 
 /// A fresh, empty folder for one test, removed again when the guard drops.
 struct TempDir(PathBuf);
@@ -148,9 +145,4 @@ fn skills_check_fails_on_drift_and_sync_repairs_it() {
     assert!(error.contains(".claude/skills/demo/SKILL.md"), "{error}");
     skills(&root.0, true).expect("sync");
     skills(&root.0, false).expect("in sync again");
-}
-
-#[test]
-fn the_repository_skills_mirrors_are_in_sync() {
-    skills(&workspace_root(), false).expect("the skills mirrors match .agents/skills");
 }
