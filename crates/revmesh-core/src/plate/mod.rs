@@ -58,7 +58,7 @@ pub(crate) use prism::{face_deviations, walls_deviations};
 
 use crate::check::{volume_error, volume_matches};
 use crate::mesh::{Mesh, snap_mm};
-use crate::recognize::{BossChamfer, BossSpec, PadSpec, Recognition, Wall};
+use crate::recognize::{BossChamfer, BossSpec, PadSpec, Prism, Wall};
 
 /// The draft of a boss `h` high (as written) narrowing from radius `foot` (as written) to the
 /// measured `top`, in degrees as a parameter: a whole degree, else a hundredth of one, else the
@@ -176,7 +176,7 @@ const NOT_CLOSED: &str = "the mesh is not closed, or its top and bottom faces di
 
 /// Looks for a plate in `mesh`, possibly with round bosses on its top face or on a side wall
 /// (roadmap 3.10). `Err` carries the reason in the user's words.
-pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Recognition, String> {
+pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, String> {
     let why = match recognize_prism(mesh, allow_steps) {
         Ok(found) => return Ok(found),
         Err(why) => why,
@@ -189,7 +189,7 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
         && mesh.triangles.len() <= crate::recognize::MAX_ROTATED_TRIANGLES
         && let Some((stripped, mut side_bosses)) = strip_side_bosses(mesh)
         && let Ok(mut recognised) = recognize_plate(&stripped, allow_steps)
-        && let Recognition::Plate { plate, offset } = &mut recognised
+        && let Prism::Plate { plate, offset } = &mut recognised
         // A boss standing on a side boss (a stepped one) cannot be written, one cylinder at a
         // time: refuse the part instead of dropping the inner boss.
         && plate.side_bosses.is_empty()
@@ -214,11 +214,8 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
     let Some((plate, found, _)) = strip_bosses(mesh)? else { return Err(why) };
     let mut recognised = recognize_prism(&plate, allow_steps)?;
     let (offset, top) = match &recognised {
-        Recognition::Plate { plate, offset } => (*offset, offset[2] + plate.z),
-        Recognition::Profile { profile, offset, .. } => (*offset, offset[2] + profile.z),
-        Recognition::Unrecognized { .. } | Recognition::Combined { .. } | Recognition::Stack { .. } | Recognition::Slanted { .. } => {
-            return Err(why);
-        }
+        Prism::Plate { plate, offset } => (*offset, offset[2] + plate.z),
+        Prism::Profile { profile, offset } => (*offset, offset[2] + profile.z),
     };
     let (mut bosses, mut pads) = (Vec::new(), Vec::new());
     for b in &found {
@@ -250,16 +247,13 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
     bosses.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     pads.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     let volume = match &mut recognised {
-        Recognition::Plate { plate, .. } => {
+        Prism::Plate { plate, .. } => {
             (plate.bosses, plate.pads) = (bosses, pads);
             plate.volume()
         }
-        Recognition::Profile { profile, .. } => {
+        Prism::Profile { profile, .. } => {
             (profile.bosses, profile.pads) = (bosses, pads);
             profile.volume()
-        }
-        Recognition::Unrecognized { .. } | Recognition::Combined { .. } | Recognition::Stack { .. } | Recognition::Slanted { .. } => {
-            unreachable!("handled above")
         }
     };
     if !volume_matches(volume, mesh.volume()) {

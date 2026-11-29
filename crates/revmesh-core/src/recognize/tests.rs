@@ -1,5 +1,5 @@
 use super::spec::{ArcSide, BossSpec, CutoutSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec};
-use super::{Axis, Recognition, recognize, recognize_with};
+use super::{Axis, Prism, Recognition, recognize, recognize_with};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -1962,9 +1962,8 @@ fn slanted_plate_spec() -> PlateSpec {
 fn slanted_prism(found: &Recognition) -> (f64, f64, usize) {
     let Recognition::Slanted { prism, .. } = found else { panic!("not slanted: {found:?}") };
     match &**prism {
-        Recognition::Plate { plate, .. } => (plate.z, plate.volume(), plate.holes.len()),
-        Recognition::Profile { profile, .. } => (profile.z, profile.volume(), profile.holes.len()),
-        other => panic!("not a prism in the frame: {other:?}"),
+        Prism::Plate { plate, .. } => (plate.z, plate.volume(), plate.holes.len()),
+        Prism::Profile { profile, .. } => (profile.z, profile.volume(), profile.holes.len()),
     }
 }
 
@@ -2040,7 +2039,7 @@ fn a_slanted_profile_is_recognised_in_its_own_frame() {
     let slanted = mapped(&mesh, &rotation([2.0, -1.0, 0.5], 1.1));
     let found = recognize(&slanted);
     let Recognition::Slanted { prism, .. } = &found else { panic!("not slanted: {found:?}") };
-    let Recognition::Profile { profile, .. } = &**prism else { panic!("not a profile: {prism:?}") };
+    let Prism::Profile { profile, .. } = &**prism else { panic!("not a profile: {prism:?}") };
     assert_eq!(profile.corners.len(), 6);
     assert!((profile.volume() - spec.volume()).abs() < 1e-3 * spec.volume(), "{} vs {}", profile.volume(), spec.volume());
     // Extruded 100 mm deep instead: the largest faces are then walls, not caps — the

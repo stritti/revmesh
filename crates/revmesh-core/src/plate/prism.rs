@@ -11,14 +11,12 @@ use super::outline::outline_shape;
 use super::walls::Walls;
 use super::{AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MIN_HOLE_SEGMENTS, NOT_CLOSED, NOT_FLAT, P2, VOLUME_MATCH_REL, tolerance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
-use crate::recognize::{
-    ArcSide, Blind, CutoutSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, ProfileSpec, Recognition, SlotSpec,
-};
+use crate::recognize::{ArcSide, Blind, CutoutSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec};
 
 use super::holes::Footprint;
 /// Looks for a plate in `mesh`: a prism over its top face, with holes, slots, cut-outs, pockets
 /// and pads through or on it.
-pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Recognition, String> {
+pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, String> {
     let bounds = mesh.bounds().ok_or("the mesh has no triangles")?;
     let size = bounds.size();
     let scale = size[0].max(size[1]).max(size[2]);
@@ -1285,7 +1283,7 @@ pub(super) fn recognition(
     offset: Vec3,
     mesh_volume: f64,
     rim: Option<&Rim>,
-) -> Result<Recognition, String> {
+) -> Result<Prism, String> {
     let tol = tolerance(size[0].max(size[1]).max(size[2]));
     let z = snap_mm(size[2]);
     // On a rounded rim the outline's own corner arcs are the leaked rim facets, not a fillet.
@@ -1348,7 +1346,7 @@ pub(super) fn recognition(
             edge_fillet_r: rim.map(|rim| snap_mm(rim.r)),
         };
         let volume = plate.volume();
-        (Recognition::Plate { plate, offset }, volume)
+        (Prism::Plate { plate, offset }, volume)
     } else {
         let mut corners: Vec<P2> = corners.iter().map(|c| c.map(snap_mm)).collect();
         // Start at the lowest corner, the leftmost of those, so that line l1 is predictable.
@@ -1390,7 +1388,7 @@ pub(super) fn recognition(
         };
         let volume = profile.volume();
         // The pipeline runs in a frame where the extrusion axis is Z.
-        (Recognition::Profile { profile, offset, axis: crate::recognize::Axis::Z }, volume)
+        (Prism::Profile { profile, offset }, volume)
     };
     if !crate::check::volume_matches(volume, mesh_volume) {
         return Err(super::volume_differs(volume, mesh_volume));

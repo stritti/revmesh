@@ -134,11 +134,8 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
             }
             out
         }
-        Recognition::Slanted { prism, frame, .. } => match &**prism {
-            // The mesh rotated into the prism's frame is a Z prism there.
-            Recognition::Plate { .. } | Recognition::Profile { .. } => crate::plate::face_deviations(&frame.rotate_mesh(mesh)),
-            _ => Vec::new(),
-        },
+        // The mesh rotated into the prism's frame is a Z prism there.
+        Recognition::Slanted { frame, .. } => crate::plate::face_deviations(&frame.rotate_mesh(mesh)),
         Recognition::Unrecognized { .. } => Vec::new(),
     }
 }
@@ -220,7 +217,7 @@ pub enum Recognition {
     Slanted {
         /// What the Z pipeline found in `frame` (a plate or a profile whose corner is at the
         /// origin there).
-        prism: Box<Recognition>,
+        prism: Box<Prism>,
         /// The proper rotation taking the file to that frame (the prism axis becomes +Z).
         frame: Frame,
         /// Where the prism's corner was in the file.
@@ -231,6 +228,46 @@ pub enum Recognition {
         /// Why, in the user's words.
         reason: String,
     },
+}
+
+/// What the plate pipeline finds in a frame whose extrusion axis is Z: a plate or a profile.
+/// Narrower than [`Recognition`] on purpose, so its callers need no arms for kinds it cannot
+/// return. The caller turns it into a [`Recognition`] once the frame's axis is known.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Prism {
+    /// A rectangular plate, as [`Recognition::Plate`].
+    Plate {
+        /// The plate, its corner at the origin.
+        plate: PlateSpec,
+        /// Where the plate's corner was in the frame.
+        offset: Vec3,
+    },
+    /// An outline extruded along the frame's Z, as [`Recognition::Profile`].
+    Profile {
+        /// The profile, its bounding box's corner at the origin.
+        profile: ProfileSpec,
+        /// Where that corner was in the frame.
+        offset: Vec3,
+    },
+}
+
+impl Prism {
+    /// Where the prism's corner was in its frame.
+    #[must_use]
+    pub fn offset(&self) -> Vec3 {
+        match self {
+            Self::Plate { offset, .. } | Self::Profile { offset, .. } => *offset,
+        }
+    }
+
+    /// The prism's volume.
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        match self {
+            Self::Plate { plate, .. } => plate.volume(),
+            Self::Profile { profile, .. } => profile.volume(),
+        }
+    }
 }
 
 /// A rotated X or Y attempt holds a second copy of the mesh plus the face and wall indexes on
@@ -507,7 +544,7 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
             &rotated
         };
         match crate::plate::recognize_plate(source, axis == Axis::Z) {
-            Ok(Recognition::Plate { plate, offset }) => {
+            Ok(Prism::Plate { plate, offset }) => {
                 let offset = axis.unrotate(offset).map(crate::mesh::snap_mm);
                 if axis == Axis::Z {
                     return Recognition::Plate { plate, offset };
@@ -524,13 +561,8 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
                 // corners), the way mesh2cad's extrusion module writes it.
                 return Recognition::Profile { profile: plate.into_profile(), offset, axis };
             }
-            Ok(Recognition::Profile { profile, offset, .. }) => {
+            Ok(Prism::Profile { profile, offset }) => {
                 return Recognition::Profile { profile, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis };
-            }
-            Ok(
-                Recognition::Unrecognized { .. } | Recognition::Combined { .. } | Recognition::Stack { .. } | Recognition::Slanted { .. },
-            ) => {
-                unreachable!("recognize_plate finds prisms or errs")
             }
             // The first axis's reason is the one reported: Z reads most naturally, and it is the
             // reason every mesh got before X and Y were tried.
@@ -550,18 +582,8 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
         // Up to three candidate axes, largest plane first; the first that recognises wins.
         for frame in axis::prism_axes(mesh, tolerance(scale)) {
             let rotated = frame.rotate_mesh(mesh);
-            if let Ok(found) = crate::plate::recognize_plate(&rotated, false) {
-                let (corner, prism) = match found {
-                    Recognition::Plate { plate, offset } => (offset, Recognition::Plate { plate, offset }),
-                    Recognition::Profile { profile, offset, .. } => (offset, Recognition::Profile { profile, offset, axis: Axis::Z }),
-                    Recognition::Unrecognized { .. }
-                    | Recognition::Combined { .. }
-                    | Recognition::Stack { .. }
-                    | Recognition::Slanted { .. } => {
-                        unreachable!("recognize_plate finds prisms or errs")
-                    }
-                };
-                let offset = frame.unrotate(corner).map(crate::mesh::snap_mm);
+            if let Ok(prism) = crate::plate::recognize_plate(&rotated, false) {
+                let offset = frame.unrotate(prism.offset()).map(crate::mesh::snap_mm);
                 return Recognition::Slanted { prism: Box::new(prism), frame, offset };
             }
         }
