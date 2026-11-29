@@ -78,7 +78,9 @@ xtask/src/main.rs     # add component/dist/plugin-test tasks for the new crate/p
    [lib]
    crate-type = ["cdylib"]
 
-   [dependencies]
+   # The crate is empty off wasm32, so its dependencies are wasm32-only (no
+   # `unused dependency` warnings in native builds).
+   [target.'cfg(target_arch = "wasm32")'.dependencies]
    <name>-core.workspace = true   # all testable logic lives here
    wit-bindgen.workspace = true    # "0.63"
 
@@ -105,7 +107,7 @@ xtask/src/main.rs     # add component/dist/plugin-test tasks for the new crate/p
    export!(MyPlugin);
    ```
 
-5. **Toolchain**: the root `rust-toolchain.toml` already pins stable + rustfmt + clippy and
+5. **Toolchain**: the root `rust-toolchain.toml` already pins a stable release (Dependabot bumps it) + rustfmt + clippy and
    adds the `wasm32-unknown-unknown` target; `rustup` installs it on first `cargo` use. The root
    `.cargo/config.toml` already aliases `cargo xtask`.
 6. **xtask**: extend `xtask/src/main.rs` so `component`/`dist`/`plugin-test` take the crate and
