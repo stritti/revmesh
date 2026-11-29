@@ -36,9 +36,13 @@ parst.
 
 Um einen Text hinzuzufügen, ergänze seine ID in `en.json` und jedem anderen Katalog; die Tests schlagen
 fehl bei einer Nachricht, die in einer Locale fehlt oder deren Platzhalter von Englisch abweichen. Um
-eine Locale hinzuzufügen, ergänze ihren Katalog und eine `Locale`-Variante. Noch nicht übersetzt: die
-detaillierten Gründe, die die Erkenner fürs Behalten eines Netzes nennen (der Teil nach dem Doppelpunkt in
-„Es wurden keine parametrischen Features erkannt: …") und der Grund innerhalb eines ASCII-STL-Syntaxfehlers.
+eine Locale hinzuzufügen, ergänze ihren Katalog und eine `Locale`-Variante. Auch die Gründe, die die
+Erkenner fürs Behalten eines Netzes nennen (der Teil nach dem Doppelpunkt in „Es wurden keine
+parametrischen Features erkannt: …"), sind Katalogtexte: Erkenner geben ein
+`revmesh_core::reason::Reason` zurück (`Reason::new("reason.…")`, Platzhalter mit
+`.with(name, wert)`), nie einen bloßen String, und ein Test schlägt bei einer ID fehl, die nicht in
+`en.json` steht. Berichtszeilen entstehen mit `LossItem::new(LossKind::…, …)`, das jeden Code
+`revmesh.<kind>` an seine Texte `report.<kind>.title`/`.message` bindet.
 
 ## Vergleich mit mesh2cad
 

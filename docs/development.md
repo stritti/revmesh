@@ -37,9 +37,12 @@ stay the English sources and must match `en.json` (a test checks both). Option v
 
 To add a text, add its id to `en.json` and every other catalog; the tests fail on a message that
 is missing in a locale or whose placeholders differ from English. To add a locale, add its
-catalog and a `Locale` variant. Not translated yet: the detailed reasons the recognisers give for
-keeping a mesh (the part after the colon in "No parametric features were recognised: …") and the
-reason inside an ASCII STL syntax error.
+catalog and a `Locale` variant. The reasons the recognisers give for keeping a mesh (the part
+after the colon in "No parametric features were recognised: …") are catalog messages too:
+recognisers return a `revmesh_core::reason::Reason` (`Reason::new("reason.…")`, placeholders with
+`.with(name, value)`), never a bare string, and a test fails on an id that is not in `en.json`.
+Report lines are built with `LossItem::new(LossKind::…, …)`, which ties each `revmesh.<kind>` code
+to its `report.<kind>.title`/`.message` texts.
 
 ## Comparing with mesh2cad
 
