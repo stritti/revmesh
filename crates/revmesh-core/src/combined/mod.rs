@@ -147,7 +147,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
     let (found, measured) = (spec.volume(), mesh.volume());
     // Within a skin of the tolerance over the surface, and, for a thin part whose skin is much of
     // it, within the 1% every recognised part's volume keeps.
-    if (found - measured).abs() > tol * area || (found - measured).abs() > crate::plate::MAX_VOLUME_ERROR * measured.abs() {
+    if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
         return Err(format!(
             "it is not a combination of extrusions: the outlines' intersection and its cuts hold {found:.1} mm³, the mesh \
              {measured:.1} mm³"
@@ -157,7 +157,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
     // the volume past the 1% every recognised part keeps.
     let spec = with_holes(spec, &bores, tol)?;
     let rounded = spec.volume();
-    if (rounded - measured).abs() > crate::plate::MAX_VOLUME_ERROR * measured.abs() {
+    if !crate::check::volume_matches(rounded, measured) {
         return Err(format!(
             "it is not a combination of extrusions: with its holes round it holds {rounded:.1} mm³, the mesh {measured:.1} mm³ \
              (its holes are too coarsely faceted)"

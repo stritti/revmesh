@@ -56,6 +56,7 @@ use holes::Footprint;
 use prism::recognize_prism;
 pub(crate) use prism::{face_deviations, walls_deviations};
 
+use crate::check::{volume_error, volume_matches};
 use crate::mesh::{Mesh, snap_mm};
 use crate::recognize::{BossChamfer, BossSpec, PadSpec, Recognition, Wall};
 
@@ -69,8 +70,10 @@ fn draft_angle(foot: f64, top: f64, h: f64) -> Option<f64> {
     [degrees.round(), (degrees * 100.0).round() / 100.0, degrees].into_iter().find(|d| (top_at(*d) - top).abs() <= 1e-3 && top_at(*d) > 0.0)
 }
 
-/// Largest relative difference between the rebuilt plate's volume and the mesh's.
-pub const MAX_VOLUME_ERROR: f64 = 0.01;
+/// The reason a plate or profile fails the volume gate.
+pub(crate) fn volume_differs(found: f64, measured: f64) -> String {
+    format!("the rebuilt plate would differ from the mesh by {:.1}% in volume", volume_error(found, measured).abs() * 100.0)
+}
 
 /// Fewest corners a polygon needs to be taken for a round slot's end (slot ends stay at eight:
 /// a slot with coarser ends reads as a polygon cut-out).
@@ -201,9 +204,8 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
             b.at = [snap_mm(b.at[0] - across), snap_mm(b.at[1] - up)];
         }
         plate.side_bosses = side_bosses;
-        let error = (plate.volume() - mesh.volume()) / mesh.volume();
-        if error.abs() > MAX_VOLUME_ERROR {
-            return Err(format!("the rebuilt plate would differ from the mesh by {:.1}% in volume", error.abs() * 100.0));
+        if !volume_matches(plate.volume(), mesh.volume()) {
+            return Err(volume_differs(plate.volume(), mesh.volume()));
         }
         return Ok(recognised);
     }
@@ -260,9 +262,8 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
             unreachable!("handled above")
         }
     };
-    let error = (volume - mesh.volume()) / mesh.volume();
-    if error.abs() > MAX_VOLUME_ERROR {
-        return Err(format!("the rebuilt plate would differ from the mesh by {:.1}% in volume", error.abs() * 100.0));
+    if !volume_matches(volume, mesh.volume()) {
+        return Err(volume_differs(volume, mesh.volume()));
     }
     Ok(recognised)
 }

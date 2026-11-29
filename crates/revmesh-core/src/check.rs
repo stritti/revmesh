@@ -17,8 +17,28 @@ use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
 /// Surface points sampled on each mesh, as mesh2cad does.
 pub const SAMPLES: usize = 4000;
 
-/// Largest volume error of a rebuild, in percent, as mesh2cad's gate allows.
-pub const MAX_VOLUME_ERROR_PCT: f64 = 1.0;
+/// Largest relative volume error of any recognised part or rebuild (the hard 1% rule, as
+/// mesh2cad's gate allows). Every volume gate goes through [`volume_matches`].
+pub const MAX_VOLUME_ERROR: f64 = 0.01;
+
+/// [`MAX_VOLUME_ERROR`] in percent.
+pub const MAX_VOLUME_ERROR_PCT: f64 = MAX_VOLUME_ERROR * 100.0;
+
+/// The signed relative volume error of `found` against the `measured` reference (the mesh):
+/// `0.01` is 1% more. Not finite when the reference is zero.
+#[must_use]
+pub fn volume_error(found: f64, measured: f64) -> f64 {
+    (found - measured) / measured.abs()
+}
+
+/// Whether `found` matches the `measured` reference volume within [`MAX_VOLUME_ERROR`]: the one
+/// volume gate of every recogniser and of the conversion. A non-finite error (a zero or NaN
+/// volume) never matches.
+#[must_use]
+pub fn volume_matches(found: f64, measured: f64) -> bool {
+    let error = volume_error(found, measured);
+    error.is_finite() && error.abs() <= MAX_VOLUME_ERROR
+}
 
 /// The fit tolerance, as a share of the source mesh's bounding box diagonal (mesh2cad's default).
 pub const TOL_SHARE: f64 = 1e-3;
@@ -278,6 +298,18 @@ pub fn check_rebuild(source: &Mesh, rebuilt: &Mesh) -> RebuildCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_volume_gate_is_one_percent_either_way() {
+        assert!(volume_matches(101.0, 100.0), "exactly 1% more passes");
+        assert!(volume_matches(99.0, 100.0), "exactly 1% less passes");
+        assert!(!volume_matches(101.01, 100.0), "1.01% more fails");
+        assert!(!volume_matches(98.99, 100.0), "1.01% less fails");
+        assert!(!volume_matches(1.0, 0.0), "a zero reference never matches");
+        assert!(!volume_matches(f64::NAN, 100.0), "NaN never matches");
+        assert!((volume_error(102.0, 100.0) - 0.02).abs() < 1e-12);
+        assert!((MAX_VOLUME_ERROR_PCT - 1.0).abs() < 1e-12);
+    }
     use crate::recognize::{HoleSpec, PlateSpec};
     use crate::synth;
 

@@ -9,10 +9,7 @@ use super::holes::{
 };
 use super::outline::outline_shape;
 use super::walls::Walls;
-use super::{
-    AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MAX_VOLUME_ERROR, MIN_HOLE_SEGMENTS, NOT_CLOSED, NOT_FLAT, P2, VOLUME_MATCH_REL,
-    tolerance,
-};
+use super::{AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MIN_HOLE_SEGMENTS, NOT_CLOSED, NOT_FLAT, P2, VOLUME_MATCH_REL, tolerance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
 use crate::recognize::{
     ArcSide, Blind, CutoutSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, ProfileSpec, Recognition, SlotSpec,
@@ -1277,7 +1274,7 @@ fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
 
 /// The recognition from the outline's corners: a rectangular outline without cut-outs becomes a
 /// [`PlateSpec`], any other outline (or one with cut-outs) a [`ProfileSpec`]; the rebuilt part
-/// must match the mesh's volume within [`MAX_VOLUME_ERROR`].
+/// must match the mesh's volume within [`crate::check::MAX_VOLUME_ERROR`].
 #[allow(clippy::too_many_arguments)] // the outline, its cut-outs and the frame, one recognition
 pub(super) fn recognition(
     corners: &[P2],
@@ -1395,9 +1392,8 @@ pub(super) fn recognition(
         // The pipeline runs in a frame where the extrusion axis is Z.
         (Recognition::Profile { profile, offset, axis: crate::recognize::Axis::Z }, volume)
     };
-    let error = (volume - mesh_volume) / mesh_volume;
-    if error.abs() > MAX_VOLUME_ERROR {
-        return Err(format!("the rebuilt plate would differ from the mesh by {:.1}% in volume", error.abs() * 100.0));
+    if !crate::check::volume_matches(volume, mesh_volume) {
+        return Err(super::volume_differs(volume, mesh_volume));
     }
     Ok(found)
 }

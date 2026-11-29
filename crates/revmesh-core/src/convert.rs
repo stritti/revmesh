@@ -108,16 +108,15 @@ impl ConvertError {
 }
 
 /// The acceptance gate for a converted body — the import's own gate: the rebuilt body's volume
-/// must match the mesh body's within [`crate::plate::MAX_VOLUME_ERROR`], else the conversion is
+/// must match the mesh body's within [`crate::check::MAX_VOLUME_ERROR`], else the conversion is
 /// refused and the host discards the whole transaction, leaving the design as it was. A missing
 /// measurement (`None`, see [`rebuilt_volume`]) is refused too: exact or nothing.
 pub fn volume_gate(rebuilt_mm3: Option<f64>, mesh_mm3: f64) -> Result<(), ConvertError> {
     let rebuilt_mm3 = rebuilt_mm3.ok_or(ConvertError::VolumeUnmeasured)?;
-    let percent = (rebuilt_mm3 / mesh_mm3 - 1.0) * 100.0;
-    if !percent.is_finite() || percent.abs() > crate::plate::MAX_VOLUME_ERROR * 100.0 {
-        Err(ConvertError::VolumeMismatch(percent))
-    } else {
+    if crate::check::volume_matches(rebuilt_mm3, mesh_mm3) {
         Ok(())
+    } else {
+        Err(ConvertError::VolumeMismatch(crate::check::volume_error(rebuilt_mm3, mesh_mm3) * 100.0))
     }
 }
 
@@ -435,7 +434,7 @@ mod tests {
     #[test]
     fn a_missing_volume_refuses_the_conversion() {
         assert_eq!(volume_gate(None, 100.0), Err(ConvertError::VolumeUnmeasured));
-        assert!(!ConvertError::VolumeUnmeasured.message(Locale::De).is_empty());
+        assert!(!ConvertError::VolumeUnmeasured.message(Locale::De).is_empty(), "the refusal has a German message");
         assert_eq!(rebuilt_volume(&json!({"bodies": [{"volume_mm3": 12.5}]})), Some(12.5));
         assert_eq!(rebuilt_volume(&json!({"bodies": [], "total": {"volume_mm3": 7.0}})), Some(7.0));
         assert_eq!(rebuilt_volume(&json!({"bodies": [{"area_mm2": 3.0}]})), None);
@@ -471,7 +470,7 @@ mod tests {
         let huge = json!({"timeline": [{"id": u64::from(u32::MAX) + 1}]});
         assert_eq!(ExistingDoc::from_replies(&huge, &shared, "A"), Err(ConvertError::BadReply("document.inspect")));
         assert!(ConvertError::BadReply("model.mesh").message(Locale::En).contains("model.mesh"));
-        assert!(!ConvertError::BodyNotFound.message(Locale::De).is_empty());
+        assert!(!ConvertError::BodyNotFound.message(Locale::De).is_empty(), "the refusal has a German message");
     }
 
     #[test]

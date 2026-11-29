@@ -155,7 +155,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
     let (found, measured) = (spec.volume(), mesh.volume());
-    if (found - measured).abs() > tol * area || (found - measured).abs() > crate::plate::MAX_VOLUME_ERROR * measured.abs() {
+    if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
         return Err(format!("{NOT_STACK}: its bands hold {found:.1} mm³, the mesh {measured:.1} mm³"));
     }
     Ok((spec, bounds.min.map(snap_mm)))
