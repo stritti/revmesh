@@ -389,7 +389,7 @@ impl PlateSpec {
         let slots: f64 = self.slots.iter().map(SlotSpec::area).sum();
         let bosses: f64 =
             self.bosses.iter().map(BossSpec::volume).sum::<f64>() + self.side_bosses.iter().map(SideBossSpec::volume).sum::<f64>();
-        let cutouts: f64 = self.cutouts.iter().map(|c| polygon_area_arcs(&c.corners, c.arc_sides()).abs()).sum();
+        let cutouts: f64 = self.cutouts.iter().map(CutoutSpec::area).sum();
         base - (slots + cutouts) * self.z - holes + bosses + blocks(&self.pads, &self.pockets)
     }
 }
@@ -405,8 +405,9 @@ pub struct ArcSide {
     pub r: f64,
 }
 
-/// An opening through the plate: a polygon of straight sides, or of straight and arc sides, its
-/// corners counter-clockwise from the lowest, the leftmost of those.
+/// An opening through the plate: a polygon of straight sides, or of straight and arc sides, or
+/// with every corner rounded, its corners counter-clockwise from the lowest, the leftmost of
+/// those.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CutoutSpec {
     /// The corners as if every side were straight.
@@ -414,6 +415,9 @@ pub struct CutoutSpec {
     /// `arcs[i]` is the arc side from corner `i` to corner `i + 1` when that side is curved,
     /// `None` when it is a straight line. Empty when every side is straight.
     pub arcs: Vec<Option<ArcSide>>,
+    /// One radius per corner, parallel to `corners`, when every corner is rounded; empty when
+    /// the corners are sharp. Arc sides and rounded corners do not mix in one cut-out.
+    pub fillet_rs: Vec<f64>,
 }
 
 impl CutoutSpec {
@@ -428,6 +432,28 @@ impl CutoutSpec {
     #[must_use]
     pub fn has_arcs(&self) -> bool {
         self.arc_sides().iter().any(Option::is_some)
+    }
+
+    /// Whether every corner is rounded.
+    #[must_use]
+    pub fn has_rounds(&self) -> bool {
+        self.fillet_rs.len() == self.corners.len() && self.fillet_rs.iter().any(|&r| r > 0.0)
+    }
+
+    /// The area the opening takes out of a face: the polygon with its arc sides, less what the
+    /// rounded corners keep (an inside corner gains it back).
+    #[must_use]
+    #[allow(clippy::many_single_char_names)] // n and the corners a, c, b, as in the geometry
+    pub fn area(&self) -> f64 {
+        let n = self.corners.len();
+        let mut area = polygon_area_arcs(&self.corners, self.arc_sides()).abs();
+        for (i, &r) in self.fillet_rs.iter().enumerate() {
+            if r > 0.0 {
+                let (a, c, b) = (self.corners[(i + n - 1) % n], self.corners[i], self.corners[(i + 1) % n]);
+                area -= crate::plate::fillet_loss(a, c, b, r);
+            }
+        }
+        area
     }
 }
 
@@ -561,7 +587,7 @@ impl ProfileSpec {
         let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum();
         let slots: f64 = self.slots.iter().map(SlotSpec::area).sum();
         let bosses: f64 = self.bosses.iter().map(BossSpec::volume).sum();
-        let cutouts: f64 = self.cutouts.iter().map(|c| polygon_area_arcs(&c.corners, c.arc_sides()).abs()).sum();
+        let cutouts: f64 = self.cutouts.iter().map(CutoutSpec::area).sum();
         let outline_pockets: f64 = self.outline_pockets.iter().map(|p| polygon_area(&p.corners) * p.depth).sum();
         (area - slots - cutouts) * self.z - holes - outline_pockets + bosses + blocks(&self.pads, &self.pockets)
     }

@@ -1,26 +1,51 @@
 use std::f64::consts::PI;
 
 use crate::plate::P2;
-use crate::recognize::{ArcSide, CutoutSpec};
+use crate::recognize::{ArcSide, CutoutSpec, ProfileSpec};
 use crate::synth;
 
 use super::{found_profile, plate_with_cutout, reason, spec, stadium};
 
-/// A D-shaped cut-out (half a circle closed by its diameter) has every corner on a circle;
-/// it must not become a round hole.
+/// Roadmap 5.2: a D-shaped cut-out (half a circle closed by its diameter) has every corner on a
+/// circle but is no round hole — it is a cut-out of two corners with one arc side.
 #[test]
-fn d_shaped_cut_out_is_not_a_hole() {
+fn d_shaped_cut_out_is_a_cut_out_not_a_hole() {
     let outline = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
     let half: Vec<P2> = (0..=32).map(|i| f64::from(i) * PI / 32.0).map(|a| [40.0 + 2.0 * a.cos(), 25.0 + 2.0 * a.sin()]).collect();
-    assert!(reason(&synth::prism(&outline, &[half], 5.0, [0.0; 3])).contains("not round"));
-    // A shaft's D-hole: a full circle with a flat cutting off a 74° arc.
+    let mesh = synth::prism(&outline, &[half], 5.0, [0.0; 3]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    for mesh in [&mesh, &reread] {
+        let (plate, _) = found_profile(mesh);
+        assert_eq!(plate.holes, []);
+        assert_eq!(plate.cutouts.len(), 1);
+        let c = &plate.cutouts[0];
+        assert_eq!(c.corners, [[38.0, 25.0], [42.0, 25.0]], "the diameter's two ends");
+        assert_eq!(c.arcs.len(), 2);
+        assert!(c.arcs[0].is_none(), "the chord is a straight side: {:?}", c.arcs);
+        let arc = c.arcs[1].expect("the arc side closes the D");
+        assert_eq!(arc.centre, [40.0, 25.0]);
+        assert!((arc.r - 2.0).abs() < 1e-3, "{}", arc.r);
+        assert_eq!(c.fillet_rs, [] as [f64; 0]);
+        // Half a disk of radius 2 is cut out: area 2 pi, times the 5 mm thickness.
+        let want = (80.0 * 50.0 - 2.0 * PI) * 5.0;
+        assert!((plate.volume() - want).abs() / want < 0.01, "{} vs {want}", plate.volume());
+    }
+    // A shaft's D-hole: a full circle with a flat cutting off a 74° arc — the same cut-out, its
+    // arc side spanning 286°.
     let flat = (0.8_f64).acos();
     let mut shaft: Vec<P2> = (0..=27)
         .map(|i| -PI + flat + f64::from(i) * (2.0 * PI - 2.0 * flat) / 27.0)
         .map(|a| [40.0 + 2.5 * a.cos(), 25.0 + 2.5 * a.sin()])
         .collect();
     shaft.rotate_left(14);
-    assert!(reason(&synth::prism(&outline, &[shaft], 5.0, [0.0; 3])).contains("not round"));
+    let (plate, _) = found_profile(&synth::prism(&outline, &[shaft], 5.0, [0.0; 3]));
+    assert_eq!(plate.holes, []);
+    assert_eq!(plate.cutouts.len(), 1);
+    let c = &plate.cutouts[0];
+    assert_eq!(c.corners.len(), 2, "the flat's two ends: {:?}", c.corners);
+    assert_eq!(c.arcs.iter().filter(|a| a.is_some()).count(), 1);
+    let arc = c.arcs.iter().flatten().next().expect("one arc side");
+    assert!((arc.r - 2.5).abs() < 1e-3, "{}", arc.r);
 }
 
 /// A hole of six facets is no round hole but a hexagonal cut-out, rebuilt as it is.
@@ -106,12 +131,25 @@ fn arc_sided_cut_out_is_recognised() {
     assert!((plate.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", plate.volume(), mesh.volume());
 }
 
-/// A cut-out whose corners are all rounded stays a mesh: its rounds would need a fillet on the
-/// cut-out's vertical edges, which is not recognised yet.
+/// Roadmap 5.2: a cut-out whose corners are all rounded is recognised — the corners as if they
+/// were sharp, one radius per corner — and its volume counts the rounds out of the opening (a
+/// 90° corner of radius 3 keeps r²(tan(45°) − π/4) ≈ 1.9315 mm²).
 #[test]
-fn rounded_corner_cut_out_stays_a_mesh() {
+fn rounded_corner_cut_out_is_recognised() {
     let ring = synth::rounded(&[[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], &[3.0; 4], 32);
-    reason(&plate_with_cutout(ring));
+    let mesh = plate_with_cutout(ring);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    let loss = 3.0_f64 * 3.0 * (1.0 - PI / 4.0);
+    let want = (80.0 * 50.0 - (400.0 - 4.0 * loss)) * 6.0;
+    for mesh in [&mesh, &reread] {
+        let (plate, _) = found_profile(mesh);
+        assert_eq!(plate.cutouts.len(), 1);
+        let c = &plate.cutouts[0];
+        assert_eq!(c.corners, [[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]);
+        assert_eq!(c.fillet_rs, vec![3.0; 4]);
+        assert!(!c.has_arcs() && c.has_rounds());
+        assert!((plate.volume() - want).abs() / want < 0.005, "{} vs {want}", plate.volume());
+    }
 }
 
 /// A concave arc side in a cut-out (a notch bowing into the opening) is refused, as in outlines:
@@ -128,4 +166,175 @@ fn concave_arc_cut_out_is_refused() {
     }
     ring.push([10.0, 30.0]);
     reason(&plate_with_cutout(ring));
+}
+
+/// A spec's rounded cut-out synthesises with its rounds (`synth::profile` tessellates it like
+/// [`synth::rounded`]), so a spec-to-mesh round trip — through a binary STL's single precision —
+/// recognises the same spec back (codex finding on #132).
+#[test]
+fn a_spec_with_a_rounded_cut_out_round_trips_through_a_mesh() {
+    let expected = ProfileSpec {
+        corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
+            arcs: Vec::new(),
+            fillet_rs: vec![3.0; 4],
+        }],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let mesh = synth::profile(&expected, 32, [0.0; 3]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    let (profile, offset) = found_profile(&reread);
+    assert_eq!(offset, [0.0; 3]);
+    assert_eq!(profile, expected);
+}
+
+/// A rounded cut-out is written as a sharp cut plus a fillet, so its sharp corners must lie in
+/// the material: here the outline's chamfer at `x + y = 21` cuts the corner `(10, 10)` off
+/// (x + y = 20), while the 3 mm round's closest point (x + y = 20 + 3·√2 ≈ 24.2) still fits —
+/// the sharp cut would open a notch through the chamfer and the fillet's edge would not exist,
+/// so the mesh is kept (codex finding on #132). A cut-out whose sharp corner lies inside
+/// (x + y = 30) is recognised.
+#[test]
+fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
+    let outline = vec![[21.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0], [0.0, 21.0]];
+    let cutout = |lo: f64| CutoutSpec {
+        corners: vec![[lo, lo], [lo + 20.0, lo], [lo + 20.0, lo + 20.0], [lo, lo + 20.0]],
+        arcs: Vec::new(),
+        fillet_rs: vec![3.0; 4],
+    };
+    let spec = |c: CutoutSpec| ProfileSpec {
+        corners: outline.clone(),
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![c],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let why = reason(&synth::profile(&spec(cutout(10.0)), 32, [0.0; 3]));
+    assert!(why.contains("sharp corner lies outside the material"), "{why}");
+    let (plate, _) = found_profile(&synth::profile(&spec(cutout(15.0)), 32, [0.0; 3]));
+    assert_eq!(plate.corners, outline);
+    assert_eq!(plate.cutouts[0].corners, [[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]]);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![3.0; 4]);
+}
+
+/// Re-triangulates the cut-out's wall over three consecutive arc facets `a-b-c` with a leaning
+/// facet: the wall triangle `a0-b0-c1` (a and b at the bottom, c at the top) has all corners on
+/// the round but a plan of real area — within the round's sagitta, which the wall-angle gate
+/// allows only when the cut-out's rounds count towards its sagitta allowance (codex finding on
+/// #132).
+#[allow(clippy::float_cmp)] // the generator puts a wall's corners exactly above each other
+fn leaning_cutout_wall(mesh: &crate::mesh::Mesh, ring: &[P2], z: f64) -> crate::mesh::Mesh {
+    use crate::mesh::{cross, dot, sub};
+    let n = ring.len();
+    let len = |a: P2, b: P2| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let arc_run = |i: usize| {
+        len(ring[(i + n - 1) % n], ring[i]) < 2.0
+            && len(ring[i], ring[(i + 1) % n]) < 2.0
+            && len(ring[(i + 1) % n], ring[(i + 2) % n]) < 2.0
+    };
+    let Some(i) = (0..n).find(|&i| arc_run(i)) else { panic!("no arc run in the ring") };
+    let (a, b, c) = (ring[i], ring[(i + 1) % n], ring[(i + 2) % n]);
+    // whether the wall triangle has an edge whose plan is the ring edge (u, v): it has a
+    // vertical edge (same plan, different height), unlike the caps' triangles
+    let on = |t: crate::mesh::Triangle, u: P2, v: P2| {
+        let vertical = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].iter().any(|&(x, y)| x[0] == y[0] && x[1] == y[1] && x[2] != y[2]);
+        vertical
+            && [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])].iter().any(|&(x, y)| {
+                ((x[0] - u[0]).hypot(x[1] - u[1]) <= 1e-9 && (y[0] - v[0]).hypot(y[1] - v[1]) <= 1e-9)
+                    || ((x[0] - v[0]).hypot(x[1] - v[1]) <= 1e-9 && (y[0] - u[0]).hypot(y[1] - u[1]) <= 1e-9)
+            })
+    };
+    let mut out: Vec<crate::mesh::Triangle> = Vec::new();
+    let mut ref_normal: Option<crate::mesh::Vec3> = None;
+    for t in &mesh.triangles {
+        if on(*t, a, b) || on(*t, b, c) {
+            // the two wall quads over the arc facets a-b and b-c; their normal is the reference
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            ref_normal.get_or_insert(n);
+            continue;
+        }
+        out.push(*t);
+    }
+    let ref_normal = ref_normal.expect("wall quads found");
+    let at = |p: P2, h: f64| [p[0], p[1], h];
+    let bot = [at(a, 0.0), at(b, 0.0), at(c, 0.0)];
+    let top = [at(a, z), at(b, z), at(c, z)];
+    let mut leaning_tris: Vec<crate::mesh::Triangle> =
+        vec![[bot[0], bot[1], top[2]], [bot[1], bot[2], top[2]], [bot[0], top[2], top[1]], [bot[0], top[1], top[0]]];
+    for t in &mut leaning_tris {
+        let normal = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        if dot(normal, ref_normal) < 0.0 {
+            t.swap(1, 2);
+        }
+    }
+    out.extend(leaning_tris);
+    crate::mesh::Mesh::new(out)
+}
+
+/// A concave (L-shaped) cut-out whose corners are all rounded is recognised: its re-entrant
+/// sharp corner lies inside its own rounded loop, which is fine — the sharp cut plus the
+/// fillet of its vertical edges is still valid there (codex finding on #132).
+#[test]
+fn a_concave_rounded_cut_out_is_recognised() {
+    let corners = [[10.0, 10.0], [50.0, 10.0], [50.0, 20.0], [20.0, 20.0], [20.0, 40.0], [10.0, 40.0]];
+    let ring = synth::rounded(&corners, &[2.0; 6], 32);
+    let (plate, _) = found_profile(&plate_with_cutout(ring));
+    assert_eq!(plate.cutouts.len(), 1);
+    assert_eq!(plate.cutouts[0].corners, corners);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![2.0; 6]);
+}
+
+/// A rounded cut-out whose sharp corner lies inside ANOTHER opening is still refused: the
+/// sharp cut would merge with that opening and the fillet's edge would not exist (codex
+/// finding on #132 — only the cut-out's own loop is excluded from the check).
+#[test]
+fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
+    let rounded =
+        CutoutSpec { corners: vec![[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]], arcs: Vec::new(), fillet_rs: vec![3.0; 4] };
+    let other =
+        CutoutSpec { corners: vec![[5.0, 5.0], [15.5, 5.0], [15.5, 15.5], [5.0, 15.5]], arcs: vec![None; 4], fillet_rs: Vec::new() };
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![rounded, other],
+        arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+    };
+    let why = reason(&synth::profile(&spec, 32, [0.0; 3]));
+    assert!(why.contains("sharp corner lies outside the material"), "{why}");
+}
+
+/// A leaning wall facet over a cut-out's corner round (three ring points at different heights)
+/// is recognised: its plan's height is the chord's sagitta, which the wall-angle gate allows
+/// because the cut-out's `fillet_rs` count towards the smallest round radius (codex finding on
+/// #132).
+#[test]
+fn a_leaning_wall_facet_over_a_cut_out_round_is_recognised() {
+    let ring = synth::rounded(&[[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], &[3.0; 4], 32);
+    let mesh = plate_with_cutout(ring.clone());
+    let leaning = leaning_cutout_wall(&mesh, &ring, 6.0);
+    let (plate, _) = found_profile(&leaning);
+    assert_eq!(plate.cutouts.len(), 1);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![3.0; 4]);
 }

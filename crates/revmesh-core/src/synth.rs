@@ -153,10 +153,13 @@ pub fn profile(spec: &ProfileSpec, segments: usize, offset: Vec3) -> Mesh {
 }
 
 /// The spec's openings — its holes and its cut-outs — as counter-clockwise rings, each hole a
-/// polygon of `segments` corners and each arc side faceted like [`faceted_polygon`].
+/// polygon of `segments` corners, each arc side faceted like [`faceted_polygon`], and each
+/// cut-out whose corners are rounded tessellated like [`rounded`].
 fn openings(holes: &[HoleSpec], cutouts: &[CutoutSpec], segments: usize) -> Vec<Vec<P2>> {
     let mut rings = rings(holes, segments);
-    rings.extend(cutouts.iter().map(|c| faceted_polygon(&c.corners, c.arc_sides(), segments)));
+    rings.extend(cutouts.iter().map(|c| {
+        if c.has_rounds() { rounded(&c.corners, &c.fillet_rs, segments) } else { faceted_polygon(&c.corners, c.arc_sides(), segments) }
+    }));
     rings
 }
 

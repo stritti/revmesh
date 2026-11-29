@@ -144,7 +144,8 @@ are rounded to 0.01 mm; with `extrude_len = 9` and `hole_1_d = 6` it rebuilt wit
 value computed for those rounded corners. A rectangle with cut-outs is written as an outline,
 as mesh2cad writes it (`extrude_len`, `extrude_0`), not as a `base_*` plate.
 
-As soon as one cut-out has an arc side, every cut-out gets its own sketch `Cutout<n>Sketch` and a
+As soon as one cut-out has an arc side or rounded corners, every cut-out gets its own sketch
+`Cutout<n>Sketch` and a
 cut `Cutout<n>` through everything both ways, instead of the shared `CutoutsSketch`: the arc side
 is an `arc` curve whose `Diameter` constraint is driven by the model parameter behind
 `cutout_<n>_arc_<i>_d`, its centre a free sketch point the solver keeps equidistant from the
@@ -152,9 +153,12 @@ side's two corners at the driving diameter (like an outline's arc sides, see the
 below), the driving straight sides dimensioned by `cutout_<n>_<i>_len` as before, and a straight
 side meeting an arc side tangentially held with a `tangent` constraint. As in an outline, the
 side opposite an arc side tangent to both its neighbours is derived, its length being the arc's
-diameter. A cut-out whose corners
-are all rounded, a D-shaped cut-out, a concave arc side and a curve that is no circular arc stay
-a mesh.
+diameter. A D-shaped cut-out (two corners and the arc between them) is just such an arc-sided
+one. A cut-out whose every corner is rounded is drawn sharp and then filleted on its vertical
+edges: `Cutout<n>Fillet<g>` after the `Cutout<n>` cut, one per radius group, naming
+`F<cut>:side:l<i>|F<cut>:side:l<i+1>` per corner, radius `cutout_<n>_fillet_r` (or
+`cutout_<n>_fillet_r_<g>` per group). A concave arc side and a curve that is no circular arc
+stay a mesh.
 
 ## Bosses
 
