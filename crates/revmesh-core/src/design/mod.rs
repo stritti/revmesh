@@ -401,6 +401,27 @@ impl Extent {
     }
 }
 
+impl FeatureKind {
+    /// Whether the feature changes the material of bodies that already exist (a cut, a join, an
+    /// intersect, a hole, a pattern of those) rather than making a new body or only editing
+    /// edges, sketches or placement. Converting in place scopes such features to the converted
+    /// body (`participants`), as without it they work on every body of the component.
+    ///
+    /// The `match` lists every variant on purpose: a new kind must decide here, or the build
+    /// fails, so a new material-removing feature cannot silently cut sibling bodies.
+    #[must_use]
+    pub fn modifies_existing_solid(&self) -> bool {
+        match self {
+            Self::Extrude { operation, .. }
+            | Self::Cylinder { operation, .. }
+            | Self::Cone { operation, .. }
+            | Self::Box { operation, .. } => *operation != Operation::NewBody,
+            Self::Hole { .. } | Self::Pattern { .. } => true,
+            Self::MeshImport { .. } | Self::Sketch { .. } | Self::Chamfer { .. } | Self::Move { .. } | Self::Fillet { .. } => false,
+        }
+    }
+}
+
 /// What a feature does to existing bodies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

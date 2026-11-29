@@ -212,10 +212,7 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         // Scope solid-modifying features to the converted body: without `participants` a cut
         // (a through-all extrusion, a hole, a cylinder) works on every body of the component and
         // would modify siblings in a multi-body design too.
-        let new_body = obj.get("operation").and_then(Value::as_str) == Some("new_body");
-        if matches!(obj.get("type").and_then(Value::as_str), Some("extrude" | "hole" | "cylinder" | "cone" | "box" | "pattern"))
-            && !new_body
-        {
+        if feature.kind.modifies_existing_solid() {
             obj.insert("participants".into(), json!([doc.body]));
         }
         if let FeatureKind::Extrude { sketch, .. } = &feature.kind {
@@ -246,11 +243,11 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         if let Some(constraints) = &constraints {
             for c in constraints.iter().filter_map(|c| c.get("param")).filter_map(Value::as_str) {
                 // (each dimension's parameter, brought once)
-                if !brought.contains(&c.to_owned())
+                if !brought.iter().any(|b| b == c)
                     && let Some(p) = design.params.iter().find(|p| p.model && p.name == c)
                 {
                     brought.push(p.name.clone());
-                    params.push(step_param(p));
+                    params.push(command_param(p));
                 }
             }
         }
@@ -262,7 +259,7 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         if !brought.contains(&p.name) {
             brought.push(p.name.clone());
             if let Some(first) = steps.first_mut() {
-                first.params.push(step_param(p));
+                first.params.push(command_param(p));
             }
         }
     }
@@ -291,11 +288,6 @@ pub fn command_param(p: &Param) -> Value {
         obj.remove("unit");
     }
     v
-}
-
-/// One step parameter, as [`command_param`].
-fn step_param(p: &Param) -> Value {
-    command_param(p)
 }
 
 /// Rewrites the `F<id>:…` feature ids in a topological edge name (`F2:side:l1|F2:top`), leaving
@@ -499,6 +491,26 @@ mod tests {
         ] {
             assert_eq!(mesh_from_model_reply(&reply), Err(bad.clone()), "{reply}");
         }
+    }
+
+    #[test]
+    fn only_features_on_existing_material_are_scoped() {
+        use crate::design::Operation;
+        let boxed = |operation| FeatureKind::Box {
+            corner: ["0".into(), "0".into(), "0".into()],
+            length: "1".into(),
+            width: "1".into(),
+            height: "1".into(),
+            operation,
+        };
+        assert!(!boxed(Operation::NewBody).modifies_existing_solid(), "a new body is not scoped");
+        for operation in [Operation::Cut, Operation::Join, Operation::Intersect] {
+            assert!(boxed(operation).modifies_existing_solid(), "{operation:?}");
+        }
+        let moved = FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()] };
+        assert!(!moved.modifies_existing_solid(), "a move names its bodies itself");
+        let fillet = FeatureKind::Fillet { edge_names: vec![], edges: vec![], radius: "1".into() };
+        assert!(!fillet.modifies_existing_solid(), "a fillet names its edges itself");
     }
 
     #[test]
