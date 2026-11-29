@@ -163,7 +163,7 @@ fn diagonal_walls_fill_few_cells() {
 #[test]
 fn an_arc_sides_chord_is_no_wall() {
     let corners = [[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]];
-    let arcs = [None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0 }), None];
+    let arcs = [None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None];
     let walls = Walls::new(&corners, &[], &[], &[], &arcs, &[], &[], &[], &[], 0, 100.0, 1e-3);
     assert!(walls.holds([30.0, 70.0]), "on the arc");
     assert!(walls.holds([30.0, 0.0]), "on a straight side");

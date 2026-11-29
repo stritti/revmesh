@@ -136,7 +136,7 @@ corner is simply one more straight side, so it comes over exactly. The rebuilt p
 the mesh's volume within 1%, otherwise the mesh is kept. The import report notes how much the
 volume changed because round facets became true circles. Not recognised yet (kept as a mesh, with the
 reason): curved sides that are not circular arcs, rounded corners mixed with arc sides, only some corners rounded,
-concave arc sides, blind or slanted slots, corners rounded almost all the way along their sides,
+blind or slanted slots, corners rounded almost all the way along their sides,
 steps along X or Y, pockets with curved sides, bosses with a draft, a round or a hole, other shapes on the top face,
 shaped bosses or pads on a side wall, a counterbore, countersink or
 rounded rim opening on a step's level, blind holes with a drill
