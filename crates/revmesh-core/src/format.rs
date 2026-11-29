@@ -80,6 +80,14 @@ pub enum MeshError {
     },
     /// Any format: the triangle buffer could not be allocated.
     Allocation,
+    /// Any format: a mesh body this large would serialise beyond the design budget (the host
+    /// writes designs of at most 256 MiB).
+    DesignTooLarge {
+        /// Estimated serialised size of the mesh body in bytes.
+        estimate: u64,
+        /// The budget in bytes.
+        max_bytes: u64,
+    },
     /// Any format: the file holds no triangles.
     Empty,
     /// An STL file; see [`StlError`].
@@ -116,6 +124,9 @@ impl MeshError {
             Self::NonFinite { triangle } => locale.format("mesh.non_finite", &[("triangle", triangle)]),
             Self::OutOfRange { triangle } => locale.format("mesh.out_of_range", &[("triangle", triangle)]),
             Self::Allocation => locale.text("mesh.allocation").to_owned(),
+            Self::DesignTooLarge { estimate, max_bytes } => {
+                locale.format("mesh.design_too_large", &[("estimate", estimate), ("max", max_bytes)])
+            }
             Self::Empty => locale.text("mesh.empty").to_owned(),
             Self::Stl(e) => e.message(locale),
             Self::Obj { line, reason } => locale.format("obj.syntax", &[("line", line), ("reason", &reason.message(locale))]),

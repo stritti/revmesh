@@ -83,13 +83,26 @@ xtask/                 component wrapping, packaging, plugin tests
 of up to 10 minutes, a 64 MiB component and a 256 MiB design. `plugin.json` asks for 128 MiB and
 2 minutes, the most a plugin gets without the user approving more at install.
 
-Memory decides how large a file can be. The plugin therefore holds nothing twice: the STL is
-parsed chunk by chunk as it is read (`stl::StlReader`), `import_mesh` takes the mesh by reference
-(it clones only in the mesh and unrecognized fallback paths), and the design is serialised
-straight into 1 MiB writes to SolidCraft, with coordinates in single precision. The import accepts files up to 32 MiB, but recognition runs only up to
-`MAX_RECOGNITION_TRIANGLES` (≈ 335k triangles, about 16 MiB of binary STL — measured peak ≈ 90 MiB
-at about 250 bytes per triangle, inside the 128 MiB the manifest asks for; more would need
-index-based face storage); a larger mesh is kept as it is. A rotated X/Y recognition attempt would hold a second mesh copy plus the
+Memory decides how large a file can be. The plugin therefore holds nothing twice: the file is
+parsed chunk by chunk as it is read (`stl::StlReader`), the plugin hands the mesh over with
+`import_mesh_owned` — a mesh-body fallback moves it into the design instead of cloning it — and the
+design is serialised straight into 1 MiB writes to SolidCraft, with coordinates in single
+precision. The import accepts files up to 64 MiB (`MAX_BYTES`; 64 MiB of binary STL is ≈ 1.34 M
+triangles ≈ 97 MiB as a mesh, which with the 1 MiB read chunk and write buffer still fits the
+128 MiB; text formats that would expand beyond that fail cleanly at allocation, never as a trap).
+Recognition runs only up to `MAX_RECOGNITION_TRIANGLES` (≈ 335k triangles, about 16 MiB of binary
+STL — measured peak ≈ 90 MiB at about 250 bytes per triangle, inside the 128 MiB the manifest asks
+for); above that, up to `MAX_SIMPLIFY_TRIANGLES` (500k), the import first merges coplanar facets
+losslessly (`simplify.rs` — only vertices with a fully flat neighbourhood are removed, so crease,
+rim and arc corners, and with them the loops, the volume and the surface, are preserved) and
+recognises the smaller mesh, reporting the merge as `revmesh.simplified`; a still larger mesh is
+kept as it is (`revmesh.too_large`). A mesh body that would serialise beyond the host's 256 MiB
+design limit — possible above `MAX_SIMPLIFY_TRIANGLES`, especially after an inch-to-mm scaling,
+when no coordinate survives the single-precision round trip — is rejected up front
+(`check_design_budget`, `MAX_DESIGN_BYTES` = 240 MiB), so the write can never fail mid-way on
+size. The reasoning and the options weighed are in
+[research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
+A rotated X/Y recognition attempt would hold a second mesh copy plus the
 face/wall indexes on top of the original (measured up to ~420 bytes per triangle peak on a
 densely banded mesh — 133 MiB at 333k triangles), so `recognize` only tries Z above 200,000
 triangles and a larger part lying along X or Y falls back to a mesh body instead of trapping the

@@ -10,6 +10,12 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
    the spike ([research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md))
    showed this needs a second `command-plugin` package — a separate feature track, now that the
    sketch work (item 5, reworkable sketches) is done.
+2. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
+   [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
+   files up to 64 MiB now import and meshes up to 500k triangles are simplified losslessly before
+   recognition; beyond that, index-based face storage in recognition would raise
+   `MAX_RECOGNITION_TRIANGLES` itself, and error-bounded decimation of curved regions (behind a
+   dialog option) would cover organic scans — both weighed and deferred there.
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 

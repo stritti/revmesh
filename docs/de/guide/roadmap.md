@@ -12,6 +12,13 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
    ([research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md))
    hat gezeigt, dass das ein zweites `command-plugin`-Paket braucht — ein eigener Feature-Track,
    jetzt da die Skizzen-Arbeit (Punkt 5, nacharbeitbare Skizzen) erledigt ist.
+2. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
+   [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
+   Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
+   verlustfrei vereinfacht; darüber hinaus würde indexbasierte Flächen-Speicherung in der Erkennung
+   `MAX_RECOGNITION_TRIANGLES` selbst anheben, und fehlerbeschränkte Dezimierung gekrümmter
+   Bereiche (hinter einer Dialog-Option) würde organische Scans abdecken — beides abgewogen und
+   dort zurückgestellt.
 
 ## Punkte (stabile Nummerierung — referenziert als `roadmap X.Y`)
 

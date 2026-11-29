@@ -8,7 +8,9 @@
    (× 25,4) und im Bericht vermerkt wird. Was der Import aus der Datei macht, entscheidet er selbst:
    Wo möglich werden Features erkannt und das Teil parametrisch neu aufgebaut; wo nichts erkannt
    wird — oder die Datei zu groß für die Erkennung ist — bleibt das Netz so, wie es ist, und der
-   Bericht sagt, warum.
+   Bericht sagt, warum (eine für die Erkennung zu große, aber für das verlustfreie
+   Facetten-Merging kleine genug Datei wird zuerst vereinfacht und dann erkannt, siehe
+   [Grenzen](#grenzen)).
 3. Seine Schaltfläche wählt die Netzdatei (`.stl`, `.obj` oder `.ply`). Sie öffnet sich als neue,
    ungespeicherte Konstruktion.
 4. Danach folgt der **Importbericht**: eine Zusammenfassung, eine Zeile pro Art der Änderung und
@@ -35,10 +37,13 @@ Welche Teile erkannt werden und welche Parameter sie bekommen, steht unter
 
 ## Grenzen
 
-Netz-Eingabe (STL, OBJ, PLY): bis 32 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
+Netz-Eingabe (STL, OBJ, PLY): bis 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
 Die Erkennung läuft bis etwa 335.000 Dreiecken — etwa 16 MiB binäres STL
-(`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); eine größere Datei bleibt
-als Netz erhalten. Laufzeit: 128 MiB Speicher, eine Deadline von 120 s und 10¹⁹ Fuel, wie in
+(`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); zwischen dieser Grenze und
+500.000 Dreiecken (`MAX_SIMPLIFY_TRIANGLES`) werden zuerst koplanare Facetten verlustfrei
+zusammengeführt und dann wird das kleinere Netz erkannt (der Bericht meldet das, Code
+`revmesh.simplified`); eine größere Datei bleibt als Netz erhalten. Laufzeit: 128 MiB Speicher,
+eine Deadline von 120 s und 10¹¹ Fuel, wie in
 `plugin/revmesh/plugin.json` angefordert. Die Datei wird in 1-MiB-Chunks gestreamt, daher erreicht
 die Erkennung einer 16-MiB-Datei etwa 90 MiB Spitzenwert im Speicher (binäres STL; OBJ und PLY
 halten gemeinsame Vertices, dehnen sich also weniger aus).
