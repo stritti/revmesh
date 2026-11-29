@@ -88,14 +88,7 @@ impl SyntaxReason {
 
 impl fmt::Display for SyntaxReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EndsInsideSolid => f.write_str("the file ends inside a solid or facet"),
-            Self::TooManyVertices => f.write_str("a facet already has three vertices"),
-            Self::VertexNotThree => f.write_str("a vertex has three coordinates"),
-            Self::BadCoordinate => f.write_str("bad coordinate"),
-            Self::FacetVertexCount(n) => write!(f, "a facet has three vertices, this one has {n}"),
-            Self::UnexpectedKeyword(keyword) => write!(f, "unexpected {keyword}"),
-        }
+        f.write_str(&self.message(Locale::En))
     }
 }
 

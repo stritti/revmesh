@@ -90,6 +90,7 @@
   "obj.syntax.reason.bad_face": "eine Face listet Vertex-Indizes",
   "obj.syntax.reason.index_out_of_range": "Vertex-Index {n} ist außerhalb des gültigen Bereichs",
   "obj.syntax.reason.face_too_small": "eine Face hat weniger als drei Ecken, diese hat {n}",
+  "obj.syntax.reason.line_too_long": "eine Zeile ist länger als 4 MiB",
   "ply.header": "PLY-Kopf, Zeile {line}: {reason}",
   "ply.body": "PLY-Datensatz {record}: {reason}",
   "ply.reason.unexpected_keyword": "unerwartetes {keyword}",

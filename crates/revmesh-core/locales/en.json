@@ -90,6 +90,7 @@
   "obj.syntax.reason.bad_face": "a face lists vertex indices",
   "obj.syntax.reason.index_out_of_range": "vertex index {n} is out of range",
   "obj.syntax.reason.face_too_small": "a face has fewer than three corners, this one has {n}",
+  "obj.syntax.reason.line_too_long": "a line is longer than 4 MiB",
   "ply.header": "PLY header line {line}: {reason}",
   "ply.body": "PLY record {record}: {reason}",
   "ply.reason.unexpected_keyword": "unexpected {keyword}",
