@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/stritti/revmesh/compare/v0.4.1...v0.4.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ci:** read isDraft from gh release view so publish-plugin attaches to the draft and publishes it ([#136](https://github.com/stritti/revmesh/issues/136)) ([29d18a2](https://github.com/stritti/revmesh/commit/29d18a2d16ed51d818a69a56880be990077fd0ec))
+
 ## [0.4.1](https://github.com/stritti/revmesh/compare/v0.4.0...v0.4.1) (2026-11-28)
 
 
