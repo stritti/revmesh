@@ -83,7 +83,7 @@ fn squircle(centre: P2, a: f64, b: f64, n: usize) -> Vec<P2> {
 
 fn reason(mesh: &Mesh) -> String {
     match recognize(mesh) {
-        Recognition::Unrecognized { reason } => reason,
+        Recognition::Unrecognized { reason } => reason.to_string(),
         other => panic!("unexpectedly recognised {other:?}"),
     }
 }

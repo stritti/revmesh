@@ -31,6 +31,7 @@ pub mod obj;
 pub mod patterns;
 pub mod plate;
 pub mod ply;
+pub mod reason;
 pub mod recognize;
 pub mod report;
 pub(crate) mod simplify;

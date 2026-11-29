@@ -19,6 +19,7 @@ mod tests;
 
 use crate::combined::silhouette::{P2, area2, chain, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
+use crate::reason::Reason;
 use crate::recognize::{Band, Chamfer, StackSpec};
 
 /// The fit tolerance, as for plates.
@@ -39,17 +40,15 @@ const MAX_FACETS: usize = 100_000;
 /// the grouping linear instead of comparing every facet with every plane.
 const MAX_SLANTED_PLANES: usize = 256;
 
-const NOT_STACK: &str = "it is no stack of extrusions";
-
 /// A facet: its corners and its unit normal.
 type Facet = ([Vec3; 3], Vec3);
 
 /// The stack `mesh` is along Z, its bounding box's lowest corner at the origin, and where that
 /// corner was. `Err` carries the reason in the user's words.
-pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> {
-    let bounds = mesh.bounds().ok_or("the mesh is empty")?;
+pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> {
+    let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
     if mesh.triangles.len() > MAX_FACETS {
-        return Err(format!("{NOT_STACK}: it has more than {MAX_FACETS} facets"));
+        return Err(Reason::new("reason.stack.too_many_facets").with("max", MAX_FACETS));
     }
     let size = bounds.size().map(snap_mm);
     let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
@@ -70,7 +69,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
     let slanted: Vec<Facet> = facets.iter().filter(|(_, n)| !level(n) && n[2].abs() > PARALLEL).copied().collect();
     let slanted = plane_groups(&slanted, tol)?;
     if slanted.iter().any(|g| g.zmax < size[2] - tol) {
-        return Err(format!("{NOT_STACK}: a slanted face lies below its top"));
+        return Err(Reason::new("reason.stack.slanted_below_top"));
     }
     // The levels: the heights of the faces square to the axis.
     let mut levels: Vec<f64> = Vec::new();
@@ -78,7 +77,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
         if level(n) {
             let z = t[0][2];
             if t.iter().any(|p| (p[2] - z).abs() > tol) {
-                return Err(format!("{NOT_STACK}: a face square to its axis is not flat"));
+                return Err(Reason::new("reason.stack.face_not_flat"));
             }
             levels.push(z);
         }
@@ -87,17 +86,17 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
     levels.dedup_by(|a, b| *a - *b <= tol);
     let mut levels: Vec<f64> = levels.into_iter().map(snap_mm).collect();
     if levels.is_empty() || levels[0] > tol {
-        return Err(format!("{NOT_STACK}: it does not step along its axis"));
+        return Err(Reason::new("reason.stack.no_steps"));
     }
     // A roofed top has no face at the box's top; the slanted faces reach it there instead.
     if levels[levels.len() - 1] < size[2] - tol {
         if slanted.is_empty() {
-            return Err(format!("{NOT_STACK}: it does not step along its axis"));
+            return Err(Reason::new("reason.stack.no_steps"));
         }
         levels.push(snap_mm(size[2]));
     }
     if levels.len() < 3 {
-        return Err(format!("{NOT_STACK}: it does not step along its axis"));
+        return Err(Reason::new("reason.stack.no_steps"));
     }
     // Each band's section, bands of one section merged. A chamfered top band's walls end below
     // its top, so the section is cut where the walls of the window are.
@@ -118,7 +117,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
         let rings = if roof { roof_footprint(&slanted, tol)? } else { section(&facets, f64::midpoint(from, wall_top), tol)? };
         let (mut outer, openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
         if outer.len() != 1 {
-            return Err(format!("{NOT_STACK}: a section of it is not one outline"));
+            return Err(Reason::new("reason.stack.section_not_one"));
         }
         let snap = |ring: Vec<P2>| -> Vec<P2> { ring.into_iter().map(|p| p.map(snap_mm)).collect() };
         let outline = snap(outer.remove(0));
@@ -141,7 +140,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
         }
     }
     if bands.len() < 2 {
-        return Err(format!("{NOT_STACK}: it is one extrusion"));
+        return Err(Reason::new("reason.stack.one_extrusion"));
     }
     // Roadmap 3.12: the top band's top edges may all carry one chamfer — a bevel, or a roof when
     // the chamfers meet. Every slanted face must lie in one edge's chamfer plane.
@@ -151,12 +150,12 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), String> 
 
     let spec = StackSpec { size, bands };
     if !facets.iter().all(|(t, n)| on_stack(&spec, t, *n, tol)) {
-        return Err(format!("{NOT_STACK}: a face lies on no band's wall or step"));
+        return Err(Reason::new("reason.stack.stray_face"));
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
     let (found, measured) = (spec.volume(), mesh.volume());
     if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
-        return Err(format!("{NOT_STACK}: its bands hold {found:.1} mm³, the mesh {measured:.1} mm³"));
+        return Err(Reason::new("reason.stack.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
     }
     Ok((spec, bounds.min.map(snap_mm)))
 }
@@ -187,7 +186,7 @@ struct SlantedPlane {
 
 /// Groups `facets` by the plane they lie in: same unit normal and same offset `n . p`. Refuses
 /// a mesh with more than [`MAX_SLANTED_PLANES`] distinct planes.
-fn plane_groups(facets: &[Facet], tol: f64) -> Result<Vec<SlantedPlane>, String> {
+fn plane_groups(facets: &[Facet], tol: f64) -> Result<Vec<SlantedPlane>, Reason> {
     let mut groups: Vec<SlantedPlane> = Vec::new();
     for &(t, n) in facets {
         let offset = dot(n, t[0]);
@@ -198,7 +197,7 @@ fn plane_groups(facets: &[Facet], tol: f64) -> Result<Vec<SlantedPlane>, String>
             g.zmax = g.zmax.max(zmax);
         } else {
             if groups.len() >= MAX_SLANTED_PLANES {
-                return Err(format!("{NOT_STACK}: it has more than {MAX_SLANTED_PLANES} slanted faces"));
+                return Err(Reason::new("reason.stack.too_many_slanted").with("max", MAX_SLANTED_PLANES));
             }
             groups.push(SlantedPlane { n, offset, facets: vec![(t, n)], zmin, zmax });
         }
@@ -210,7 +209,7 @@ fn plane_groups(facets: &[Facet], tol: f64) -> Result<Vec<SlantedPlane>, String>
 /// bevel, or a roof when the chamfers of opposite edges meet), storing it on `top`. Every slanted
 /// plane must lie in one top edge's chamfer plane and reach the top, with one shared `w` and `h`,
 /// and every top edge must carry it; the outline must be convex for the chamfer's volume.
-fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64) -> Result<(), String> {
+fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64) -> Result<(), Reason> {
     let outline = top.outline.clone();
     let n = outline.len();
     let mut chamfer: Option<Chamfer> = None;
@@ -220,12 +219,12 @@ fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64
         let zmin = g.zmin;
         let zmax = g.zmax;
         if (zmax - to).abs() > tol || zmin >= to - tol {
-            return Err(format!("{NOT_STACK}: a slanted face is no chamfer of the top"));
+            return Err(Reason::new("reason.stack.not_chamfer"));
         }
         let bottoms: Vec<P2> = corners.iter().filter(|p| p[2] <= zmin + tol).map(|p| [p[0], p[1]]).collect();
         let tops: Vec<P2> = corners.iter().filter(|p| p[2] >= zmax - tol).map(|p| [p[0], p[1]]).collect();
         if bottoms.is_empty() || tops.is_empty() {
-            return Err(format!("{NOT_STACK}: a slanted face is no chamfer of the top"));
+            return Err(Reason::new("reason.stack.not_chamfer"));
         }
         // The top edge the facet chamfers: its bottom corners lie on that edge's wall, and its
         // top corners lie on a line parallel to it (the inset line on the top face) — at a shared
@@ -245,7 +244,7 @@ fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64
             }
         }
         let Some((i, _)) = best else {
-            return Err(format!("{NOT_STACK}: a slanted face lies on no top edge"));
+            return Err(Reason::new("reason.stack.chamfer_no_edge"));
         };
         let (a, b) = (outline[i], outline[(i + 1) % n]);
         let d = [b[0] - a[0], b[1] - a[1]];
@@ -254,23 +253,23 @@ fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64
         let w = tops.iter().map(|p| line_dist(*p)).fold(0.0, f64::max);
         let h = to - zmin;
         if w <= tol || h <= tol {
-            return Err(format!("{NOT_STACK}: the top's chamfer is too small to recognise"));
+            return Err(Reason::new("reason.stack.chamfer_too_small"));
         }
         match chamfer {
             None => chamfer = Some(Chamfer { w: snap_mm(w), h: snap_mm(h) }),
             Some(c) if (c.w - w).abs() <= tol && (c.h - h).abs() <= tol => {}
-            _ => return Err(format!("{NOT_STACK}: the top's chamfers differ")),
+            _ => return Err(Reason::new("reason.stack.chamfers_differ")),
         }
         // The plane lies in that edge's chamfer plane and faces out of it.
         let c = chamfer.expect("set or matched above");
         let (q0, nch) = chamfer_plane(a, b, to, c);
         if corners.iter().any(|p| dot(sub(*p, q0), nch).abs() > tol) || dot(g.n, nch) < SIDE_COS {
-            return Err(format!("{NOT_STACK}: a slanted face is no chamfer of the top"));
+            return Err(Reason::new("reason.stack.not_chamfer"));
         }
         covered[i] = true;
     }
     if covered.iter().any(|c| !*c) {
-        return Err(format!("{NOT_STACK}: the top's chamfer leaves an edge sharp"));
+        return Err(Reason::new("reason.stack.chamfer_partial"));
     }
     // The chamfer's volume comes from Steiner's offset formula, which needs a convex outline.
     let convex = (0..n).all(|i| {
@@ -278,7 +277,7 @@ fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64
         (c[0] - a[0]) * (b[1] - c[1]) - (c[1] - a[1]) * (b[0] - c[0]) > 0.0
     });
     if !convex {
-        return Err(format!("{NOT_STACK}: the top's outline is not convex"));
+        return Err(Reason::new("reason.stack.top_not_convex"));
     }
     top.chamfer = chamfer;
     Ok(())
@@ -293,7 +292,7 @@ fn same_ring(a: &[P2], b: &[P2]) -> bool {
 
 /// The section at height `z`: where the walls cross it, each piece turned so that the material
 /// lies on its left, chained into rings (outlines counter-clockwise, openings clockwise).
-fn section(facets: &[Facet], z: f64, tol: f64) -> Result<Vec<Vec<P2>>, String> {
+fn section(facets: &[Facet], z: f64, tol: f64) -> Result<Vec<Vec<P2>>, Reason> {
     let mut pieces = Vec::new();
     for (t, n) in facets {
         if n[2].abs() > PARALLEL {
@@ -317,19 +316,19 @@ fn section(facets: &[Facet], z: f64, tol: f64) -> Result<Vec<Vec<P2>>, String> {
             }
         }
     }
-    let rings = chain(pieces, tol).map_err(|_| format!("{NOT_STACK}: a section of it does not close"))?;
+    let rings = chain(pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
     Ok(rings.into_iter().map(|r| drop_collinear(r, tol)).filter(|r| r.len() >= 3).collect())
 }
 
 /// The top band's footprint when the roof's chamfer consumes its walls (its height equals the
 /// band's, so no wall facet crosses the top window): each chamfer plane's bottom edge, chained
 /// into one counter-clockwise ring.
-fn roof_footprint(slanted: &[SlantedPlane], tol: f64) -> Result<Vec<Vec<P2>>, String> {
+fn roof_footprint(slanted: &[SlantedPlane], tol: f64) -> Result<Vec<Vec<P2>>, Reason> {
     let mut pieces = Vec::new();
     for g in slanted {
         let bottoms: Vec<P2> = g.facets.iter().flat_map(|(t, _)| t.iter()).filter(|p| p[2] <= g.zmin + tol).map(|p| [p[0], p[1]]).collect();
         if bottoms.len() < 2 {
-            return Err(format!("{NOT_STACK}: a slanted face is no chamfer of the top"));
+            return Err(Reason::new("reason.stack.not_chamfer"));
         }
         // The bottom edge's direction: horizontal, along the plane.
         let d = cross(g.n, [0.0, 0.0, 1.0]);
@@ -351,7 +350,7 @@ fn roof_footprint(slanted: &[SlantedPlane], tol: f64) -> Result<Vec<Vec<P2>>, St
         }
         pieces.push((a, b));
     }
-    let rings = chain(pieces, tol).map_err(|_| format!("{NOT_STACK}: a section of it does not close"))?;
+    let rings = chain(pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
     let mut rings: Vec<Vec<P2>> = rings.into_iter().map(|r| drop_collinear(r, tol)).filter(|r| r.len() >= 3).collect();
     for r in &mut rings {
         if area2(r) < 0.0 {

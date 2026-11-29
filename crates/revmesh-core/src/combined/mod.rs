@@ -28,6 +28,7 @@ pub(crate) mod volume;
 use silhouette::{P2, area2, segment_distance};
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
+use crate::reason::Reason;
 use crate::recognize::{Axis, CombinedHole, CombinedSpec, Extrusion};
 
 /// The fit tolerance, as for plates: STL coordinates have about seven significant digits.
@@ -43,14 +44,13 @@ const MAX_PLANES: usize = 256;
 /// A facet lies on a side when its normal is within this cosine of the side's outward normal.
 const SIDE_COS: f64 = 0.9999;
 
-const TILTED: &str = "it is not a combination of extrusions: a face is tilted to every axis";
-const INSIDE: &str = "it is not a combination of extrusions: a face lies inside the outlines' \
-                      intersection (a pocket, a step or a hole)";
+const TILTED: Reason = Reason::new("reason.combined.tilted");
+const INSIDE: Reason = Reason::new("reason.combined.inside");
 
 /// The combined extrusion `mesh` is, its bounding box's lowest corner at the origin, and where
 /// that corner was. `Err` carries the reason in the user's words.
-pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), String> {
-    let bounds = mesh.bounds().ok_or("the mesh is empty")?;
+pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Reason> {
+    let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
     let size = bounds.size().map(snap_mm);
     let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
     // The facets with their unit normals, the box's corner moved to the origin.
@@ -67,7 +67,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
     let (bores, facets, _) = holes::find_bores(&all, tol);
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
-        return Err(TILTED.into());
+        return Err(TILTED);
     }
     // An outline of straight sides has few planes; a faceted curve has one per facet.
     let planes: std::collections::HashSet<[i64; 4]> = facets
@@ -78,9 +78,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
         })
         .collect();
     if planes.len() > MAX_PLANES {
-        return Err(format!(
-            "it is not a combination of extrusions: it has more than {MAX_PLANES} flat faces (curved sides are not recognised yet)"
-        ));
+        return Err(Reason::new("reason.combined.too_many_planes").with("max", MAX_PLANES));
     }
     let mut extrusions = Vec::new();
     for axis in Axis::ALL {
@@ -102,7 +100,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
         let rings = silhouette::loops(&front, tol)?;
         let (mut outer, mut openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
         if outer.len() != 1 {
-            return Err(format!("it is not a combination of extrusions: its silhouette along {} is not one outline", axis.letter()));
+            return Err(Reason::new("reason.combined.silhouette_not_one").with("axis", axis.letter()));
         }
         // A transverse bore's rectangle may cover this axis's own bore mouth (crossing bores,
         // roadmap 3.12): keep the mouth as an opening anyway.
@@ -129,7 +127,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
     let inside: Vec<([Vec3; 3], Vec3)> = facets.iter().filter(|(t, n)| !on_boundary(&base, t, *n, tol)).copied().collect();
     let cuts = cuts::find_cuts(&inside, size, tol)?;
     if extrusions.len() < 2 && cuts.is_empty() {
-        return Err("it is not a combination of extrusions: it is not bounded by outlines along two axes".into());
+        return Err(Reason::new("reason.combined.not_two_axes"));
     }
     if extrusions.is_empty() {
         // A box with cuts into it: the box is the outline along Z.
@@ -141,27 +139,23 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), St
     }
     let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new() };
     if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol)) {
-        return Err(INSIDE.into());
+        return Err(INSIDE);
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
     let (found, measured) = (spec.volume(), mesh.volume());
     // Within a skin of the tolerance over the surface, and, for a thin part whose skin is much of
     // it, within the 1% every recognised part's volume keeps.
     if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
-        return Err(format!(
-            "it is not a combination of extrusions: the outlines' intersection and its cuts hold {found:.1} mm³, the mesh \
-             {measured:.1} mm³"
-        ));
+        return Err(Reason::new("reason.combined.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
     }
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
     let spec = with_holes(spec, &bores, tol)?;
     let rounded = spec.volume();
     if !crate::check::volume_matches(rounded, measured) {
-        return Err(format!(
-            "it is not a combination of extrusions: with its holes round it holds {rounded:.1} mm³, the mesh {measured:.1} mm³ \
-             (its holes are too coarsely faceted)"
-        ));
+        return Err(Reason::new("reason.combined.coarse_holes")
+            .with("found", format!("{rounded:.1}"))
+            .with("measured", format!("{measured:.1}")));
     }
     Ok((spec, bounds.min.map(snap_mm)))
 }
@@ -200,7 +194,7 @@ fn keep_covered_mouths(axis: Axis, bores: &[holes::Bore], size: [f64; 3], tol: f
 
 /// The spec with each bore's round opening or round cut made a hole: a true circle, through the
 /// part or from the face it opens on.
-fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], tol: f64) -> Result<CombinedSpec, String> {
+fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], tol: f64) -> Result<CombinedSpec, Reason> {
     let size = spec.size;
     for bore in bores {
         let a = bore.axis.index();
@@ -216,7 +210,7 @@ fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], tol: f64) -> Result
                 .cuts
                 .iter()
                 .position(|c| c.axis == bore.axis && bore.matches(&c.outline, 2.0 * tol) && (c.from <= tol || c.to >= size[a] - tol))
-                .ok_or("it is not a combination of extrusions: a round hole neither runs through it nor into it from a face")?;
+                .ok_or(Reason::new("reason.combined.hole"))?;
             let cut = spec.cuts.remove(k);
             CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to }
         };

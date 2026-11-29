@@ -2,6 +2,7 @@
 
 use super::geometry::distance;
 use crate::mesh::{Mesh, Vec3, cross, length, sub};
+use crate::reason::Reason;
 
 use super::{CAP_NORMAL_MIN, P2};
 /// What [`split_faces`] sorts a mesh into, in coordinates relative to its lowest corner.
@@ -89,7 +90,7 @@ impl FacetInfo {
 /// among them) mesh a tall wall in several bands, whose facets lean a little as their corners
 /// lie on a curved wall at different heights and angles. The caller checks that those corners
 /// lie on the walls; anywhere else they are a step, a pocket or a boss.
-pub(super) fn split_faces(mesh: &Mesh, min: Vec3, top_z: f64, tol: f64) -> Result<Faces, String> {
+pub(super) fn split_faces(mesh: &Mesh, min: Vec3, top_z: f64, tol: f64) -> Result<Faces, Reason> {
     let mut top = Vec::new();
     let mut bottom = Vec::new();
     let mut between = Vec::new();
@@ -140,7 +141,7 @@ pub(super) fn split_faces(mesh: &Mesh, min: Vec3, top_z: f64, tol: f64) -> Resul
             FacetClass::Bottom => {
                 bottom.push([[a[0] - min[0], a[1] - min[1]], [c[0] - min[0], c[1] - min[1]], [b[0] - min[0], b[1] - min[1]]]);
             }
-            FacetClass::Inward => return Err("some faces point inwards".into()),
+            FacetClass::Inward => return Err(Reason::new("reason.mesh.inward")),
             // A wall from the top to the bottom: its top corners lie on the top face's boundary,
             // its bottom corners must lie under it (the caller checks; a sheared or drafted wall's
             // do not).

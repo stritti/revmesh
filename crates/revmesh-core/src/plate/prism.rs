@@ -11,6 +11,7 @@ use super::outline::outline_shape;
 use super::walls::Walls;
 use super::{AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MIN_HOLE_SEGMENTS, NOT_CLOSED, NOT_FLAT, P2, VOLUME_MATCH_REL, tolerance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::reason::Reason;
 use crate::recognize::{
     ArcSide, Blind, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec,
 };
@@ -18,17 +19,17 @@ use crate::recognize::{
 use super::holes::Footprint;
 /// Looks for a plate in `mesh`: a prism over its top face, with holes, slots, cut-outs, pockets
 /// and pads through or on it.
-pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, String> {
-    let bounds = mesh.bounds().ok_or("the mesh has no triangles")?;
+pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason> {
+    let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
     let size = bounds.size();
     let scale = size[0].max(size[1]).max(size[2]);
     let tol = tolerance(scale);
     if size.iter().any(|s| *s <= tol) {
-        return Err("the mesh is flat".into());
+        return Err(Reason::new("reason.mesh.flat"));
     }
     let mesh_volume = mesh.volume();
     if mesh_volume <= 0.0 {
-        return Err("the mesh is not closed or its faces point inwards".into());
+        return Err(Reason::new("reason.mesh.not_closed_or_inward"));
     }
 
     let faces = split_faces(mesh, bounds.min, bounds.max[2], tol)?;
@@ -59,7 +60,7 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, S
                 !inside_polygon(p, &face_loops.outline, tol) || openings.iter().any(|(i, l)| *i != own && inside_polygon(p, l, tol))
             })
         {
-            return Err("a rounded cut-out's sharp corner lies outside the material (not recognised yet)".into());
+            return Err(Reason::new("reason.cutout.corner_outside"));
         }
     }
     let offset = bounds.min.map(snap_mm);
@@ -188,7 +189,7 @@ const MAX_STEP_LEVELS: usize = 8;
 /// pocket's floor shares no edge with the top, and a slanted surface's facets are caps whose
 /// edges no wall stands on). Each level's height and its triangles seen from above.
 #[allow(clippy::type_complexity)] // a level's height and its triangles
-fn step_levels(faces: &Faces, height: f64, tol: f64) -> Result<Vec<(f64, Vec<[P2; 3]>)>, String> {
+fn step_levels(faces: &Faces, height: f64, tol: f64) -> Result<Vec<(f64, Vec<[P2; 3]>)>, Reason> {
     let mut levels: Vec<(f64, Vec<[P2; 3]>)> = Vec::new();
     for cap in &faces.caps {
         let n = cross(sub(cap[1], cap[0]), sub(cap[2], cap[0]));
@@ -227,7 +228,8 @@ fn step_levels(faces: &Faces, height: f64, tol: f64) -> Result<Vec<(f64, Vec<[P2
     };
     // A level is a step when its outer loop shares an edge with the top face's boundary (or with
     // a step already found, for a second level down) and a wall stands on that edge.
-    let top_outer = boundary_loops(&faces.top, tol)?.into_iter().find(|l| signed_area(l) > 0.0).ok_or("the top face has no outline")?;
+    let top_outer =
+        boundary_loops(&faces.top, tol)?.into_iter().find(|l| signed_area(l) > 0.0).ok_or(Reason::new("reason.face.no_top_outline"))?;
     let mut union_edges = edges_of(&top_outer);
     let mut steps = Vec::new();
     let mut remaining = levels;
@@ -260,7 +262,7 @@ fn step_levels(faces: &Faces, height: f64, tol: f64) -> Result<Vec<(f64, Vec<[P2
 
 /// The faces' boundary loops and the top face's single outline among them (the steps' regions
 /// included in the top), checked against the bottom face's outline.
-pub(super) fn face_outlines(faces: &Faces, steps: &[(f64, Vec<[P2; 3]>)], height: f64, tol: f64) -> Result<FaceLoops, String> {
+pub(super) fn face_outlines(faces: &Faces, steps: &[(f64, Vec<[P2; 3]>)], height: f64, tol: f64) -> Result<FaceLoops, Reason> {
     let mut top = faces.top.clone();
     for (_, ts) in steps {
         top.extend(ts.iter().copied());
@@ -280,15 +282,15 @@ pub(super) fn face_outlines(faces: &Faces, steps: &[(f64, Vec<[P2; 3]>)], height
     let loop_z = loops.iter().map(|l| step_rings.iter().find(|(_, f)| f.contains(l[0], tol)).map_or(height, |(z, _)| *z)).collect();
     let bottom_loops = boundary_loops(&faces.bottom, tol)?;
     let mut outlines = loops.iter().filter(|l| signed_area(l) > 0.0);
-    let outline = outlines.next().ok_or("the top face has no outline")?.clone();
+    let outline = outlines.next().ok_or(Reason::new("reason.face.no_top_outline"))?.clone();
     if outlines.next().is_some() {
-        return Err("the top face has more than one outline (several separate parts are not recognised yet)".into());
+        return Err(Reason::new("reason.face.several_outlines"));
     }
-    let bottom_outline = bottom_loops.iter().find(|l| signed_area(l) > 0.0).ok_or("the bottom face has no outline")?;
+    let bottom_outline = bottom_loops.iter().find(|l| signed_area(l) > 0.0).ok_or(Reason::new("reason.face.no_bottom_outline"))?;
     // An exporter may mesh the top and bottom faces apart, with their own corners on round
     // edges: their outlines must match to 0.01%. A draft changes that by far more.
     if !close(signed_area(&outline), signed_area(bottom_outline), AREA_MATCH_REL) {
-        return Err(NOT_CLOSED.into());
+        return Err(NOT_CLOSED);
     }
     Ok(FaceLoops { outline, loops, loop_z, bottom_loops })
 }
@@ -326,7 +328,7 @@ pub(super) struct PlateCutouts {
 /// Fits the cut-outs of the two faces' boundary loops into the plate's, pairing each with the
 /// same cut-out on the other face. A cut-out that is not round may be a straight slot or a
 /// polygon of straight sides; either must go straight through, unless it is a pocket's mouth.
-pub(super) fn pair_cutouts(faces: &Faces, face_loops: &FaceLoops, height: f64, tol: f64) -> Result<PlateCutouts, String> {
+pub(super) fn pair_cutouts(faces: &Faces, face_loops: &FaceLoops, height: f64, tol: f64) -> Result<PlateCutouts, Reason> {
     let (tops, top_slots, top_polygons) = fit_loops(&face_loops.loops, tol)?;
     let (bottoms, bottom_slots, bottom_polygons) = fit_loops(&face_loops.bottom_loops, tol)?;
     let mut out = PlateCutouts {
@@ -352,7 +354,7 @@ pub(super) fn pair_cutouts(faces: &Faces, face_loops: &FaceLoops, height: f64, t
 
 /// Fits the round holes, the straight slots and the polygonal cut-outs in one face's boundary
 /// loops.
-pub(super) fn fit_loops(loops: &[Vec<P2>], tol: f64) -> Result<Cutouts, String> {
+pub(super) fn fit_loops(loops: &[Vec<P2>], tol: f64) -> Result<Cutouts, Reason> {
     let (mut holes, mut slots, mut polygons) = (Vec::new(), Vec::new(), Vec::new());
     for (k, l) in loops.iter().enumerate().filter(|(_, l)| signed_area(l) < 0.0) {
         if l.len() < MIN_HOLE_SEGMENTS {
@@ -394,7 +396,7 @@ pub(super) fn pair_polygons(
     out: &mut PlateCutouts,
     height: f64,
     tol: f64,
-) -> Result<Vec<BlindHole>, String> {
+) -> Result<Vec<BlindHole>, Reason> {
     let loops = &face_loops.loops;
     let bottom_loops = &face_loops.bottom_loops;
     let same_polygon = |a: &CutoutSpec, b: &CutoutSpec| {
@@ -415,7 +417,7 @@ pub(super) fn pair_polygons(
         Some(e) => e.centre,
         None => c.corners[0],
     };
-    let pocket = |ring: &[P2], face_z: f64, inward: f64| -> Result<BlindHole, String> {
+    let pocket = |ring: &[P2], face_z: f64, inward: f64| -> Result<BlindHole, Reason> {
         let foot = match axis_rectangle(ring, tol) {
             Some((lo, hi)) => Footprint::Rect { lo, hi },
             None => Footprint::Polygon { ring: pocket_corners(ring, tol)? },
@@ -478,7 +480,7 @@ pub(super) fn pair_polygons(
 /// Each step as a pocket cut from the top face down to the step's level: the step region's
 /// outline (which shares edges with the plate's outline) as an outline pocket, and a blind over
 /// it so the wall checks hold the step's wall and its level's facets.
-fn add_steps(cutouts: &mut PlateCutouts, steps: &[(f64, Vec<[P2; 3]>)], height: f64, tol: f64) -> Result<(), String> {
+fn add_steps(cutouts: &mut PlateCutouts, steps: &[(f64, Vec<[P2; 3]>)], height: f64, tol: f64) -> Result<(), Reason> {
     for (z, ts) in steps {
         for l in boundary_loops(ts, tol)?.iter().filter(|l| signed_area(l) > 0.0) {
             let corners = pocket_corners(l, tol)?;
@@ -499,9 +501,8 @@ fn add_steps(cutouts: &mut PlateCutouts, steps: &[(f64, Vec<[P2; 3]>)], height: 
 
 /// A pocket mouth's polygon of straight sides: counter-clockwise from its lowest corner, the
 /// leftmost of those, its corners snapped.
-fn pocket_corners(ring: &[P2], tol: f64) -> Result<Vec<P2>, String> {
-    let mut corners = polygon_cutout(ring, tol)
-        .ok_or("a cut-out does not go straight through (pockets of curved sides and slanted cut-outs are not recognised yet)")?;
+fn pocket_corners(ring: &[P2], tol: f64) -> Result<Vec<P2>, Reason> {
+    let mut corners = polygon_cutout(ring, tol).ok_or(Reason::new("reason.cutout.not_through"))?;
     if signed_area(&corners) < 0.0 {
         corners.reverse();
     }
@@ -519,9 +520,9 @@ pub(super) fn pair_slots(
     face_loops: &FaceLoops,
     out: &mut PlateCutouts,
     tol: f64,
-) -> Result<(), String> {
+) -> Result<(), Reason> {
     if top.len() != bottom.len() || !top.iter().all(|(_, g, _)| bottom.iter().any(|(_, other, _)| g.matches(other, tol))) {
-        return Err("a slot does not go straight through (blind and slanted slots are not recognised yet)".into());
+        return Err(Reason::new("reason.slot.not_through"));
     }
     // Sort the slots with their geometry and loop, in mesh2cad's order, so each end arc keeps
     // the number its slot gets in the design (`slot_<n>`).
@@ -549,7 +550,7 @@ pub(super) fn pair_through_holes<'a>(
     out: &mut PlateCutouts,
     height: f64,
     tol: f64,
-) -> Result<Vec<(Option<&'a HoleSpec>, BlindHole)>, String> {
+) -> Result<Vec<(Option<&'a HoleSpec>, BlindHole)>, Reason> {
     let loops = &face_loops.loops;
     let bottom_loops = &face_loops.bottom_loops;
     let mut mouths = Vec::new();
@@ -599,7 +600,7 @@ pub(super) fn floor_mouths(
     out: &mut PlateCutouts,
     height: f64,
     tol: f64,
-) -> Result<(), String> {
+) -> Result<(), Reason> {
     for (hole, mut b) in mouths {
         let (face_z, inward) = (b.face_z, b.inward);
         let inside = |p: &Vec3| p[2] > tol && p[2] < height - tol;
@@ -610,9 +611,7 @@ pub(super) fn floor_mouths(
             .flatten()
             .map(|p| (p[2] - face_z) * inward)
             .reduce(f64::min)
-            .ok_or(
-                "a hole neither goes straight through nor ends in a flat floor (slanted holes and drill points are not recognised yet)",
-            )?;
+            .ok_or(Reason::new("reason.hole.no_floor"))?;
         match (hole, &b.foot) {
             (Some(hole), _) => {
                 out.holes.push(HoleSpec { blind: Some(Blind { depth: snap_mm(b.depth), bottom: inward > 0.0 }), ..hole.clone() });
@@ -734,7 +733,7 @@ pub(super) fn stepped_hole(
     top_z: f64,
     height: f64,
     tol: f64,
-) -> Result<(HoleSpec, Stepped), String> {
+) -> Result<(HoleSpec, Stepped), Reason> {
     let (top_centre, top_r) = top;
     let (bottom_centre, bottom_r) = bottom;
     let centre = [f64::midpoint(top_centre[0], bottom_centre[0]), f64::midpoint(top_centre[1], bottom_centre[1])];
@@ -767,16 +766,12 @@ pub(super) fn stepped_hole(
         s.head_r = bore_r + f;
         s.depth = f;
     } else {
-        s.depth = mine
-            .iter()
-            .filter(|p| (r(p) - bore_r).abs() <= tol)
-            .map(depth)
-            .reduce(f64::min)
-            .ok_or("a hole narrows all the way through (tapered holes are not recognised yet)")?;
+        s.depth =
+            mine.iter().filter(|p| (r(p) - bore_r).abs() <= tol).map(depth).reduce(f64::min).ok_or(Reason::new("reason.hole.tapered"))?;
     }
     let extent = if on_top { face_z } else { height };
     if s.depth <= tol || s.depth >= extent - tol {
-        return Err("a hole's counterbore or countersink is as deep as the plate (stepped holes are not recognised yet)".into());
+        return Err(Reason::new("reason.hole.head_too_deep"));
     }
     let spec = HoleSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), d: snap_mm(2.0 * bore_r), head: Some(s.head()), blind: None };
     Ok((spec, s))
@@ -793,14 +788,14 @@ pub(super) fn check_prism(
     stepped: &[Stepped],
     blinds: &[BlindHole],
     rim: Option<&Rim>,
-) -> Result<(), String> {
+) -> Result<(), Reason> {
     if stepped.is_empty() && blinds.is_empty() {
         let area = |t: &[[P2; 3]]| t.iter().map(|[a, b, c]| signed_area(&[*a, *b, *c])).sum::<f64>();
         let top_area = area(&faces.top);
         if !close(top_area, area(&faces.bottom), AREA_MATCH_REL)
             || (rim.is_none() && !close(top_area * height, mesh_volume, VOLUME_MATCH_REL))
         {
-            return Err(NOT_CLOSED.into());
+            return Err(NOT_CLOSED);
         }
     }
     Ok(())
@@ -870,13 +865,13 @@ fn note_deviation(worst: &mut std::collections::BTreeMap<String, f64>, label: &s
 /// is no Z prism. Best effort: any pipeline error yields no report rather than failing the import.
 #[allow(clippy::too_many_lines)] // one sample kind after another, each with its own exclusions
 pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
-    let run = || -> Result<Vec<(String, f64)>, String> {
-        let bounds = mesh.bounds().ok_or("the mesh has no triangles")?;
+    let run = || -> Result<Vec<(String, f64)>, Reason> {
+        let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
         let size = bounds.size();
         let scale = size[0].max(size[1]).max(size[2]);
         let tol = tolerance(scale);
         if size.iter().any(|s| *s <= tol) {
-            return Err("the mesh is flat".into());
+            return Err(Reason::new("reason.mesh.flat"));
         }
         let faces = split_faces(mesh, bounds.min, bounds.max[2], tol)?;
         let steps = step_levels(&faces, size[2], tol)?;
@@ -1045,8 +1040,8 @@ pub(crate) fn walls_deviations(
     span: (f64, f64),
     prefix: &str,
 ) -> Vec<(String, f64)> {
-    let run = || -> Result<Vec<(String, f64)>, String> {
-        let bounds = mesh.bounds().ok_or("the mesh has no triangles")?;
+    let run = || -> Result<Vec<(String, f64)>, Reason> {
+        let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
         let size = bounds.size();
         let scale = size[0].max(size[1]).max(size[2]);
         let tol = tolerance(scale);
@@ -1164,7 +1159,7 @@ pub(super) fn check_walls(
     scale: f64,
     tol: f64,
     rim: Option<&Rim>,
-) -> Result<(), String> {
+) -> Result<(), Reason> {
     let on_rim = |p: Vec3, slack: f64| rim.is_some_and(|rim| rim.holds(p, tol, slack));
     // The sagitta a facet's own longest edge bows the rounded surface inward by.
     let sagitta_of = |cap: &[Vec3; 3]| {
@@ -1189,7 +1184,7 @@ pub(super) fn check_walls(
     if !faces.caps.iter().all(|cap| {
         cutouts.stepped.iter().any(|s| s.holds_cap(cap, tol)) || cutouts.blinds.iter().any(|b| b.holds_cap(cap, tol)) || cap_on_rim(cap)
     }) {
-        return Err(NOT_FLAT.into());
+        return Err(NOT_FLAT);
     }
     let walls = walls_of(corners, radii, arc_sides, ellipse, cutouts, scale, tol, rim);
     let in_step = |p: Vec3| cutouts.stepped.iter().any(|s| s.holds(p, tol)) || cutouts.blinds.iter().any(|b| b.holds(p, tol));
@@ -1202,7 +1197,7 @@ pub(super) fn check_walls(
         let xy = [p[0], p[1]];
         !walls.holds(xy) && !in_step(*p) && !on_rim(*p, 0.0) && !on_split_chord(xy)
     }) {
-        return Err(NOT_FLAT.into());
+        return Err(NOT_FLAT);
     }
     // A wall facet's edge in a stepped hole's mouth must follow the hole's surface too: its
     // middle within the sagitta of a chord two facets long, or the facet cuts across the bore.
@@ -1229,7 +1224,7 @@ pub(super) fn check_walls(
         !walls.holds(*p) && !on_rim([p[0], p[1], 0.0], 0.0) && !in_step([p[0], p[1], 0.0]) && !on_blind_wall(p) && !on_split_chord(*p)
     }) || !faces.chords.iter().all(|chord| follows(chord) || follows_split_bore(chord.0, chord.1, split_chords(), &walls))
     {
-        return Err("some side walls are not vertical (drafts, chamfers and slanted walls are not recognised yet)".into());
+        return Err(Reason::new("reason.wall.not_vertical"));
     }
     // Topology gate (roadmap 6.6, ComplexGen's perpendicularity): a wall meets its face at 90°,
     // so the facet's plan is a straight line — within the tolerance, plus the sagitta a chord
@@ -1266,7 +1261,7 @@ pub(super) fn check_walls(
         let sag = if min_round_r.is_finite() { CHORD_FACET_SPAN * plan_long * plan_long / (8.0 * min_round_r) } else { 0.0 };
         // The plan's height off its longest side: twice the area over the base.
         if plan_long > 0.0 && plan_area2 / plan_long > tol + sag {
-            return Err("some side walls are not vertical (drafts, chamfers and slanted walls are not recognised yet)".into());
+            return Err(Reason::new("reason.wall.not_vertical"));
         }
     }
     Ok(())
@@ -1322,7 +1317,7 @@ pub(super) fn recognition(
     offset: Vec3,
     mesh_volume: f64,
     rim: Option<&Rim>,
-) -> Result<Prism, String> {
+) -> Result<Prism, Reason> {
     let tol = tolerance(size[0].max(size[1]).max(size[2]));
     let z = snap_mm(size[2]);
     // On a rounded rim the outline's own corner arcs are the leaked rim facets, not a fillet.
@@ -1357,7 +1352,7 @@ pub(super) fn recognition(
         && side_arcs.iter().all(Option::is_none)
         && (matches(&box_corners) || rim.is_some());
     if rim.is_some() && !rectangle {
-        return Err("a box with all edges rounded and cut-outs is not recognised yet".into());
+        return Err(Reason::new("reason.box.rounded_with_cutouts"));
     }
     let (found, volume) = if rectangle {
         // The plate's corners are the box's in the fixed order, so its radii are the outline's

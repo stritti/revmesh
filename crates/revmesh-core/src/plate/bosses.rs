@@ -5,6 +5,7 @@ use super::geometry::{boundary_loops, signed_area};
 use super::holes::{axis_rectangle, drop_collinear, round_hole};
 use super::{CHORD_FACET_SPAN, P2, tolerance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::reason::Reason;
 use crate::recognize::{SideBossSpec, Wall};
 
 use super::holes::Footprint;
@@ -35,15 +36,14 @@ pub(super) enum Shape {
     Chamfer { w: f64, h: f64 },
 }
 
-pub(super) const NO_BOSS: &str = "something stands on the top face that is neither a straight round boss nor a rectangular pad \
-                       (other shapes on the top face are not recognised yet)";
+pub(super) const NO_BOSS: Reason = Reason::new("reason.boss.unknown");
 
 /// The plate under round bosses: the mesh without what stands on its top face, that face closed
 /// over each boss's footprint, the bosses, and the face's height the stripping ran at. The top
 /// face is a flat face facing up, below the highest; each such face is tried, the largest first
 /// (a boss's top may be larger than what is left of the plate's). `Ok(None)`: nothing stands on
 /// round footprints in any of them.
-pub(super) fn strip_bosses(mesh: &Mesh) -> Result<Option<(Mesh, Vec<FoundBoss>, f64)>, String> {
+pub(super) fn strip_bosses(mesh: &Mesh) -> Result<Option<(Mesh, Vec<FoundBoss>, f64)>, Reason> {
     let Some(bounds) = mesh.bounds() else { return Ok(None) };
     let size = bounds.size();
     let tol = tolerance(size[0].max(size[1]).max(size[2]));
@@ -282,7 +282,7 @@ fn round_foot(upper: &[&crate::mesh::Triangle], foot: &Footprint, top: f64, top_
 /// [`strip_bosses`] with the top face at `top_z`: a boss's footprint is a round loop in that
 /// face, its wall stands straight on that loop (within the facets' sagitta), and its top is one
 /// flat face. Returns the face's height the stripping ran at alongside.
-pub(super) fn strip_bosses_at(mesh: &Mesh, top_z: f64, tol: f64) -> Result<Option<(Mesh, Vec<FoundBoss>, f64)>, String> {
+pub(super) fn strip_bosses_at(mesh: &Mesh, top_z: f64, tol: f64) -> Result<Option<(Mesh, Vec<FoundBoss>, f64)>, Reason> {
     let flat = |p: &Vec3| [p[0], p[1]];
     // The face's own height: the one most of its area lies at (a round's first, nearly flat
     // facets may lie within the tolerance of it, a little higher).
@@ -356,7 +356,7 @@ pub(super) fn strip_bosses_at(mesh: &Mesh, top_z: f64, tol: f64) -> Result<Optio
         let covers = top_covers(b, top, tol);
         let round = if b.shape == Shape::Fillet { b.fillet } else { 0.0 };
         if b.top - top_z <= tol + round || !covers {
-            return Err(NO_BOSS.into());
+            return Err(NO_BOSS);
         }
     }
     // What lies within the tolerance of the face lies on it.
@@ -383,17 +383,17 @@ pub(super) fn strip_bosses_at(mesh: &Mesh, top_z: f64, tol: f64) -> Result<Optio
 
 /// The facet `t` of a straight boss or pad `b`: a piece of its flat top (put in `top`) or of its
 /// wall, every corner and every edge's middle on the wall.
-fn straight_boss_facet(b: &FoundBoss, t: &crate::mesh::Triangle, top: &mut Vec<[P2; 3]>, top_z: f64, tol: f64) -> Result<(), String> {
+fn straight_boss_facet(b: &FoundBoss, t: &crate::mesh::Triangle, top: &mut Vec<[P2; 3]>, top_z: f64, tol: f64) -> Result<(), Reason> {
     let flat = |p: &Vec3| [p[0], p[1]];
     {
         let (_, nz) = facing(t);
         if nz > 0.5 {
             if t.iter().any(|p| (p[2] - b.top).abs() > tol) {
-                return Err(NO_BOSS.into());
+                return Err(NO_BOSS);
             }
             top.push(t.map(|p| flat(&p)));
         } else if nz < -0.5 {
-            return Err(NO_BOSS.into());
+            return Err(NO_BOSS);
         } else {
             let between = |p: &Vec3| p[2] >= top_z - tol && p[2] <= b.top + tol;
             let corner_on = |p: &Vec3| b.foot.on_wall(flat(p), &b.ring, tol) && between(p);
@@ -403,7 +403,7 @@ fn straight_boss_facet(b: &FoundBoss, t: &crate::mesh::Triangle, top: &mut Vec<[
             };
             let middle_on = |p: Vec3| between(&p) && b.foot.near_wall(flat(&p), CHORD_FACET_SPAN * b.foot.sagitta(&b.ring), tol);
             if !t.iter().all(corner_on) || !(0..3).all(|i| middle_on(middle(i))) {
-                return Err(NO_BOSS.into());
+                return Err(NO_BOSS);
             }
         }
     }

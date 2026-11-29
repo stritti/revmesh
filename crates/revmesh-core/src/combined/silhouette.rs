@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) use crate::geom2d::P2;
 use crate::geom2d::{cross, distance as dist, dot, signed_area, sub};
+use crate::reason::Reason;
 
 /// A point by its coordinates' bits, and a directed edge by its ends'.
 type Key = (u64, u64);
@@ -39,7 +40,7 @@ fn in_triangle(t: &[P2; 3], p: P2) -> bool {
 
 /// The loops bounding the union of `triangles`, corners closer than `eps` to the line through
 /// their neighbours dropped. `Err` when there are too many edges to split.
-pub(super) fn loops(triangles: &[[P2; 3]], eps: f64) -> Result<Vec<Vec<P2>>, String> {
+pub(super) fn loops(triangles: &[[P2; 3]], eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
     // Counter-clockwise, the slivers dropped.
     let tris: Vec<[P2; 3]> = triangles
         .iter()
@@ -56,7 +57,7 @@ pub(super) fn loops(triangles: &[[P2; 3]], eps: f64) -> Result<Vec<Vec<P2>>, Str
         .collect();
     let edges = open_edges(&tris);
     if edges.len() > MAX_EDGES {
-        return Err(format!("its silhouette has more than {MAX_EDGES} edges"));
+        return Err(Reason::new("reason.combined.too_many_edges").with("max", MAX_EDGES));
     }
     let pieces = split(&edges, eps);
     let boxes: Vec<[f64; 4]> = tris
@@ -164,13 +165,13 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
 }
 
 /// The directed pieces joined end to start into closed loops.
-pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>, String> {
+pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
     let mut rings = Vec::new();
     while let Some((start, mut end)) = pieces.pop() {
         let mut ring = vec![start];
         while dist(end, start) > eps {
             let Some(k) = pieces.iter().position(|(a, _)| dist(*a, end) <= eps) else {
-                return Err("its silhouette does not close".into());
+                return Err(Reason::new("reason.combined.silhouette_open"));
             };
             let (a, b) = pieces.swap_remove(k);
             ring.push(a);

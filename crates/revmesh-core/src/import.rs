@@ -223,7 +223,7 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
             result.report.push(LossItem::new(LossKind::Slanted, body, locale, &[("summary", &summary)]));
             return result;
         }
-        Recognition::Unrecognized { reason } => Err(reason.clone()),
+        Recognition::Unrecognized { reason } => Err(reason.message(locale)),
     };
     match recognised {
         Ok((design, summary, volume)) => {
@@ -353,6 +353,17 @@ pub fn body_name(file_name: &str) -> String {
 mod tests {
     use super::*;
     use crate::report::Severity;
+
+    #[test]
+    fn the_unrecognised_reason_is_in_the_package_language() {
+        let tetra = crate::mesh::tests::tetrahedron(10.0);
+        let Recognition::Unrecognized { reason } = recognize(&tetra) else { panic!("a tetrahedron is no feature") };
+        let de = ImportOptions { locale: Locale::De, ..ImportOptions::default() };
+        let result = import_mesh(&tetra, "t.stl", &de);
+        let item = result.report.items.iter().find(|i| i.code == "revmesh.unrecognized").expect("an unrecognised item");
+        assert!(item.message.contains(&reason.message(Locale::De)), "{}", item.message);
+        assert!(!item.message.contains(&reason.message(Locale::En)), "no English reason in German: {}", item.message);
+    }
     use crate::stl;
 
     const TETRA: &[u8] = include_bytes!("../tests/data/tetra.stl");

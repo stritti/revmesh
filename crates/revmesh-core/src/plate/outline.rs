@@ -6,6 +6,7 @@ use super::{
     CARRY_LEN_SHARE, CARRY_TURN_SHARE, COLLINEAR_SIN, CURVE_LEN_SPREAD, GENTLE_LEN_SPREAD, MAX_CURVE_TURN, MAX_FACET_TURN, P2,
     PARALLEL_DENOM, SHORT_POLYGONAL_RUN,
 };
+use crate::reason::Reason;
 use crate::recognize::{ArcSide, EllipseSpec};
 use std::f64::consts::PI;
 
@@ -21,11 +22,11 @@ use std::f64::consts::PI;
 /// when the whole loop is one (`None` otherwise).
 #[allow(clippy::too_many_lines)] // one scan, read best in one piece
 #[allow(clippy::type_complexity)] // corners, radius per corner, arc per side, ellipse
-pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>, Option<EllipseSpec>), String> {
+pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>, Option<EllipseSpec>), Reason> {
     let mut v = merge_collinear(outline);
     let n = v.len();
     if n < 3 {
-        return Err("the outline is degenerate".into());
+        return Err(Reason::new("reason.outline.degenerate"));
     }
     // Start right after the longest edge: it is a straight side, so no rounded corner runs across
     // the start of the list.
@@ -225,7 +226,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
                 {
                     return Ok((Vec::new(), Vec::new(), Vec::new(), Some(e)));
                 }
-                return Err("the outline has a curved side that is not a circular arc or a full ellipse (only arc sides and full ellipses are recognised so far)".into());
+                return Err(Reason::new("reason.outline.curved_side"));
             };
             let span = hi - lo;
             // The signed sweep around the fitted circle: positive for a convex (counter-clockwise)
@@ -269,7 +270,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
         scanned += steps;
     }
     if !arcs.is_empty() && !arc_sides.is_empty() {
-        return Err("rounded corners mixed with arc sides are not recognised yet".into());
+        return Err(Reason::new("reason.outline.rounded_and_arcs"));
     }
 
     // A corner strictly inside an arc side's run is not a corner; a rounded corner becomes the
@@ -291,8 +292,8 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
             continue;
         }
         if let Some(&(first, last, r)) = arcs.iter().find(|a| a.0 == k) {
-            let corner = intersect(v[(first + n - 1) % n], v[first], v[last], v[(last + 1) % n])
-                .ok_or("a corner is rounded all the way round (slot-shaped ends are not recognised yet)")?;
+            let corner =
+                intersect(v[(first + n - 1) % n], v[first], v[last], v[(last + 1) % n]).ok_or(Reason::new("reason.outline.round_end"))?;
             corners.push(corner);
             corner_src.push(first);
             corner_r.push(r);
@@ -307,7 +308,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
     // Two corners with an arc side between them close a valid outline (a chord and its arc);
     // fewer corners, or two straight sides, are degenerate.
     if corners.len() < 2 || corners.len() == 2 && arc_sides.is_empty() {
-        return Err("the outline is degenerate".into());
+        return Err(Reason::new("reason.outline.degenerate"));
     }
     // The fitted circle goes out as it is: snapping the centre and radius independently here would
     // move the wall by more than the tolerance on small parts, and the wall check needs the exact
@@ -318,7 +319,7 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<(Vec<P2>, Vec<f6
         return Ok((corners, Vec::new(), side_arcs, None));
     }
     if arcs.len() != corners.len() {
-        return Err("only some corners of the outline are rounded (mixed corners are not recognised yet)".into());
+        return Err(Reason::new("reason.outline.mixed_corners"));
     }
     Ok((corners, corner_r, side_arcs, None))
 }

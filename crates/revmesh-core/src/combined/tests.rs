@@ -68,7 +68,7 @@ fn keeps_where_the_part_is() {
 fn a_thin_part_keeps_its_volume() {
     let thin = Mesh::new(combined().triangles.iter().map(|t| t.map(|p| [p[0], p[1], p[2] * 0.0104 / 30.0])).collect());
     let why = recognize_combined(&thin).expect_err("refused");
-    assert!(why.contains("the outlines' intersection and its cuts hold"), "{why}");
+    assert!(why.to_string().contains("the outlines' intersection and its cuts hold"), "{why}");
 }
 
 /// A 10 x 6 x 5 pocket in the top leaves the silhouettes as they were. It is a cut along each
@@ -174,7 +174,7 @@ fn boxes_and_prisms_are_no_combination() {
 #[test]
 fn tilted_faces_are_refused() {
     let tetra = crate::mesh::tests::tetrahedron(10.0);
-    assert_eq!(recognize_combined(&tetra), Err(super::TILTED.into()));
+    assert_eq!(recognize_combined(&tetra), Err(super::TILTED));
 }
 
 /// A prism with an opening is one outline with a cut-out, no combination (the prisms find it).
@@ -182,7 +182,7 @@ fn tilted_faces_are_refused() {
 fn a_prism_with_an_opening_is_no_combination() {
     let ring = crate::synth::prism(&L, &[vec![[5.0, 5.0], [10.0, 5.0], [10.0, 10.0], [5.0, 10.0]]], 30.0, [0.0; 3]);
     let why = recognize_combined(&ring).expect_err("refused");
-    assert!(why.contains("two axes"), "{why}");
+    assert!(why.to_string().contains("two axes"), "{why}");
     assert!(matches!(recognize(&ring), Recognition::Profile { .. }));
 }
 
@@ -589,7 +589,7 @@ fn coarse_bores_keep_the_mesh() {
     let coarse = box_with_blind_bore(12);
     assert!(coarse.volume() > 0.0);
     let why = recognize_combined(&coarse).expect_err("refused");
-    assert!(why.contains("too coarsely faceted"), "{why}");
+    assert!(why.to_string().contains("too coarsely faceted"), "{why}");
     let (spec, _) = recognize_combined(&box_with_blind_bore(64)).expect("combined");
     let holes: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.centre, h.d, h.from, h.to)).collect();
     assert_eq!(holes, [(Axis::Z, [10.0, 10.0], 18.0, 1.0, 10.0)]);
