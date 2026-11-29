@@ -2,7 +2,7 @@
 //!
 //! - `component`: builds every plugin crate (`revmesh-plugin`, `revmesh-convert`) for
 //!   `wasm32-unknown-unknown` and wraps each module as a component into its package folder
-//!   (`plugin/revmesh/revmesh.wasm`, `plugin/revmesh-convert/revmesh_convert.wasm` — what
+//!   (`plugin/revmesh/revmesh.wasm`, `plugin/revmesh-convert/revmesh-convert.wasm` — what
 //!   `wasm-tools component new` does).
 //! - `dist`: builds every package once per language and zips each (without its tests), ready for
 //!   Preferences › Plugins › Install plugin…: `target/dist/<id>-<version>.zip` in English (the

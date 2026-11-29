@@ -10,7 +10,7 @@
     "commands@0.2"
   ],
   "runtime": {
-    "module": "revmesh_convert.wasm",
+    "module": "revmesh-convert.wasm",
     "commands": [
       "document.inspect",
       "model.body_features",
@@ -57,7 +57,7 @@
     "limits": {
       "fuel": 100000000000,
       "memory_mib": 128,
-      "deadline_ms": 120000
+      "deadline_ms": 30000
     }
   }
 }

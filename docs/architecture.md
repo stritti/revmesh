@@ -41,7 +41,7 @@ crates/
     src/convert.rs     adapting a recognised design to the open document (issue #70)
     tests/data/        fixtures and golden designs
   revmesh-plugin/   the importer component: craft:plugin@0.2.0, importer-plugin world
-    wit/plugin.wit     vendored from SolidCraft v0.51.2, shared with revmesh-convert
+    wit/plugin.wit     vendored from SolidCraft v0.52.0, shared with revmesh-convert
   revmesh-convert/  the command component: craft:plugin@0.2.0, command-plugin world — reads a
                     selected mesh body and writes the recognised history back (issue #70)
 plugin/revmesh/          the importer package: plugin.json, icons/ (the SVG SolidCraft shows in its Plugins menu), the built .wasm, SolidCraft test cases
@@ -97,7 +97,7 @@ index-based face storage); a larger mesh is kept as it is. A rotated X/Y recogni
 face/wall indexes on top of the original (measured up to ~420 bytes per triangle peak on a
 densely banded mesh — 133 MiB at 333k triangles), so `recognize` only tries Z above 200,000
 triangles and a larger part lying along X or Y falls back to a mesh body instead of trapping the
-component. Measured with SolidCraft 0.51: a 1.5 million triangle STL (75 MB) imports
+component. Measured with SolidCraft 0.52: a 1.5 million triangle STL (75 MB) imports
 as a mesh in about 8 s; 2 million triangles exceed 128 MiB (before streaming, 600,000 already
 did).
 

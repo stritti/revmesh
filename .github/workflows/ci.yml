@@ -17,7 +17,7 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   # The SolidCraft release whose plugin interface and test runner the plugin is checked against.
-  SOLIDCRAFT_VERSION: 0.51.2
+  SOLIDCRAFT_VERSION: 0.52.0
   # release-please bumps the version in Cargo.toml and its sync-lockfile job commits the
   # matching Cargo.lock in a follow-up push, so on release branches the first CI run must
   # be allowed to update the lockfile instead of asserting it is unchanged.
@@ -101,8 +101,8 @@ jobs:
           echo "revmesh.wasm: $size bytes" >> "$GITHUB_STEP_SUMMARY"
           # SolidCraft refuses importer components above 64 MiB.
           test "$size" -lt 67108864
-          size=$(stat -c %s plugin/revmesh-convert/revmesh_convert.wasm)
-          echo "revmesh_convert.wasm: $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          size=$(stat -c %s plugin/revmesh-convert/revmesh-convert.wasm)
+          echo "revmesh-convert.wasm: $size bytes" >> "$GITHUB_STEP_SUMMARY"
           # SolidCraft refuses command components above 16 MiB.
           test "$size" -lt 16777216
       - uses: actions/upload-artifact@v7
