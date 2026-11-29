@@ -4,7 +4,7 @@
 |---|---|---|
 | A rectangular plate, thickness along Z | `Sketch1` (rectangle on XY), `Extrude1` and `Move1` (to where the plate is) | `base_x`, `base_y`, `base_t`; the centre `base_cx`, `base_cy` and the bottom `base_z0` |
 | A plate with any other outline of straight sides | `Sketch1` (the outline on XY, sides along X or Y kept horizontal or vertical, every side a `Length` dimension, the longest slanted side an `Angle` from the X axis), `Extrude1` and `Move1` | `extrude_len` (thickness), `extrude_0` (bottom), `outline_<i>_len` per side, `outline_<i>_angle` on the longest slanted side |
-| An outline with circular arc sides (a bulge, a stadium's round end) | `Sketch1` (the outline on XY, each arc side an `arc` curve with a `Diameter` dimension, each straight side a `Length` dimension), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `outline_<i>_len` per straight side, `arc_<i>_d` per arc side (its centre a free sketch point) |
+| An outline with circular arc sides (a bulge, a stadium's round end, a concave notch) | `Sketch1` (the outline on XY, each arc side an `arc` curve with a `Diameter` dimension, each straight side a `Length` dimension), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `outline_<i>_len` per straight side, `arc_<i>_d` per arc side (its centre a free sketch point) |
 | A round outline (a circle all the way round) | `Sketch1` (the circle on XY as two `arc` curves about one shared centre point, one `Diameter` dimension on the first), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `arc_1_d` |
 | Round vertical through holes (8 or more facets going evenly round the circle; a rim with a few corners off the circle is fitted on the rest by a fixed-seed RANSAC circle) | `Hole1`, `Hole2`, … numbered from left to right | `hole_<n>_x`, `hole_<n>_y` (where the hole is in the file), `hole_<n>_d` |
 | A counterbored through hole, its counterbore on the top or the bottom face | `Hole<n>` of type counterbore (drilled from that face) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (from that face) |
@@ -19,6 +19,8 @@
 | A straight round boss on a side wall (the X or Y wall of a rectangular plate), protruding along the wall's normal | `Boss<n>` (a `cylinder` joined to the plate, its base on the wall's `base_*` expression, its axis the wall's outward normal), numbered after the top bosses | `boss_<n>_d`, `boss_<n>_h` (out from the wall), the axis across the wall `boss_<n>_y`/`_z` (on an X wall) or `boss_<n>_x`/`_z` (on a Y wall) |
 | A round boss standing on the top face, straight, drafted (narrowing upwards) or with its top edge chamfered | `Boss<n>` (a cylinder joined to the plate, on its top face) | `boss_<n>_d`, `boss_<n>_h` (above the top face), `boss_<n>_fillet` (a round at its foot, if it has one; `Boss<n>Fillet`), `boss_<n>_draft_deg` (a drafted boss is a cone), `boss_<n>_chamfer` (45°) or `boss_<n>_chamfer_h` and `_w` (`Boss<n>Chamfer`), the centre `boss_<n>_x`, `boss_<n>_y` |
 | A cut-out of straight sides through the plate (3 to 24 corners, each a real turn) | `CutoutsSketch` (every cut-out, on XY, every side a `Length` dimension) and `Cutouts` (a cut through everything, after the outline's fillet) | `cutout_<n>_<i>_len` per side (mesh2cad writes the corners as the point list `cutout_<n>`) |
+| A cut-out with circular arc sides — convex or concave — or D-shaped (two corners and its arc), through the plate | `Cutout<n>Sketch` and `Cutout<n>` per cut-out (each arc side an `arc` curve with a `Diameter` dimension), a cut through everything | `cutout_<n>_<i>_len` per driving straight side, `cutout_<n>_arc_<i>_d` per arc side (its centre a free sketch point) |
+| A cut-out of straight sides whose every corner is rounded, through the plate | `Cutout<n>Sketch` (the sharp polygon) and `Cutout<n>` (a cut through everything), then `Cutout<n>Fillet<g>` of its vertical edges | `cutout_<n>_<i>_len` per driving side, `cutout_<n>_fillet_r` (or `cutout_<n>_fillet_r_<g>` per radius group) |
 | A rectangular block (pad) along X and Y standing on the top face | `Pad<n>` (a box joined to the plate) | `pad_<n>_w` (along X), `pad_<n>_l` (along Y), `pad_<n>_h`, the middle `pad_<n>_x`, `pad_<n>_y` |
 | A rectangular blind pocket along X and Y with a flat floor, in the top or the bottom face | `Pocket<n>` (a box cut out of the plate) | `pocket_<n>_w`, `pocket_<n>_l`, `pocket_<n>_depth` (from that face), the middle `pocket_<n>_x`, `pocket_<n>_y` |
 | A blind pocket of any other outline of straight sides (3 to 24 corners, each a real turn) with a flat floor, in the top or the bottom face | `Pocket<n>Sketch` (the mouth's outline on XY, every side a `Length` dimension) and `Pocket<n>` (a cut from that face down by `pocket_<n>_depth`), numbered after the rectangular pockets | `pocket_<n>_depth`, `pocket_<n>_<i>_len` per side |
@@ -49,7 +51,7 @@ These are kept as a mesh, with the reason in the report:
 - curved sides that are not circular arcs
 - rounded corners mixed with arc sides in one outline
 - only some corners rounded
-- D-shaped and other curved cut-outs, blind or slanted slots
+- blind or slanted slots
 - corners rounded almost all the way along their sides
 - pockets with curved sides, other shapes on the top face, and bosses with a draft, a round or a hole (and any but a straight round boss on a side wall)
 - blind holes with a drill point or a counterbore

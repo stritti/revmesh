@@ -82,8 +82,9 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
                 let outline: Vec<[f64; 2]> = extrusion.map_or_else(|| box_side(axis), |e| e.outline.clone());
                 // The design numbers `cutout_<n>_*` across all extrusions in spec order.
                 let cutout_base: usize = spec.extrusions.iter().take_while(|e| e.axis != axis).map(|e| e.cutouts.len()).sum();
-                let cutouts: Vec<CutoutSpec> = extrusion
-                    .map_or_else(Vec::new, |e| e.cutouts.iter().map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new() }).collect());
+                let cutouts: Vec<CutoutSpec> = extrusion.map_or_else(Vec::new, |e| {
+                    e.cutouts.iter().map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new() }).collect()
+                });
                 // The cut's design-wide number travels with it, so the report's `cut <n>` matches
                 // the design's `cut_<n>_*` parameters across axes.
                 let cuts: Vec<(usize, Vec<[f64; 2]>)> =
@@ -112,7 +113,8 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
             let in_frame = Mesh::new(rotated.triangles.iter().map(|t| t.map(|p| crate::mesh::sub(p, min))).collect());
             let mut out = Vec::new();
             for (k, band) in spec.bands.iter().enumerate() {
-                let cutouts: Vec<CutoutSpec> = band.cutouts.iter().map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new() }).collect();
+                let cutouts: Vec<CutoutSpec> =
+                    band.cutouts.iter().map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new() }).collect();
                 // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
                 let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();
                 let prefix = format!("band {}", k + 1);

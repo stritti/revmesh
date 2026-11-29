@@ -144,7 +144,8 @@ are rounded to 0.01 mm; with `extrude_len = 9` and `hole_1_d = 6` it rebuilt wit
 value computed for those rounded corners. A rectangle with cut-outs is written as an outline,
 as mesh2cad writes it (`extrude_len`, `extrude_0`), not as a `base_*` plate.
 
-As soon as one cut-out has an arc side, every cut-out gets its own sketch `Cutout<n>Sketch` and a
+As soon as one cut-out has an arc side or rounded corners, every cut-out gets its own sketch
+`Cutout<n>Sketch` and a
 cut `Cutout<n>` through everything both ways, instead of the shared `CutoutsSketch`: the arc side
 is an `arc` curve whose `Diameter` constraint is driven by the model parameter behind
 `cutout_<n>_arc_<i>_d`, its centre a free sketch point the solver keeps equidistant from the
@@ -152,9 +153,13 @@ side's two corners at the driving diameter (like an outline's arc sides, see the
 below), the driving straight sides dimensioned by `cutout_<n>_<i>_len` as before, and a straight
 side meeting an arc side tangentially held with a `tangent` constraint. As in an outline, the
 side opposite an arc side tangent to both its neighbours is derived, its length being the arc's
-diameter. A cut-out whose corners
-are all rounded, a D-shaped cut-out, a concave arc side and a curve that is no circular arc stay
-a mesh.
+diameter. A D-shaped cut-out (two corners and the arc between them) is just such an arc-sided
+one. A cut-out whose every corner is rounded is drawn sharp and then filleted on its vertical
+edges: `Cutout<n>Fillet<g>` after the `Cutout<n>` cut, one per radius group, naming
+`F<cut>:side:l<i>|F<cut>:side:l<i+1>` per corner, radius `cutout_<n>_fillet_r` (or
+`cutout_<n>_fillet_r_<g>` per group). A concave arc side is an `arc` curve running from the
+side's far corner back to its near one (the sketch's arcs are counter-clockwise, so that sweep
+is the notch); a curve that is no circular arc stays a mesh.
 
 ## Bosses
 
@@ -303,7 +308,10 @@ corner is held tangent to it, like a slot's sides, and two arc sides joined by s
 straight sides (a stadium's ends) share one radius through an `equal` constraint, only the first
 driving its `Diameter`. The straight sides keep their `Length` constraints — except the side
 opposite an arc side that is tangent to both its neighbours in a four-sided loop (a semicircular
-side on a rectangle): the tangents make its length the arc's diameter, so it is derived. The
+side on a rectangle): the tangents make its length the arc's diameter, so it is derived. A
+concave arc side (a notch) sweeps clockwise from its corner to the next, and its `arc` curve is
+emitted with the two endpoints swapped, so the counter-clockwise sweep from `a` to `b` is the
+notch. The
 L-bracket of `plugin/revmesh/tests/l-bracket.stl` imports
 in `solidcraft-cli 0.51.2` to 6,118.29 mm³ as computed; setting `outline_fillet_r = 4`,
 `hole_1_d = 8`, `hole_2_x = 50` and `base_z = 8` rebuilt every feature without errors to

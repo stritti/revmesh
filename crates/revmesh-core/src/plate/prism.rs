@@ -4,7 +4,8 @@
 use super::faces::{Faces, FacetClass, facet_info, split_faces};
 use super::geometry::{boundary_loops, distance, segment_distance, signed_area};
 use super::holes::{
-    BlindHole, Cutouts, FittedHole, FittedSlot, Stepped, axis_rectangle, cutout_shape, polygon_cutout, round_hole, slot_shape,
+    BlindHole, Cutouts, FittedHole, FittedSlot, Stepped, axis_rectangle, cutout_shape, inside_polygon, polygon_cutout, round_hole,
+    slot_shape,
 };
 use super::outline::outline_shape;
 use super::walls::Walls;
@@ -46,6 +47,24 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Recognit
     add_steps(&mut cutouts, &steps, size[2], tol)?;
     check_prism(&faces, mesh_volume, size[2], &cutouts.stepped, &cutouts.blinds, rim.as_ref())?;
     check_walls(mesh, bounds.min, bounds.max[2], &faces, &corners, &radii, &side_arcs, &cutouts, scale, tol, rim.as_ref())?;
+    // A cut-out whose corners are all rounded is written as a sharp cut plus a fillet of its
+    // vertical edges: every sharp corner must lie in the top face's material, or the sharp cut
+    // would open a notch through the outline or another opening and the fillet's edges would
+    // not exist. The loops are the face's as meshed; the outline is the one counter-clockwise
+    // loop, the openings the clockwise ones (boundary_loops' order is by vertex, not winding).
+    // A cut-out's own opening is not one of those: a concave cut-out's re-entrant sharp corner
+    // lies inside its own rounded loop, and the sharp cut plus the fillet is still valid there.
+    let openings: Vec<(usize, &[P2])> =
+        face_loops.loops.iter().enumerate().map(|(i, l)| (i, l.as_slice())).filter(|(_, l)| signed_area(l) < 0.0).collect();
+    for (c, &own) in cutouts.cutouts.iter().zip(&cutouts.cutout_src) {
+        if c.has_rounds()
+            && c.corners.iter().any(|&p| {
+                !inside_polygon(p, &face_loops.outline, tol) || openings.iter().any(|(i, l)| *i != own && inside_polygon(p, l, tol))
+            })
+        {
+            return Err("a rounded cut-out's sharp corner lies outside the material (not recognised yet)".into());
+        }
+    }
     let offset = bounds.min.map(snap_mm);
     recognition(&corners, &radii, side_arcs, cutouts, size, offset, mesh_volume, rim.as_ref())
 }
@@ -295,6 +314,8 @@ pub(super) struct PlateCutouts {
     /// sorted by that corner; their corners and arcs as fitted (the output parameters snap, in
     /// `recognition`).
     pub(super) cutouts: Vec<CutoutSpec>,
+    /// Each cut-out's own loop's index in the top face's `loops`, in the `cutouts`' order.
+    pub(super) cutout_src: Vec<usize>,
     /// The rectangular pockets, sorted from left to right.
     pub(super) pockets: Vec<PocketSpec>,
     /// The pockets of any other outline of straight sides, sorted by their first corner.
@@ -318,6 +339,7 @@ pub(super) fn pair_cutouts(faces: &Faces, face_loops: &FaceLoops, height: f64, t
         holes: Vec::new(),
         slots: Vec::new(),
         cutouts: Vec::new(),
+        cutout_src: Vec::new(),
         pockets: Vec::new(),
         outline_pockets: Vec::new(),
         stepped: Vec::new(),
@@ -408,6 +430,7 @@ pub(super) fn pair_polygons(
             Some(j) => {
                 paired[j] = true;
                 out.wall_loops.push(loops[*k].clone());
+                out.cutout_src.push(*k);
                 // The shape is counter-clockwise already; its first corner is the lowest, the
                 // leftmost of those, and the arc sides rotate with the corners.
                 let mut c = c.clone();
@@ -418,6 +441,9 @@ pub(super) fn pair_polygons(
                 if !c.arcs.is_empty() {
                     c.arcs.rotate_left(first);
                 }
+                if !c.fillet_rs.is_empty() {
+                    c.fillet_rs.rotate_left(first);
+                }
                 out.cutouts.push(c);
             }
             None => pocket_mouths.push(pocket(&loops[*k], height, -1.0)?),
@@ -426,7 +452,14 @@ pub(super) fn pair_polygons(
     for ((_, k), _) in bottom.iter().zip(&paired).filter(|(_, paired)| !**paired) {
         pocket_mouths.push(pocket(&bottom_loops[*k], 0.0, 1.0)?);
     }
-    out.cutouts.sort_by(|a, b| a.corners[0][1].total_cmp(&b.corners[0][1]).then(a.corners[0][0].total_cmp(&b.corners[0][0])));
+    let mut order: Vec<usize> = (0..out.cutouts.len()).collect();
+    order.sort_by(|&a, &b| {
+        out.cutouts[a].corners[0][1]
+            .total_cmp(&out.cutouts[b].corners[0][1])
+            .then(out.cutouts[a].corners[0][0].total_cmp(&out.cutouts[b].corners[0][0]))
+    });
+    out.cutouts = order.iter().map(|&i| out.cutouts[i].clone()).collect();
+    out.cutout_src = order.iter().map(|&i| out.cutout_src[i]).collect();
     Ok(pocket_mouths)
 }
 
@@ -1193,6 +1226,7 @@ pub(super) fn check_walls(
         .chain(cutouts.slot_arcs.iter().map(|(_, _, r, _, _)| *r))
         .chain(arc_sides.iter().flatten().map(|a| a.r))
         .chain(radii.iter().copied())
+        .chain(cutouts.cutouts.iter().flat_map(|c| c.fillet_rs.iter().copied()).filter(|&r| r > 0.0))
         .chain(rim.map(|r| r.r))
         .fold(f64::INFINITY, f64::min);
     for t in &mesh.triangles {
@@ -1219,6 +1253,28 @@ pub(super) fn check_walls(
     Ok(())
 }
 
+/// The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall checks
+/// above kept the exact fits. An arc's radius must cover half its snapped corners' distance, or
+/// the sketch's Diameter constraint has no solution.
+fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
+    for c in cutouts.iter_mut() {
+        c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
+        if c.fillet_rs.len() == c.corners.len() {
+            c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_mm(r)).collect();
+        } else {
+            c.fillet_rs.clear();
+        }
+        for (i, arc) in c.arcs.iter_mut().enumerate() {
+            if let Some(a) = arc {
+                a.centre = a.centre.map(snap_mm);
+                a.r = snap_mm(a.r);
+                let chord = distance(c.corners[i], c.corners[(i + 1) % c.corners.len()]);
+                a.r = a.r.max(chord / 2.0);
+            }
+        }
+    }
+}
+
 /// The recognition from the outline's corners: a rectangular outline without cut-outs becomes a
 /// [`PlateSpec`], any other outline (or one with cut-outs) a [`ProfileSpec`]; the rebuilt part
 /// must match the mesh's volume within [`MAX_VOLUME_ERROR`].
@@ -1240,20 +1296,7 @@ pub(super) fn recognition(
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_mm(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, slots, mut cutouts, pockets, outline_pockets, .. } = cutouts;
-    // The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall
-    // checks above kept the exact fits. An arc's radius must cover half its snapped corners'
-    // distance, or the sketch's Diameter constraint has no solution.
-    for c in &mut cutouts {
-        c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
-        for (i, arc) in c.arcs.iter_mut().enumerate() {
-            if let Some(a) = arc {
-                a.centre = a.centre.map(snap_mm);
-                a.r = snap_mm(a.r);
-                let chord = distance(c.corners[i], c.corners[(i + 1) % c.corners.len()]);
-                a.r = a.r.max(chord / 2.0);
-            }
-        }
-    }
+    snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
     // whole plate: from the bottom face it is blind, as deep as the level lies above it. A blind
     // hole already measured beneath the region keeps its own depth. A hole whose counterbore,

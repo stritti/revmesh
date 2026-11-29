@@ -70,7 +70,7 @@ the README's [What `auto` recognises](../README.md#what-auto-recognises).
    reason in the import report.
 9. **Not recognised yet** (kept as mesh, with the reason): curved sides that are not circular arcs,
    rounded corners mixed with arc sides, only some corners
-   rounded, D-shaped and other curved cut-outs, blind or slanted slots, corners rounded almost
+   rounded, other curved cut-outs, blind or slanted slots, corners rounded almost
    all the way along their sides, steps along X or Y, pockets with curved sides, bosses with a
    draft, a round or a hole, other shapes on the top face, a counterbore/countersink/rounded rim
    opening on a step's level, blind holes with a drill point or a counterbore, parts rotated off

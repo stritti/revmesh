@@ -23,10 +23,34 @@ pub(super) enum Wall {
     /// `corner` than its tangent points (`t`); the rest of the circle lies farther away.
     Arc { centre: P2, r: f64, corner: P2, t: f64 },
     /// An arc side of the outline: on the circle about `centre` of radius `r`, within the span
-    /// from `a` to `b` counter-clockwise.
+    /// from `a` to `b` counter-clockwise (a concave side's span runs the other way round, so its
+    /// endpoints are stored swapped).
     ArcSide { centre: P2, r: f64, a: P2, b: P2 },
     /// A hole's bore, as fitted (not as its rounded parameters).
     Circle(P2, f64),
+}
+
+/// Per corner of a counter-clockwise loop: how far the corner's rounding of radius `radii[i]`
+/// (0 when the corner is sharp) reaches along the sides from the corner — to the arc's tangent
+/// points — and the rounding arc's centre (inside the turn, `r` from both sides).
+fn corner_rounds(corners: &[P2], radii: &[f64]) -> Vec<(f64, P2)> {
+    let n = corners.len();
+    let unit = |p: P2, q: P2| {
+        let len = distance(p, q);
+        [(q[0] - p[0]) / len, (q[1] - p[1]) / len]
+    };
+    (0..n)
+        .map(|i| {
+            let r = radii.get(i).copied().unwrap_or(0.0);
+            let (a, c, b) = (corners[(i + n - 1) % n], corners[i], corners[(i + 1) % n]);
+            let (d1, d2) = (unit(a, c), unit(c, b));
+            let turn = (d1[0] * d2[1] - d1[1] * d2[0]).atan2(d1[0] * d2[0] + d1[1] * d2[1]);
+            let t = r * (turn.abs() / 2.0).tan();
+            let start = [c[0] - d1[0] * t, c[1] - d1[1] * t];
+            let inward = r * turn.signum();
+            (t, [start[0] - d1[1] * inward, start[1] + d1[0] * inward])
+        })
+        .collect()
 }
 
 /// Whether `p` lies within the counter-clockwise span from `a` to `b` about `centre`, with
@@ -91,18 +115,7 @@ impl Walls {
         };
         // Per corner: how far its arc's tangent points lie from it along the sides (0 when
         // sharp), and the arc's centre (inside the turn, `r` from both sides).
-        let rounds: Vec<(f64, P2)> = (0..n)
-            .map(|i| {
-                let r = radii.get(i).copied().unwrap_or(0.0);
-                let (a, c, b) = (corners[(i + n - 1) % n], corners[i], corners[(i + 1) % n]);
-                let (d1, d2) = (unit(a, c), unit(c, b));
-                let turn = (d1[0] * d2[1] - d1[1] * d2[0]).atan2(d1[0] * d2[0] + d1[1] * d2[1]);
-                let t = r * (turn.abs() / 2.0).tan();
-                let start = [c[0] - d1[0] * t, c[1] - d1[1] * t];
-                let inward = r * turn.signum();
-                (t, [start[0] - d1[1] * inward, start[1] + d1[0] * inward])
-            })
-            .collect();
+        let rounds = corner_rounds(corners, radii);
         let mut walls = Vec::new();
         let mut labels = Vec::new();
         for i in 0..n {
@@ -138,10 +151,13 @@ impl Walls {
             *end += 1;
             labels.push(format!("slot {} end {}", slot + 1, *end));
         }
-        // Each arc side of the outline is a wall itself, labelled `arc side <i>`.
+        // Each arc side of the outline is a wall itself, labelled `arc side <i>`. A concave side
+        // sweeps clockwise from corner i to corner i+1; the span is read counter-clockwise, so
+        // its endpoints go in swapped.
         for (i, side) in arc_sides.iter().enumerate() {
-            if let Some(a) = side {
-                walls.push(Wall::ArcSide { centre: a.centre, r: a.r, a: corners[i], b: corners[(i + 1) % n] });
+            if let Some(arc) = side {
+                let (a, b) = if arc.cw { (corners[(i + 1) % n], corners[i]) } else { (corners[i], corners[(i + 1) % n]) };
+                walls.push(Wall::ArcSide { centre: arc.centre, r: arc.r, a, b });
                 labels.push(format!("arc side {}", i + 1));
             }
         }
@@ -154,17 +170,30 @@ impl Walls {
         }
         // The ideal cut-out walls, labelled by the cut-out's number and side. An arc side's
         // endpoint chord is no straight wall (it cuts across the opening), so an arc side is
-        // indexed as the arc it is; its meshed facets enter through `loops`.
+        // indexed as the arc it is; its meshed facets enter through `loops`. A straight side is
+        // trimmed to between its corners' rounds' tangent points, and each rounded corner is a
+        // wall arc, as for the outline.
         for (m, cutout) in cutouts.iter().enumerate() {
             let ring = &cutout.corners;
+            let m_len = ring.len();
             let arc_sides = cutout.arc_sides();
-            for i in 0..ring.len() {
-                if let Some(a) = arc_sides.get(i).copied().flatten() {
-                    walls.push(Wall::ArcSide { centre: a.centre, r: a.r, a: ring[i], b: ring[(i + 1) % ring.len()] });
-                    labels.push(format!("cut-out {}, arc side {}", m + 1 + cutout_base, i + 1));
+            let rounds = corner_rounds(ring, &cutout.fillet_rs);
+            for i in 0..m_len {
+                let num = m + 1 + cutout_base;
+                if let Some(arc) = arc_sides.get(i).copied().flatten() {
+                    let (a, b) = if arc.cw { (ring[(i + 1) % m_len], ring[i]) } else { (ring[i], ring[(i + 1) % m_len]) };
+                    walls.push(Wall::ArcSide { centre: arc.centre, r: arc.r, a, b });
+                    labels.push(format!("cut-out {num}, arc side {}", i + 1));
                 } else {
-                    walls.push(Wall::Segment(ring[i], ring[(i + 1) % ring.len()]));
-                    labels.push(format!("cut-out {}, side {}", m + 1 + cutout_base, i + 1));
+                    let d = unit(ring[i], ring[(i + 1) % m_len]);
+                    let (t0, t1) = (rounds[i].0, rounds[(i + 1) % m_len].0);
+                    let (c, b) = (ring[i], ring[(i + 1) % m_len]);
+                    walls.push(Wall::Segment([c[0] + d[0] * t0, c[1] + d[1] * t0], [b[0] - d[0] * t1, b[1] - d[1] * t1]));
+                    labels.push(format!("cut-out {num}, side {}", i + 1));
+                }
+                if cutout.fillet_rs.get(i).copied().unwrap_or(0.0) > 0.0 {
+                    walls.push(Wall::Arc { centre: rounds[i].1, r: cutout.fillet_rs[i], corner: ring[i], t: rounds[i].0 });
+                    labels.push(format!("cut-out {num}, corner {} round", i + 1));
                 }
             }
         }

@@ -54,7 +54,12 @@ fn near_slots_are_refused() {
         }
     }
     // (A slot with ends of three facets is an octagonal cut-out, see `polygonal_cut_outs`.)
-    for cutout in [rounded, ellipse, uneven] {
+    // The rounded rectangle is a cut-out with rounded corners now (roadmap 5.2), recognised in
+    // `rounded_corner_cut_out_is_recognised`; the ellipse and the uneven stadium stay a mesh.
+    let (plate, _) = found_profile(&plate_with_cutout(rounded));
+    assert_eq!(plate.cutouts.len(), 1);
+    assert_eq!(plate.cutouts[0].fillet_rs, vec![1.5; 4]);
+    for cutout in [ellipse, uneven] {
         let why = reason(&plate_with_cutout(cutout));
         assert!(why.contains("not round") || why.contains("corners"), "{why}");
     }

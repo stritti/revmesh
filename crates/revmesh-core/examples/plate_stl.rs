@@ -174,7 +174,12 @@ fn stadium() -> ProfileSpec {
         pockets: vec![],
         bosses: vec![],
         cutouts: vec![],
-        arcs: vec![None, Some(ArcSide { centre: [40.0, 20.0], r: 10.0 }), None, Some(ArcSide { centre: [0.0, 20.0], r: 10.0 })],
+        arcs: vec![
+            None,
+            Some(ArcSide { centre: [40.0, 20.0], r: 10.0, cw: false }),
+            None,
+            Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
+        ],
         outline_fillet_rs: Vec::new(),
     }
 }
@@ -193,7 +198,8 @@ fn cutout_arc() -> ProfileSpec {
         bosses: vec![],
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [26.0, 10.0], [26.0, 26.0], [10.0, 26.0]],
-            arcs: vec![None, None, Some(ArcSide { centre: [18.0, 26.0], r: 8.0 }), None],
+            arcs: vec![None, None, Some(ArcSide { centre: [18.0, 26.0], r: 8.0, cw: false }), None],
+            fillet_rs: Vec::new(),
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
