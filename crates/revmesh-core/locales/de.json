@@ -45,6 +45,7 @@
   "summary.list": "{rest} und {last}",
   "summary.outline": "einer {n}-eckigen Kontur",
   "summary.round_outline": "einer runden Kontur",
+  "summary.ellipse_outline": "einer elliptischen Kontur",
   "summary.hole.one": "1 Bohrung",
   "summary.hole.other": "{n} Bohrungen",
   "summary.slot.one": "1 Langloch",

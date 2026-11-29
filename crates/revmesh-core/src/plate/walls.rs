@@ -1,8 +1,8 @@
 //! The plate's walls (outline sides, rounded corners, hole bores), indexed on a grid for the
 //! corner checks.
 
-use super::geometry::{distance, sagitta, segment_distance, segments};
-use crate::recognize::{ArcSide, CutoutSpec};
+use super::geometry::{distance, ellipse_distance, sagitta, segment_distance, segments};
+use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
@@ -28,6 +28,9 @@ pub(super) enum Wall {
     ArcSide { centre: P2, r: f64, a: P2, b: P2 },
     /// A hole's bore, as fitted (not as its rounded parameters).
     Circle(P2, f64),
+    /// A full ellipse: the outline itself, or a cut-out loop that is one ellipse all the way
+    /// round.
+    Ellipse(EllipseSpec),
 }
 
 /// Per corner of a counter-clockwise loop: how far the corner's rounding of radius `radii[i]`
@@ -84,9 +87,10 @@ impl Walls {
     /// design's sorted `slots`, where the design numbers them `slot_<n>`), the end's centre,
     /// radius, the corner it rounds and how far from that corner it reaches.
     /// `arc_sides` are the outline's curved sides, as fitted; their endpoint chords are not
-    /// indexed as straight walls. `cutouts` are the ideal cut-outs (their corners and arc
-    /// sides) and `slot_sides` the slots' straight sides (the slot's index, one side's start and
-    /// end), so their walls are indexed too.
+    /// indexed as straight walls. `ellipse` is the outline when it is one full ellipse (then
+    /// `corners` is empty), indexed as the ellipse itself. `cutouts` are the ideal cut-outs
+    /// (their corners and arc sides, or their ellipse) and `slot_sides` the slots' straight sides
+    /// (the slot's index, one side's start and end), so their walls are indexed too.
     /// `cuts` are blind cuts' outlines (a combined part's, each counter-clockwise), each with its
     /// cut's number in the design (`cut_<n>`), so their walls are indexed under that number too.
     /// `cutout_base` is how many cut-outs the design numbers before `cutouts` (a combined or
@@ -100,6 +104,7 @@ impl Walls {
         circles: &[(usize, P2, f64)],
         arcs: &[(usize, P2, f64, P2, f64)],
         arc_sides: &[Option<ArcSide>],
+        ellipse: Option<EllipseSpec>,
         loops: &[Vec<P2>],
         cutouts: &[CutoutSpec],
         slot_sides: &[(usize, P2, P2)],
@@ -161,6 +166,11 @@ impl Walls {
                 labels.push(format!("arc side {}", i + 1));
             }
         }
+        // The outline itself when it is one full ellipse (its `corners` are empty then).
+        if let Some(e) = ellipse {
+            walls.push(Wall::Ellipse(e));
+            labels.push("ellipse outline".to_owned());
+        }
         for (m, ring) in loops.iter().enumerate() {
             let what = if m == 0 { "outline as meshed" } else { "cut-out" };
             for i in 0..ring.len() {
@@ -174,12 +184,18 @@ impl Walls {
         // trimmed to between its corners' rounds' tangent points, and each rounded corner is a
         // wall arc, as for the outline.
         for (m, cutout) in cutouts.iter().enumerate() {
+            let num = m + 1 + cutout_base;
+            // A cut-out that is one full ellipse: the ellipse itself is its wall.
+            if let Some(e) = cutout.ellipse {
+                walls.push(Wall::Ellipse(e));
+                labels.push(format!("cut-out {num}"));
+                continue;
+            }
             let ring = &cutout.corners;
             let m_len = ring.len();
             let arc_sides = cutout.arc_sides();
             let rounds = corner_rounds(ring, &cutout.fillet_rs);
             for i in 0..m_len {
-                let num = m + 1 + cutout_base;
                 if let Some(arc) = arc_sides.get(i).copied().flatten() {
                     let (a, b) = if arc.cw { (ring[(i + 1) % m_len], ring[i]) } else { (ring[i], ring[(i + 1) % m_len]) };
                     walls.push(Wall::ArcSide { centre: arc.centre, r: arc.r, a, b });
@@ -243,6 +259,20 @@ impl Walls {
                         .map(|ang| [centre[0] + r * ang.cos(), centre[1] + r * ang.sin()])
                         .collect()
                 }
+                Wall::Ellipse(e) => {
+                    let (s, c) = e.angle.sin_cos();
+                    let (u, v) = ([c, s], [-s, c]);
+                    let steps = ((2.0 * PI * e.a.max(e.b)) / (WALL_SAMPLE_HALVES * cell)).ceil().max(8.0) as usize;
+                    (0..steps)
+                        .map(|i| {
+                            let t = 2.0 * PI * i as f64 / steps as f64;
+                            [
+                                e.centre[0] + e.a * t.cos() * u[0] + e.b * t.sin() * v[0],
+                                e.centre[1] + e.a * t.cos() * u[1] + e.b * t.sin() * v[1],
+                            ]
+                        })
+                        .collect()
+                }
             };
             for p in samples {
                 let (x, y) = ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64);
@@ -274,6 +304,12 @@ impl Walls {
             Wall::Arc { centre, r, corner, t } => on_circle(centre, r) && distance(p, corner) <= t + tol,
             Wall::ArcSide { centre, r, a, b } => on_circle(centre, r) && in_arc_span(p, centre, a, b, tol / r),
             Wall::Circle(centre, r) => on_circle(centre, r),
+            // A chord of an ellipse bows inward by at most the sagitta of the same chord on the
+            // circle of its smallest radius of curvature (at the major axis's ends).
+            Wall::Ellipse(e) => {
+                let rho = e.min_curvature_radius();
+                rho * rho > half2 && ellipse_distance(&e, p) <= rho - (rho * rho - half2).sqrt() + tol
+            }
         };
         [a, b, p].iter().any(|q| {
             let key = ((q[0] / self.cell).floor() as i64, (q[1] / self.cell).floor() as i64);
@@ -347,6 +383,7 @@ impl Walls {
                 }
             }
             Wall::Circle(centre, r) => (distance(p, centre) - r).abs(),
+            Wall::Ellipse(e) => ellipse_distance(&e, p),
         };
         if d < best.map_or(f64::INFINITY, |(b, _)| b) {
             *best = Some((d, k));
@@ -367,6 +404,7 @@ impl Walls {
             Wall::Arc { centre, r, corner, t } => (distance(p, centre) - r).abs() <= tol && distance(p, corner) <= t + tol,
             Wall::ArcSide { centre, r, a, b } => (distance(p, centre) - r).abs() <= tol && in_arc_span(p, centre, a, b, tol / r),
             Wall::Circle(centre, r) => (distance(p, centre) - r).abs() <= tol,
+            Wall::Ellipse(e) => ellipse_distance(&e, p) <= tol,
         }
     }
 
@@ -428,6 +466,7 @@ impl Walls {
                 }
             }
             Wall::Circle(centre, r) => (distance(middle, centre) - r).abs(),
+            Wall::Ellipse(e) => ellipse_distance(&e, middle),
         }
     }
 }

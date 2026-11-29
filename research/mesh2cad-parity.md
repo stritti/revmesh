@@ -49,7 +49,9 @@ the README's [What `auto` recognises](../README.md#what-auto-recognises).
 3. **The outline itself.** mesh2cad's `outline` is a list of points; SolidCraft has no list
    parameters, so revmesh's outline lives in its sketch, each straight side a `Length` dimension
    (`outline_<i>_len`), each arc side a `Diameter` (`arc_<i>_d`), the longest slanted side an
-   `Angle`.
+   `Angle`. A full ellipse is one `ellipse` curve with a `Length` on its construction centreline
+   (`ellipse_a`), a `Radius` on the curve (`ellipse_b`) and an `Angle` from the sketch's X axis
+   (`ellipse_angle`) — mesh2cad has no ellipse vocabulary, so this is beyond parity by design.
 4. **`hole_row_N_angle` is not a parameter.** mesh2cad writes the row's direction; a SolidCraft
    pattern direction is not an expression, so the row's direction is fixed at import.
 5. **Pattern precedence.** A grid wins over a bolt circle (four corner holes are both); a complete
@@ -68,7 +70,8 @@ the README's [What `auto` recognises](../README.md#what-auto-recognises).
 8. **No STEP.** mesh2cad's `brep.py` exports an exact B-rep STEP for what it cannot express
    parametrically; revmesh keeps the mesh body inside the SolidCraft design instead, with the
    reason in the import report.
-9. **Not recognised yet** (kept as mesh, with the reason): curved sides that are not circular arcs,
+9. **Not recognised yet** (kept as mesh, with the reason): curved sides that are not circular arcs
+   or full ellipses (splines, partial conics),
    rounded corners mixed with arc sides, only some corners
    rounded, other curved cut-outs, blind or slanted slots, corners rounded almost
    all the way along their sides, steps along X or Y, pockets with curved sides, bosses with a

@@ -29,14 +29,14 @@ fn synthetic_slots() {
     }
 }
 
-/// Cut-outs that look like slots but are not: rounded corners and an ellipse stay a mesh. An
-/// unevenly faceted slot and one whose facets run long across to a short tip are no slots either
-/// (the ends are not faceted as finely as a round hole's), but they are cut-outs of four arc
-/// sides, and those are recognised now (roadmap 5.2).
+/// Cut-outs that look like slots but are not: rounded corners are a cut-out of their own and an
+/// ellipse is an elliptical cut-out now (roadmap 5.2, open point 1, see
+/// `an_elliptical_cut_out_is_recognised`), but an unevenly faceted slot and one whose facets run
+/// long across to a short tip are no slots either (the ends are not faceted as finely as a
+/// round hole's) — they are cut-outs of four arc sides, and those are recognised now.
 #[test]
 fn near_slots_are_refused() {
     let rounded = synth::rounded(&[[30.0, 22.0], [50.0, 22.0], [50.0, 28.0], [30.0, 28.0]], &[1.5; 4], 32);
-    let ellipse: Vec<P2> = (0..48).map(|i| 2.0 * PI * f64::from(i) / 48.0).map(|a| [40.0 + 12.0 * a.cos(), 25.0 + 4.0 * a.sin()]).collect();
     let mut uneven = stadium([40.0, 25.0], 18.0, 7.0, 0.0, 16);
     for p in &mut uneven[..17] {
         p[1] = 25.0 + (p[1] - 25.0) * 1.2;
@@ -55,14 +55,12 @@ fn near_slots_are_refused() {
     }
     // (A slot with ends of three facets is an octagonal cut-out, see `polygonal_cut_outs`.)
     // The rounded rectangle is a cut-out with rounded corners now (roadmap 5.2), recognised in
-    // `rounded_corner_cut_out_is_recognised`; the ellipse and the uneven stadium stay a mesh.
+    // `rounded_corner_cut_out_is_recognised`; the uneven stadium stays a mesh.
     let (plate, _) = found_profile(&plate_with_cutout(rounded));
     assert_eq!(plate.cutouts.len(), 1);
     assert_eq!(plate.cutouts[0].fillet_rs, vec![1.5; 4]);
-    for cutout in [ellipse, uneven] {
-        let why = reason(&plate_with_cutout(cutout));
-        assert!(why.contains("not round") || why.contains("corners"), "{why}");
-    }
+    let why = reason(&plate_with_cutout(uneven));
+    assert!(why.contains("not round") || why.contains("corners"), "{why}");
     // The slot with long facets across to a short tip is no slot, but its four sides lie on
     // circles: one cut-out of four arc sides.
     let (plate, _) = found_profile(&plate_with_cutout(cut));

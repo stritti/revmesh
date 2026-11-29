@@ -7,9 +7,9 @@ use super::spec::{
 };
 
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, HoleKind, Operation, Param, PatternKind, Plane, PolygonAngle, Profiles, SlotDimensions,
-    dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, line_arc_tangent, polygon_sketch_arcs, polygon_sketch_dimensioned,
-    polygons_sketch_dimensioned, rectangle_sketch, slot_sketch,
+    Design, DesignBuilder, EllipseDimensions, Extent, FeatureKind, HoleKind, Operation, Param, PatternKind, Plane, PolygonAngle, Profiles,
+    SlotDimensions, dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch, line_arc_tangent,
+    polygon_sketch_arcs, polygon_sketch_dimensioned, polygons_sketch_dimensioned, rectangle_sketch, slot_sketch,
 };
 use crate::mesh::{Vec3, snap_dim, snap_mm};
 use crate::patterns::{HoleGroup, group_holes_with_members, row_is_axis_aligned};
@@ -194,7 +194,9 @@ impl ProfileSpec {
     /// (the thickness), `extrude_0` (where it starts along the axis), `outline_<i>_len` per
     /// straight side, `outline_<i>_angle` on the longest slanted side, `arc_<i>_d` per arc side
     /// (its centre a free sketch point the solver places equidistant from the side's two
-    /// corners), `hole_<n>_<a>/_<b>/_d` for the profile plane's world axis letters and
+    /// corners), or — when the whole outline is one ellipse — one `Ellipse` curve dimensioned
+    /// by `ellipse_a`/`ellipse_b` (the semi-axes) and `ellipse_angle` (the major axis from X);
+    /// `hole_<n>_<a>/_<b>/_d` for the profile plane's world axis letters and
     /// `outline_fillet_r` (or `outline_fillet_r_<g>` per radius group when the corners are rounded
     /// with different radii);
     /// a sketch of the outline on the axis's plane (see [`Axis::plane`]), every side dimensioned
@@ -222,14 +224,23 @@ impl ProfileSpec {
         }
         let arcs = self.arc_sides();
         let has_arcs = arcs.iter().any(Option::is_some);
-        let (dim, arc_equals) = if has_arcs { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
-        let outline_lens = side_len_params(&mut b, "outline", &self.corners, arcs, &dim);
-        let outline_angle = if has_arcs { None } else { side_angle_param(&mut b, "outline", &self.corners) };
-        let sketch_geom = if has_arcs {
-            let arc_params = arc_side_params(&mut b, "arc", arcs, &dim);
-            polygon_sketch_arcs(&self.corners, arcs, &outline_lens, &arc_params, &arc_equals)
+        let sketch_geom = if let Some(e) = self.ellipse {
+            // The whole outline is one ellipse: one `Ellipse` curve, dimensioned by the
+            // semi-axes and the major axis's angle (see `ellipse_sketch`). The angle is mod π
+            // (the ellipse has no direction), so it goes out as [0, 180) degrees.
+            let angle = e.angle.rem_euclid(std::f64::consts::PI);
+            let dims = ellipse_params(&mut b, "ellipse", e.a, e.b, angle);
+            ellipse_sketch(e.centre, e.a, e.b, angle, &dims)
         } else {
-            polygon_sketch_dimensioned(&self.corners, &outline_lens, outline_angle.as_ref())
+            let (dim, arc_equals) = if has_arcs { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
+            let outline_lens = side_len_params(&mut b, "outline", &self.corners, arcs, &dim);
+            let outline_angle = if has_arcs { None } else { side_angle_param(&mut b, "outline", &self.corners) };
+            if has_arcs {
+                let arc_params = arc_side_params(&mut b, "arc", arcs, &dim);
+                polygon_sketch_arcs(&self.corners, arcs, &outline_lens, &arc_params, &arc_equals)
+            } else {
+                polygon_sketch_dimensioned(&self.corners, &outline_lens, outline_angle.as_ref())
+            }
         };
         let sketch = b.feature("Sketch1", vec![], FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch: sketch_geom });
         let extrude = b.feature(
@@ -266,7 +277,10 @@ impl ProfileSpec {
         }
         cutout_features(&mut b, &self.cutouts, at, axis, self.z);
         let mut pending_rims = Vec::new();
-        let scale = {
+        let scale = if let Some(e) = &self.ellipse {
+            let s = e.size();
+            s[0].max(s[1]).max(self.z)
+        } else {
             let (mut lo, mut hi) = (self.corners[0], self.corners[0]);
             for c in &self.corners {
                 lo = [lo[0].min(c[0]), lo[1].min(c[1])];
@@ -293,6 +307,25 @@ impl ProfileSpec {
         block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims);
         b.build()
     }
+}
+
+/// One user parameter `<p>_a` and `<p>_b` (the ellipse's semi-axes, mm) and `<p>_angle` (its
+/// major axis's angle from the sketch's X axis, in degrees, `angle` in radians, already in
+/// [0, π)) for an ellipse, plus the model parameters driving its sketch's `Length`, `Radius` and
+/// `Angle` constraints — `p` is `ellipse` for an outline, `cutout_<n>_ellipse` for a cut-out —
+/// so the ellipse re-dimensions in SolidCraft side by side like a rectangle's.
+fn ellipse_params(b: &mut DesignBuilder, p: &str, a: f64, b_: f64, angle: f64) -> EllipseDimensions {
+    b.param(Param::user(format!("{p}_a"), a));
+    let ma = b.next_model_param_name();
+    b.param(Param::model(&ma, format!("{p}_a")));
+    b.param(Param::user(format!("{p}_b"), b_));
+    let mb = b.next_model_param_name();
+    b.param(Param::model(&mb, format!("{p}_b")));
+    // A hundredth of a degree, as a countersink's angle: the radians round trip is not exact.
+    b.param(Param::angle(format!("{p}_angle"), (angle.to_degrees() * 100.0).round() / 100.0));
+    let mang = b.next_model_param_name();
+    b.param(Param::model_angle(&mang, format!("{p}_angle")));
+    EllipseDimensions { a: ma, b: mb, angle: mang }
 }
 
 /// One user parameter `<prefix>_<i>_angle` for the polygon's longest slanted side (see
@@ -552,9 +585,12 @@ fn slot_features(b: &mut DesignBuilder, slots: &[SlotSpec], at: Vec3, axis: Axis
 /// whose corner is at `at`, `z` thick along the axis) and a cut through everything both ways from
 /// it. It comes after the outline's fillet: a cut-out may lie in the material an inside corner's
 /// rounding adds. When every cut-out is straight-sided with sharp corners they share that one
-/// sketch; as soon as one cut-out has an arc side or rounded corners, each cut-out gets its own
+/// sketch; as soon as one cut-out has an arc side, rounded corners or is one full ellipse, each
+/// cut-out gets its own
 /// `Cutout<n>Sketch` and `Cutout<n>` cut, the arc-sided ones drawn as [`polygon_sketch_arcs`] with
-/// an arc side's `Diameter` driven by `cutout_<n>_arc_<i>_d`, and a cut-out whose every corner is
+/// an arc side's `Diameter` driven by `cutout_<n>_arc_<i>_d`, an elliptical one drawn as
+/// [`ellipse_sketch`] with `cutout_<n>_ellipse_a`/`_b`/`_angle`, and a cut-out whose every corner
+/// is
 /// rounded drawn sharp and then filleted on its vertical edges (one `Cutout<n>Fillet<g>` per
 /// radius group, after the cut whose edges it rounds), radius `cutout_<n>_fillet_r` (or
 /// `cutout_<n>_fillet_r_<g>` per group), like the outline's corners.
@@ -562,7 +598,7 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
     if cutouts.is_empty() {
         return;
     }
-    if !cutouts.iter().any(|c| c.has_arcs() || c.has_rounds()) {
+    if !cutouts.iter().any(|c| c.has_arcs() || c.has_rounds() || c.ellipse.is_some()) {
         let sketched: Vec<Vec<[f64; 2]>> =
             cutouts.iter().map(|c| c.corners.iter().map(|p| axis.sketch_point(at, *p).map(snap_mm)).collect()).collect();
         let lens: Vec<Vec<Option<String>>> = sketched
@@ -590,7 +626,16 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
     for (k, c) in cutouts.iter().enumerate() {
         let p = format!("cutout_{}", k + 1);
         let poly: Vec<[f64; 2]> = c.corners.iter().map(|q| axis.sketch_point(at, *q).map(snap_mm)).collect();
-        let sketch_geom = if c.has_arcs() {
+        let sketch_geom = if let Some(e) = &c.ellipse {
+            // A cut-out that is one full ellipse: drawn at its world profile coordinates, the
+            // centre and the major-axis end mapped into sketch coordinates, so the angle is
+            // read off them (a reflection in the map negates it, as it should).
+            let centre = axis.sketch_point(at, e.centre).map(snap_mm);
+            let end = axis.sketch_point(at, e.major_end()).map(snap_mm);
+            let angle = (end[1] - centre[1]).atan2(end[0] - centre[0]).rem_euclid(std::f64::consts::PI);
+            let dims = ellipse_params(b, &format!("{p}_ellipse"), e.a, e.b, angle);
+            ellipse_sketch(centre, e.a, e.b, angle, &dims)
+        } else if c.has_arcs() {
             let arcs: Vec<Option<ArcSide>> = c
                 .arc_sides()
                 .iter()

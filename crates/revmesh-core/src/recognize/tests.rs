@@ -1,4 +1,6 @@
-use super::spec::{ArcSide, BossSpec, CutoutSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec};
+use super::spec::{
+    ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
+};
 use super::{Axis, Recognition, recognize, recognize_with};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
@@ -8,7 +10,7 @@ use crate::synth;
 
 /// A straight-sided cut-out from its corners (counter-clockwise).
 fn cutout(corners: &[[f64; 2]]) -> CutoutSpec {
-    CutoutSpec { corners: corners.to_vec(), arcs: Vec::new(), fillet_rs: Vec::new() }
+    CutoutSpec { corners: corners.to_vec(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: None }
 }
 
 /// A closed, outward-facing box from the origin to `(x, y, z)`, offset by `at`.
@@ -198,6 +200,8 @@ fn cut_outs_are_cut_after_the_fillet() {
         cutouts: vec![cutout(&[[15.8, 15.8], [16.2, 15.8], [16.0, 16.2]])],
         arcs: Vec::new(),
         outline_fillet_rs: vec![5.0; 6],
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&ell.to_design("").to_json()).expect("valid");
     let names: Vec<String> =
@@ -222,6 +226,8 @@ fn outline_and_cutout_sides_are_dimensioned() {
         cutouts: vec![cutout(&[[10.0, 10.0], [20.0, 10.0], [15.0, 20.0]])],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -326,6 +332,8 @@ fn orthogonal_outline_skips_the_dependent_sides() {
         cutouts: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -374,6 +382,8 @@ fn slanted_side_below_the_x_axis_keeps_its_direction() {
         cutouts: vec![],
         arcs: vec![None; 3],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -429,6 +439,8 @@ fn right_triangle_releases_a_leg_length_for_the_angle() {
         cutouts: vec![cutout(&[[10.0, 10.0], [30.0, 10.0], [30.0, 20.0]])],
         arcs: vec![None; 3],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -479,6 +491,8 @@ fn thin_triangle_keeps_slanted_length_precision() {
         cutouts: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -504,6 +518,8 @@ fn outline_pockets_get_their_own_sketch_and_cut() {
         bosses: vec![],
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -550,6 +566,8 @@ fn outline_arc_sides_become_sketch_arcs() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -620,6 +638,8 @@ fn stadium_straight_sides_do_not_drive_beside_arc_sides() {
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let params = json["params"].as_array().expect("params");
@@ -752,6 +772,8 @@ fn describes_profiles() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![2.0; 6],
+
+        ellipse: None,
     };
     assert_eq!(spec.describe(), "A 60 x 40 x 5 mm plate with a 6-sided outline, 1 hole and 2 mm rounded corners");
     let names = |d: &Design| -> Vec<String> {
@@ -778,6 +800,8 @@ fn profile_volume_counts_inside_and_outside_corners() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![2.0; 6],
+
+        ellipse: None,
     };
     let corner = (4.0 - std::f64::consts::PI) / 4.0 * 4.0;
     let expected = (60.0 * 15.0 + 15.0 * 25.0 - 5.0 * corner + corner - std::f64::consts::PI * 6.25) * 5.0;
@@ -800,6 +824,8 @@ fn profile_fillet_comes_before_the_holes() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![5.0; 6],
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let types: Vec<&str> = json["features"].as_array().expect("features").iter().filter_map(|f| f["type"].as_str()).collect();
@@ -916,6 +942,8 @@ fn y_extruded_profile_uses_the_xz_plane() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![2.0; 6],
+
+        ellipse: None,
     };
     let mesh = Axis::Y.unrotate_mesh(&synth::profile(&spec, 32, [3.0, 7.0, 11.0]));
     let Recognition::Profile { profile, offset, axis } = recognize(&mesh) else { panic!("not recognised: {:?}", recognize(&mesh)) };
@@ -1002,6 +1030,8 @@ fn mixed_corner_radii_write_one_fillet_per_radius_group() {
         cutouts: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![2.0, 2.0, 3.0, 4.0, 4.0, 5.0],
+
+        ellipse: None,
     };
     assert_eq!(ell.describe(), "A 60 x 40 x 5 mm plate with a 6-sided outline and rounded corners with radii 2, 3, 4, 5 mm");
     let json: serde_json::Value = serde_json::from_str(&ell.to_design("").to_json()).expect("valid");
@@ -1161,6 +1191,8 @@ fn y_extrusion_negates_the_second_profile_coordinate_in_expressions() {
         slots: vec![SlotSpec { x: 10.0, y: 8.0, len: 16.0, w: 5.0, angle: 30.0 }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let at = [3.0, 11.0, -7.0];
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", at, Axis::Y).to_json()).expect("valid");
@@ -1271,6 +1303,8 @@ fn arc_side_extrema_count_towards_the_reported_size() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     assert_eq!(bulge.size(), [60.0, 70.0], "the semicircle's top at y = 70 bounds the report");
     let stadium = ProfileSpec {
@@ -1290,6 +1324,8 @@ fn arc_side_extrema_count_towards_the_reported_size() {
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     assert_eq!(stadium.size(), [60.0, 20.0], "the arc ends' bulges to x = -10 and x = 50 bound the report");
 }
@@ -1315,6 +1351,8 @@ fn chord_arc_junctions_get_no_tangent_constraint() {
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let constraints = json["features"][0]["sketch"]["constraints"].as_array().expect("constraints");
@@ -1343,6 +1381,8 @@ fn a_round_outline_becomes_two_arcs_about_one_centre() {
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre, r, cw: false }), Some(ArcSide { centre, r, cw: false })],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     assert!(spec.is_round());
     assert_eq!(spec.describe(), "A 50 x 50 x 6 mm plate with a round outline");
@@ -1389,6 +1429,8 @@ fn concentric_arc_sides_keep_their_own_diameters() {
         cutouts: vec![],
         arcs: vec![None, Some(ArcSide { centre, r: 5.0, cw: false }), None, Some(ArcSide { centre, r: 10.0, cw: false })],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     assert!(!spec.is_round());
     let mesh = synth::profile(&spec, 16, [0.0; 3]);
@@ -1475,6 +1517,8 @@ fn a_counterbore_opening_on_a_step_level_is_drilled_from_the_level() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1520,6 +1564,8 @@ fn a_headed_hole_beside_a_step_edge_is_drilled_from_the_top_face() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1559,6 +1605,8 @@ fn a_rounded_rim_on_a_step_level_fillets_the_pockets_start_edge() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1597,9 +1645,13 @@ fn arc_sided_cut_out_gets_its_own_arc_sketch() {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0, cw: false }), None],
             fillet_rs: Vec::new(),
+
+            ellipse: None,
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1676,10 +1728,14 @@ fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
                 corners: vec![[30.0, 10.0], [50.0, 10.0], [50.0, 30.0], [30.0, 30.0]],
                 arcs: vec![None, None, Some(ArcSide { centre: [40.0, 30.0], r: 10.0, cw: false }), None],
                 fillet_rs: Vec::new(),
+
+                ellipse: None,
             },
         ],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1720,9 +1776,13 @@ fn a_d_shaped_cut_out_becomes_one_arc_and_a_chord() {
             corners: vec![[38.0, 25.0], [42.0, 25.0]],
             arcs: vec![None, Some(ArcSide { centre: [40.0, 25.0], r: 2.0, cw: false })],
             fillet_rs: Vec::new(),
+
+            ellipse: None,
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1764,6 +1824,8 @@ fn a_concave_arc_side_is_emitted_with_swapped_endpoints() {
         cutouts: vec![],
         arcs: vec![None, None, None, Some(ArcSide { centre: [45.0, 40.0], r: 5.0, cw: true }), None, None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let sketch = &json["features"][0]["sketch"];
@@ -1805,9 +1867,13 @@ fn a_concave_arc_side_in_a_cut_out_is_emitted_swapped() {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [20.0, 40.0], r: (200.0_f64).sqrt(), cw: true }), None],
             fillet_rs: Vec::new(),
+
+            ellipse: None,
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1849,9 +1915,13 @@ fn a_rounded_corner_cut_out_is_cut_sharp_then_filleted() {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: Vec::new(),
             fillet_rs: vec![3.0; 4],
+
+            ellipse: None,
         }],
         arcs: Vec::new(),
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -2035,6 +2105,8 @@ fn a_slanted_profile_is_recognised_in_its_own_frame() {
         cutouts: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![],
+
+        ellipse: None,
     };
     let mesh = synth::profile(&spec, 32, [0.0; 3]);
     let slanted = mapped(&mesh, &rotation([2.0, -1.0, 0.5], 1.1));
@@ -2067,4 +2139,121 @@ fn a_one_degree_tilted_plate_is_slanted() {
     assert!((height - 6.0).abs() < 0.01, "{height}");
     assert_eq!(holes, 1);
     assert!((volume - spec.volume()).abs() < 1e-2 * spec.volume(), "{volume} vs {}", spec.volume());
+}
+
+/// Roadmap 5.2, open point 1: an elliptical outline becomes one `Ellipse` sketch curve about a
+/// free centre point through the major-axis end point, dimensioned by `ellipse_a`/`ellipse_b`
+/// (its `Length` on the construction centreline and `Radius` on the curve) and `ellipse_angle`
+/// (the `Angle` from the linked X axis), each user parameter driving its model parameter.
+#[test]
+fn an_elliptical_outline_becomes_an_ellipse_curve() {
+    let spec = ProfileSpec {
+        corners: vec![],
+        arcs: Vec::new(),
+        ellipse: Some(EllipseSpec { centre: [40.0, 25.0], a: 40.0, b: 25.0, angle: 30.0_f64.to_radians() }),
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![],
+        outline_fillet_rs: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let params = json["params"].as_array().expect("params");
+    let param = |name: &str| {
+        params.iter().find(|p| p["name"] == name).map(|p| (p["expr"].as_str().expect("expr"), p["model"].as_bool().expect("model")))
+    };
+    let (expr, model) = param("ellipse_a").expect("the semi-major axis user param");
+    assert!(!model && expr == "40 mm", "{expr}");
+    let (expr, model) = param("ellipse_b").expect("the semi-minor axis user param");
+    assert!(!model && expr == "25 mm", "{expr}");
+    let (expr, model) = param("ellipse_angle").expect("the angle user param");
+    assert!(!model && expr == "30 deg", "{expr}");
+    let sketch = &json["features"][0]["sketch"];
+    let curves = sketch["curves"].as_array().expect("curves");
+    let ellipses: Vec<&serde_json::Value> = curves.iter().filter(|c| c["type"] == "ellipse").collect();
+    assert_eq!(ellipses.len(), 1, "one ellipse curve: {curves:?}");
+    assert_eq!(ellipses[0]["id"].as_str().expect("id"), "e1");
+    assert_eq!(ellipses[0]["c"].as_u64(), Some(1));
+    assert_eq!(ellipses[0]["m"].as_u64(), Some(2));
+    assert_eq!(ellipses[0]["r"].as_f64(), Some(25.0));
+    assert!(!ellipses[0]["construction"].as_bool().expect("construction"));
+    assert_eq!(sketch["counters"]["e"].as_u64(), Some(1), "the counters count the ellipse's id");
+    let points = sketch["points"].as_array().expect("points");
+    assert_eq!(points[1]["pos"][0].as_f64(), Some(40.0), "p1 is the centre");
+    let (s, c) = 30.0_f64.to_radians().sin_cos();
+    assert!((points[2]["pos"][0].as_f64().expect("x") - (40.0 + 40.0 * c)).abs() < 1e-9, "p2 is the major-axis end");
+    assert!((points[2]["pos"][1].as_f64().expect("y") - (25.0 + 40.0 * s)).abs() < 1e-9);
+    let constraints = sketch["constraints"].as_array().expect("constraints");
+    let radius: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "radius").collect();
+    assert_eq!(radius.len(), 1);
+    assert_eq!(radius[0]["c"].as_u64(), Some(0), "the Radius sits on the ellipse curve");
+    assert_eq!(radius[0]["value"].as_f64(), Some(25.0));
+    let model = radius[0]["param"].as_str().expect("param");
+    let (expr, is_model) = param(model).expect("model param");
+    assert!(is_model && expr == "ellipse_b");
+    let length: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "length").collect();
+    assert_eq!(length.len(), 1);
+    assert_eq!(length[0]["l"].as_u64(), Some(1), "the Length sits on the centreline");
+    assert_eq!(length[0]["value"].as_f64(), Some(40.0));
+    let model = length[0]["param"].as_str().expect("param");
+    let (expr, is_model) = param(model).expect("model param");
+    assert!(is_model && expr == "ellipse_a");
+    let angle: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "angle").collect();
+    assert_eq!(angle.len(), 1);
+    assert!((angle[0]["value"].as_f64().expect("value") - 30.0_f64.to_radians()).abs() < 1e-12);
+    let model = angle[0]["param"].as_str().expect("param");
+    let (expr, is_model) = param(model).expect("model param");
+    assert!(is_model && expr == "ellipse_angle");
+    assert_eq!(sketch["links"][0]["id"].as_str().expect("link"), "j1");
+    // The extrusion and the move are the same as a polygon outline's.
+    let names: Vec<&str> = json["features"].as_array().expect("features").iter().map(|f| f["name"].as_str().expect("name")).collect();
+    assert_eq!(names, ["Sketch1", "Extrude1", "Move1"]);
+}
+
+/// An elliptical cut-out gets its own `Cutout<n>Sketch` with one `Ellipse` curve, at its world
+/// profile coordinates, dimensioned by `cutout_<n>_ellipse_a`/`_b`/`_angle`, and a through-all
+/// `Cutout<n>` cut — roadmap 5.2, open point 1.
+#[test]
+fn an_elliptical_cut_out_gets_its_own_sketch_and_cut() {
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
+        arcs: Vec::new(),
+        ellipse: None,
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![],
+            arcs: Vec::new(),
+            fillet_rs: Vec::new(),
+            ellipse: Some(EllipseSpec { centre: [35.0, 20.0], a: 12.0, b: 6.0, angle: 0.0 }),
+        }],
+        outline_fillet_rs: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let names: Vec<&str> = json["features"].as_array().expect("features").iter().map(|f| f["name"].as_str().expect("name")).collect();
+    assert_eq!(names, ["Sketch1", "Extrude1", "Move1", "Cutout1Sketch", "Cutout1"]);
+    let params = json["params"].as_array().expect("params");
+    let has =
+        |name: &str, expr: &str| params.iter().any(|p| p["name"] == name && p["expr"] == expr && !p["model"].as_bool().expect("model"));
+    assert!(has("cutout_1_ellipse_a", "12 mm"));
+    assert!(has("cutout_1_ellipse_b", "6 mm"));
+    assert!(has("cutout_1_ellipse_angle", "0 deg"));
+    let sketch = &json["features"][3]["sketch"];
+    let curves = sketch["curves"].as_array().expect("curves");
+    assert_eq!(curves.iter().filter(|c| c["type"] == "ellipse").count(), 1);
+    assert_eq!(sketch["points"][1]["pos"][0].as_f64(), Some(35.0), "the centre in sketch coordinates");
+    assert_eq!(sketch["points"][1]["pos"][1].as_f64(), Some(20.0));
+    let cut = &json["features"][4];
+    assert_eq!(cut["type"].as_str().expect("type"), "extrude");
+    assert_eq!(cut["operation"].as_str().expect("operation"), "cut");
+    assert_eq!(cut["sketch"].as_u64(), Some(4));
 }

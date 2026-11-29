@@ -512,14 +512,15 @@ pub(super) const MAX_CUTOUT_CORNERS: usize = 24;
 
 pub(super) const MIN_CUTOUT_TURN: f64 = 15.0 * PI / 180.0;
 
-/// A cut-out of straight sides, arc sides (convex or concave) or rounded corners, as a shape:
-/// its corners counter-clockwise and the arc per side (`None` for a straight side), one radius
-/// per corner when they are rounded. Straight sides first, as [`polygon_cutout`] reads them; a
-/// loop of gentle corners that is no straight-sided polygon is read like an outline (see
-/// [`outline_shape`]) and accepted when it has arc sides and no rounded corners — a D-shape of
-/// two corners and its arc included, but a full circle excluded (that is a hole's shape) — or
-/// when every corner is rounded and no side is curved. A non-circular curve and rounded corners
-/// mixed with arc sides stay a mesh.
+/// A cut-out of straight sides, arc sides (convex or concave), rounded corners or one full
+/// ellipse, as a shape: its corners counter-clockwise and the arc per side (`None` for a
+/// straight side), one radius per corner when they are rounded, or the ellipse when the whole
+/// loop is one. Straight sides first, as [`polygon_cutout`] reads them; a loop of gentle corners
+/// that is no straight-sided polygon is read like an outline (see [`outline_shape`]) and
+/// accepted when it has arc sides and no rounded corners — a D-shape of two corners and its
+/// arc included, but a full circle excluded (that is a hole's shape) — when the whole loop is
+/// one ellipse, or when every corner is rounded and no side is curved. A non-circular curve
+/// that is no full ellipse and rounded corners mixed with arc sides stay a mesh.
 pub(super) fn cutout_shape(ring: &[P2], tol: f64) -> Option<CutoutSpec> {
     if let Some(corners) = polygon_cutout(ring, tol) {
         let mut corners = corners;
@@ -527,13 +528,17 @@ pub(super) fn cutout_shape(ring: &[P2], tol: f64) -> Option<CutoutSpec> {
             corners.reverse();
         }
         let n = corners.len();
-        return Some(CutoutSpec { corners, arcs: vec![None; n], fillet_rs: Vec::new() });
+        return Some(CutoutSpec { corners, arcs: vec![None; n], fillet_rs: Vec::new(), ellipse: None });
     }
     let mut ccw = ring.to_vec();
     if signed_area(&ccw) < 0.0 {
         ccw.reverse();
     }
-    let (corners, radii, arcs) = outline_shape(&ccw, tol).ok()?;
+    let (corners, radii, arcs, ellipse) = outline_shape(&ccw, tol).ok()?;
+    // A loop that is one full ellipse all the way round: the ellipse is the cut-out's shape.
+    if let Some(e) = ellipse {
+        return Some(CutoutSpec { corners: Vec::new(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: Some(e) });
+    }
     let has_arcs = arcs.iter().any(Option::is_some);
     if radii.is_empty() && has_arcs {
         // An arc-sided cut-out: a D-shape (two corners and its arc) up to a polygon with bulges.
@@ -546,13 +551,13 @@ pub(super) fn cutout_shape(ring: &[P2], tol: f64) -> Option<CutoutSpec> {
                 _ => false,
             };
         if corners.len() >= 2 && !full_circle {
-            return Some(CutoutSpec { corners, arcs, fillet_rs: Vec::new() });
+            return Some(CutoutSpec { corners, arcs, fillet_rs: Vec::new(), ellipse: None });
         }
         return None;
     }
     // A polygon whose every corner is rounded, with no curved side.
     if !radii.is_empty() && !has_arcs && corners.len() >= 3 {
-        return Some(CutoutSpec { corners, arcs: Vec::new(), fillet_rs: radii });
+        return Some(CutoutSpec { corners, arcs: Vec::new(), fillet_rs: radii, ellipse: None });
     }
     None
 }

@@ -99,6 +99,19 @@ pub enum SketchCurve {
         /// Construction geometry makes no profile.
         construction: bool,
     },
+    /// A full ellipse: centre point `c`, major-axis end point `m`, minor radius `r`.
+    Ellipse {
+        /// `e<n>`.
+        id: String,
+        /// Centre point index.
+        c: usize,
+        /// Major-axis end point index.
+        m: usize,
+        /// The minor radius.
+        r: f64,
+        /// Construction geometry makes no profile.
+        construction: bool,
+    },
 }
 
 /// A sketch constraint.
@@ -180,6 +193,17 @@ pub enum Constraint {
         /// The model parameter that drives it.
         param: String,
     },
+    /// Ellipse `c` has its minor radius `value`, driven by `param`.
+    Radius {
+        /// `k<n>`.
+        id: String,
+        /// Curve index.
+        c: usize,
+        /// The minor radius now.
+        value: f64,
+        /// The model parameter that drives it.
+        param: String,
+    },
     /// Point `q` lies `value` along X from point `p`, driven by `param`.
     DistanceX {
         /// `k<n>`.
@@ -226,6 +250,8 @@ struct Counters {
     #[serde(skip_serializing_if = "is_zero")]
     a: usize,
     #[serde(skip_serializing_if = "is_zero")]
+    e: usize,
+    #[serde(skip_serializing_if = "is_zero")]
     j: usize,
     k: usize,
     l: usize,
@@ -263,7 +289,7 @@ pub fn rectangle_sketch(width: f64, height: f64) -> Sketch {
             Constraint::Length { id: "k7".into(), l: 1, value: height, param: "d2".into(), text: Some([0.0, -5.0]) },
         ],
         links: vec![],
-        counters: Counters { a: 0, j: 0, k: 7, l: 4, p: 4 },
+        counters: Counters { a: 0, e: 0, j: 0, k: 7, l: 4, p: 4 },
     }
 }
 
@@ -445,7 +471,7 @@ fn polygon_sketch_sized(corners: &[[f64; 2]], lens: &[Option<String>], angle: Op
     };
     // The counters count every allocated ID, the linked axis's `l<n+1>`, `p<n+1>`, `p<n+2>`
     // included, so a later edit allocates fresh IDs (as `slot_sketch`'s counters do).
-    let counters = Counters { a: 0, j: links.len(), k: constraints.len(), l: curves.len(), p: points.len() - 1 };
+    let counters = Counters { a: 0, e: 0, j: links.len(), k: constraints.len(), l: curves.len(), p: points.len() - 1 };
     Sketch { points, curves, constraints, links, counters }
 }
 
@@ -474,7 +500,7 @@ fn polygons_sketch_sized(polygons: &[Vec<[f64; 2]>], lens: &[Vec<Option<String>>
         curves: vec![],
         constraints: vec![],
         links: vec![],
-        counters: Counters { a: 0, j: 0, k: 0, l: 0, p: 0 },
+        counters: Counters { a: 0, e: 0, j: 0, k: 0, l: 0, p: 0 },
     };
     // One construction line along the sketch's X axis, shared by every polygon's angle; its id
     // follows the polygons' lines and points, and the counters count it too, so a later edit
@@ -690,7 +716,7 @@ pub fn polygon_sketch_arcs(
             constraints.push(Constraint::Equal { id: format!("k{}", constraints.len() + 1), a: side_curve[p], b: side_curve[q] });
         }
     }
-    let counters = Counters { a: n_arcs, j: 0, k: constraints.len(), l: n_lines, p: points.len() - 1 };
+    let counters = Counters { a: n_arcs, e: 0, j: 0, k: constraints.len(), l: n_lines, p: points.len() - 1 };
     Sketch { points, curves, constraints, links: vec![], counters }
 }
 
@@ -770,6 +796,52 @@ pub fn slot_sketch(centre: [f64; 2], len: f64, w: f64, angle: f64, dims: &SlotDi
             add(&|id| Constraint::Angle { id, a: 5, b: 4, value: angle.to_radians(), param: param.clone() });
         }
     }
-    let counters = Counters { a: 2, j: links.len(), k: constraints.len(), l: curves.len() - 2, p: points.len() - 3 };
+    let counters = Counters { a: 2, e: 0, j: links.len(), k: constraints.len(), l: curves.len() - 2, p: points.len() - 3 };
+    Sketch { points, curves, constraints, links, counters }
+}
+
+/// What drives an ellipse's sketch: the model parameters for the semi-major axis `a` (the
+/// centreline's `Length`), the semi-minor axis `b` (the ellipse's `Radius`) and the major axis's
+/// angle from the sketch's X axis (in degrees, the `Angle` constraint's `param`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EllipseDimensions {
+    /// The semi-major axis.
+    pub a: String,
+    /// The semi-minor axis.
+    pub b: String,
+    /// The major axis's angle from X, in degrees.
+    pub angle: String,
+}
+
+/// An ellipse on the XY plane, as SolidCraft's ellipse tool draws it: the ellipse curve `e1`
+/// about its centre `p1` through the major-axis end `p2` with minor radius `b`, the construction
+/// line `l1` from the centre to the major-axis end, and the sketch's X axis linked in as the
+/// construction line `l2`. The semi-major axis `a` drives `l1`'s `Length`, the semi-minor `b` the
+/// ellipse's `Radius`, and the major axis's angle from X (`angle`, radians) the `Angle` from `l2`
+/// to `l1`, so the ellipse re-dimensions in SolidCraft side by side like the rectangle's sides.
+#[must_use]
+pub fn ellipse_sketch(centre: [f64; 2], a: f64, b: f64, angle: f64, dims: &EllipseDimensions) -> Sketch {
+    let (sin, cos) = angle.sin_cos();
+    let end = [centre[0] + a * cos, centre[1] + a * sin];
+    let axis = || Some("j1".to_owned());
+    let points = vec![
+        SketchPoint::new("origin", [0.0, 0.0], true),
+        SketchPoint::new("p1", centre, false),
+        SketchPoint::new("p2", end, false),
+        SketchPoint { link: axis(), ..SketchPoint::new("p3", [-100.0, 0.0], true) },
+        SketchPoint { link: axis(), ..SketchPoint::new("p4", [100.0, 0.0], true) },
+    ];
+    let curves = vec![
+        SketchCurve::Ellipse { id: "e1".into(), c: 1, m: 2, r: b, construction: false },
+        SketchCurve::Line { id: "l1".into(), a: 1, b: 2, construction: true, link: None },
+        SketchCurve::Line { id: "l2".into(), a: 3, b: 4, construction: true, link: axis() },
+    ];
+    let constraints = vec![
+        Constraint::Length { id: "k1".into(), l: 1, value: snap_dim(a), param: dims.a.clone(), text: None },
+        Constraint::Radius { id: "k2".into(), c: 0, value: snap_dim(b), param: dims.b.clone() },
+        Constraint::Angle { id: "k3".into(), a: 2, b: 1, value: angle, param: dims.angle.clone() },
+    ];
+    let links = vec![Link { id: "j1".into(), kind: "project", source: LinkSource { kind: "sketch_axis", name: "x" } }];
+    let counters = Counters { a: 0, e: 1, j: 1, k: 3, l: 2, p: 4 };
     Sketch { points, curves, constraints, links, counters }
 }
