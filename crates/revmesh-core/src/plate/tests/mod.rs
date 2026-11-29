@@ -6,6 +6,7 @@ mod holes;
 mod outline;
 mod prism;
 mod slots;
+mod spline;
 mod walls;
 
 use std::f64::consts::PI;
@@ -49,6 +50,7 @@ fn ell(r: Option<f64>) -> ProfileSpec {
         slots: vec![],
         outline_fillet_rs: r.map_or_else(Vec::new, |r| vec![r; 6]),
         arcs: Vec::new(),
+        splines: Vec::new(),
 
         ellipse: None,
     }

@@ -6,11 +6,13 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 
 ## Open points, prioritised
 
-1. **Curved sides that are no circular arcs or full ellipses** (splines, partial conics) in
-   outlines and cut-outs: still mesh-only — see
+1. **A whole closed curve that is no circle or ellipse in one run** (a coarse squircle read as
+   one loop), and **curved sides too rough for one spline within the tolerance**, in outlines
+   and cut-outs: still mesh-only — see
    [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became parametric
-   (roadmap 5.2) and full ellipses did too (**unreleased**, roadmap 5.2); these are the rest of
-   the curve gap in reworkable sketches (item 5).
+   (roadmap 5.2), full ellipses did too (**unreleased**, roadmap 5.2), and any other curve a
+   spline holds within the tolerance became a spline side as well (**unreleased**, roadmap 5.2);
+   these two are what is left of the curve gap in reworkable sketches (item 5).
 2. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    files up to 64 MiB now import and meshes up to 500k triangles are simplified losslessly before
@@ -97,7 +99,15 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       (`ellipse_b`) and an `Angle` from the sketch's X axis (`ellipse_angle`), as
       `ellipse_sketch` in `crates/revmesh-core/src/design/sketch.rs`; a cut-out that is one full
       ellipse gets `cutout_<n>_ellipse_a`/`_b`/`_angle`) — a curve that is no circular arc or full
-      ellipse (a spline, a partial conic) stays a mesh
+      ellipse (a spline, a partial conic) is a spline side (done, **unreleased**: a long gentle
+      run on no circle is fitted as a natural cubic spline through as few of its corners as keep
+      them all within the tolerance — a partial conic is such a curve — in
+      `plate/spline.rs::fit_spline`, recognised in `plate/outline.rs::curved_sides` and, for
+      cut-outs, read like an outline in `plate/holes.rs::cutout_shape`, written as one
+      `SketchCurve::Spline` through the fit points with each interior fit point a fixed sketch
+      point placed by `spline_<i>_<k>_x`/`_y` (a cut-out's `cutout_<n>_spline_<i>_<k>_x`/`_y`), as
+      `polygon_sketch_arcs` in `crates/revmesh-core/src/design/sketch.rs`; a run too rough for one
+      spline, or a whole loop in one run that is no ellipse, stays a mesh)
    3. (done in v0.1.0-beta.6–v0.2.0 for pockets of any straight-sided outline, for steps down from the top face
       several levels deep along Z, for headed holes opening on a step's level — measured from
       the level and drilled from it, a rounded rim filleted on the pocket's start edge — and

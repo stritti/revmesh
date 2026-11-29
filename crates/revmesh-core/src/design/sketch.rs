@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use crate::mesh::snap_dim;
-use crate::recognize::ArcSide;
+use crate::recognize::{ArcSide, SplineSide};
 
 /// A sketch: points, curves between them, and constraints on both.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -111,6 +111,15 @@ pub enum SketchCurve {
         r: f64,
         /// Construction geometry makes no profile.
         construction: bool,
+    },
+    /// A fit spline through its points `pts` (indices into the sketch's points), from the first
+    /// to the last: SolidCraft's `spline` curve with default (fit, cubic, natural) settings, the
+    /// way its fit-spline tool draws it.
+    Spline {
+        /// `s<n>`.
+        id: String,
+        /// The fit point indices, from the side's near corner to its far one.
+        pts: Vec<usize>,
     },
 }
 
@@ -256,6 +265,8 @@ struct Counters {
     k: usize,
     l: usize,
     p: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    s: usize,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes the field by reference
@@ -289,7 +300,7 @@ pub fn rectangle_sketch(width: f64, height: f64) -> Sketch {
             Constraint::Length { id: "k7".into(), l: 1, value: height, param: "d2".into(), text: Some([0.0, -5.0]) },
         ],
         links: vec![],
-        counters: Counters { a: 0, e: 0, j: 0, k: 7, l: 4, p: 4 },
+        counters: Counters { a: 0, e: 0, j: 0, k: 7, l: 4, p: 4, s: 0 },
     }
 }
 
@@ -471,7 +482,7 @@ fn polygon_sketch_sized(corners: &[[f64; 2]], lens: &[Option<String>], angle: Op
     };
     // The counters count every allocated ID, the linked axis's `l<n+1>`, `p<n+1>`, `p<n+2>`
     // included, so a later edit allocates fresh IDs (as `slot_sketch`'s counters do).
-    let counters = Counters { a: 0, e: 0, j: links.len(), k: constraints.len(), l: curves.len(), p: points.len() - 1 };
+    let counters = Counters { a: 0, e: 0, j: links.len(), k: constraints.len(), l: curves.len(), p: points.len() - 1, s: 0 };
     Sketch { points, curves, constraints, links, counters }
 }
 
@@ -500,7 +511,7 @@ fn polygons_sketch_sized(polygons: &[Vec<[f64; 2]>], lens: &[Vec<Option<String>>
         curves: vec![],
         constraints: vec![],
         links: vec![],
-        counters: Counters { a: 0, e: 0, j: 0, k: 0, l: 0, p: 0 },
+        counters: Counters { a: 0, e: 0, j: 0, k: 0, l: 0, p: 0, s: 0 },
     };
     // One construction line along the sketch's X axis, shared by every polygon's angle; its id
     // follows the polygons' lines and points, and the counters count it too, so a later edit
@@ -597,7 +608,8 @@ pub fn line_arc_tangent(line_from: [f64; 2], corner: [f64; 2], centre: [f64; 2],
 }
 
 /// A closed polygon through `corners` (counter-clockwise) where side `i` is the arc `arcs[i]`
-/// when `Some`, else a straight line — like [`polygon_sketch_dimensioned`], with a `Length`
+/// when `Some`, the spline `splines[i]` when that is `Some`, else a straight line — like
+/// [`polygon_sketch_dimensioned`], with a `Length`
 /// constraint on each driving line side (`lens[i]`) and a `Diameter` constraint on each driving
 /// arc side (`arc_params[i]`, the model parameter behind the side's `arc_<i>_d` user parameter).
 /// An arc side's centre is a free sketch point: the solver places it equidistant from the side's
@@ -611,14 +623,22 @@ pub fn line_arc_tangent(line_from: [f64; 2], corner: [f64; 2], centre: [f64; 2],
 /// their radii and no `Equal` is emitted. A concave arc side (`cw`) sweeps clockwise from corner
 /// `i` to corner `i + 1`; the sketch's arcs run counter-clockwise, so its curve is emitted with
 /// the two endpoints swapped and the counter-clockwise sweep between them is the notch.
-/// `arcs` and `arc_params` are parallel to `corners`.
+/// `arcs`, `arc_params`, `splines` and `spline_params` are parallel to `corners`. A spline
+/// side's curve is one `spline` through the side's fit points: the two corners, which the sketch
+/// already has as points, and the interior fit points, each a fixed sketch point placed by its
+/// two parameters (`spline_params[i][k]`, `(x, y)` user-parameter names — the outline's
+/// `spline_<i>_<k>_x`/`_y`, a cut-out's `cutout_<n>_spline_<i>_<k>_x`/`_y`), so the curve
+/// re-dimensions in SolidCraft like the sides do.
 #[must_use]
 #[allow(clippy::too_many_lines)]
+#[allow(clippy::many_single_char_names)] // corner counts n, points p, fit point index k, as in the geometry
 pub fn polygon_sketch_arcs(
     corners: &[[f64; 2]],
     arcs: &[Option<ArcSide>],
+    splines: &[Option<SplineSide>],
     lens: &[Option<String>],
     arc_params: &[Option<String>],
+    spline_params: &[Option<Vec<(String, String)>>],
     arc_equals: &[(usize, usize)],
 ) -> Sketch {
     let n = corners.len();
@@ -648,10 +668,37 @@ pub fn polygon_sketch_arcs(
     let mut constraints = Vec::new();
     let mut n_lines = 0;
     let mut n_arcs = 0;
+    let mut n_splines = 0;
     let mut side_curve = vec![0_usize; n];
     for i in 0..n {
         let (a, b) = (corners[i], corners[(i + 1) % n]);
-        if let (Some(arc), Some(ci)) = (arcs[i], centre_of[i]) {
+        if let Some(spline) = splines.get(i).and_then(Clone::clone) {
+            // A spline side: one `spline` curve through its fit points. The endpoints are the
+            // side's corners (points i+1 and (i+1)%n+1); each interior fit point becomes a fixed
+            // sketch point placed by its x/y parameter expressions, so the curve is driven.
+            n_splines += 1;
+            let curve = curves.len();
+            side_curve[i] = curve;
+            let mut pts = vec![i + 1];
+            let params = spline_params.get(i).and_then(|p| p.as_ref());
+            for (k, p) in spline.pts[1..spline.pts.len().saturating_sub(1)].iter().enumerate() {
+                let idx = points.len();
+                let point = match params.and_then(|ps| ps.get(k)) {
+                    Some((x, y)) => SketchPoint {
+                        id: format!("p{idx}"),
+                        pos: *p,
+                        fixed: true,
+                        link: None,
+                        exprs: Some(PointExprs { x: x.clone(), y: y.clone() }),
+                    },
+                    None => SketchPoint::new(format!("p{idx}"), *p, false),
+                };
+                points.push(point);
+                pts.push(idx);
+            }
+            pts.push((i + 1) % n + 1);
+            curves.push(SketchCurve::Spline { id: format!("s{n_splines}"), pts });
+        } else if let (Some(arc), Some(ci)) = (arcs.get(i).copied().flatten(), centre_of[i]) {
             n_arcs += 1;
             let curve = curves.len();
             side_curve[i] = curve;
@@ -694,13 +741,13 @@ pub fn polygon_sketch_arcs(
     // Without it, growing a semicircular side's diameter would need its centre to slide off the
     // chord — second order, which no solver does from the snapped position.
     for i in 0..n {
-        let Some(arc) = arcs[i] else { continue };
+        let Some(arc) = arcs.get(i).copied().flatten() else { continue };
         let prev = (i + n - 1) % n;
-        if arcs[prev].is_none() && line_arc_tangent(corners[prev], corners[i], arc.centre, arc.r) {
+        if arcs.get(prev).is_none_or(Option::is_none) && line_arc_tangent(corners[prev], corners[i], arc.centre, arc.r) {
             constraints.push(Constraint::Tangent { id: format!("k{}", constraints.len() + 1), a: side_curve[prev], b: side_curve[i] });
         }
         let next = (i + 1) % n;
-        if arcs[next].is_none() && line_arc_tangent(corners[(i + 2) % n], corners[next], arc.centre, arc.r) {
+        if arcs.get(next).is_none_or(Option::is_none) && line_arc_tangent(corners[(i + 2) % n], corners[next], arc.centre, arc.r) {
             constraints.push(Constraint::Tangent { id: format!("k{}", constraints.len() + 1), a: side_curve[i], b: side_curve[next] });
         }
     }
@@ -716,7 +763,7 @@ pub fn polygon_sketch_arcs(
             constraints.push(Constraint::Equal { id: format!("k{}", constraints.len() + 1), a: side_curve[p], b: side_curve[q] });
         }
     }
-    let counters = Counters { a: n_arcs, e: 0, j: 0, k: constraints.len(), l: n_lines, p: points.len() - 1 };
+    let counters = Counters { a: n_arcs, e: 0, j: 0, k: constraints.len(), l: n_lines, p: points.len() - 1, s: n_splines };
     Sketch { points, curves, constraints, links: vec![], counters }
 }
 
@@ -796,7 +843,7 @@ pub fn slot_sketch(centre: [f64; 2], len: f64, w: f64, angle: f64, dims: &SlotDi
             add(&|id| Constraint::Angle { id, a: 5, b: 4, value: angle.to_radians(), param: param.clone() });
         }
     }
-    let counters = Counters { a: 2, e: 0, j: links.len(), k: constraints.len(), l: curves.len() - 2, p: points.len() - 3 };
+    let counters = Counters { a: 2, e: 0, j: links.len(), k: constraints.len(), l: curves.len() - 2, p: points.len() - 3, s: 0 };
     Sketch { points, curves, constraints, links, counters }
 }
 
@@ -842,6 +889,6 @@ pub fn ellipse_sketch(centre: [f64; 2], a: f64, b: f64, angle: f64, dims: &Ellip
         Constraint::Angle { id: "k3".into(), a: 2, b: 1, value: angle, param: dims.angle.clone() },
     ];
     let links = vec![Link { id: "j1".into(), kind: "project", source: LinkSource { kind: "sketch_axis", name: "x" } }];
-    let counters = Counters { a: 0, e: 1, j: 1, k: 3, l: 2, p: 4 };
+    let counters = Counters { a: 0, e: 1, j: 1, k: 3, l: 2, p: 4, s: 0 };
     Sketch { points, curves, constraints, links, counters }
 }

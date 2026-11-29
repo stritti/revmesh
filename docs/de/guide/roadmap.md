@@ -7,11 +7,14 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
 
 ## Offene Punkte, priorisiert
 
-1. **Gebogene Seiten, die keine Kreisbögen oder ganzen Ellipsen sind** (Splines, partielle
-   Kegelschnitte) in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
+1. **Eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist** (ein grob
+   facettierter Squircle, als ein Ring gelesen), und **gekrümmte Seiten, die keine Spline
+   innerhalb der Toleranz hält**, in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
    [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet). Kreisbogen-Seiten sind
-   parametrisch geworden (Roadmap 5.2) und ganze Ellipsen ebenso (**unveröffentlicht**, Roadmap
-   5.2); das ist der Rest der Kurvenlücke bei nacharbeitbaren Skizzen (Punkt 5).
+   parametrisch geworden (Roadmap 5.2), ganze Ellipsen ebenso (**unveröffentlicht**, Roadmap 5.2),
+   und jede andere Kurve, die eine Spline innerhalb der Toleranz hält, wurde ebenfalls zur
+   Spline-Seite (**unveröffentlicht**, Roadmap 5.2); diese beiden sind der Rest der Kurvenlücke
+   bei nacharbeitbaren Skizzen (Punkt 5).
 2. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
@@ -104,7 +107,17 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       X-Achse der Skizze (`ellipse_angle`), als `ellipse_sketch` in
       `crates/revmesh-core/src/design/sketch.rs`; ein Ausschnitt, der eine ganze Ellipse ist, bekommt
       `cutout_<n>_ellipse_a`/`_b`/`_angle`) — eine Kurve, die kein Kreisbogen und keine ganze
-      Ellipse ist (ein Spline, ein partieller Kegelschnitt), bleibt ein Netz
+      Ellipse ist (ein Spline, ein partieller Kegelschnitt), ist eine Spline-Seite (erledigt,
+      **unveröffentlicht**: ein langer sanfter Lauf auf keinem Kreis wird als natürlicher
+      kubischer Spline durch so wenige seiner Ecken gepasst, dass alle innerhalb der Toleranz
+      bleiben — ein partieller Kegelschnitt ist eine solche Kurve — in
+      `plate/spline.rs::fit_spline`, erkannt in `plate/outline.rs::curved_sides` und für
+      Ausschnitte wie eine Kontur gelesen in `plate/holes.rs::cutout_shape`, geschrieben als eine
+      `SketchCurve::Spline` durch die Stützpunkte, wobei jeder innere Stützpunkt ein fester
+      Skizzenpunkt ist, platziert durch `spline_<i>_<k>_x`/`_y` (eines Ausschnitts
+      `cutout_<n>_spline_<i>_<k>_x`/`_y`), als `polygon_sketch_arcs` in
+      `crates/revmesh-core/src/design/sketch.rs`; ein Lauf, der für eine Spline zu rau ist, oder
+      ein ganzer Ring in einem Lauf, der keine Ellipse ist, bleibt ein Netz)
    3. (erledigt in v0.1.0-beta.6–v0.2.0 für Taschen beliebiger geradliniger Kontur, für Stufen von der Oberseite mehrere
       Ebenen tief entlang Z, für gesenkte Bohrungen, die auf der Ebene einer Stufe öffnen — von der
       Ebene gemessen und von ihr gebohrt, eine verrundete Kante auf der Startkante der Tasche verrundet

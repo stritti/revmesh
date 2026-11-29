@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use crate::plate::P2;
-use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, ProfileSpec};
+use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, ProfileSpec, SplineSide};
 use crate::synth;
 
 use super::{found_profile, plate_with_cutout, reason, spec, stadium};
@@ -150,7 +150,7 @@ fn recognises_the_arc_sided_cut_out_fixture() {
 fn arc_sided_cut_out_is_recognised() {
     let corners: Vec<P2> = vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]];
     let arcs: Vec<Option<ArcSide>> = vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0, cw: false }), None];
-    let mesh = plate_with_cutout(synth::faceted_polygon(&corners, &arcs, 8));
+    let mesh = plate_with_cutout(synth::faceted_polygon(&corners, &arcs, &vec![None; corners.len()], 8));
     let (plate, _) = found_profile(&mesh);
     assert_eq!(plate.cutouts.len(), 1);
     let c: &CutoutSpec = &plate.cutouts[0];
@@ -235,11 +235,13 @@ fn a_spec_with_a_rounded_cut_out_round_trips_through_a_mesh() {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: Vec::new(),
+            splines: Vec::new(),
             fillet_rs: vec![3.0; 4],
 
             ellipse: None,
         }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -263,6 +265,7 @@ fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
     let cutout = |lo: f64| CutoutSpec {
         corners: vec![[lo, lo], [lo + 20.0, lo], [lo + 20.0, lo + 20.0], [lo, lo + 20.0]],
         arcs: Vec::new(),
+        splines: Vec::new(),
         fillet_rs: vec![3.0; 4],
 
         ellipse: None,
@@ -278,6 +281,7 @@ fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
         bosses: vec![],
         cutouts: vec![c],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -365,12 +369,14 @@ fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
     let rounded = CutoutSpec {
         corners: vec![[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]],
         arcs: Vec::new(),
+        splines: Vec::new(),
         fillet_rs: vec![3.0; 4],
         ellipse: None,
     };
     let other = CutoutSpec {
         corners: vec![[5.0, 5.0], [15.5, 5.0], [15.5, 15.5], [5.0, 15.5]],
         arcs: vec![None; 4],
+        splines: Vec::new(),
         fillet_rs: Vec::new(),
         ellipse: None,
     };
@@ -385,6 +391,7 @@ fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
         bosses: vec![],
         cutouts: vec![rounded, other],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -419,4 +426,48 @@ fn a_near_circular_elliptical_cut_out_pairs_through_after_f32() {
     assert_eq!(plate.cutouts.len(), 1, "one through cut-out, not two pocket mouths: {:?}", plate.outline_pockets);
     assert!(plate.cutouts[0].ellipse.is_some(), "{:?}", plate.cutouts[0]);
     assert!(plate.outline_pockets.is_empty(), "{:?}", plate.outline_pockets);
+}
+
+/// Roadmap 5.2: a cut-out with a spline side — a 20 x 20 square whose top side bulges out as an
+/// arch — is recognised as a cut-out with a spline side on its third side, and the rebuilt
+/// profile matches the mesh's volume.
+#[test]
+fn spline_sided_cut_out_is_recognised() {
+    let corners: Vec<P2> = vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]];
+    let arch = SplineSide {
+        pts: vec![
+            [30.0, 30.0],
+            [27.5, 33.5],
+            [25.0, 36.0],
+            [22.5, 37.5],
+            [20.0, 38.0],
+            [17.5, 37.5],
+            [15.0, 36.0],
+            [12.5, 33.5],
+            [10.0, 30.0],
+        ],
+    };
+    let splines: Vec<Option<SplineSide>> = vec![None, None, Some(arch), None];
+    let mesh = plate_with_cutout(synth::faceted_polygon(&corners, &[None; 4], &splines, 32));
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    let (plate, _) = found_profile(&reread);
+    assert_eq!(plate.cutouts.len(), 1);
+    let c: &CutoutSpec = &plate.cutouts[0];
+    assert_eq!(c.corners, corners);
+    assert!(c.splines.iter().enumerate().all(|(i, s)| i == 2 || s.is_none()), "only the third side is a spline: {:?}", c.splines);
+    let spline = c.splines[2].as_ref().expect("the top side is a spline side");
+    assert_eq!(spline.pts.first(), Some(&[30.0, 30.0]));
+    assert_eq!(spline.pts.last(), Some(&[10.0, 30.0]));
+    assert!((plate.volume() - reread.volume()).abs() / reread.volume() < 0.01, "{} vs {}", plate.volume(), reread.volume());
+    // The cut-out's own sketch carries the spline, driven by cutout_1_spline_3_<k>_x/_y.
+    let design = plate.to_design("cutout");
+    let names: Vec<&str> = design.params.iter().filter(|p| !p.model).map(|p| p.name.as_str()).collect();
+    assert!(names.contains(&"cutout_1_spline_3_1_x") && names.contains(&"cutout_1_spline_3_1_y"), "{names:?}");
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid json");
+    let has_spline = json["features"]
+        .as_array()
+        .expect("features")
+        .iter()
+        .any(|f| f["type"] == "sketch" && f["sketch"]["curves"].as_array().is_some_and(|cs| cs.iter().any(|c| c["type"] == "spline")));
+    assert!(has_spline, "a sketch with a spline curve");
 }

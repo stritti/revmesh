@@ -50,7 +50,8 @@ its face at 90°. A mesh that fails either is kept as a mesh, with the reason in
 
 These are kept as a mesh, with the reason in the report:
 
-- curved sides that are not circular arcs or full ellipses (splines, partial conics)
+- a whole closed curve that is no circle or ellipse in one run, and curved sides too rough for
+  one spline within the tolerance
 - rounded corners mixed with arc sides in one outline
 - only some corners rounded
 - blind or slanted slots

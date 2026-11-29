@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 
 use crate::plate::P2;
 use crate::plate::geometry::distance;
-use crate::recognize::{ArcSide, HoleSpec, PlateSpec, ProfileSpec, recognize};
+use crate::recognize::{ArcSide, HoleSpec, PlateSpec, ProfileSpec, SplineSide, recognize};
 use crate::synth;
 
 use super::{banded, ell, found, found_profile, reason, spec};
@@ -62,6 +62,7 @@ fn recognises_slanted_sides() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![3.0; 5],
 
         ellipse: None,
@@ -130,6 +131,7 @@ fn recognises_an_arc_side_in_the_outline() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -164,6 +166,7 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
             None,
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -188,6 +191,7 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
             None,
             Some(ArcSide { centre: [10.0, 10.0], r: 10.0, cw: false }),
         ],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -213,6 +217,7 @@ fn chamfered_corners_make_an_eight_sided_outline() {
             bosses: vec![],
             slots: vec![],
             arcs: Vec::new(),
+            splines: Vec::new(),
             outline_fillet_rs: Vec::new(),
             ellipse: None,
         }
@@ -277,20 +282,26 @@ fn an_elliptical_outline_is_recognised() {
     }
     // A full loop that is no ellipse (a squircle) stays a mesh.
     let squircle = super::squircle([40.0, 25.0], 30.0, 18.0, 64);
-    assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("not a circular arc"));
+    assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("no spline side"));
 }
 
 /// An outline that is one long curve which is neither a circular arc nor a full ellipse (a
-/// squircle here) must be refused quickly, however finely it is faceted. The time bound is
-/// coarse on purpose: it guards against the old corner-by-corner rescan (seconds for thousands
-/// of facets), not against a slow or instrumented runner.
+/// squircle here) is read quickly however finely it is faceted: its gentle runs fit no circle,
+/// so they are fitted as spline sides (roadmap 5.2, open point 1) — a whole loop in one run that
+/// is no ellipse still stays a mesh. The time bound is coarse on purpose: it guards against the
+/// old corner-by-corner rescan (seconds for thousands of facets), not against a slow or
+/// instrumented runner.
 #[test]
-fn long_curves_are_refused_quickly() {
+fn long_curves_are_read_quickly() {
     let started = std::time::Instant::now();
     for corners in [2_000, 8_000] {
         let squircle = super::squircle([50.0, 25.0], 50.0, 25.0, corners);
-        assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("not a circular arc"), "{corners} corners");
+        let (profile, _) = found_profile(&synth::prism(&squircle, &[], 5.0, [0.0; 3]));
+        assert!(profile.splines.iter().any(Option::is_some), "{corners} corners: {profile:?}");
     }
+    // A coarse squircle is one run all the way round and no ellipse: it stays a mesh.
+    let squircle = super::squircle([40.0, 25.0], 30.0, 18.0, 64);
+    assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("no spline side"));
     assert!(started.elapsed().as_secs_f64() < 30.0, "took {:?}", started.elapsed());
 }
 
@@ -451,6 +462,7 @@ fn arc_run_starts_after_a_sharp_junction() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [60.0, 40.0], r: 30.0, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -481,6 +493,7 @@ fn arc_sides_meeting_at_a_sharp_corner_are_fitted_independently() {
             Some(ArcSide { centre: [-5.0, 0.0], r: 25.0, cw: false }),
             Some(ArcSide { centre: [25.0, 0.0], r: 25.0, cw: false }),
         ],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -509,6 +522,7 @@ fn chord_and_arc_close_a_two_corner_outline() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre: [cx, cy], r, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -527,6 +541,7 @@ fn chord_and_arc_close_a_two_corner_outline() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -550,6 +565,7 @@ fn banded_arc_walls_pass_the_wall_checks() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -574,6 +590,7 @@ fn arc_radius_covers_its_snapped_chord() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0004, 40.0], r: 30.0004, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -632,6 +649,7 @@ fn a_spec_with_a_concave_arc_side_round_trips_through_a_mesh() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, None, Some(ArcSide { centre: [50.0, 100.0], r: 1.0, cw: true }), None, None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -662,6 +680,7 @@ fn adjoining_short_straight_sides_are_trimmed_from_the_arc_fit() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 5.0], r: 30.0, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -677,7 +696,7 @@ fn adjoining_short_straight_sides_are_trimmed_from_the_arc_fit() {
 /// parameters snap.
 #[test]
 fn arc_sides_keep_the_exact_fit_and_only_the_params_snap() {
-    use super::super::outline::outline_shape;
+    use super::super::outline::{OutlineShape, outline_shape};
     let (cx, cy, r) = (5.00049, 5.00049, 5.00049);
     let seg = 32;
     let a = [cx + r, cy];
@@ -688,7 +707,7 @@ fn arc_sides_keep_the_exact_fit_and_only_the_params_snap() {
         outline.push([cx + r * t.cos(), cy + r * t.sin()]);
     }
     outline.push(b);
-    let (_, _, side_arcs, ellipse) = outline_shape(&outline, 0.001).expect("an arc side");
+    let OutlineShape { arcs: side_arcs, ellipse, .. } = outline_shape(&outline, 0.001).expect("an arc side");
     assert!(ellipse.is_none());
     let arc = side_arcs.iter().flatten().next().expect("one arc side");
     assert!(distance(arc.centre, [cx, cy]) < 1e-9 && (arc.r - r).abs() < 1e-9, "the exact fit: {arc:?}");
@@ -706,7 +725,7 @@ fn arc_sides_keep_the_exact_fit_and_only_the_params_snap() {
 /// no rounded corners.
 #[test]
 fn a_round_outline_reads_as_two_corners_and_two_semicircles() {
-    use super::super::outline::outline_shape;
+    use super::super::outline::{OutlineShape, outline_shape};
     let seg = 48;
     let outline: Vec<P2> = (0..seg)
         .map(|i| {
@@ -714,7 +733,7 @@ fn a_round_outline_reads_as_two_corners_and_two_semicircles() {
             [12.0 + 8.0 * t.cos(), 12.0 + 8.0 * t.sin()]
         })
         .collect();
-    let (corners, fillet, side_arcs, ellipse) = outline_shape(&outline, 0.001).expect("a round outline");
+    let OutlineShape { corners, radii: fillet, arcs: side_arcs, ellipse, .. } = outline_shape(&outline, 0.001).expect("a round outline");
     assert!(ellipse.is_none());
     assert_eq!(corners.len(), 2, "{corners:?}");
     assert!(fillet.is_empty(), "{fillet:?}");
@@ -731,10 +750,10 @@ fn a_round_outline_reads_as_two_corners_and_two_semicircles() {
 /// #68).
 #[test]
 fn a_straight_zigzag_stays_a_polygon() {
-    use super::super::outline::outline_shape;
+    use super::super::outline::{OutlineShape, outline_shape};
     let outline: Vec<P2> =
         vec![[0.0, 0.0], [60.0, 0.0], [60.0, 20.0], [50.0, 22.0], [40.0, 20.0], [30.0, 22.0], [20.0, 20.0], [10.0, 22.0], [0.0, 20.0]];
-    let (corners, fillet, side_arcs, _) = outline_shape(&outline, 0.001).expect("the zigzag stays a polygon");
+    let OutlineShape { corners, radii: fillet, arcs: side_arcs, .. } = outline_shape(&outline, 0.001).expect("the zigzag stays a polygon");
     assert_eq!(corners.len(), 9, "all nine corners stay: {corners:?}");
     assert!(fillet.is_empty() && side_arcs.iter().all(Option::is_none), "no arc side, no corner round");
 }
@@ -744,9 +763,115 @@ fn a_straight_zigzag_stays_a_polygon() {
 /// longer non-circular curves still refuse, see `long_curves_are_refused_quickly`).
 #[test]
 fn a_short_gently_turning_run_stays_a_polygon() {
-    use super::super::outline::outline_shape;
+    use super::super::outline::{OutlineShape, outline_shape};
     let outline: Vec<P2> = vec![[0.0, 0.0], [60.0, 0.0], [60.0, 20.0], [50.0, 25.0], [40.0, 28.0], [30.0, 29.0], [0.0, 20.0]];
-    let (corners, fillet, side_arcs, _) = outline_shape(&outline, 0.001).expect("the short run stays a polygon");
+    let OutlineShape { corners, radii: fillet, arcs: side_arcs, .. } =
+        outline_shape(&outline, 0.001).expect("the short run stays a polygon");
     assert_eq!(corners.len(), 7, "all seven corners stay: {corners:?}");
     assert!(fillet.is_empty() && side_arcs.iter().all(Option::is_none), "no arc side, no corner round");
+}
+
+/// Roadmap 5.2: a side that is no circular arc and no full ellipse is recognised as a spline
+/// side — a natural cubic spline through as few of the run's corners as keep them all within
+/// the tolerance. Here a parabolic arch (a 60 x 30 plate whose top side bulges to y = 44) is read as
+/// four corners with one spline side, also from a single-precision file; the fitted spline
+/// holds every facet corner of the synthesised arch within the tolerance.
+#[test]
+fn a_spline_side_in_the_outline_is_recognised() {
+    let arch = SplineSide {
+        pts: vec![
+            [60.0, 30.0],
+            [52.5, 36.125],
+            [45.0, 40.5],
+            [37.5, 43.125],
+            [30.0, 44.0],
+            [22.5, 43.125],
+            [15.0, 40.5],
+            [7.5, 36.125],
+            [0.0, 30.0],
+        ],
+    };
+    let expected = ProfileSpec {
+        outline_pockets: vec![],
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 30.0], [0.0, 30.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: Vec::new(),
+        splines: vec![None, None, Some(arch), None],
+        outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
+    };
+    for segments in [32, 128] {
+        let mesh = synth::profile(&expected, segments, [0.0; 3]);
+        let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+        let (profile, offset) = found_profile(&reread);
+        assert_eq!(offset, [0.0; 3], "{segments} segments");
+        assert_eq!(profile.corners, expected.corners, "{segments} segments");
+        assert_eq!(profile.z, expected.z);
+        let splines = profile.spline_sides();
+        assert!(
+            splines.iter().enumerate().all(|(i, s)| i == 2 || s.is_none()),
+            "one spline side, on the top: {splines:?}, {segments} segments"
+        );
+        let side = splines[2].as_ref().expect("the top side is a spline side");
+        assert_eq!(side.pts.first(), Some(&[60.0, 30.0]));
+        assert_eq!(side.pts.last(), Some(&[0.0, 30.0]));
+        assert!(side.pts.len() >= 3, "the fit points: {:?}", side.pts);
+        // The fitted spline holds every corner of the synthesised arch within the tolerance.
+        let tol = crate::plate::tolerance(105.0);
+        let arch_pts = synth::faceted_polygon(&expected.corners, &[], &expected.splines, segments);
+        let poly = crate::plate::spline_polyline_tol(&side.pts, tol);
+        // The arch's own facet corners (the polygon's other corners are the straight sides').
+        for p in &arch_pts[3..arch_pts.len() - 1] {
+            let d = crate::plate::poly_distance(*p, &poly);
+            assert!(d <= tol, "fit point {p:?} lies {d} off the arch ({segments} segments)");
+        }
+    }
+}
+
+/// The spline side is written as one `spline` sketch curve through its fit points: the side's
+/// two corners, and each interior fit point a fixed sketch point placed by its
+/// `spline_<i>_<k>_x`/`_y` user parameters, so the curve re-dimensions in SolidCraft like the
+/// sides do (roadmap 5.2).
+#[test]
+fn a_spline_side_is_written_as_a_driven_spline_curve() {
+    let expected = ProfileSpec {
+        outline_pockets: vec![],
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 30.0], [0.0, 30.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: Vec::new(),
+        splines: vec![None, None, Some(SplineSide { pts: vec![[60.0, 30.0], [30.0, 45.0], [0.0, 30.0]] }), None],
+        outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
+    };
+    let design = expected.to_design("spline-plate");
+    let names: Vec<&str> = design.params.iter().filter(|p| !p.model).map(|p| p.name.as_str()).collect();
+    assert!(names.contains(&"spline_3_1_x") && names.contains(&"spline_3_1_y"), "{names:?}");
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid json");
+    let sketch = &json["features"][0]["sketch"];
+    let curves = sketch["curves"].as_array().expect("curves");
+    let spline = curves.iter().find(|c| c["type"] == "spline").expect("one spline curve");
+    let pts = spline["pts"].as_array().expect("fit point indices");
+    assert_eq!(pts.len(), 3, "the two corners and the one interior fit point");
+    // The interior fit point is fixed and placed by the two parameters.
+    let interior = &sketch["points"][pts[1].as_u64().expect("an index") as usize];
+    assert_eq!(interior["fixed"], true);
+    assert_eq!(interior["exprs"]["x"], "spline_3_1_x");
+    assert_eq!(interior["exprs"]["y"], "spline_3_1_y");
+    // The side's endpoints are the sketch's corner points.
+    assert_eq!(sketch["points"][pts[0].as_u64().expect("an index") as usize]["pos"], serde_json::json!([60.0, 30.0]));
+    assert_eq!(sketch["points"][pts[2].as_u64().expect("an index") as usize]["pos"], serde_json::json!([0.0, 30.0]));
 }
