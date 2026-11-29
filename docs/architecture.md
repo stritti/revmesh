@@ -96,7 +96,11 @@ for); above that, up to `MAX_SIMPLIFY_TRIANGLES` (500k), the import first merges
 losslessly (`simplify.rs` — only vertices with a fully flat neighbourhood are removed, so crease,
 rim and arc corners, and with them the loops, the volume and the surface, are preserved) and
 recognises the smaller mesh, reporting the merge as `revmesh.simplified`; a still larger mesh is
-kept as it is (`revmesh.too_large`). The reasoning and the options weighed are in
+kept as it is (`revmesh.too_large`). A mesh body that would serialise beyond the host's 256 MiB
+design limit — possible above `MAX_SIMPLIFY_TRIANGLES`, especially after an inch-to-mm scaling,
+when no coordinate survives the single-precision round trip — is rejected up front
+(`check_design_budget`, `MAX_DESIGN_BYTES` = 240 MiB), so the write can never fail mid-way on
+size. The reasoning and the options weighed are in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
 A rotated X/Y recognition attempt would hold a second mesh copy plus the
 face/wall indexes on top of the original (measured up to ~420 bytes per triangle peak on a

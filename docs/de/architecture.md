@@ -97,12 +97,14 @@ nicht als Trap). Die Erkennung läuft nur bis `MAX_RECOGNITION_TRIANGLES` (≈ 3
 (`simplify.rs` — nur Ecken mit vollständig ebener Umgebung werden entfernt, Kanten-, Rando- und
 Bogenecken bleiben, samt Schleifen, Volumen und Oberfläche) und das kleinere Netz wird erkannt, mit
 `revmesh.simplified` im Bericht; ein noch größeres Netz bleibt unverändert (`revmesh.too_large`).
+Ein Netz-Body, der über das 256-MiB-Konstruktionslimit des Hosts serialisiert würde — möglich oberhalb
+von `MAX_SIMPLIFY_TRIANGLES`, besonders nach einer Zoll-mm-Umrechnung, wenn keine Koordinate den
+Roundtrip in einfacher Genauigkeit überlebt — wird vorab abgelehnt (`check_design_budget`,
+`MAX_DESIGN_BYTES` = 240 MiB), damit das Schreiben nie mitten drin an der Größe scheitert.
 Die Überlegung und die abgewogenen Optionen stehen in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
-Gemessen mit SolidCraft 0.52: eine STL mit 1,5 Millionen Dreiecken
-
-(75 MB) importiert als Netz in etwa 8 s; 2 Millionen Dreiecke überschreiten 128 MiB (vor dem Streaming
-schon 600.000).
+Gemessen mit SolidCraft 0.52: eine STL mit 1,5 Millionen Dreiecken (75 MB) importiert als Netz in
+etwa 8 s; 2 Millionen Dreiecke überschreiten 128 MiB (vor dem Streaming schon 600.000).
 
 ## Selbstprüfung in der Sandbox der App
 

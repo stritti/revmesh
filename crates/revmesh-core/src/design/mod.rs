@@ -330,6 +330,17 @@ impl Serialize for MeshData {
     }
 }
 
+/// Worst-case size of the serialised mesh body in bytes: 9 coordinates per facet — short when
+/// the value survives a single-precision round trip, long (full double) otherwise — plus the 3
+/// vertex indices and JSON punctuation per facet.
+#[must_use]
+pub fn serialized_size_estimate(mesh: &Mesh) -> u64 {
+    #[allow(clippy::float_cmp)] // exact equality is intended: single-precision exactly when it survives the round trip
+    let bytes =
+        mesh.triangles.iter().flatten().flatten().fold(0u64, |sum, value| sum + if *value == f64::from(*value as f32) { 12 } else { 26 });
+    bytes + mesh.triangles.len() as u64 * 44
+}
+
 /// A sketch plane.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

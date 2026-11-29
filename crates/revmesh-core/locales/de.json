@@ -68,6 +68,7 @@
   "mesh.out_of_range": "Dreieck {triangle} hat eine Koordinate, die für ein Netz zu groß ist (über etwa 3,4e38)",
   "mesh.allocation": "es ist nicht genug Speicher frei, um die Dreiecke des Netzes zu halten",
   "mesh.empty": "die Datei enthält keine Dreiecke",
+  "mesh.design_too_large": "der Netz-Body würde auf etwa {estimate} Bytes serialisiert; das Design-Budget beträgt {max} Bytes",
   "obj.syntax": "OBJ-Zeile {line}: {reason}",
   "obj.syntax.reason.vertex_not_three": "eine Vertex-Zeile braucht mindestens drei Koordinaten",
   "obj.syntax.reason.bad_coordinate": "fehlerhafte Koordinate",

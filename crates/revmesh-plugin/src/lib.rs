@@ -62,7 +62,9 @@ const CHUNK: usize = 1 << 20;
 // `MAX_RECOGNITION_TRIANGLES`, first merging coplanar facets losslessly up to
 // `MAX_SIMPLIFY_TRIANGLES` (see `import_mesh_owned` in `revmesh-core`). Rotated X/Y recognition
 // attempts would hold a second mesh copy on top and can exceed the budget on densely banded
-// meshes, so `recognize` skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then.
+// meshes, so `recognize` skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then. A mesh
+// this large whose body would serialise beyond the host's 256 MiB design write limit is rejected
+// up front (`import::check_design_budget`), so the write can never fail mid-way on size.
 const MAX_BYTES: u64 = 64 << 20;
 
 struct Importer;
@@ -79,6 +81,13 @@ impl Guest for Importer {
         let mut mesh = read_mesh(&file, MAX_BYTES, locale)?;
         // An inch file is scaled to millimetres in place, so the mesh is held only once.
         import::convert_units(&mut mesh, options.units).map_err(|e| invalid("file", e.message(locale)))?;
+        // Above the simplify range the mesh is kept whole as a mesh body, and an inch file's
+        // coordinates no longer survive a single-precision round trip after the scaling, so the
+        // serialised body can grow past the host's design write limit; fail early and cleanly
+        // instead of letting the host refuse the design mid-write.
+        if mesh.triangles.len() > import::MAX_SIMPLIFY_TRIANGLES {
+            import::check_design_budget(&mesh).map_err(|e| invalid("file", e.message(locale)))?;
+        }
         control::progress(0.5, locale.text("progress.recognising"));
         // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
         // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.

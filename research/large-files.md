@@ -102,6 +102,17 @@ roadmap 7.6).
   convex, skipped when a big link is non-convex, and ear-clipped only up to `MAX_EAR_CLIP_STAR`
   (64) facets — regression test: the reviewer's 350×350 grid box (492,800 facets) crosses the
   recognition gate losslessly in seconds.
+- **No per-plane buffer on the overflow path.** A plane past `MAX_PLANE_VERTS` now drops its weld
+  topology first and appends its facets straight into the outer output (`simplify_plane` takes
+  `out` by reference); the old code built a full bucket `Vec` on top of the still-alive weld map
+  (reviewer repro: ~139.5 MiB peak at the 300k-vertex boundary).
+- **Design write budget.** A mesh above `MAX_SIMPLIFY_TRIANGLES` is kept whole as a mesh body, and
+  after an inch→mm scaling no coordinate survives the single-precision round trip, so the
+  serialised body (≈ 278 bytes per facet worst case) can exceed the host's 256 MiB design write
+  limit — a 64 MiB inch STL can estimate past 370 MiB. The plugin therefore calls
+  `check_design_budget` right after `convert_units` (`MAX_DESIGN_BYTES` = 240 MiB, worst-case
+  estimate via `design::serialized_size_estimate`) and fails cleanly with
+  `MeshError::DesignTooLarge` instead of letting the host refuse the design mid-write.
 
 ## Verification
 

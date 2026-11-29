@@ -32,6 +32,13 @@ pub const MAX_RECOGNITION_TRIANGLES: usize = 335_000;
 /// vertex stars add about as much again), so the mesh is kept as it is without that attempt.
 pub const MAX_SIMPLIFY_TRIANGLES: usize = 500_000;
 
+/// The budget for the serialised mesh body: the host writes designs of at most 256 MiB, and this
+/// leaves the remainder for everything else in the design JSON (the feature wrapper, names,
+/// parameters). Only a mesh above [`MAX_SIMPLIFY_TRIANGLES`] can exceed it: the simplification
+/// only ever removes facets, so at or below that gate the body is at most 500k facets, ≈ 139 MiB
+/// even when no coordinate survives a single-precision round trip.
+pub const MAX_DESIGN_BYTES: u64 = 240 << 20;
+
 /// The units the mesh file is in. Mesh files are unitless; millimetres are assumed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,6 +100,16 @@ pub fn convert_units(mesh: &mut Mesh, units: Units) -> Result<(), MeshError> {
         }
     }
     Ok(())
+}
+
+/// Rejects a mesh whose serialised mesh body would exceed [`MAX_DESIGN_BYTES`], estimated by
+/// [`crate::design::serialized_size_estimate`]. Call this before building a mesh body from a mesh
+/// above [`MAX_SIMPLIFY_TRIANGLES`]: an inch file scaled to millimetres stops surviving a
+/// single-precision round trip, so its body can grow past the host's design write limit, and
+/// failing here beats the host refusing the design mid-write.
+pub fn check_design_budget(mesh: &Mesh) -> Result<(), MeshError> {
+    let estimate = crate::design::serialized_size_estimate(mesh);
+    if estimate > MAX_DESIGN_BYTES { Err(MeshError::DesignTooLarge { estimate, max_bytes: MAX_DESIGN_BYTES }) } else { Ok(()) }
 }
 
 /// Imports a mesh already read from the mesh file `file_name` (see [`format::MeshReader`]), by
@@ -688,6 +705,32 @@ mod tests {
         let merge = owned.result.report.items.iter().find(|i| i.code == "revmesh.simplified").expect("the merge note");
         assert!(merge.message.contains(&format!("{n}")), "{}", merge.message);
         assert!(owned.result.report.items.iter().any(|i| i.code == "revmesh.too_large"));
+    }
+
+    /// The design budget: per corner the serialised mesh body spends 12 bytes when the value
+    /// survives a single-precision round trip and 26 otherwise, plus 44 per facet for the indices.
+    /// A body past [`MAX_DESIGN_BYTES`] (as an inch file scaled to mm can become) is rejected
+    /// before the host would refuse the design mid-write.
+    #[test]
+    fn the_design_budget_rejects_a_body_past_the_host_write_limit() {
+        let short = Mesh::new(vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]]);
+        assert_eq!(crate::design::serialized_size_estimate(&short), 9 * 12 + 44);
+        let long = Mesh::new(vec![[[0.1, 0.2, 0.3], [0.4, 0.6, 0.7], [0.8, 0.9, 1.1]]]);
+        assert_eq!(crate::design::serialized_size_estimate(&long), 9 * 26 + 44);
+        assert!(check_design_budget(&short).is_ok());
+        // 1 M facets whose coordinates do not survive the round trip (as after an inch-to-mm
+        // scaling) estimate at ≈ 278 MB, past the budget; the same count of single-precision
+        // coordinates stays at ≈ 152 MB and passes.
+        let big_long = Mesh::new(vec![[[0.1, 0.2, 0.3], [0.4, 0.6, 0.7], [0.8, 0.9, 1.1]]; 1_000_000]);
+        assert_eq!(
+            check_design_budget(&big_long),
+            Err(MeshError::DesignTooLarge { estimate: 1_000_000 * (9 * 26 + 44), max_bytes: MAX_DESIGN_BYTES })
+        );
+        let big_short = Mesh::new(vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]; 1_000_000]);
+        assert!(check_design_budget(&big_short).is_ok());
+        let err = check_design_budget(&big_long).expect_err("past the budget");
+        assert!(err.message(Locale::En).contains("budget"), "{}", err.message(Locale::En));
+        assert!(err.message(Locale::De).contains("Budget"), "{}", err.message(Locale::De));
     }
 
     #[test]

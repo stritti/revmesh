@@ -64,9 +64,8 @@ pub(crate) fn simplify_lossless(mesh: Mesh, target: usize) -> Mesh {
             out.extend(bucketed[start..end].iter().map(|&(_, ti)| mesh.triangles[ti as usize]));
         } else {
             let tris: Vec<u32> = bucketed[start..end].iter().map(|&(_, ti)| ti).collect();
-            let (bucket_out, removed) = simplify_plane(&mesh, &tris, grid, &mut alive, target);
+            let removed = simplify_plane(&mesh, &tris, grid, &mut alive, target, &mut out);
             changed |= removed > 0;
-            out.extend(bucket_out);
         }
         start = end;
     }
@@ -135,11 +134,11 @@ struct Facet {
 /// Simplifies one plane's facets: removes every vertex whose link within this plane is a single
 /// cycle — those are exactly the vertices an exporter added inside a flat region — and
 /// re-triangulates each removed star as an ear-clipped fan of the same planar polygon, so the
-/// covered surface is identical. Returns the plane's output facets (surviving originals in
-/// original order, then the new fans) and how many vertices were removed. `alive` is the
-/// mesh-wide count of living triangles and stops the work at `target`.
+/// covered surface is identical. Appends the plane's output facets (surviving originals, then the
+/// new fans) to `out` — directly, without an intermediate buffer — and returns how many vertices
+/// were removed. `alive` is the mesh-wide count of living triangles and stops the work at `target`.
 #[allow(clippy::too_many_lines, clippy::many_single_char_names)] // points a, b, c and axes u, v, n, as in the geometry
-fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, target: usize) -> (Vec<Triangle>, usize) {
+fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, target: usize, out: &mut Vec<Triangle>) -> usize {
     // A 2D basis of the plane, from its first facet (which is non-degenerate).
     let [a0, b0, c0] = mesh.triangles[tris[0] as usize];
     let n = cross(sub(b0, a0), sub(c0, a0));
@@ -173,9 +172,16 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         }
         // Bound the per-plane topology: a plane holding hundreds of thousands of disjoint facets
         // would allocate more weld map, coordinate and adjacency entries than the sandbox budget
-        // allows next to the mesh and the buckets — pass such a plane through unsimplified.
+        // allows next to the mesh and the buckets — release the partial topology first, then pass
+        // such a plane through unsimplified, straight into the outer output.
         if verts.len() > MAX_PLANE_VERTS {
-            return (tris.iter().map(|&ti| mesh.triangles[ti as usize]).collect(), 0);
+            drop(ids);
+            drop(verts);
+            drop(p2);
+            drop(local);
+            drop(passthrough);
+            out.extend(tris.iter().map(|&ti| mesh.triangles[ti as usize]));
+            return 0;
         }
     }
     // A facet that welded away a corner is kept as it is and excluded from the adjacency; its
@@ -365,7 +371,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         }
     }
 
-    let mut out: Vec<Triangle> = Vec::with_capacity(local.len() - dead.iter().filter(|d| **d).count());
+    out.reserve(local.len() - dead.iter().filter(|d| **d).count());
     for &orig in tris {
         if passthrough.contains(&orig) {
             out.push(mesh.triangles[orig as usize]);
@@ -382,7 +388,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
             mesh.triangles[facet.orig as usize]
         });
     }
-    (out, removed)
+    removed
 }
 
 #[cfg(test)]

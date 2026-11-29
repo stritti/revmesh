@@ -68,6 +68,7 @@
   "mesh.out_of_range": "triangle {triangle} has a coordinate too large for a mesh (beyond about 3.4e38)",
   "mesh.allocation": "there is not enough memory to hold the mesh triangles",
   "mesh.empty": "the file holds no triangles",
+  "mesh.design_too_large": "the mesh body would serialise to about {estimate} bytes; the design budget is {max} bytes",
   "obj.syntax": "OBJ line {line}: {reason}",
   "obj.syntax.reason.vertex_not_three": "a vertex line needs at least three coordinates",
   "obj.syntax.reason.bad_coordinate": "bad coordinate",
