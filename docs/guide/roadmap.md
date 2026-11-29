@@ -6,10 +6,9 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 
 ## Open points, prioritised
 
-1. **Converting a mesh body already in the open design** ([issue #70](https://github.com/stritti/revmesh/issues/70)):
-   the spike ([research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md))
-   showed this needs a second `command-plugin` package — a separate feature track, now that the
-   sketch work (item 5, reworkable sketches) is done.
+1. **Curved sides that are no circular arcs** (ellipses, splines) in outlines and cut-outs: still
+   mesh-only — see [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became
+   parametric (roadmap 5.2); these are the rest of the curve gap in reworkable sketches (item 5).
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 
@@ -188,11 +187,22 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       nothing is recognised (`revmesh.unrecognized`), the app's self-check fails
       (`revmesh.selfcheck`) or the mesh exceeds `MAX_RECOGNITION_TRIANGLES` (`revmesh.too_large`),
       and the loss report says which one happened) an import dialog without a mode choice
+   7. (done, **unreleased**: the second package `revmesh-convert` (`crates/revmesh-convert` +
+      `plugin/revmesh-convert`, world `command-plugin`), one `convert` command on the Model ribbon
+      that takes the selected body (`x-solidcraft-selection`); it reads the body's mesh with
+      `model.mesh` (the host's 16,384-triangle transfer budget), recognises it exactly like a file
+      import, and writes the result back into the open design in one `plugin.run` transaction —
+      `timeline.delete` of the import feature, `parameters.add` of the user parameters,
+      `timeline.add` per feature with ids renumbered past the document's
+      (`revmesh-core::convert::plan_convert`), and a volume gate within 1 % via `inspect.measure`;
+      any failure discards the whole transaction and the design stays as it was, and a body that
+      is not recognised stays a mesh with the report saying so — issue #70) converting a selected
+      mesh body in the open design
 
-Converting a mesh body that is already in the open design (not just an STL file) is tracked in
-[issue #70](https://github.com/stritti/revmesh/issues/70); the spike's findings — second package
-with the `command-plugin` world, read the body via `model.mesh`, write back via `timeline.add` /
-`timeline.delete`, selection via `x-solidcraft-selection` — are in
+Converting a mesh body that is already in the open design (not just an STL file) shipped as
+roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's
+findings — second package with the `command-plugin` world, read the body via `model.mesh`, write
+back via `timeline.add` / `timeline.delete`, selection via `x-solidcraft-selection` — are in
 [research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md).
 
 Contributions are very welcome: bug reports, STL files that import badly, recognisers, docs.

@@ -34,6 +34,10 @@ runs inside SolidCraft's WebAssembly sandbox without Python, numpy or OpenCascad
 2. In SolidCraft, open **Preferences › Plugins › Install plugin…** (also *File › Plugins…*) and pick
    the zip.
 
+A second package, `revmesh-convert-<version>.zip` (likewise with a `-de` variant), adds the
+**convert** command below — install it alongside `revmesh` to convert a mesh body in the open
+design in place.
+
 From a script, review the package first and install it with the approval hash it prints —
 SolidCraft runs plugin code only for the exact package that was reviewed:
 
@@ -82,6 +86,13 @@ part that is not recognised arrives as a mesh body, and the report says why. To 
 one of the example parts in [`examples/`](examples/) (a motor plate, a flange, a corner plate,
 …); the docs' [examples gallery](https://stritti.github.io/revmesh/guide/examples) shows each
 with the features and parameters it gets.
+
+A mesh body that is already in the open design — opened through SolidCraft's own *File › Open*, or
+a revmesh import that was not recognised — converts in place with the **revmesh-convert** package's
+**convert** command (Model ribbon tab; select the body): the body is recognised exactly like a file
+import and replaced by its parametric history in one undo step, with the volume checked against the
+mesh within 1 %. If nothing is recognised, the body stays a mesh and the report says why
+(roadmap 7.7, issue #70).
 
 ### What the import recognises
 

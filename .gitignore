@@ -1,7 +1,8 @@
 /target
 **/*.rs.bk
-# Built component; `cargo xtask component` makes it.
+# Built components; `cargo xtask component` makes them.
 /plugin/revmesh/*.wasm
+/plugin/revmesh-convert/*.wasm
 # Output of `solidcraft-cli plugin test --out`
 /plugin/out/
 .DS_Store

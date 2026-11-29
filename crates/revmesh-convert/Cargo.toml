@@ -1,0 +1,23 @@
+[package]
+name = "revmesh-convert"
+description = "SolidCraft command plugin (WebAssembly component) that converts a selected mesh body in the open design into a parametric history."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+revmesh-core.workspace = true
+serde_json.workspace = true
+wit-bindgen.workspace = true
+
+[lints]
+workspace = true

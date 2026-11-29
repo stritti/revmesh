@@ -86,16 +86,18 @@ impl Locale {
     }
 }
 
-/// Puts `locale`'s texts into a parsed `plugin.json`: the description (`manifest.description`)
-/// and each entry's option titles and descriptions (`manifest.<entry>.<option>.title` and
-/// `.description`). Texts without a message in the catalog stay as they are; option values
-/// (`enum`, `default`) are never touched, as the plugin parses them.
+/// Puts `locale`'s texts into a parsed `plugin.json`: the description (`manifest.<id>.description`,
+/// falling back to `manifest.description` for the importer package) and each entry's option titles
+/// and descriptions (`manifest.<entry>.<option>.title` and `.description`). Texts without a message
+/// in the catalog stay as they are; option values (`enum`, `default`) are never touched, as the
+/// plugin parses them.
 pub fn localize_manifest(manifest: &mut serde_json::Value, locale: Locale) {
     let translated = |id: String| {
         let text = locale.text(&id);
         (text != id).then(|| text.to_owned())
     };
-    if let Some(text) = translated("manifest.description".into()) {
+    let id = manifest.get("id").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+    if let Some(text) = translated(format!("manifest.{id}.description")).or_else(|| translated("manifest.description".into())) {
         manifest["description"] = text.into();
     }
     let Some(entries) = manifest.pointer_mut("/runtime/entries").and_then(serde_json::Value::as_array_mut) else {
@@ -120,6 +122,8 @@ pub fn localize_manifest(manifest: &mut serde_json::Value, locale: Locale) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn placeholders(text: &str) -> Vec<&str> {
@@ -166,22 +170,28 @@ mod tests {
         assert_eq!(Locale::En.decimal("2.5"), "2.5");
     }
 
-    fn plugin_json() -> serde_json::Value {
-        serde_json::from_str(include_str!("../../../plugin/revmesh/plugin.json")).expect("plugin.json parses")
+    fn plugin_json(path: &str) -> serde_json::Value {
+        let full = format!("{}/{path}", env!("CARGO_MANIFEST_DIR"));
+        serde_json::from_str(&fs::read_to_string(&full).expect("plugin.json reads")).expect("plugin.json parses")
     }
+
+    const MANIFESTS: &[&str] = &["../../plugin/revmesh/plugin.json", "../../plugin/revmesh-convert/plugin.json"];
 
     #[test]
     fn the_english_catalog_holds_the_manifest_texts() {
-        // plugin.json is the English manifest: localizing it to English changes nothing, so the
-        // catalog and the manifest cannot drift apart.
-        let mut manifest = plugin_json();
-        localize_manifest(&mut manifest, Locale::En);
-        assert_eq!(manifest, plugin_json());
+        // Each package's plugin.json is its English manifest: localizing it to English changes
+        // nothing, so the catalog and the manifests cannot drift apart.
+        for path in MANIFESTS {
+            let original = plugin_json(path);
+            let mut manifest = original.clone();
+            localize_manifest(&mut manifest, Locale::En);
+            assert_eq!(manifest, original, "{path}");
+        }
     }
 
     #[test]
     fn the_german_manifest_translates_texts_but_not_values() {
-        let mut manifest = plugin_json();
+        let mut manifest = plugin_json(MANIFESTS[0]);
         localize_manifest(&mut manifest, Locale::De);
         let properties = &manifest["runtime"]["entries"][0]["input_schema"]["properties"];
         // The import decides itself whether to recognise; the dialog only asks for the units.
@@ -195,6 +205,17 @@ mod tests {
         assert_eq!(manifest["id"], "revmesh");
         // SolidCraft refuses descriptions over 240 characters.
         assert!(manifest["description"].as_str().expect("description").chars().count() <= 240);
+
+        // The convert package's manifest gets its own description and its entry's texts.
+        let mut convert = plugin_json(MANIFESTS[1]);
+        localize_manifest(&mut convert, Locale::De);
+        assert_eq!(convert["id"], "revmesh-convert");
+        assert!(convert["description"].as_str().expect("description").starts_with("Konvertiert einen Mesh-Body"));
+        assert!(convert["description"].as_str().expect("description").chars().count() <= 240);
+        let body = &convert["runtime"]["entries"][0]["input_schema"]["properties"]["body"];
+        assert_eq!(body["title"], "Zu konvertierender Body");
+        assert_eq!(body["x-solidcraft-selection"], serde_json::json!({"version": 1, "accept": ["body"]}));
+        assert_eq!(convert["runtime"]["entries"][0]["effect"], "edit");
     }
 
     #[test]

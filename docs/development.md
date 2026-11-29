@@ -28,11 +28,12 @@ is the default and the fallback; German (`de`) is the second locale.
 
 SolidCraft shows a plugin's manifest texts as the package has them and does not tell the plugin
 the app's language, so the language is fixed per package: `cargo xtask dist` builds one zip per
-locale, localizing `plugin.json` with `revmesh_core::i18n::localize_manifest` (ids
-`manifest.description` and `manifest.<entry>.<option>.title|description`) and building the
-component with `REVMESH_LOCALE=<locale>`. `plugin/revmesh/plugin.json` stays the English source
-and must match `en.json` (a test checks it). Option values such as `mm` and `inch` are never
-translated, as the plugin parses them.
+locale, localizing each package's `plugin.json` with `revmesh_core::i18n::localize_manifest` (ids
+`manifest.<id>.description` — falling back to `manifest.description` — and
+`manifest.<entry>.<option>.title|description`) and building the component with
+`REVMESH_LOCALE=<locale>`. `plugin/revmesh/plugin.json` and `plugin/revmesh-convert/plugin.json`
+stay the English sources and must match `en.json` (a test checks both). Option values such as
+`mm` and `inch` are never translated, as the plugin parses them.
 
 To add a text, add its id to `en.json` and every other catalog; the tests fail on a message that
 is missing in a locale or whose placeholders differ from English. To add a locale, add its
@@ -81,6 +82,13 @@ writes them from a spec (`synth` tessellates the way CAD exporters do), and prin
 SolidCraft should measure after rebuilding. Each fixture in `plugin/revmesh/tests` has a
 `.json` case that `cargo xtask plugin-test` runs in SolidCraft. The OBJ/PLY fixtures are the
 STL block written in each format (`block-obj`/`block-ply`/`block-ply-bin`).
+
+The command package `plugin/revmesh-convert/tests` has command cases the same way:
+`mesh-block.json`/`mesh-tetra.json` are designs holding a mesh-imported body (regenerate with
+`cargo run -q -p revmesh-core --example mesh_body_design`), and `convert-block.json`/
+`convert-tetra.json` run the `convert` entry on the selected body and check the reply's loss
+report and the resulting model (one parametric body of 14,400 mm³ for the block; the tetrahedron
+stays a mesh with `revmesh.unrecognized`).
 
 The intentionally broken fixtures (`broken.stl`, `empty.stl`, `nan.stl`, `truncated.stl`,
 `ascii-bad.stl`, `obj-bad.obj`, `ply-bad.ply`) come from the same example's raw modes, listed in

@@ -1,16 +1,18 @@
 //! `cargo xtask <task>`: build automation that needs more than `cargo build`.
 //!
-//! - `component`: builds `revmesh-plugin` for `wasm32-unknown-unknown` and wraps the module as
-//!   a component into `plugin/revmesh/revmesh.wasm` (what `wasm-tools component new` does).
-//! - `dist`: builds one package per language and zips each (without its tests), ready for
-//!   Preferences › Plugins › Install plugin…: `target/dist/revmesh-<version>.zip` in English (the
-//!   default) and `target/dist/revmesh-<version>-<locale>.zip` for every other locale (German:
+//! - `component`: builds every plugin crate (`revmesh-plugin`, `revmesh-convert`) for
+//!   `wasm32-unknown-unknown` and wraps each module as a component into its package folder
+//!   (`plugin/revmesh/revmesh.wasm`, `plugin/revmesh-convert/revmesh_convert.wasm` — what
+//!   `wasm-tools component new` does).
+//! - `dist`: builds every package once per language and zips each (without its tests), ready for
+//!   Preferences › Plugins › Install plugin…: `target/dist/<id>-<version>.zip` in English (the
+//!   default) and `target/dist/<id>-<version>-<locale>.zip` for every other locale (German:
 //!   `-de`). Each has `plugin.json` localized from `crates/revmesh-core/locales/<locale>.json` and
 //!   a component built with `REVMESH_LOCALE=<locale>` and `REVMESH_LATEST_VERSION` (the newest
 //!   published release, betas included, for the import-time update check), as SolidCraft shows a
 //!   plugin's texts as
 //!   its package gives them and tells the plugin nothing about the app's language.
-//! - `plugin-test`: `component`, then runs `solidcraft-cli plugin test --require-cases` on the
+//! - `plugin-test`: `component`, then runs `solidcraft-cli plugin test --require-cases` on each
 //!   package. The CLI is taken from `$SOLIDCRAFT_CLI`, else from `PATH`, else from the default
 //!   Windows install (`C:\Program Files\SolidCraft`, also found from WSL).
 //! - `check`: imports every `plugin/revmesh/tests/*.{stl,obj,ply}`, and checks the rebuild against the
@@ -25,15 +27,25 @@ use std::process::{Command, ExitCode};
 
 use revmesh_core::Locale;
 
-const PLUGIN_CRATE: &str = "revmesh-plugin";
-const PACKAGE_DIR: &str = "plugin/revmesh";
+/// One shippable package: its component crate and its package folder under `plugin/`.
+struct Package {
+    crate_name: &'static str,
+    dir: &'static str,
+}
+
+/// The packages `cargo xtask dist` builds and `plugin-test` runs: the `revmesh` importer and the
+/// `revmesh-convert` command (issue #70).
+const PACKAGES: &[Package] = &[
+    Package { crate_name: "revmesh-plugin", dir: "plugin/revmesh" },
+    Package { crate_name: "revmesh-convert", dir: "plugin/revmesh-convert" },
+];
 const TARGET: &str = "wasm32-unknown-unknown";
 
 fn main() -> ExitCode {
     let task = std::env::args().nth(1).unwrap_or_default();
     let root = workspace_root();
     let result = match task.as_str() {
-        "component" => component(&root, Locale::En).map(|path| println!("component: {}", path.display())),
+        "component" => component(&root, Locale::En).map(|paths| paths.iter().for_each(|path| println!("component: {}", path.display()))),
         "dist" => dist(&root).map(|paths| paths.iter().for_each(|path| println!("package: {}", path.display()))),
         "plugin-test" => component(&root, Locale::En).and_then(|_| plugin_test(&root)),
         "check" => check(&root),
@@ -55,63 +67,76 @@ fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask lives in the workspace root").to_path_buf()
 }
 
-/// Builds the plugin module for `locale` and wraps it as a component in the package folder. The
-/// build gets `REVMESH_LATEST_VERSION` (the newest release, for the import-time update check the
-/// plugin runs; its sandbox has no network) alongside `REVMESH_LOCALE`.
-fn component(root: &Path, locale: Locale) -> Result<PathBuf, String> {
+/// Builds every package's module for `locale` in one cargo build and wraps each as a component
+/// in its package folder. The build gets `REVMESH_LATEST_VERSION` (the newest release, for the
+/// import-time update check the plugin runs; its sandbox has no network) alongside
+/// `REVMESH_LOCALE`.
+fn component(root: &Path, locale: Locale) -> Result<Vec<PathBuf>, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let mut args: Vec<&str> = vec!["build", "--release", "--locked", "--target", TARGET];
+    for package in PACKAGES {
+        args.push("-p");
+        args.push(package.crate_name);
+    }
     let status = Command::new(cargo)
         .current_dir(root)
         .env("REVMESH_LOCALE", locale.code())
         .env("REVMESH_LATEST_VERSION", latest_release(root))
-        .args(["build", "--release", "--locked", "--target", TARGET, "-p", PLUGIN_CRATE])
+        .args(&args)
         .status()
         .map_err(|e| format!("running cargo: {e}"))?;
     if !status.success() {
-        return Err(format!("cargo build -p {PLUGIN_CRATE} --target {TARGET} failed"));
+        return Err(format!("cargo build --target {TARGET} failed"));
     }
-    let module_path = root.join("target").join(TARGET).join("release").join(format!("{}.wasm", PLUGIN_CRATE.replace('-', "_")));
-    let module = fs::read(&module_path).map_err(|e| format!("{}: {e}", module_path.display()))?;
-    let component = wit_component::ComponentEncoder::default()
-        .module(&module)
-        .and_then(|encoder| encoder.validate(true).encode())
-        .map_err(|e| format!("wrapping the module as a component: {e:#}"))?;
-    let out = root.join(PACKAGE_DIR).join(module_file(root)?);
-    fs::write(&out, component).map_err(|e| format!("{}: {e}", out.display()))?;
-    Ok(out)
+    let mut components = Vec::new();
+    for package in PACKAGES {
+        let module_path = root.join("target").join(TARGET).join("release").join(format!("{}.wasm", package.crate_name.replace('-', "_")));
+        let module = fs::read(&module_path).map_err(|e| format!("{}: {e}", module_path.display()))?;
+        let component = wit_component::ComponentEncoder::default()
+            .module(&module)
+            .and_then(|encoder| encoder.validate(true).encode())
+            .map_err(|e| format!("wrapping {} as a component: {e:#}", module_path.display()))?;
+        let out = root.join(package.dir).join(module_file(root, package)?);
+        fs::write(&out, component).map_err(|e| format!("{}: {e}", out.display()))?;
+        components.push(out);
+    }
+    Ok(components)
 }
 
-/// Builds and zips one package per locale (English last, so the package folder is left holding
-/// the default component), leaving out tests and hidden files.
+/// Builds and zips every package once per locale (English last, so each package folder is left
+/// holding the default component), leaving out tests and hidden files.
 fn dist(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut packages = Vec::new();
+    let mut zips = Vec::new();
     for locale in Locale::ALL.into_iter().rev() {
         component(root, locale)?;
-        packages.push(zip_package(root, locale)?);
+        for package in PACKAGES {
+            zips.push(zip_package(root, package, locale)?);
+        }
     }
-    packages.reverse();
-    Ok(packages)
+    zips.reverse();
+    Ok(zips)
 }
 
-/// Zips `plugin.json`, localized to `locale`, the component and the package's images (the files
-/// under `icons/` that the manifest's `x-solidcraft-icon` annotations name, shown in SolidCraft's
-/// Plugins menu), leaving out tests and hidden files.
-fn zip_package(root: &Path, locale: Locale) -> Result<PathBuf, String> {
-    let mut manifest = manifest(root)?;
+/// Zips the package's `plugin.json`, localized to `locale`, its component and its images (the
+/// files under `icons/` that the manifest's `x-solidcraft-icon` annotations name, shown in
+/// SolidCraft's Plugins menu), leaving out tests and hidden files.
+fn zip_package(root: &Path, package: &Package, locale: Locale) -> Result<PathBuf, String> {
+    let mut manifest = manifest(root, package)?;
+    let id = manifest["id"].as_str().ok_or("plugin.json has no id")?.to_owned();
     let version = manifest["version"].as_str().ok_or("plugin.json has no version")?.to_owned();
-    let module = module_file(root)?;
+    let module = module_file(root, package)?;
     revmesh_core::i18n::localize_manifest(&mut manifest, locale);
     let manifest = serde_json::to_vec_pretty(&manifest).map_err(|e| format!("plugin.json: {e}"))?;
     let dist = root.join("target").join("dist");
     fs::create_dir_all(&dist).map_err(|e| format!("{}: {e}", dist.display()))?;
     let suffix = if locale == Locale::En { String::new() } else { format!("-{}", locale.code()) };
-    let out = dist.join(format!("revmesh-{version}{suffix}.zip"));
+    let out = dist.join(format!("{id}-{version}{suffix}.zip"));
     let file = fs::File::create(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let component = fs::read(root.join(PACKAGE_DIR).join(&module)).map_err(|e| format!("{module}: {e}"))?;
+    let component = fs::read(root.join(package.dir).join(&module)).map_err(|e| format!("{module}: {e}"))?;
     let mut files: Vec<(String, Vec<u8>)> = vec![("plugin.json".to_owned(), manifest), (module, component)];
-    let icons = root.join(PACKAGE_DIR).join("icons");
+    let icons = root.join(package.dir).join("icons");
     if icons.is_dir() {
         let mut entries: Vec<PathBuf> = fs::read_dir(&icons)
             .map_err(|e| format!("{}: {e}", icons.display()))?
@@ -134,16 +159,22 @@ fn zip_package(root: &Path, locale: Locale) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-/// Runs SolidCraft's own plugin test runner on the package folder.
+/// Runs SolidCraft's own plugin test runner on every package folder.
 fn plugin_test(root: &Path) -> Result<(), String> {
     note_update(root);
     let cli = cli_path();
-    let status = Command::new(&cli)
-        .current_dir(root.join("plugin"))
-        .args(["plugin", "test", "--require-cases", "revmesh"])
-        .status()
-        .map_err(|e| format!("running {cli} (set SOLIDCRAFT_CLI to its path): {e}"))?;
-    if status.success() { Ok(()) } else { Err("solidcraft-cli plugin test failed".into()) }
+    for package in PACKAGES {
+        let dir = package.dir.rsplit('/').next().unwrap_or(package.dir);
+        let status = Command::new(&cli)
+            .current_dir(root.join("plugin"))
+            .args(["plugin", "test", "--require-cases", dir])
+            .status()
+            .map_err(|e| format!("running {cli} (set SOLIDCRAFT_CLI to its path): {e}"))?;
+        if !status.success() {
+            return Err(format!("solidcraft-cli plugin test {dir} failed"));
+        }
+    }
+    Ok(())
 }
 
 /// `solidcraft-cli` from `$SOLIDCRAFT_CLI`, else from `PATH`, else from SolidCraft's default
@@ -236,7 +267,7 @@ fn driving_angles(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
 fn check(root: &Path) -> Result<(), String> {
     note_update(root);
     let cli = cli_path();
-    let tests = root.join(PACKAGE_DIR).join("tests");
+    let tests = root.join(PACKAGES[0].dir).join("tests");
     let out = root.join("target").join("check");
     fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut meshes: Vec<PathBuf> = fs::read_dir(&tests)
@@ -347,7 +378,7 @@ fn check(root: &Path) -> Result<(), String> {
 /// drives (`plugin-test`, `check`) run the locally built component, whose sandbox cannot ask for
 /// newer releases itself — here, where the network exists, the fresh check happens.
 fn note_update(root: &Path) {
-    let current = manifest(root).ok().and_then(|m| m["version"].as_str().map(str::to_owned)).unwrap_or_default();
+    let current = manifest(root, &PACKAGES[0]).ok().and_then(|m| m["version"].as_str().map(str::to_owned)).unwrap_or_default();
     let latest = latest_release(root);
     if let (Some(current), Some(latest)) = (revmesh_core::version::Version::parse(&current), revmesh_core::version::Version::parse(&latest))
         && latest > current
@@ -365,7 +396,7 @@ fn latest_release(root: &Path) -> String {
     static LATEST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     LATEST
         .get_or_init(|| {
-            let fallback = || manifest(root).ok().and_then(|m| m["version"].as_str().map(str::to_owned)).unwrap_or_default();
+            let fallback = || manifest(root, &PACKAGES[0]).ok().and_then(|m| m["version"].as_str().map(str::to_owned)).unwrap_or_default();
             let output = Command::new("gh")
                 .args([
                     "api",
@@ -400,14 +431,14 @@ fn repository(root: &Path) -> String {
         .unwrap_or(fallback)
 }
 
-fn manifest(root: &Path) -> Result<serde_json::Value, String> {
-    let path = root.join(PACKAGE_DIR).join("plugin.json");
+fn manifest(root: &Path, package: &Package) -> Result<serde_json::Value, String> {
+    let path = root.join(package.dir).join("plugin.json");
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn module_file(root: &Path) -> Result<String, String> {
-    manifest(root)?["runtime"]["module"]
+fn module_file(root: &Path, package: &Package) -> Result<String, String> {
+    manifest(root, package)?["runtime"]["module"]
         .as_str()
         .filter(|m| Path::new(m).extension().is_some_and(|e| e == "wasm") && !m.contains(['/', '\\']))
         .map(String::from)

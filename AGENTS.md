@@ -28,6 +28,11 @@ with the host and for full utilization of the plugin interface.
   licence.
 - Architecture and rules of thumb (thin plugin crate, mesh fallback, exact-or-nothing
   recognition, limits): [docs/architecture.md](docs/architecture.md).
+- Two plugin packages share this repo and the vendored WIT (`crates/revmesh-plugin/wit`):
+  `revmesh` (importer, world `importer-plugin`; `crates/revmesh-plugin` + `plugin/revmesh`) and
+  `revmesh-convert` (command, world `command-plugin`; `crates/revmesh-convert` +
+  `plugin/revmesh-convert`, issue #70). `cargo xtask component`/`dist`/`plugin-test` build, package
+  and test both; CI lints and size-checks both components.
 - Testing levels, fixtures and the mesh2cad comparison: [docs/development.md](docs/development.md).
 - The SolidCraft design JSON subset the importer writes: [docs/design-format.md](docs/design-format.md).
 
@@ -35,10 +40,10 @@ with the host and for full utilization of the plugin interface.
 
 ```sh
 cargo test                                                            # core unit tests, native
-cargo clippy -p revmesh-plugin --target wasm32-unknown-unknown -- -D warnings
-cargo xtask component                                                 # build the wasm component
-cargo xtask dist                                                      # installable zip in target/dist/
-cargo xtask plugin-test                                               # end-to-end in SolidCraft (set SOLIDCRAFT_CLI)
+cargo clippy -p revmesh-plugin -p revmesh-convert -p revmesh-core --target wasm32-unknown-unknown -- -D warnings
+cargo xtask component                                                 # build the wasm components (both packages)
+cargo xtask dist                                                      # installable zips in target/dist/
+cargo xtask plugin-test                                               # end-to-end in SolidCraft, both packages (set SOLIDCRAFT_CLI)
 cargo llvm-cov --workspace --fail-under-lines 80                      # coverage gate >= 80% lines, whole workspace (needs llvm-tools-preview + cargo-llvm-cov)
 ```
 
