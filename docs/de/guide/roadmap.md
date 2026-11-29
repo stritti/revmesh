@@ -126,7 +126,7 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       und liefert die eigentliche Drehung `Frame`, die diese Achse auf +Z bringt; wenn keine
       Hauptachse passt, läuft `recognize` die Z-Pipeline in diesem Frame und liefert
       `Recognition::Slanted { prism, frame, offset }`.
-      Nur auf Erkennungsseite: SolidCraft 0.51.2s Skizzen auf Ursprungsebenen und
+      Nur auf Erkennungsseite: SolidCraft 0.52.0s Skizzen auf Ursprungsebenen und
       translate-only-Verschiebungen können ein schräges Prisma in der gepinnten Version nicht
       platzieren, daher behält der Import das Netz und meldet, was erkannt wurde (`revmesh.slanted`);
       parametrisches Schreiben braucht Konstruktionsebenen oder einen neueren Pin)

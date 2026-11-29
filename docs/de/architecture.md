@@ -40,7 +40,7 @@ crates/
     src/import.rs      die ganze Pipeline und die Importoptionen
     tests/data/        Fixtures und Golden Designs
   revmesh-plugin/   die Komponente: craft:plugin@0.2.0, Welt importer-plugin
-    wit/plugin.wit     vendored aus SolidCraft v0.51.2
+    wit/plugin.wit     vendored aus SolidCraft v0.52.0
 plugin/revmesh/     das Paket: plugin.json, icons/ (das SVG, das SolidCraft im Plugins-Menü zeigt), die gebaute .wasm, SolidCraft-Testfälle
 xtask/                 Component-Wrapping, Packaging, Plugin-Tests
 ```
@@ -99,7 +99,8 @@ Bogenecken bleiben, samt Schleifen, Volumen und Oberfläche) und das kleinere Ne
 `revmesh.simplified` im Bericht; ein noch größeres Netz bleibt unverändert (`revmesh.too_large`).
 Die Überlegung und die abgewogenen Optionen stehen in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
-Gemessen mit SolidCraft 0.51: eine STL mit 1,5 Millionen Dreiecken
+Gemessen mit SolidCraft 0.52: eine STL mit 1,5 Millionen Dreiecken
+
 (75 MB) importiert als Netz in etwa 8 s; 2 Millionen Dreiecke überschreiten 128 MiB (vor dem Streaming
 schon 600.000).
 
