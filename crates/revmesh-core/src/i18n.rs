@@ -190,6 +190,25 @@ mod tests {
     }
 
     #[test]
+    fn each_package_points_to_the_other_within_the_hosts_limit() {
+        // SolidCraft allows only one kind of entry per plugin, so the importer and the convert
+        // command ship as two packages; each card says to install the other one too.
+        for locale in Locale::ALL {
+            for (path, other) in MANIFESTS.iter().zip(["revmesh-convert", "revmesh"]) {
+                let mut manifest = plugin_json(path);
+                localize_manifest(&mut manifest, locale);
+                let description = manifest["description"].as_str().expect("description");
+                let mentions_other = description
+                    .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+                    .any(|word| word == other || word.strip_suffix("-Importer") == Some(other));
+                assert!(mentions_other, "{path} ({locale:?}) names {other}: {description}");
+                // SolidCraft refuses descriptions over 240 characters.
+                assert!(description.chars().count() <= 240, "{path} ({locale:?})");
+            }
+        }
+    }
+
+    #[test]
     fn the_german_manifest_translates_texts_but_not_values() {
         let mut manifest = plugin_json(MANIFESTS[0]);
         localize_manifest(&mut manifest, Locale::De);

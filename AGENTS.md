@@ -33,7 +33,9 @@ with the host and for full utilization of the plugin interface.
   `revmesh` (importer, world `importer-plugin`; `crates/revmesh-plugin` + `plugin/revmesh`) and
   `revmesh-convert` (command, world `command-plugin`; `crates/revmesh-convert` +
   `plugin/revmesh-convert`, issue #70). `cargo xtask component`/`dist`/`plugin-test` build, package
-  and test both; CI lints and size-checks both components.
+  and test both; CI lints and size-checks both components. They cannot be one package: SolidCraft
+  allows one kind of entry per plugin (`validate_kind` in its `craft-plugin`), so each manifest
+  description tells users to install the other package too (tested in `revmesh-core::i18n`).
 - Testing levels, fixtures and the mesh2cad comparison: [docs/development.md](docs/development.md).
 - The SolidCraft design JSON subset the importer writes: [docs/design-format.md](docs/design-format.md).
 

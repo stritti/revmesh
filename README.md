@@ -28,22 +28,27 @@ runs inside SolidCraft's WebAssembly sandbox without Python, numpy or OpenCascad
 
 ## Install
 
-1. Download `revmesh-<version>.zip` (English) or `revmesh-<version>-de.zip` (German) from the
-   [releases](https://github.com/stritti/revmesh/releases). Both are the same plugin with the same
-   id, so install one of them: SolidCraft shows a plugin's texts as its package gives them.
+revmesh comes as two packages that belong together: **`revmesh`**, the importer that opens a mesh
+file as an editable design, and **`revmesh-convert`**, the **convert** command that turns a mesh
+body already in the open design into a parametric history. SolidCraft allows only one kind of
+entry per plugin (all importers or all commands), so they cannot be one package; install both.
+
+1. Download `revmesh-<version>.zip` and `revmesh-convert-<version>.zip` (English), or
+   `revmesh-<version>-de.zip` and `revmesh-convert-<version>-de.zip` (German), from the
+   [releases](https://github.com/stritti/revmesh/releases). The English and German zip of a
+   package are the same plugin with the same id, so take one language per package: SolidCraft
+   shows a plugin's texts as its package gives them.
 2. In SolidCraft, open **Preferences › Plugins › Install plugin…** (also *File › Plugins…*) and pick
-   the zip.
+   the first zip, then repeat for the second one.
 
-A second package, `revmesh-convert-<version>.zip` (likewise with a `-de` variant), adds the
-**convert** command below — install it alongside `revmesh` to convert a mesh body in the open
-design in place.
-
-From a script, review the package first and install it with the approval hash it prints —
+From a script, review each package first and install it with the approval hash it prints —
 SolidCraft runs plugin code only for the exact package that was reviewed:
 
 ```sh
-solidcraft-cli exec plugin.check '{"path": "revmesh-<version>.zip"}'  # prints "approval": "…"
+solidcraft-cli exec plugin.check '{"path": "revmesh-<version>.zip"}'          # prints "approval": "…"
+solidcraft-cli exec plugin.check '{"path": "revmesh-convert-<version>.zip"}'  # its own approval
 solidcraft-cli exec plugin.install '{"path": "revmesh-<version>.zip", "approval": "…", "approve": {}}'
+solidcraft-cli exec plugin.install '{"path": "revmesh-convert-<version>.zip", "approval": "…", "approve": {}}'
 ```
 
 [`examples/cli/`](examples/cli) has a runnable end-to-end example (check → install → `file.import`
