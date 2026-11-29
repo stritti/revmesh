@@ -1,0 +1,24 @@
+{
+  "entry": "convert",
+  "description": "A mesh body whose import feature also builds another body (one mesh_import, two meshes) is refused: deleting the shared feature would remove the sibling too, so the entry errors with unsupported and the design stays unchanged (block 14400 mm3 plus tetra 166.666667 mm3).",
+  "design": "mesh-shared.json",
+  "params": {
+    "body": [
+      {
+        "type": "body",
+        "name": "block-60x40x6"
+      }
+    ]
+  },
+  "expect": {
+    "error": "unsupported",
+    "message": "imported in one step together with other bodies",
+    "model": {
+      "body_count": 2,
+      "total": {
+        "volume_mm3": 14566.666667
+      }
+    },
+    "tolerance": 0.0001
+  }
+}

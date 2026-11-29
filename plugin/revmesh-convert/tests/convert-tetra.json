@@ -1,0 +1,31 @@
+{
+  "entry": "convert",
+  "description": "A mesh body nothing is recognised in (a tetrahedron) is kept as a mesh: the entry returns the loss report with revmesh.unrecognized and changes nothing.",
+  "design": "mesh-tetra.json",
+  "params": {
+    "body": [
+      {
+        "type": "body",
+        "name": "tetra"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "items": [
+          {
+            "code": "revmesh.unrecognized"
+          }
+        ]
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 166.666667
+      }
+    },
+    "tolerance": 0.0001
+  }
+}

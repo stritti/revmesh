@@ -88,7 +88,7 @@ takes, and what CI attaches to GitHub releases.
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo clippy -p revmesh-plugin --target wasm32-unknown-unknown -- -D warnings   # CI also adds -p revmesh-core
+cargo clippy -p revmesh-plugin -p revmesh-convert -p revmesh-core --target wasm32-unknown-unknown -- -D warnings
 cargo test --workspace
 cargo deny check
 cargo llvm-cov --workspace --fail-under-lines 80   # coverage gate >= 80% lines, whole workspace

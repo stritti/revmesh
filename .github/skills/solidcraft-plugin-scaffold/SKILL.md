@@ -10,7 +10,7 @@ license: MIT
 A SolidCraft plugin is a WebAssembly **component** (not a bare module) built for
 `wasm32-unknown-unknown`, packaged with a `plugin.json` manifest into a zip that users install
 via **Preferences › Plugins › Install plugin…**. This repo is the reference implementation:
-`revmesh` (`crates/revmesh-plugin` + `plugin/revmesh` + `xtask`).
+`revmesh` (`crates/revmesh-plugin` + `plugin/revmesh` + `xtask`), plus the command package `revmesh-convert` (`crates/revmesh-convert` + `plugin/revmesh-convert`, issue #70).
 
 ## Plugin-interface conformance — always check this
 
@@ -28,7 +28,7 @@ coming next. Both questions are mandatory:
    `min_host_version` is checked), entry fields valid for that version, limits under the host
    ceilings (fuel ≤ 10,000,000,000,000 approved, memory ≤ the 128 MiB ceiling unless the user
    approves more, deadline ≤ 10 min, zip ≤ 256 entries and ≤ 16 MiB per file, importer component
-   ≤ 64 MiB), and a component whose imports the declared capabilities cover. Prove it with
+   ≤ 64 MiB, command component ≤ 16 MiB), and a component whose imports the declared capabilities cover. Prove it with
    `plugin.check`, a dry-run `plugin.install` and `cargo xtask plugin-test`.
 2. **Fully utilised?** Walk the plugins.md feature list and for each feature that applies to this
    plugin either use it or record why not: capabilities beyond `formats@0.2` (`evaluate@0.2`

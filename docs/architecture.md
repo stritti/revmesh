@@ -38,11 +38,15 @@ crates/
                        their constructors)
     src/report.rs      the loss report SolidCraft shows after an import
     src/import.rs      the whole pipeline, and the import options
+    src/convert.rs     adapting a recognised design to the open document (issue #70)
     tests/data/        fixtures and golden designs
-  revmesh-plugin/   the component: craft:plugin@0.2.0, importer-plugin world
-    wit/plugin.wit     vendored from SolidCraft v0.52.0
-plugin/revmesh/     the package: plugin.json, icons/ (the SVG SolidCraft shows in its Plugins menu), the built .wasm, SolidCraft test cases
-xtask/                 component wrapping, packaging, plugin tests
+  revmesh-plugin/   the importer component: craft:plugin@0.2.0, importer-plugin world
+    wit/plugin.wit     vendored from SolidCraft v0.52.0, shared with revmesh-convert
+  revmesh-convert/  the command component: craft:plugin@0.2.0, command-plugin world — reads a
+                    selected mesh body and writes the recognised history back (issue #70)
+plugin/revmesh/          the importer package: plugin.json, icons/ (the SVG SolidCraft shows in its Plugins menu), the built .wasm, SolidCraft test cases
+plugin/revmesh-convert/  the command package, same shape (issue #70)
+xtask/                 component wrapping, packaging, plugin tests — for both packages
 ```
 
 ## Rules of thumb
@@ -127,7 +131,9 @@ memory budget above.
 1. `cargo test`: unit tests of the core with synthetic meshes, and golden designs.
 2. `cargo xtask plugin-test`: `solidcraft-cli plugin test` installs the real component in a
    scratch folder and imports each file in `plugin/revmesh/tests` through SolidCraft's
-   `file.import`, then checks bodies, features, the loss report and the measured volume.
+   `file.import`, then checks bodies, features, the loss report and the measured volume; on the
+   `revmesh-convert` package it runs each command case in `plugin/revmesh-convert/tests` through
+   `plugin.run` on the design it names and checks the reply and the resulting model.
 3. `cargo xtask check`: imports each fixture, rebuilds the design in SolidCraft
    (`solidcraft-cli eval`: a feature error fails the check) and re-exports it
    (`solidcraft-cli run --out`), then compares the rebuilt mesh with the source STL in

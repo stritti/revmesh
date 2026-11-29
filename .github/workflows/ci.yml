@@ -40,8 +40,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: clippy (native, all targets)
         run: cargo clippy --workspace --all-targets ${{ env.CARGO_LOCKED }} -- -D warnings
-      - name: clippy (wasm32, plugin)
-        run: cargo clippy -p revmesh-plugin -p revmesh-core --target wasm32-unknown-unknown ${{ env.CARGO_LOCKED }} -- -D warnings
+      - name: clippy (wasm32, plugins)
+        run: cargo clippy -p revmesh-plugin -p revmesh-convert -p revmesh-core --target wasm32-unknown-unknown ${{ env.CARGO_LOCKED }} -- -D warnings
 
   test:
     name: test (${{ matrix.os }})
@@ -67,6 +67,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo +${{ steps.msrv.outputs.version }} check -p revmesh-core ${{ env.CARGO_LOCKED }}
       - run: cargo +${{ steps.msrv.outputs.version }} check -p revmesh-plugin --target wasm32-unknown-unknown ${{ env.CARGO_LOCKED }}
+      - run: cargo +${{ steps.msrv.outputs.version }} check -p revmesh-convert --target wasm32-unknown-unknown ${{ env.CARGO_LOCKED }}
 
   docs:
     name: docs
@@ -100,9 +101,13 @@ jobs:
           echo "revmesh.wasm: $size bytes" >> "$GITHUB_STEP_SUMMARY"
           # SolidCraft refuses importer components above 64 MiB.
           test "$size" -lt 67108864
+          size=$(stat -c %s plugin/revmesh-convert/revmesh-convert.wasm)
+          echo "revmesh-convert.wasm: $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          # SolidCraft refuses command components above 16 MiB.
+          test "$size" -lt 16777216
       - uses: actions/upload-artifact@v7
         with:
-          name: revmesh-plugin
+          name: plugin-packages
           path: target/dist/*.zip
           if-no-files-found: error
 

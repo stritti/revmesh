@@ -7,11 +7,10 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
 
 ## Offene Punkte, priorisiert
 
-1. **Konvertieren eines Mesh-Bodies, der bereits in der offenen Konstruktion liegt**
-   ([Issue #70](https://github.com/stritti/revmesh/issues/70)): der Spike
-   ([research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md))
-   hat gezeigt, dass das ein zweites `command-plugin`-Paket braucht — ein eigener Feature-Track,
-   jetzt da die Skizzen-Arbeit (Punkt 5, nacharbeitbare Skizzen) erledigt ist.
+1. **Gebogene Seiten, die keine Kreisbögen sind** (Ellipsen, Splines) in Konturen und Ausschnitten:
+   weiterhin nur als Netz — siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet).
+   Kreisbogen-Seiten sind parametrisch geworden (Roadmap 5.2); das ist der Rest der Kurvenlücke
+   bei nacharbeitbaren Skizzen (Punkt 5).
 2. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
@@ -204,12 +203,27 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       fehlschlägt (`revmesh.selfcheck`) oder das Netz `MAX_RECOGNITION_TRIANGLES` überschreitet
       (`revmesh.too_large`), und der Verlustbericht sagt, welcher Fall eingetreten ist) einen
       Import-Dialog ohne Moduswahl
+   7. (erledigt, **unveröffentlicht**: das zweite Paket `revmesh-convert` (`crates/revmesh-convert` +
+      `plugin/revmesh-convert`, World `command-plugin`), ein `convert`-Befehl in der Ribbon-Gruppe
+      Model, der den ausgewählten Body nimmt (`x-solidcraft-selection`); er liest das Netz des
+      Bodys mit `model.mesh` (das 16.384-Dreiecke-Transferbudget des Hosts), erkennt es genau wie
+      ein Datei-Import und schreibt das Ergebnis in einer `plugin.run`-Transaktion in die offene
+      Konstruktion zurück — `timeline.delete` des Import-Features, `parameters.add` der
+      Benutzerparameter, `timeline.add` pro Feature mit über die des Dokuments hinaus nummerierten
+      Ids (`revmesh-core::convert::plan_convert`), wiedergegebene Schnitte und Bohrungen mit
+      `participants`, damit Sibling-Bodies unangetastet bleiben, und ein Volumen-Gate innerhalb
+      von 1 % über `inspect.measure` (`convert::volume_gate`, das Gate des Imports selbst); jeder
+      Fehler verwirft die ganze Transaktion und die Konstruktion bleibt, wie sie war, ein Body,
+      dessen Import-Feature auch andere Bodies baut, wird abgelehnt, und ein nicht erkannter Body
+      bleibt ein Netz mit entsprechendem Bericht —
+      Issue #70) einen ausgewählten Mesh-Body in der offenen Konstruktion konvertieren
 
-Ein Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt konvertieren (nicht nur eine
-STL-Datei) ist in [Issue #70](https://github.com/stritti/revmesh/issues/70) getrackt; die
-Ergebnisse des Spikes — zweites Paket mit der `command-plugin`-World, Body über `model.mesh` lesen,
-über `timeline.add`/`timeline.delete` zurückschreiben, Auswahl über `x-solidcraft-selection` —
-stehen in
+Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
+eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt
+[Issue #70](https://github.com/stritti/revmesh/issues/70)); die Ergebnisse des Spikes — zweites
+Paket mit der `command-plugin`-World, Body über `model.mesh` lesen, über
+`timeline.add`/`timeline.delete` zurückschreiben, Auswahl über `x-solidcraft-selection` — stehen
+in
 [research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md).
 
 Beiträge sind sehr willkommen: Bug-Reports, STL-Dateien, die schlecht importieren, Erkenner, Doku.

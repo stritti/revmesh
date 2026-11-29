@@ -20,6 +20,7 @@
 
 pub mod check;
 pub(crate) mod combined;
+pub mod convert;
 pub mod design;
 pub mod format;
 pub mod i18n;

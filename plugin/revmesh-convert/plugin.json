@@ -1,0 +1,63 @@
+{
+  "id": "revmesh-convert",
+  "name": "revmesh-convert",
+  "version": "0.4.2",
+  "description": "Converts a mesh body in the open design into an editable parametric history: pick a body, and it is recognised and replaced in place. Project: https://github.com/stritti/revmesh",
+  "updates": {
+    "github": "stritti/revmesh"
+  },
+  "capabilities": [
+    "commands@0.2"
+  ],
+  "runtime": {
+    "module": "revmesh-convert.wasm",
+    "commands": [
+      "document.inspect",
+      "model.body_features",
+      "model.mesh",
+      "timeline.add",
+      "timeline.delete",
+      "parameters.add",
+      "inspect.measure"
+    ],
+    "entries": [
+      {
+        "name": "convert",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Model"
+          }
+        ],
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/convert.svg",
+          "properties": {
+            "body": {
+              "type": "array",
+              "title": "Body to convert",
+              "description": "The mesh body to convert in place: it is replaced by the recognised parametric features, or kept as a mesh when nothing is recognised",
+              "minItems": 1,
+              "maxItems": 1,
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body"
+                ]
+              }
+            }
+          },
+          "required": [
+            "body"
+          ]
+        }
+      }
+    ],
+    "limits": {
+      "fuel": 100000000000,
+      "memory_mib": 128,
+      "deadline_ms": 30000
+    }
+  }
+}

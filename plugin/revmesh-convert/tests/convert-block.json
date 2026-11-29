@@ -1,0 +1,26 @@
+{
+  "entry": "convert",
+  "description": "A mesh body (the 60 x 40 x 6 block) in the open design is converted in place: the import feature is replaced by the recognised plate's parametric history, one body of 14400 mm3 remains.",
+  "design": "mesh-block.json",
+  "params": {
+    "body": [
+      {
+        "type": "body",
+        "name": "block-60x40x6"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "summary": "A 60 x 40 x 6 mm plate"
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 14400
+      }
+    }
+  }
+}
