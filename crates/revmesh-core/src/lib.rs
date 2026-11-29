@@ -23,6 +23,7 @@ pub(crate) mod combined;
 pub mod convert;
 pub mod design;
 pub mod format;
+pub mod geom2d;
 pub mod i18n;
 pub mod import;
 pub mod mesh;

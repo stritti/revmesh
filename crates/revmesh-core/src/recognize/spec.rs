@@ -680,8 +680,7 @@ impl ProfileSpec {
 /// "A 70 x 40 x 6 mm plate with a 6-sided outline, 2 holes and 3 mm rounded corners".
 /// The area a polygon encloses, either way round.
 fn polygon_area(corners: &[[f64; 2]]) -> f64 {
-    let n = corners.len();
-    ((0..n).map(|i| corners[i][0] * corners[(i + 1) % n][1] - corners[(i + 1) % n][0] * corners[i][1]).sum::<f64>() / 2.0).abs()
+    crate::geom2d::signed_area(corners).abs()
 }
 
 /// The signed area a closed polygon of `corners` (counter-clockwise: positive) with arc sides
@@ -689,7 +688,7 @@ fn polygon_area(corners: &[[f64; 2]]) -> f64 {
 /// arc, signed by the sweep — added for a convex side, subtracted for a concave one.
 fn polygon_area_arcs(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> f64 {
     let n = corners.len();
-    let mut area = (0..n).map(|i| corners[i][0] * corners[(i + 1) % n][1] - corners[(i + 1) % n][0] * corners[i][1]).sum::<f64>() / 2.0;
+    let mut area = crate::geom2d::signed_area(corners);
     for (i, arc) in arcs.iter().enumerate() {
         let Some(arc) = arc else { continue };
         let theta = arc.sweep(corners[i], corners[(i + 1) % n]);

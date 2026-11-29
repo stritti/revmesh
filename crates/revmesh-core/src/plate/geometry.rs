@@ -81,21 +81,7 @@ pub(super) fn boundary_loops(triangles: &[[P2; 3]], tol: f64) -> Result<Vec<Vec<
     Ok(loops)
 }
 
-/// The shoelace area of a closed polygon, positive when counter-clockwise.
-pub(super) fn signed_area(ring: &[P2]) -> f64 {
-    let n = ring.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (ring[i], ring[(i + 1) % n]);
-            a[0] * b[1] - b[0] * a[1]
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
-pub(super) fn distance(a: P2, b: P2) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
-}
+pub(super) use crate::geom2d::{distance, signed_area};
 
 /// A fixed-seed PRNG (SplitMix64): every sampling algorithm (RANSAC) in the plugin runs on
 /// `wasm32-unknown-unknown` with no system randomness, so results must be reproducible bit for

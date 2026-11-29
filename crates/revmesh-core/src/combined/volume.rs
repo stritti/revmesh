@@ -10,7 +10,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
-type P2 = [f64; 2];
+use crate::geom2d::P2;
 
 /// The volume of the intersection, within the box from the origin to `size`, of the outline
 /// along Z (in (x, y)), the one along X (in (y, z)) and the one along Y (in (x, z)), each a set

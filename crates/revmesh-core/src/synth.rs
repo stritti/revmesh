@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 use crate::mesh::{Mesh, Triangle, Vec3};
 use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, Wall};
 
-type P2 = [f64; 2];
+use crate::geom2d::P2;
 
 /// The plate `spec` as a closed mesh, moved by `offset`. Each hole is a polygon of `segments`
 /// corners and each rounded corner a quarter of one (at least one facet). A side boss is a

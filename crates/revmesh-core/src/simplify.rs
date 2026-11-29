@@ -16,6 +16,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque, hash_map::Entry};
 
+use crate::geom2d::turn;
 use crate::mesh::{Mesh, Triangle, Vec3, cross, dot, length, sub};
 use crate::plate::{WELD_GRID_TOL, tolerance};
 
@@ -119,11 +120,6 @@ fn compact(local: &mut Vec<Facet>, dead: &mut Vec<bool>, star_of: &mut Vec<Vec<u
     *local = new_local;
     *dead = vec![false; local.len()];
     *star_of = new_star;
-}
-
-/// The 2D cross product (signed area twice) of `a`, `b`, `c`.
-fn cross2(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
-    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
 /// One plane's facet: its corners as local vertex ids, and the mesh's triangle index
@@ -344,7 +340,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
         // in linear time only when it is convex, as a fan from one corner (a triangle fan's centre
         // with hundreds of thousands of rim facets would otherwise burn the fuel budget). All
         // work is charged to the budget, which stops the loop on pathological shapes.
-        let convex = (0..k).all(|i| cross2(p2[ring[(i + k - 1) % k] as usize], p2[ring[i] as usize], p2[ring[(i + 1) % k] as usize]) > 0.0);
+        let convex = (0..k).all(|i| turn(p2[ring[(i + k - 1) % k] as usize], p2[ring[i] as usize], p2[ring[(i + 1) % k] as usize]) > 0.0);
         if k > MAX_EAR_CLIP_STAR && !convex {
             continue; // a big non-convex link would cost O(k²): keep the vertex
         }
@@ -360,7 +356,7 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
                 let m = ring.len();
                 let ear = (0..m).find(|&i| {
                     let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
-                    if cross2(p2[a as usize], p2[b as usize], p2[c as usize]) <= 0.0 {
+                    if turn(p2[a as usize], p2[b as usize], p2[c as usize]) <= 0.0 {
                         return false; // reflex or straight corner
                     }
                     !(0..m).any(|j| {
@@ -368,9 +364,9 @@ fn simplify_plane(mesh: &Mesh, tris: &[u32], grid: f64, alive: &mut usize, targe
                         j != ja
                             && j != jb
                             && j != jc
-                            && cross2(p2[a as usize], p2[b as usize], p2[ring[j] as usize]) >= 0.0
-                            && cross2(p2[b as usize], p2[c as usize], p2[ring[j] as usize]) >= 0.0
-                            && cross2(p2[c as usize], p2[a as usize], p2[ring[j] as usize]) >= 0.0
+                            && turn(p2[a as usize], p2[b as usize], p2[ring[j] as usize]) >= 0.0
+                            && turn(p2[b as usize], p2[c as usize], p2[ring[j] as usize]) >= 0.0
+                            && turn(p2[c as usize], p2[a as usize], p2[ring[j] as usize]) >= 0.0
                     })
                 });
                 let Some(i) = ear else {

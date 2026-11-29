@@ -9,7 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-pub(crate) type P2 = [f64; 2];
+pub(crate) use crate::geom2d::P2;
+use crate::geom2d::{cross, distance as dist, dot, signed_area, sub};
 
 /// A point by its coordinates' bits, and a directed edge by its ends'.
 type Key = (u64, u64);
@@ -18,26 +19,9 @@ type EdgeKey = (Key, Key);
 /// At most this many edges are split against each other (the work grows with their square).
 const MAX_EDGES: usize = 4096;
 
-fn sub(a: P2, b: P2) -> P2 {
-    [a[0] - b[0], a[1] - b[1]]
-}
-
-fn cross(a: P2, b: P2) -> f64 {
-    a[0] * b[1] - a[1] * b[0]
-}
-
-fn dot(a: P2, b: P2) -> f64 {
-    a[0] * b[0] + a[1] * b[1]
-}
-
-fn dist(a: P2, b: P2) -> f64 {
-    sub(a, b)[0].hypot(sub(a, b)[1])
-}
-
 /// Twice the signed area of a loop: positive counter-clockwise.
 pub(crate) fn area2(ring: &[P2]) -> f64 {
-    let n = ring.len();
-    (0..n).map(|i| cross(ring[i], ring[(i + 1) % n])).sum()
+    2.0 * signed_area(ring)
 }
 
 /// How far `p` lies from the segment `a`–`b`.

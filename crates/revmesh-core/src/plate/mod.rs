@@ -167,7 +167,7 @@ pub(crate) fn tolerance(scale: f64) -> f64 {
     (scale * REL_TOLERANCE).max(MIN_TOLERANCE)
 }
 
-type P2 = [f64; 2];
+use crate::geom2d::P2;
 
 const NOT_FLAT: &str = "it is not a flat plate: some corners lie between its top and bottom faces \
                         and belong to no step, pocket or hole (not recognised yet)";
