@@ -1,6 +1,10 @@
 //! The loss report: what an import could not carry over, in the shape SolidCraft shows.
 
+use std::fmt::Display;
+
 use serde::Serialize;
+
+use crate::i18n::Locale;
 
 /// The report an importer returns to SolidCraft.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -60,9 +64,121 @@ pub struct LossItem {
     pub code: &'static str,
 }
 
+/// The kinds of loss revmesh reports. Each kind fixes its stable code (`revmesh.<kind>`), its
+/// severity and its catalog texts (`report.<kind>.title` and `.message`), so the three cannot
+/// drift apart; [`LossItem::new`] builds the item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LossKind {
+    /// Holes and rounded corners rebuilt as true circles changed the volume a little.
+    Smoothed,
+    /// The per-face surface deviation between the mesh and the recognised faces.
+    Deviation,
+    /// Nothing was recognised; the mesh is kept.
+    Unrecognized,
+    /// Recognised, but slanted in the file; the mesh is kept.
+    Slanted,
+    /// An inch file was converted to millimetres.
+    Units,
+    /// The recognised design failed the app's rebuild check; the mesh is kept.
+    SelfCheck,
+    /// Too many triangles to recognise; the mesh is kept.
+    TooLarge,
+    /// Coplanar facets were merged losslessly before recognition.
+    Simplified,
+    /// A newer revmesh release is out.
+    UpdateAvailable,
+}
+
+impl LossKind {
+    /// Every kind, for the catalog tests.
+    pub const ALL: [Self; 9] = [
+        Self::Smoothed,
+        Self::Deviation,
+        Self::Unrecognized,
+        Self::Slanted,
+        Self::Units,
+        Self::SelfCheck,
+        Self::TooLarge,
+        Self::Simplified,
+        Self::UpdateAvailable,
+    ];
+
+    /// The stable code SolidCraft sees (`revmesh.<kind>`).
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Smoothed => "revmesh.smoothed",
+            Self::Deviation => "revmesh.deviation",
+            Self::Unrecognized => "revmesh.unrecognized",
+            Self::Slanted => "revmesh.slanted",
+            Self::Units => "revmesh.units",
+            Self::SelfCheck => "revmesh.selfcheck",
+            Self::TooLarge => "revmesh.too_large",
+            Self::Simplified => "revmesh.simplified",
+            Self::UpdateAvailable => "revmesh.update_available",
+        }
+    }
+
+    /// How bad this kind of loss is: `Degraded` where the mesh is kept, else `Info`.
+    #[must_use]
+    pub fn severity(self) -> Severity {
+        match self {
+            Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge => Severity::Degraded,
+            Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable => Severity::Info,
+        }
+    }
+
+    /// The catalog prefix of its texts (`<prefix>.title`, `<prefix>.message`).
+    fn catalog(self) -> &'static str {
+        match self {
+            Self::Smoothed => "report.smoothed",
+            Self::Deviation => "report.deviation",
+            Self::Unrecognized => "report.unrecognized",
+            Self::Slanted => "report.slanted",
+            Self::Units => "report.units",
+            Self::SelfCheck => "report.selfcheck",
+            Self::TooLarge => "report.too_large",
+            Self::Simplified => "report.simplified",
+            Self::UpdateAvailable => "report.update",
+        }
+    }
+}
+
+impl LossItem {
+    /// An item of `kind` about `subject`, its title and message in `locale`'s words, the
+    /// message's `{name}` placeholders filled from `args`.
+    #[must_use]
+    pub fn new(kind: LossKind, subject: impl Into<String>, locale: Locale, args: &[(&str, &dyn Display)]) -> Self {
+        let prefix = kind.catalog();
+        Self {
+            severity: kind.severity(),
+            title: locale.text(&format!("{prefix}.title")).to_owned(),
+            subject: subject.into(),
+            message: locale.format(&format!("{prefix}.message"), args),
+            code: kind.code(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_loss_kind_has_its_catalog_texts() {
+        for kind in LossKind::ALL {
+            for locale in Locale::ALL {
+                let item = LossItem::new(kind, "part", locale, &[]);
+                // A missing message falls back to its id, so an id back means it is missing.
+                assert!(!item.title.starts_with("report."), "{kind:?}: no title in {}", locale.code());
+                assert!(!item.message.starts_with("report."), "{kind:?}: no message in {}", locale.code());
+                assert!(item.code.starts_with("revmesh."), "{kind:?}");
+            }
+        }
+        let item = LossItem::new(LossKind::TooLarge, "Body", Locale::En, &[("triangles", &5), ("max", &3)]);
+        assert_eq!((item.severity, item.code, item.subject.as_str()), (Severity::Degraded, "revmesh.too_large", "Body"));
+        assert!(item.message.contains('5') && item.message.contains('3'), "{}", item.message);
+    }
 
     #[test]
     fn report_serialises_to_the_interface_json() {
