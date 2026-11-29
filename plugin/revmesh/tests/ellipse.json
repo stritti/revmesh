@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "ellipse.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 3, "loss_report": {"summary": "A 77.09595750804323 x 54.37107076302611 x 6 mm plate with an elliptical outline"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 18849.555922}},
+    "tolerance": 1e-4
+  }
+}

@@ -1,8 +1,10 @@
-//! 2D geometry on the plate's top face: distances, areas, boundary loops and circle fits.
+//! 2D geometry on the plate's top face: distances, areas, boundary loops, circle fits and
+//! ellipse fits.
 
 use std::collections::{BTreeMap, HashMap};
 
 use super::{P2, WELD_GRID_TOL};
+use crate::recognize::EllipseSpec;
 /// The distance from `p` to the line through `a` and `b`.
 pub(super) fn line_distance(p: P2, a: P2, b: P2) -> f64 {
     let (u, w) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
@@ -221,6 +223,151 @@ pub(crate) fn ransac_circle(points: &[P2], tol: f64) -> Option<(P2, f64, Vec<usi
     let pts: Vec<P2> = inliers.iter().map(|&i| points[i]).collect();
     let (centre, r) = fit_circle(&pts).unwrap_or((centre, r));
     Some((centre, r, inliers))
+}
+
+/// The approximate distance from `p` to the ellipse `e`: the algebraic residual over the
+/// gradient's length, exact to first order — the same measure the fit minimises.
+pub(crate) fn ellipse_distance(e: &EllipseSpec, p: P2) -> f64 {
+    let (s, c) = e.angle.sin_cos();
+    let (dx, dy) = (p[0] - e.centre[0], p[1] - e.centre[1]);
+    let (x, y) = (dx * c + dy * s, -dx * s + dy * c);
+    let r = (x / e.a).powi(2) + (y / e.b).powi(2) - 1.0;
+    let gx = 2.0 * x * c / (e.a * e.a) - 2.0 * y * s / (e.b * e.b);
+    let gy = 2.0 * x * s / (e.a * e.a) + 2.0 * y * c / (e.b * e.b);
+    r.abs() / gx.hypot(gy)
+}
+
+/// The ellipse fitted to `points` (a loop all the way round one): the centroid and the
+/// covariance's eigenvectors as the start (for a loop uniform along the curve the eigenvalues
+/// are about the squared semi-axes over two), then Gauss-Newton on the algebraic residual
+/// `(x'/a)² + (y'/b)² − 1` in the ellipse's frame, over the five parameters (centre, semi-axes,
+/// angle), with a small damping on the normal equations. `Some` when every point lies within
+/// `tol` of the result, with `a >= b` and `angle` in (−π/2, π/2].
+#[allow(clippy::many_single_char_names)] // the ellipse parameters and the residual math
+#[allow(clippy::needless_range_loop)] // the 5 by 5 normal equations, accumulated row by row
+pub(crate) fn fit_ellipse(points: &[P2], tol: f64) -> Option<EllipseSpec> {
+    let n = points.len();
+    if n < 6 {
+        return None;
+    }
+    let mean = [points.iter().map(|p| p[0]).sum::<f64>() / n as f64, points.iter().map(|p| p[1]).sum::<f64>() / n as f64];
+    // The covariance's eigenvalues: the squared semi-axes over about two.
+    let (mut sxx, mut sxy, mut syy) = (0.0, 0.0, 0.0);
+    for p in points {
+        let (u, v) = (p[0] - mean[0], p[1] - mean[1]);
+        sxx += u * u;
+        sxy += u * v;
+        syy += v * v;
+    }
+    let (sxx, sxy, syy) = (sxx / n as f64, sxy / n as f64, syy / n as f64);
+    let tr = sxx + syy;
+    let disc = (tr * tr / 4.0 - (sxx * syy - sxy * sxy)).max(0.0).sqrt();
+    let (l1, l2) = (tr / 2.0 + disc, tr / 2.0 - disc);
+    if l2 <= 1e-12 * l1.max(f64::MIN_POSITIVE) {
+        return None; // collinear
+    }
+    let (a, b) = ((2.0 * l1).sqrt(), (2.0 * l2).sqrt());
+    // The eigenvector of the larger eigenvalue. Both forms [sxy, l1 - sxx] and [l1 - syy, sxy]
+    // solve the eigenproblem, but one is degenerate when sxy is (near) zero — for a vertical
+    // ellipse syy > sxx and [l1 - syy, sxy] is zero, for a horizontal one [sxy, l1 - sxx] is —
+    // so take the one with the larger magnitude (the two diagonal terms multiply to sxy², so
+    // exactly one of them is large when sxy is small).
+    let v = if (l1 - sxx).abs() >= (l1 - syy).abs() { [sxy, l1 - sxx] } else { [l1 - syy, sxy] };
+    let angle = v[1].atan2(v[0]);
+    // Gauss-Newton over [cx, cy, a, b, angle].
+    let mut p = [mean[0], mean[1], a, b, angle];
+    for _ in 0..50 {
+        let (cx, cy, a, b, th) = (p[0], p[1], p[2], p[3], p[4]);
+        if !(a > 1e-9 && b > 1e-9) {
+            return None;
+        }
+        let (s, c) = th.sin_cos();
+        let mut jtj = [[0.0_f64; 5]; 5];
+        let mut jtr = [0.0_f64; 5];
+        for q in points {
+            let (dx, dy) = (q[0] - cx, q[1] - cy);
+            let (x, y) = (dx * c + dy * s, -dx * s + dy * c);
+            let r = x * x / (a * a) + y * y / (b * b) - 1.0;
+            let row = [
+                -2.0 * x * c / (a * a) + 2.0 * y * s / (b * b),
+                -2.0 * x * s / (a * a) - 2.0 * y * c / (b * b),
+                -2.0 * x * x / (a * a * a),
+                -2.0 * y * y / (b * b * b),
+                2.0 * x * y * (1.0 / (a * a) - 1.0 / (b * b)),
+            ];
+            for i in 0..5 {
+                jtr[i] += row[i] * r;
+                for j in 0..5 {
+                    jtj[i][j] += row[i] * row[j];
+                }
+            }
+        }
+        // Levenberg damping, scaled to the normal equations' diagonal (the angle's row is
+        // degenerate for a near-circle, where the residual carries no angle information).
+        for i in 0..5 {
+            jtj[i][i] += 1e-9 * jtj[i][i].max(1.0);
+        }
+        let delta = solve5(&jtj, &jtr)?;
+        for i in 0..5 {
+            p[i] -= delta[i];
+        }
+        if delta.iter().map(|d| d.abs()).fold(0.0, f64::max) < 1e-12 {
+            break;
+        }
+    }
+    let (a, b, mut angle) = (p[2], p[3], p[4]);
+    let (a, b, flip) = if a >= b { (a, b, 0.0) } else { (b, a, std::f64::consts::FRAC_PI_2) };
+    angle = (angle + flip).rem_euclid(std::f64::consts::PI);
+    if angle > std::f64::consts::FRAC_PI_2 {
+        angle -= std::f64::consts::PI;
+    }
+    let e = EllipseSpec { centre: [p[0], p[1]], a, b, angle };
+    points.iter().all(|q| ellipse_distance(&e, *q) <= tol).then_some(e)
+}
+
+/// Whether two fitted ellipses are the same wall within `tol`: centres, semi-axes and every
+/// sampled point of `a` within `tol` of `b`. The angle is compared through the sampled points,
+/// not directly: for a near-circle the fitted angle is ill-conditioned (single-precision rims
+/// of the two faces can shift it a lot) while the wall barely moves, so an angle-times-radius
+/// bound would reject matching rims.
+pub(crate) fn same_ellipse(a: &EllipseSpec, b: &EllipseSpec, tol: f64) -> bool {
+    distance(a.centre, b.centre) <= tol
+        && (a.a - b.a).abs() <= tol
+        && (a.b - b.b).abs() <= tol
+        && (0..32).all(|i| {
+            let t = 2.0 * std::f64::consts::PI * f64::from(i) / 32.0;
+            ellipse_distance(b, a.point(t)) <= tol
+        })
+}
+
+/// Solves the 5 by 5 system `a x = b` by Gaussian elimination with partial pivoting.
+fn solve5(a: &[[f64; 5]; 5], b: &[f64; 5]) -> Option<[f64; 5]> {
+    let mut m = *a;
+    let mut y = *b;
+    for col in 0..5 {
+        let piv = (col..5).max_by(|&i, &j| m[i][col].abs().total_cmp(&m[j][col].abs()))?;
+        if m[piv][col].abs() <= f64::EPSILON * 1e-3 {
+            return None;
+        }
+        m.swap(col, piv);
+        y.swap(col, piv);
+        for row in (col + 1)..5 {
+            let f = m[row][col] / m[col][col];
+            for k in col..5 {
+                m[row][k] -= f * m[col][k];
+            }
+            y[row] -= f * y[col];
+        }
+    }
+    let mut x = [0.0_f64; 5];
+    for row in (0..5).rev() {
+        let mut s = y[row];
+        for k in (row + 1)..5 {
+            s -= m[row][k] * x[k];
+        }
+        x[row] = s / m[row][row];
+    }
+    x.iter().all(|v| v.is_finite()).then_some(x)
 }
 
 /// The least-squares circle through `points` (Kåsa's algebraic fit), as centre and radius.

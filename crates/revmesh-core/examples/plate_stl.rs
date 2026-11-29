@@ -17,6 +17,10 @@
 //!   semicircle arc side at each end;
 //! - `cutout-arc`: `plugin/revmesh/tests/cutout-arc.stl`, a 70 x 40 x 6 mm plate with a
 //!   16 x 16 cut-out whose top side is a radius-8 semicircle arc side;
+//! - `ellipse`: `plugin/revmesh/tests/ellipse.stl`, a plate whose outline is one ellipse of
+//!   semi-axes 40 x 25 mm turned 20°, 6 mm thick;
+//! - `ellipse-cutout`: `plugin/revmesh/tests/ellipse-cutout.stl`, a 70 x 40 x 6 mm plate with a
+//!   24 x 12 mm elliptical cut-out at its centre;
 //! - `mixed-radii`: `plugin/revmesh/tests/mixed-radii.stl`, a 70 x 40 x 6 mm plate with one
 //!   through hole and its four corners rounded with different radii (2, 3, 5 and 4 mm,
 //!   counter-clockwise from the origin corner);
@@ -35,6 +39,8 @@
 //! cargo run -p revmesh-core --example plate_stl -- rounded-box > plugin/revmesh/tests/rounded-box.stl
 //! cargo run -p revmesh-core --example plate_stl -- stadium > plugin/revmesh/tests/stadium.stl
 //! cargo run -p revmesh-core --example plate_stl -- cutout-arc > plugin/revmesh/tests/cutout-arc.stl
+//! cargo run -p revmesh-core --example plate_stl -- ellipse > plugin/revmesh/tests/ellipse.stl
+//! cargo run -p revmesh-core --example plate_stl -- ellipse-cutout > plugin/revmesh/tests/ellipse-cutout.stl
 //! cargo run -p revmesh-core --example plate_stl -- mixed-radii > plugin/revmesh/tests/mixed-radii.stl
 //! cargo run -p revmesh-core --example plate_stl -- side-boss > plugin/revmesh/tests/side-boss.stl
 //! cargo run -p revmesh-core --example plate_stl -- block-obj > plugin/revmesh/tests/block-60x40x6.obj
@@ -69,7 +75,7 @@
 use std::io::Write as _;
 
 use revmesh_core::mesh::{Mesh, snap_mm};
-use revmesh_core::recognize::{ArcSide, Axis, CutoutSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, Wall};
+use revmesh_core::recognize::{ArcSide, Axis, CutoutSpec, EllipseSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, Wall};
 use revmesh_core::{obj, ply, stl, synth};
 
 /// The plate in `plate-holes.stl`.
@@ -111,6 +117,8 @@ fn bracket() -> ProfileSpec {
         slots: vec![],
         outline_fillet_rs: vec![2.0; 6],
         arcs: Vec::new(),
+
+        ellipse: None,
     }
 }
 
@@ -181,6 +189,8 @@ fn stadium() -> ProfileSpec {
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     }
 }
 
@@ -200,8 +210,55 @@ fn cutout_arc() -> ProfileSpec {
             corners: vec![[10.0, 10.0], [26.0, 10.0], [26.0, 26.0], [10.0, 26.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [18.0, 26.0], r: 8.0, cw: false }), None],
             fillet_rs: Vec::new(),
+
+            ellipse: None,
         }],
         arcs: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
+    }
+}
+
+/// The plate in `ellipse.stl`: its outline is one ellipse of semi-axes 40 x 25 mm about
+/// (40, 25), its major axis turned 20° from X, 6 mm thick.
+fn ellipse() -> ProfileSpec {
+    ProfileSpec {
+        corners: vec![],
+        arcs: Vec::new(),
+        ellipse: Some(EllipseSpec { centre: [40.0, 25.0], a: 40.0, b: 25.0, angle: 20.0_f64.to_radians() }),
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![],
+        outline_fillet_rs: Vec::new(),
+    }
+}
+
+/// The plate in `ellipse-cutout.stl`: a 70 x 40 x 6 mm plate with a 24 x 12 mm elliptical
+/// cut-out about its centre.
+fn ellipse_cutout() -> ProfileSpec {
+    ProfileSpec {
+        corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
+        arcs: Vec::new(),
+        ellipse: None,
+        z: 6.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![],
+            arcs: Vec::new(),
+            fillet_rs: Vec::new(),
+            ellipse: Some(EllipseSpec { centre: [35.0, 20.0], a: 12.0, b: 6.0, angle: 0.0 }),
+        }],
         outline_fillet_rs: Vec::new(),
     }
 }
@@ -349,6 +406,8 @@ fn main() -> std::io::Result<()> {
         Some("inside-hole") => Some((inside_hole(), [0.0; 3])),
         Some("stadium") => Some((stadium(), [0.0; 3])),
         Some("cutout-arc") => Some((cutout_arc(), [0.0; 3])),
+        Some("ellipse") => Some((ellipse(), [0.0; 3])),
+        Some("ellipse-cutout") => Some((ellipse_cutout(), [0.0; 3])),
         _ => None,
     } {
         (synth::profile(&spec, 48, offset), spec.describe(), spec.volume())

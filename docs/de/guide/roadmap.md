@@ -7,10 +7,11 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
 
 ## Offene Punkte, priorisiert
 
-1. **Gebogene Seiten, die keine Kreisbögen sind** (Ellipsen, Splines) in Konturen und Ausschnitten:
-   weiterhin nur als Netz — siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet).
-   Kreisbogen-Seiten sind parametrisch geworden (Roadmap 5.2); das ist der Rest der Kurvenlücke
-   bei nacharbeitbaren Skizzen (Punkt 5).
+1. **Gebogene Seiten, die keine Kreisbögen oder ganzen Ellipsen sind** (Splines, partielle
+   Kegelschnitte) in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
+   [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet). Kreisbogen-Seiten sind
+   parametrisch geworden (Roadmap 5.2) und ganze Ellipsen ebenso (**unveröffentlicht**, Roadmap
+   5.2); das ist der Rest der Kurvenlücke bei nacharbeitbaren Skizzen (Punkt 5).
 2. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
@@ -93,8 +94,17 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       vertikalen Kanten verrundet, `cutout_<n>_fillet_r` pro Radiusgruppe) — konkave Bogen-Seiten
       (erledigt, **unveröffentlicht**: eine konkave Seite läuft im Uhrzeigersinn um ihren Kreis,
       und der gegen den Uhrzeigersinn laufende `arc` der Skizze läuft von der fernen Ecke der
-      Seite zurück zu ihrer nahen, sodass dieser Bogen die Kerbe ist) — eine Kurve, die kein
-      Kreisbogen ist, bleibt ein Netz
+      Seite zurück zu ihrer nahen, sodass dieser Bogen die Kerbe ist) — ganze Ellipsen (erledigt,
+      **unveröffentlicht**: ein Lauf ganz um eine Ellipse wird über Schwerpunkt und
+      Kovarianz-Eigenvektoren initialisiert und dann per Gauss-Newton am algebraischen Rest
+      eingepasst und als ein `EllipseSpec` ohne Ecken gelesen — in
+      `plate/geometry.rs::fit_ellipse`, erkannt in `plate/outline.rs::outline_shape`, geschrieben
+      als eine `SketchCurve::Ellipse` mit einem `Length` an der Konstruktions-Mittellinie
+      (`ellipse_a`), einem `Radius` an der Kurve (`ellipse_b`) und einem `Angle` von der
+      X-Achse der Skizze (`ellipse_angle`), als `ellipse_sketch` in
+      `crates/revmesh-core/src/design/sketch.rs`; ein Ausschnitt, der eine ganze Ellipse ist, bekommt
+      `cutout_<n>_ellipse_a`/`_b`/`_angle`) — eine Kurve, die kein Kreisbogen und keine ganze
+      Ellipse ist (ein Spline, ein partieller Kegelschnitt), bleibt ein Netz
    3. (erledigt in v0.1.0-beta.6–v0.2.0 für Taschen beliebiger geradliniger Kontur, für Stufen von der Oberseite mehrere
       Ebenen tief entlang Z, für gesenkte Bohrungen, die auf der Ebene einer Stufe öffnen — von der
       Ebene gemessen und von ihr gebohrt, eine verrundete Kante auf der Startkante der Tasche verrundet

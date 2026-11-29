@@ -48,6 +48,7 @@
   "summary.list": "{rest} and {last}",
   "summary.outline": "a {n}-sided outline",
   "summary.round_outline": "a round outline",
+  "summary.ellipse_outline": "an elliptical outline",
   "summary.hole.one": "1 hole",
   "summary.hole.other": "{n} holes",
   "summary.slot.one": "1 slot",

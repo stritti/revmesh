@@ -63,6 +63,8 @@ fn recognises_slanted_sides() {
         slots: vec![],
         arcs: Vec::new(),
         outline_fillet_rs: vec![3.0; 5],
+
+        ellipse: None,
     };
     let mesh = synth::profile(&expected, 64, [0.0; 3]);
     let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
@@ -129,6 +131,8 @@ fn recognises_an_arc_side_in_the_outline() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     for segments in [4, 32] {
         let mesh = synth::profile(&expected, segments, [0.0; 3]);
@@ -161,6 +165,8 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&shape, 16, [0.0; 3]);
     let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
@@ -183,6 +189,8 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
             Some(ArcSide { centre: [10.0, 10.0], r: 10.0, cw: false }),
         ],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     assert_eq!(profile, expected);
 }
@@ -205,7 +213,8 @@ fn chamfered_corners_make_an_eight_sided_outline() {
             bosses: vec![],
             slots: vec![],
             arcs: Vec::new(),
-            outline_fillet_rs: Vec::new()
+            outline_fillet_rs: Vec::new(),
+            ellipse: None,
         }
     );
 }
@@ -237,18 +246,50 @@ fn round_outline_is_a_circle_of_two_arc_sides() {
     }
 }
 
-/// An outline that is one long curve must be refused quickly, however finely it is faceted.
-/// The time bound is coarse on purpose: it guards against the old corner-by-corner rescan
-/// (seconds for thousands of facets), not against a slow or instrumented runner.
+/// Roadmap 5.2, open point 1: an outline that is one full ellipse is recognised as an elliptical
+/// outline — one `EllipseSpec`, no corners — not refused as a mesh, also from a single-precision
+/// file, rotated or not. The output parameters snap to 1 µm / 0.01° and the rebuilt volume
+/// matches the mesh's.
+#[test]
+fn an_elliptical_outline_is_recognised() {
+    let on = |e: &[f64; 5], t: f64| {
+        let (s, c) = e[4].sin_cos();
+        [e[0] + e[2] * t.cos() * c - e[3] * t.sin() * s, e[1] + e[2] * t.cos() * s + e[3] * t.sin() * c]
+    };
+    for e in [[40.0, 30.0, 30.0, 18.0, 0.0], [40.0, 30.0, 30.0, 18.0, 25.0_f64.to_radians()]] {
+        let ring: Vec<P2> = (0..64).map(|i| on(&e, 2.0 * PI * f64::from(i) / 64.0)).collect();
+        let mesh = synth::prism(&ring, &[], 5.0, [0.0; 3]);
+        let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+        // The spec is relative to the mesh's lowest corner (the ellipse's bounding box's).
+        for mesh in [&mesh, &reread] {
+            let (profile, offset) = found_profile(mesh);
+            assert_eq!(offset[2], 0.0, "{offset:?}");
+            assert!(profile.corners.is_empty() && profile.arc_sides().is_empty(), "no corners: {profile:?}");
+            let got = profile.ellipse.expect("an elliptical outline");
+            assert!((got.centre[0] + offset[0] - e[0]).abs() < 5e-3 && (got.centre[1] + offset[1] - e[1]).abs() < 5e-3, "{got:?}");
+            assert!((got.a - e[2]).abs() < 5e-3 && (got.b - e[3]).abs() < 5e-3, "{got:?}");
+            let d = (got.angle - e[4]).rem_euclid(PI);
+            assert!(d.min(PI - d) < 1e-4, "{got:?}");
+            let volume = PI * e[2] * e[3] * 5.0;
+            assert!((profile.volume() - volume).abs() / volume < 0.01, "volume {} vs {volume}", profile.volume());
+            assert!(profile.size()[0] <= 2.0 * e[2] + 1e-9 && profile.size()[1] <= 2.0 * e[2] + 1e-9);
+        }
+    }
+    // A full loop that is no ellipse (a squircle) stays a mesh.
+    let squircle = super::squircle([40.0, 25.0], 30.0, 18.0, 64);
+    assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("not a circular arc"));
+}
+
+/// An outline that is one long curve which is neither a circular arc nor a full ellipse (a
+/// squircle here) must be refused quickly, however finely it is faceted. The time bound is
+/// coarse on purpose: it guards against the old corner-by-corner rescan (seconds for thousands
+/// of facets), not against a slow or instrumented runner.
 #[test]
 fn long_curves_are_refused_quickly() {
     let started = std::time::Instant::now();
     for corners in [2_000, 8_000] {
-        let ellipse: Vec<P2> = (0..corners)
-            .map(|i| 2.0 * PI * f64::from(i) / f64::from(corners))
-            .map(|a| [50.0 + 50.0 * a.cos(), 25.0 + 25.0 * a.sin()])
-            .collect();
-        assert!(reason(&synth::prism(&ellipse, &[], 5.0, [0.0; 3])).contains("not a circular arc"), "{corners} corners");
+        let squircle = super::squircle([50.0, 25.0], 50.0, 25.0, corners);
+        assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("not a circular arc"), "{corners} corners");
     }
     assert!(started.elapsed().as_secs_f64() < 30.0, "took {:?}", started.elapsed());
 }
@@ -411,6 +452,8 @@ fn arc_run_starts_after_a_sharp_junction() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [60.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&expected, 16, [0.0; 3]);
     let (profile, _) = found_profile(&mesh);
@@ -439,6 +482,8 @@ fn arc_sides_meeting_at_a_sharp_corner_are_fitted_independently() {
             Some(ArcSide { centre: [25.0, 0.0], r: 25.0, cw: false }),
         ],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&expected, 32, [0.0; 3]);
     let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
@@ -465,6 +510,8 @@ fn chord_and_arc_close_a_two_corner_outline() {
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre: [cx, cy], r, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&shape, 16, [0.0; 3]);
     let (profile, offset) = found_profile(&mesh);
@@ -481,6 +528,8 @@ fn chord_and_arc_close_a_two_corner_outline() {
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     assert_eq!(profile, expected);
     assert!((profile.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", profile.volume(), mesh.volume());
@@ -502,6 +551,8 @@ fn banded_arc_walls_pass_the_wall_checks() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = banded(&synth::profile(&spec, 8, [0.0; 3]), 0.0, [30.0, 20.0]);
     let (profile, _) = found_profile(&mesh);
@@ -524,6 +575,8 @@ fn arc_radius_covers_its_snapped_chord() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0004, 40.0], r: 30.0004, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&spec, 32, [0.0; 3]);
     let (profile, _) = found_profile(&mesh);
@@ -580,6 +633,8 @@ fn a_spec_with_a_concave_arc_side_round_trips_through_a_mesh() {
         cutouts: vec![],
         arcs: vec![None, None, None, Some(ArcSide { centre: [50.0, 100.0], r: 1.0, cw: true }), None, None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&expected, 32, [0.0; 3]);
     let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
@@ -608,6 +663,8 @@ fn adjoining_short_straight_sides_are_trimmed_from_the_arc_fit() {
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 5.0], r: 30.0, cw: false }), None],
         outline_fillet_rs: Vec::new(),
+
+        ellipse: None,
     };
     let mesh = synth::profile(&expected, 16, [0.0; 3]);
     let (profile, offset) = found_profile(&mesh);
@@ -631,7 +688,8 @@ fn arc_sides_keep_the_exact_fit_and_only_the_params_snap() {
         outline.push([cx + r * t.cos(), cy + r * t.sin()]);
     }
     outline.push(b);
-    let (_, _, side_arcs) = outline_shape(&outline, 0.001).expect("an arc side");
+    let (_, _, side_arcs, ellipse) = outline_shape(&outline, 0.001).expect("an arc side");
+    assert!(ellipse.is_none());
     let arc = side_arcs.iter().flatten().next().expect("one arc side");
     assert!(distance(arc.centre, [cx, cy]) < 1e-9 && (arc.r - r).abs() < 1e-9, "the exact fit: {arc:?}");
     assert!(arc.centre[0] - 5.0 > 1e-4, "the fitted centre goes out unsnapped: {arc:?}");
@@ -656,7 +714,8 @@ fn a_round_outline_reads_as_two_corners_and_two_semicircles() {
             [12.0 + 8.0 * t.cos(), 12.0 + 8.0 * t.sin()]
         })
         .collect();
-    let (corners, fillet, side_arcs) = outline_shape(&outline, 0.001).expect("a round outline");
+    let (corners, fillet, side_arcs, ellipse) = outline_shape(&outline, 0.001).expect("a round outline");
+    assert!(ellipse.is_none());
     assert_eq!(corners.len(), 2, "{corners:?}");
     assert!(fillet.is_empty(), "{fillet:?}");
     assert_eq!(side_arcs.len(), 2);
@@ -675,7 +734,7 @@ fn a_straight_zigzag_stays_a_polygon() {
     use super::super::outline::outline_shape;
     let outline: Vec<P2> =
         vec![[0.0, 0.0], [60.0, 0.0], [60.0, 20.0], [50.0, 22.0], [40.0, 20.0], [30.0, 22.0], [20.0, 20.0], [10.0, 22.0], [0.0, 20.0]];
-    let (corners, fillet, side_arcs) = outline_shape(&outline, 0.001).expect("the zigzag stays a polygon");
+    let (corners, fillet, side_arcs, _) = outline_shape(&outline, 0.001).expect("the zigzag stays a polygon");
     assert_eq!(corners.len(), 9, "all nine corners stay: {corners:?}");
     assert!(fillet.is_empty() && side_arcs.iter().all(Option::is_none), "no arc side, no corner round");
 }
@@ -687,7 +746,7 @@ fn a_straight_zigzag_stays_a_polygon() {
 fn a_short_gently_turning_run_stays_a_polygon() {
     use super::super::outline::outline_shape;
     let outline: Vec<P2> = vec![[0.0, 0.0], [60.0, 0.0], [60.0, 20.0], [50.0, 25.0], [40.0, 28.0], [30.0, 29.0], [0.0, 20.0]];
-    let (corners, fillet, side_arcs) = outline_shape(&outline, 0.001).expect("the short run stays a polygon");
+    let (corners, fillet, side_arcs, _) = outline_shape(&outline, 0.001).expect("the short run stays a polygon");
     assert_eq!(corners.len(), 7, "all seven corners stay: {corners:?}");
     assert!(fillet.is_empty() && side_arcs.iter().all(Option::is_none), "no arc side, no corner round");
 }

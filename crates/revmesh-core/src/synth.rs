@@ -7,7 +7,7 @@
 use std::f64::consts::PI;
 
 use crate::mesh::{Mesh, Triangle, Vec3};
-use crate::recognize::{ArcSide, CutoutSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, Wall};
+use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, Wall};
 
 type P2 = [f64; 2];
 
@@ -144,7 +144,9 @@ fn plate_with_side_bosses(spec: &PlateSpec, openings: &[Vec<P2>], segments: usiz
 #[must_use]
 pub fn profile(spec: &ProfileSpec, segments: usize, offset: Vec3) -> Mesh {
     let arcs = spec.arc_sides();
-    let outline = if arcs.iter().any(Option::is_some) {
+    let outline = if let Some(e) = &spec.ellipse {
+        faceted_ellipse(e, segments * 4)
+    } else if arcs.iter().any(Option::is_some) {
         faceted_polygon(&spec.corners, arcs, segments)
     } else {
         rounded(&spec.corners, &spec.outline_fillet_rs, segments)
@@ -153,14 +155,29 @@ pub fn profile(spec: &ProfileSpec, segments: usize, offset: Vec3) -> Mesh {
 }
 
 /// The spec's openings — its holes and its cut-outs — as counter-clockwise rings, each hole a
-/// polygon of `segments` corners, each arc side faceted like [`faceted_polygon`], and each
-/// cut-out whose corners are rounded tessellated like [`rounded`].
+/// polygon of `segments` corners, each arc side faceted like [`faceted_polygon`], each elliptical
+/// cut-out like [`faceted_ellipse`], and each cut-out whose corners are rounded tessellated like
+/// [`rounded`].
 fn openings(holes: &[HoleSpec], cutouts: &[CutoutSpec], segments: usize) -> Vec<Vec<P2>> {
     let mut rings = rings(holes, segments);
     rings.extend(cutouts.iter().map(|c| {
-        if c.has_rounds() { rounded(&c.corners, &c.fillet_rs, segments) } else { faceted_polygon(&c.corners, c.arc_sides(), segments) }
+        if let Some(e) = &c.ellipse {
+            faceted_ellipse(e, segments * 4)
+        } else if c.has_rounds() {
+            rounded(&c.corners, &c.fillet_rs, segments)
+        } else {
+            faceted_polygon(&c.corners, c.arc_sides(), segments)
+        }
     }));
     rings
+}
+
+/// The ellipse `e` faceted into `segments` corners around, counter-clockwise, as a CAD exporter
+/// meshes it.
+#[must_use]
+pub fn faceted_ellipse(e: &EllipseSpec, segments: usize) -> Vec<P2> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a corner count, never negative
+    (0..segments).map(|i| e.point(2.0 * PI * i as f64 / segments as f64)).collect()
 }
 
 /// The closed polygon through `corners` (counter-clockwise) with each arc side `arcs[i]` faceted

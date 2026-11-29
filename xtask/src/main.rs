@@ -221,9 +221,9 @@ fn eval_after_param_change(cli: &str, param: &str, value: f64, unit: &str, desig
 }
 
 /// The user parameters that drive sketch sides — plain `"<n> mm"` values named `outline_*`,
-/// `cutout_*`, `pocket_*` or `arc_*` (a side's length, a cut-out's, a pocket's, an arc side's
-/// diameter); if there are none, the first driving extrude/box length
-/// (`base_*`/`extrude_*`).
+/// `cutout_*`, `pocket_*`, `arc_*` or `ellipse_*` (a side's length, a cut-out's, a pocket's, an
+/// arc side's diameter, an ellipse's semi-axis); if there are none, the first driving
+/// extrude/box length (`base_*`/`extrude_*`).
 fn driving_lengths(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
     let plain = |p: &revmesh_core::design::Param| -> Option<(String, f64)> {
         if p.model {
@@ -236,7 +236,7 @@ fn driving_lengths(design: &revmesh_core::design::Design) -> Vec<(String, f64)> 
         .params
         .iter()
         .filter_map(plain)
-        .filter(|(name, _)| ["outline_", "cutout_", "pocket_", "arc_"].iter().any(|p| name.starts_with(p)))
+        .filter(|(name, _)| ["outline_", "cutout_", "pocket_", "arc_", "ellipse_"].iter().any(|p| name.starts_with(p)))
         .collect();
     if !sides.is_empty() {
         return sides;
@@ -244,8 +244,9 @@ fn driving_lengths(design: &revmesh_core::design::Design) -> Vec<(String, f64)> 
     design.params.iter().filter_map(plain).find(|(name, _)| name.starts_with("base_") || name.starts_with("extrude_")).into_iter().collect()
 }
 
-/// The user parameters that drive sketch angles — plain `"<n> deg"` values named `outline_*` or
-/// `cutout_*` and ending in `_angle` (the longest slanted side's angle from the sketch's X axis).
+/// The user parameters that drive sketch angles — plain `"<n> deg"` values named `outline_*`,
+/// `cutout_*` or `ellipse_*` and ending in `_angle` (the longest slanted side's angle from the
+/// sketch's X axis, an elliptical outline's or cut-out's major axis's angle).
 fn driving_angles(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
     design
         .params
@@ -255,7 +256,9 @@ fn driving_angles(design: &revmesh_core::design::Design) -> Vec<(String, f64)> {
                 return None;
             }
             let value: f64 = p.expr.strip_suffix(" deg")?.parse().ok()?;
-            if (p.name.starts_with("outline_") || p.name.starts_with("cutout_")) && p.name.ends_with("_angle") {
+            if (p.name.starts_with("outline_") || p.name.starts_with("cutout_") || p.name.starts_with("ellipse_"))
+                && p.name.ends_with("_angle")
+            {
                 Some((p.name.clone(), value))
             } else {
                 None

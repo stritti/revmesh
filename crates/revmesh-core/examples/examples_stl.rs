@@ -57,6 +57,8 @@ fn profile(corners: Vec<[f64; 2]>, z: f64, holes: Vec<HoleSpec>, fillet: Option<
         slots: vec![],
         outline_fillet_rs: fillet.map_or_else(Vec::new, |r| vec![r; n]),
         arcs: Vec::new(),
+
+        ellipse: None,
     }
 }
 

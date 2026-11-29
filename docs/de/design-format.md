@@ -37,7 +37,7 @@ zu Features (Skizzen-Bemaßungen) und werden von einem Ausdruck getrieben.
 
 | `type` | Schlüsselfelder | Anmerkungen |
 |---|---|---|
-| `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Punkt 0 ist der feste Ursprung. Kurven und Bedingungen verweisen per **Index** auf Punkte und Kurven. Eine `length`-Bedingung nennt ihren Modell-Parameter in `param`. |
+| `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Punkt 0 ist der feste Ursprung. Kurven sind `line`, `arc` und `ellipse`; Bedingungen umfassen `length`, `diameter`, `radius`, `angle` und den Rest. Kurven und Bedingungen verweisen per **Index** auf Punkte und Kurven. Eine `length`-/`diameter`-/`radius`-Bedingung nennt ihren Modell-Parameter in `param`. |
 | `extrude` | `sketch` (Feature-ID), `profiles: {"type":"all"}`, `extent: {distance, convention:"total_distance", direction:"positive"}`, `operation: "new_body"` | `body_names` listet den Body auf, den es erzeugt. Ein Schnitt durch alles in beide Richtungen von seiner Skizze: `extent: {distance: "0", convention: "total_distance", direction: "symmetric", through_all: true}`, `operation: "cut"`. |
 | `hole` | `position` (Zahlen), `at` (drei Ausdrücke), `direction`, `diameter`, `depth` (einer Sacklochbohrung, von der Fläche; durch alles ohne), `hole: {"type":"simple"}` oder `{"type":"counterbore", cb_diameter, cb_depth}` oder `{"type":"countersink", cs_diameter, cs_angle}` | `at` folgt Parametern; `position` ist die Wahl, von der SolidCraft startet. Eine Bohrung, deren Senkung oder Kegelsenkung auf der Unterseite sitzt, startet dort mit `direction: [0, 0, 1]`. Eine gesenkte Bohrung, die auf der Ebene einer Stufe öffnet (ein Taschenboden nach oben), wird von dieser Ebene gebohrt: Der Achsen-Ausdruck von `at` ist die Fläche der Ebene `<top> - pocket_<n>_depth`, und eine verrundete Kante dort wird an der Startkante der Tasche verrundet (`F<Pocket<n>>:start\|F<hole>:bore:side:0`), geschrieben nach dieser Tasche. `cs_angle` ist der volle Kegelwinkel; ein Parameter in Grad treibt ihn. |
 | `fillet` | `edge_names`, `edges` (ein Punkt pro Kante), `radius` | Siehe unten. |
@@ -160,8 +160,9 @@ dann an seinen vertikalen Kanten verrundet: `Cutout<n>Fillet<g>` nach dem Schnit
 Radiusgruppe, mit `F<cut>:side:l<i>|F<cut>:side:l<i+1>` pro Ecke, Radius `cutout_<n>_fillet_r` (oder
 `cutout_<n>_fillet_r_<g>` pro Gruppe). Eine konkave Bogen-Seite ist eine `arc`-Kurve, die von der
 fernen Ecke der Seite zurück zu ihrer nahen läuft (die `arc`s der Skizze laufen gegen den
-Uhrzeigersinn, also ist diese Sequenz die Kerbe); eine Kurve, die kein Kreisbogen ist, bleibt ein
-Netz.
+Uhrzeigersinn, also ist diese Sequenz die Kerbe); ein Ausschnitt, der eine ganze Ellipse ist, wird als eine
+`ellipse`-Kurve gezeichnet (siehe Ellipsen-Skizzen unten), bemaßt mit `cutout_<n>_ellipse_a`/`_b`/`_angle`;
+eine Kurve, die kein Kreisbogen und keine ganze Ellipse ist, bleibt ein Netz.
 
 ## Zapfen
 
@@ -257,6 +258,19 @@ Bogen-Mittelpunkten, mit ihrem Mittelpunkt `p5`. Ihre Bedingungen:
 
 Die `counters` der Skizze enthalten dann `"a": 2` und `"j": 1`.
 
+## Ellipsen-Skizzen
+
+Eine elliptische Kontur (oder ein elliptischer Ausschnitt) wird gezeichnet, wie SolidCrafts Ellipsen-Werkzeug
+es zeichnet: die Ellipsen-Kurve `e1` (`{"type": "ellipse", "c", "m", "r"}`, um den Mittelpunkt `c` durch den
+Endpunkt der Hauptachse `m` mit Nebenradius `r`), die Konstruktionslinie `l1` vom Mittelpunkt zum Hauptachsen-Ende
+und die X-Achse der Skizze als Konstruktionslinie `l2` eingebunden (wie `l4` eines Langlochs). Ihre Bedingungen:
+
+- `length` (`l`) von `l1`, getrieben vom Modell-Parameter hinter `ellipse_a` (bzw. `cutout_<n>_ellipse_a`) — die große Halbachse
+- `radius` (`c`) von `e1`, getrieben vom Modell-Parameter hinter `ellipse_b` (bzw. `cutout_<n>_ellipse_b`) — die kleine Halbachse
+- `angle` (`a`, `b`: Kurven-Indizes, `value` in Radiant, sein Modell-Parameter in Grad) zwischen `l2` und `l1`, getrieben von `ellipse_angle` (bzw. `cutout_<n>_ellipse_angle`)
+
+Die `counters` der Skizze enthalten dann `"e": 1` und `"j": 1`.
+
 `slots.stl` (exportiert von SolidCraft: eine 80 x 50 x 8 Platte mit einem 20 x 6 Langloch entlang X, einem
 15 x 8 entlang Y, einem 16 x 5 bei 30 Grad und einer Ø5-Bohrung) importiert auf 28.497.522 mm³, das Volumen,
 das SolidCraft für das exportierte Teil gemessen hat. Alle Langloch-Größen ändern, zwei davon verschieben, eines
@@ -314,6 +328,10 @@ von ihrer Ecke zur nächsten, und ihre `arc`-Kurve wird mit vertauschten Endpunk
 den Uhrzeigersinn laufende Bogen von `a` nach `b` die Kerbe ist. Das L-Winkelstück aus `plugin/revmesh/tests/l-bracket.stl`
 importiert in `solidcraft-cli 0.52.0` auf 6.118.29 mm³, wie gerechnet; `outline_fillet_r = 4`, `hole_1_d = 8`,
 `hole_2_x = 50` und `base_z = 8` bauen jede Feature fehlerfrei auf 9.461.81 mm³ neu, ebenfalls wie gerechnet.
+Eine elliptische Kontur ist eine `ellipse`-Kurve wie in Ellipsen-Skizzen, ohne Seiten zu bemaßen: `ellipse_a`,
+`ellipse_b` und `ellipse_angle` sind die gesamten Parameter der Kontur. `plugin/revmesh/tests/ellipse.stl`
+(Halbachsen 40 x 25 mm um 20° gedreht, 6 mm dick) importiert in `solidcraft-cli 0.52.0` auf 18.849.556 mm³, und
+`ellipse_a = 50`, `ellipse_b = 30` und `ellipse_angle = 45` bauten jede Feature fehlerfrei neu.
 
 Da revmesh ein Teil dort lässt, wo es in der Datei ist, bleiben Skizze und Extrusion am Ursprung und ein
 `move`-Feature direkt nach der Extrusion bringt den Body dorthin: bei einer rechteckigen Platte um

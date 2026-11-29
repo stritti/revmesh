@@ -610,6 +610,8 @@ mod tests {
             cutouts: vec![],
             arcs: Vec::new(),
             outline_fillet_rs: Vec::new(),
+
+            ellipse: None,
         };
         assert_eq!(profile.describe_in(Locale::De), "Eine 60 x 40 x 5 mm Platte mit einer 4-eckigen Kontur");
         assert_eq!(profile.describe(), "A 60 x 40 x 5 mm plate with a 4-sided outline");
@@ -921,6 +923,8 @@ mod tests {
             slots: vec![],
             arcs: Vec::new(),
             outline_fillet_rs: Vec::new(),
+
+            ellipse: None,
         };
         let bytes = stl::write_binary(&crate::synth::profile(&spec, 32, [20.0, 10.0, 3.0]));
         let result = import(&bytes, "l.stl", &ImportOptions::default()).expect("imports");
