@@ -66,18 +66,24 @@ Grund im Bericht.
 
 ## Teilweise erkannte Teile {#partly-recognised-parts}
 
-Wird ein Teil nur wegen Durchbrüchen abgelehnt, die noch kein Erkenner kennt (eine Bohrung, die
-sich ganz durch verjüngt, eine Kegelsenkung durch die ganze Platte), behält der Import es nicht als
-Ganzes als Netz (Roadmap 8.2). Er verschließt diese Durchbrüche, erkennt das verschlossene Teil wie
-üblich und schneidet jeden Durchbruch aus den Facetten des Netzes selbst wieder heraus:
-`Unrecognised<n>Mesh` (der Durchbruch als Netz-Body), `Unrecognised<n>Solid` (mit SolidCrafts
-Netzkonvertierung in einen Volumenkörper umgewandelt) und `Unrecognised<n>` (aus dem Teil
-geschnitten). Das Ergebnis entspricht dem Netz exakt und besteht weiterhin das 1-%-Volumen-Gate; der
-Bericht nennt, welche Durchbrüche ausgeschnitten wurden und warum (Code `revmesh.partial`). Der Rest
-des Teils ist wie gewohnt parametrisch, diese Schnitte aber nicht: Sie bleiben, wo sie in der Datei
-liegen, wenn sich die Parameter des Teils ändern. Durchbrüche mit senkrechten Wänden werden nur
-verschlossen, wenn das Teil auch mit den anderen verschlossen abgelehnt wird. Der Convert-Befehl
-behält solche Teile vorerst als Netz.
+Wird ein Teil nur wegen Merkmalen abgelehnt, die noch kein Erkenner kennt — ein Durchbruch durch
+das ganze Teil (eine Bohrung, die sich ganz durch verjüngt, eine Kegelsenkung durch die ganze
+Platte) oder eine Verrundung entlang seiner Oberkante — behält der Import es nicht als Ganzes als
+Netz (Roadmap 8.2). Er verschließt diese Merkmale, erkennt das verschlossene Teil wie üblich und
+schneidet jedes Merkmal aus den Facetten des Netzes selbst wieder heraus: `Unrecognised<n>Mesh` (das
+Merkmal als Netz-Body), `Unrecognised<n>Solid` (mit SolidCrafts Netzkonvertierung in einen
+Volumenkörper umgewandelt) und `Unrecognised<n>` (aus dem Teil geschnitten). Ein Durchbruch ist
+ein Lauf von Seitenfacetten, der eine Lochschleife in der Oberseite mit einer in der Unterseite
+verbindet; sein Stopfen sind seine Wände nach innen gekehrt und an beiden Seiten flach abgedeckt.
+Eine Verrundung oder Fase an der Oberkante ist der äußere Wandlauf, dessen obere und untere
+Begrenzungsschleifen sich unterscheiden; sein Stopfen sind die Facetten des Bandes oberhalb der
+Knicklinie nach innen gekehrt, geschlossen durch den senkrechten Streifen von der Knicklinie bis
+zur Oberseite und den Ring oben. Das Ergebnis entspricht dem Netz und besteht weiterhin das
+1-%-Volumen-Gate; der Bericht nennt, welche Merkmale ausgeschnitten wurden und warum (Code
+`revmesh.partial`). Der Rest des Teils ist wie gewohnt parametrisch, diese Schnitte aber nicht: Sie
+bleiben, wo sie in der Datei liegen, wenn sich die Parameter des Teils ändern. Durchbrüche mit
+senkrechten Wänden werden nur verschlossen, wenn das Teil auch mit den anderen verschlossen
+abgelehnt wird. Der Convert-Befehl behält solche Teile vorerst als Netz.
 
 ## Noch nicht erkannt {#not-recognised-yet}
 

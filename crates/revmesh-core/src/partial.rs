@@ -1,15 +1,21 @@
-//! Partial recognition (roadmap 8.2): a part the recognisers refuse because of one opening they
-//! do not know yet — a tapered hole, a countersink running right through — is not kept whole as a
-//! mesh. The opening is plugged in a copy of the mesh, the plugged part is recognised as usual,
-//! and the opening comes back as a cut of its own facets: a `mesh_import` of the plug, turned into
-//! a solid (`mesh_convert`) and cut from the recognised body (`combine`).
+//! Partial recognition (roadmap 8.2): a part the recognisers refuse because of one feature they
+//! do not know yet — a tapered hole, a countersink running right through, a round along the top
+//! edge — is not kept whole as a mesh. The feature is plugged in a copy of the mesh, the plugged
+//! part is recognised as usual, and the feature comes back as a cut of its own facets: a
+//! `mesh_import` of the plug, turned into a solid (`mesh_convert`) and cut from the recognised
+//! body (`combine`).
 //!
 //! An opening here is a run of wall facets joining one hole loop in the top face (along Z) to one
-//! in the bottom face, touching nothing else. The plug is exactly the opening's volume — its walls
-//! turned inside out and capped flat at both faces — so the part is still exact: the recognised
-//! volume less the plugs' must match the mesh within [`crate::check::MAX_VOLUME_ERROR`]. The cuts
-//! are not parametric: they stay where they are in the file when the part's parameters change,
-//! and the import report says so.
+//! in the bottom face, touching nothing else. Its plug is exactly the opening's volume — its walls
+//! turned inside out and capped flat at both faces. A cap is the outer wall run whose top and
+//! bottom border loops differ (a round or chamfer along the top edge, the flat mending plate):
+//! its plug is the volume between the ideal prism (the bottom loop extruded to the top face's z)
+//! and the actual band — the band's facets turned inside out, a vertical strip from the crease
+//! loop up to the top face, and the annulus at the top between the crease's loop and the top
+//! face's border. Either way the part is still exact: the recognised volume less the plugs' must
+//! match the mesh within [`crate::check::MAX_VOLUME_ERROR`]. The cuts are not parametric: they
+//! stay where they are in the file when the part's parameters change, and the import report says
+//! so.
 
 use std::collections::HashMap;
 
@@ -37,10 +43,11 @@ pub struct Partial {
     pub plugged: Mesh,
 }
 
-/// Recognises `mesh` with its unknown openings plugged: first only the openings whose walls are
-/// not square to the faces (the ones a prism recogniser cannot read), then every opening. `None`
-/// when the mesh has no opening, plugging does not make it recognisable, or the result would be
-/// slanted (kept as a mesh anyway), and for meshes above `MAX_ROTATED_TRIANGLES`.
+/// Recognises `mesh` with its unknown features plugged: first the cap (a round along the top
+/// edge) with only the openings whose walls are not square to the faces (the ones a prism
+/// recogniser cannot read), then the cap with every opening, then the openings alone. `None`
+/// when the mesh has no such feature, plugging does not make it recognisable, or the result would
+/// be slanted (kept as a mesh anyway), and for meshes above `MAX_ROTATED_TRIANGLES`.
 #[must_use]
 pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
     // Each try recognises the whole part once more; above the rotated-axis ceiling that would
@@ -51,11 +58,19 @@ pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
     let found = openings(mesh)?;
     let slanted: Vec<usize> = (0..found.openings.len()).filter(|&i| !found.openings[i].square).collect();
     let all: Vec<usize> = (0..found.openings.len()).collect();
-    for chosen in [slanted, all] {
-        if chosen.is_empty() || chosen.len() > MAX_PLUGS {
+    let mut tries: Vec<(bool, Vec<usize>)> = Vec::new();
+    if found.cap.is_some() {
+        tries.push((true, slanted.clone()));
+        tries.push((true, all.clone()));
+    }
+    tries.push((false, slanted));
+    tries.push((false, all));
+    for (with_cap, chosen) in tries {
+        let n_plugs = chosen.len() + usize::from(with_cap);
+        if (chosen.is_empty() && !with_cap) || n_plugs > MAX_PLUGS {
             continue;
         }
-        let Some((plugged, plugs)) = found.plug(mesh, &chosen) else { continue };
+        let Some((plugged, plugs)) = found.plug(mesh, &chosen, with_cap) else { continue };
         match recognize(&plugged) {
             Recognition::Unrecognized { .. } | Recognition::Slanted { .. } => {}
             recognition => return Some(Partial { recognition, plugs, plugged }),
@@ -75,11 +90,29 @@ struct Opening {
     square: bool,
 }
 
-/// The openings found in a mesh, with the welded vertices their loops refer to.
+/// The openings found in a mesh, with the welded vertices their loops refer to, and the cap (the
+/// outer wall run whose top and bottom border loops differ), when there is one.
 #[derive(Debug)]
+#[allow(clippy::struct_field_names)] // the struct is the openings found in one mesh
 struct Openings {
     points: Vec<Vec3>,
     openings: Vec<Opening>,
+    cap: Option<Cap>,
+}
+
+/// A cap feature: the outer wall run whose top and bottom border loops differ — a round or chamfer
+/// along the part's top edge (the flat mending plate) — with the crease loop where its vertical
+/// wall meets the band above.
+#[derive(Debug)]
+struct Cap {
+    /// The run's facets above the crease (the rounded or chamfered band).
+    band: Vec<usize>,
+    /// The crease loop (welded vertex ids), as the vertical facets run it.
+    crease: Vec<u32>,
+    /// The crease's z.
+    z: f64,
+    /// The run's top border loop (the top face's outer border), at the top face's z.
+    top: Vec<u32>,
 }
 
 /// Which face of the part along Z a facet lies in.
@@ -98,6 +131,7 @@ fn normal(t: &Triangle) -> Vec3 {
 
 /// The through-openings of `mesh` along Z (see the module docs), or `None` when it has none.
 #[allow(clippy::cast_possible_truncation)] // welded vertex ids and facet indices fit in u32
+#[allow(clippy::too_many_lines)] // the weld, the side split, the runs and the border loops
 fn openings(mesh: &Mesh) -> Option<Openings> {
     let bounds = mesh.bounds()?;
     let scale = bounds.size().into_iter().fold(0.0, f64::max);
@@ -168,6 +202,7 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
     }
     let xy = |v: u32| -> P2 { [points[v as usize][0], points[v as usize][1]] };
     let mut openings = Vec::new();
+    let mut cap = None;
     for run in runs {
         // The run's border: each of its edges whose other facet is a face's, as that facet runs it.
         let mut top: HashMap<u32, u32> = HashMap::new();
@@ -192,13 +227,77 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         // A hole in the top face runs clockwise seen from +Z (the face's outer border runs
         // counter-clockwise); the bottom face's facets face -Z, so its hole runs counter-clockwise.
         let area = |l: &[u32]| signed_area(&l.iter().map(|&v| xy(v)).collect::<Vec<_>>());
-        if area(&top) >= 0.0 || area(&bottom) <= 0.0 {
-            continue; // the part's outer walls, not an opening
+        let (ta, ba) = (area(&top), area(&bottom));
+        if ta > 0.0 && ba < 0.0 {
+            // The part's outer walls: when the two border loops differ, the top edge carries a
+            // feature the prism recogniser refuses (a round or chamfer all round) — a cap.
+            if !same_loop(&top, &bottom, &xy, tol) {
+                cap = find_cap(&run, &top, mesh, &tris, &by_edge, &run_of, &points, tol);
+            }
+            continue;
+        }
+        if ta >= 0.0 || ba <= 0.0 {
+            continue; // not an opening
         }
         let square = run.iter().all(|&i| normal(&mesh.triangles[i])[2].abs() <= 1e-9);
         openings.push(Opening { walls: run, top, bottom, square });
     }
-    if openings.is_empty() { None } else { Some(Openings { points, openings }) }
+    if openings.is_empty() && cap.is_none() { None } else { Some(Openings { points, openings, cap }) }
+}
+
+/// Whether the two loops are the same in xy (within `tol`) — a plain prism's outer walls border on
+/// one and the same loop at both faces, a capped part's do not.
+fn same_loop(a: &[u32], b: &[u32], xy: &impl Fn(u32) -> P2, tol: f64) -> bool {
+    a.len() == b.len() && a.iter().all(|&v| b.iter().any(|&w| (xy(v)[0] - xy(w)[0]).abs() <= tol && (xy(v)[1] - xy(w)[1]).abs() <= tol))
+}
+
+/// The cap feature of the outer wall `run` (top border loop `top`): the crease loop where its
+/// vertical facets meet the non-vertical band above, when there is exactly one such loop at one z
+/// and every facet above it is non-vertical. `None` otherwise (a plain prism, a draft, a step —
+/// those stay whole-mesh).
+#[allow(clippy::too_many_arguments)] // one wall run's context: facets, edges, runs, points
+fn find_cap(
+    run: &[usize],
+    top: &[u32],
+    mesh: &Mesh,
+    tris: &[[u32; 3]],
+    by_edge: &HashMap<(u32, u32), usize>,
+    run_of: &[usize],
+    points: &[Vec3],
+    tol: f64,
+) -> Option<Cap> {
+    let vertical = |i: usize| normal(&mesh.triangles[i])[2].abs() <= 1e-9;
+    let mut crease_map: HashMap<u32, u32> = HashMap::new();
+    for &i in run {
+        let t = tris[i];
+        for e in 0..3 {
+            let (a, b) = (t[e], t[(e + 1) % 3]);
+            if let Some(&j) = by_edge.get(&(b, a))
+                && run_of[j] == run_of[i]
+                && vertical(i)
+                && !vertical(j)
+            {
+                crease_map.insert(a, b);
+            }
+        }
+    }
+    let crease = single_loop(&crease_map)?;
+    if crease.len() < 3 {
+        return None;
+    }
+    let z = crease.iter().map(|&v| points[v as usize][2]).sum::<f64>() / crease.len() as f64;
+    if !crease.iter().all(|&v| (points[v as usize][2] - z).abs() <= tol) {
+        return None;
+    }
+    let band: Vec<usize> = run.iter().copied().filter(|&i| mesh.triangles[i].iter().any(|p| p[2] > z + tol)).collect();
+    if band.is_empty() {
+        return None;
+    }
+    let in_band: std::collections::HashSet<usize> = band.iter().copied().collect();
+    if !run.iter().all(|&i| in_band.contains(&i) || vertical(i)) || !band.iter().all(|&i| !vertical(i)) {
+        return None;
+    }
+    Some(Cap { band, crease, z, top: top.to_vec() })
 }
 
 /// The one loop the directed edges `next` (from → to) close into, or `None` when they make
@@ -221,9 +320,11 @@ fn single_loop(next: &HashMap<u32, u32>) -> Option<Vec<u32>> {
 }
 
 impl Openings {
-    /// `mesh` with the openings `chosen` plugged, and one closed plug per opening: its walls
-    /// turned inside out and capped at both faces. `None` when a loop cannot be capped.
-    fn plug(&self, mesh: &Mesh, chosen: &[usize]) -> Option<(Mesh, Vec<Mesh>)> {
+    /// `mesh` with the openings `chosen` (and the cap, when `with_cap`) plugged, and one closed
+    /// plug per feature: an opening's walls turned inside out and capped at both faces, the cap's
+    /// band turned inside out with the strip and annulus that close it. `None` when a loop cannot
+    /// be capped.
+    fn plug(&self, mesh: &Mesh, chosen: &[usize], with_cap: bool) -> Option<(Mesh, Vec<Mesh>)> {
         let mut dropped = vec![false; mesh.triangles.len()];
         let mut caps: Vec<Triangle> = Vec::new();
         let mut plugs = Vec::new();
@@ -252,9 +353,78 @@ impl Openings {
             caps.extend(bottom);
             plugs.push(Mesh::new(plug));
         }
+        if with_cap {
+            let cap = self.cap.as_ref()?;
+            let (plug, cap_caps) = self.plug_cap(mesh, cap)?;
+            for &b in &cap.band {
+                dropped[b] = true;
+            }
+            caps.extend(cap_caps);
+            plugs.push(Mesh::new(plug));
+        }
         let mut triangles: Vec<Triangle> = mesh.triangles.iter().zip(&dropped).filter(|(_, d)| !**d).map(|(t, _)| *t).collect();
         triangles.extend(caps);
         Some((Mesh::new(triangles), plugs))
+    }
+
+    /// The cap plug and the caps the plugged mesh needs for it: the volume between the ideal prism
+    /// (the bottom loop extruded to the top face's z) and the actual band — the band's facets turned
+    /// inside out, a vertical strip from the crease loop up to the top face's z, and the annulus at
+    /// the top between the crease's loop and the top face's border. The strip and annulus close the
+    /// plugged mesh's wall and top in the same orientation. `None` when the annulus cannot be
+    /// triangulated or the plug is not closed and outward-facing.
+    fn plug_cap(&self, mesh: &Mesh, cap: &Cap) -> Option<(Vec<Triangle>, Vec<Triangle>)> {
+        let h = self.points[cap.top[0] as usize][2];
+        let at = |v: u32| self.points[v as usize];
+        // The band, turned inside out: the plug's boundary there points into the part.
+        let mut plug: Vec<Triangle> = cap
+            .band
+            .iter()
+            .map(|&w| {
+                let [a, b, c] = mesh.triangles[w];
+                [a, c, b]
+            })
+            .collect();
+        // The strip from the crease loop (at cap.z) up to the same loop at the top face's z, each
+        // quad's normal pointing away from the loop's centroid.
+        let n = cap.crease.len();
+        let centroid =
+            [cap.crease.iter().map(|&v| at(v)[0]).sum::<f64>() / n as f64, cap.crease.iter().map(|&v| at(v)[1]).sum::<f64>() / n as f64];
+        let mut strip: Vec<Triangle> = Vec::with_capacity(2 * n);
+        for k in 0..n {
+            let (a, b) = (cap.crease[k], cap.crease[(k + 1) % n]);
+            let (pa, pb) = (at(a), at(b));
+            let (a0, b0) = ([pa[0], pa[1], cap.z], [pb[0], pb[1], cap.z]);
+            let (a1, b1) = ([pa[0], pa[1], h], [pb[0], pb[1], h]);
+            let mut quad = vec![[a0, b0, b1], [a0, b1, a1]];
+            let nrm = crate::mesh::cross(crate::mesh::sub(quad[0][1], quad[0][0]), crate::mesh::sub(quad[0][2], quad[0][0]));
+            let mid = [pa[0].midpoint(pb[0]) - centroid[0], pa[1].midpoint(pb[1]) - centroid[1]];
+            if nrm[0] * mid[0] + nrm[1] * mid[1] < 0.0 {
+                quad = quad.iter().map(|t| [t[0], t[2], t[1]]).collect();
+            }
+            strip.extend(quad);
+        }
+        // The annulus at the top face's z between the crease's loop (outer) and the top border.
+        let ann = annulus(&self.points, &cap.crease, &cap.top, h)?;
+        plug.extend(strip.iter().copied());
+        plug.extend(ann.iter().copied());
+        let closed = {
+            let mut edges: HashMap<([u64; 3], [u64; 3]), i32> = HashMap::new();
+            for t in &plug {
+                for k in 0..3 {
+                    let (a, b) = (t[k].map(f64::to_bits), t[(k + 1) % 3].map(f64::to_bits));
+                    *edges.entry(if a < b { (a, b) } else { (b, a) }).or_default() += if a < b { 1 } else { -1 };
+                }
+            }
+            edges.values().all(|&n| n == 0)
+        };
+        if !closed {
+            return None;
+        }
+        if Mesh::new(plug.clone()).volume() < 0.0 {
+            plug = plug.iter().map(|t| [t[0], t[2], t[1]]).collect();
+        }
+        Some((plug, strip.into_iter().chain(ann).collect()))
     }
 
     /// The counter-clockwise ring `ring` (seen from +Z, welded vertex ids) cut into triangles by
@@ -314,6 +484,56 @@ fn in_triangle(q: P2, a: P2, b: P2, c: P2, eps: f64) -> bool {
     cross(sub(b, a), sub(q, a)) >= -eps && cross(sub(c, b), sub(q, b)) >= -eps && cross(sub(a, c), sub(q, c)) >= -eps
 }
 
+/// The planar annulus at height `z` between the outer loop `outer` and the inner loop `inner`
+/// (welded vertex ids, both star-shaped about their centroid): triangulated by walking both loops
+/// by angle about the centroid and connecting the two chains, each triangle counter-clockwise
+/// (normal +Z). `None` when a loop is too short.
+#[allow(clippy::many_single_char_names)] // the loops o, i, their sizes n, m, the angle a, the point p
+fn annulus(points: &[Vec3], outer: &[u32], inner: &[u32], z: f64) -> Option<Vec<Triangle>> {
+    if outer.len() < 3 || inner.is_empty() {
+        return None;
+    }
+    let xy = |v: u32| [points[v as usize][0], points[v as usize][1]];
+    let (cx, cy) = (
+        outer.iter().map(|&v| xy(v)[0]).sum::<f64>() / outer.len() as f64,
+        outer.iter().map(|&v| xy(v)[1]).sum::<f64>() / outer.len() as f64,
+    );
+    let ang = |v: u32| (xy(v)[1] - cy).atan2(xy(v)[0] - cx);
+    let mut o: Vec<u32> = outer.to_vec();
+    o.sort_by(|&a, &b| ang(a).partial_cmp(&ang(b)).unwrap_or(std::cmp::Ordering::Equal));
+    let mut i: Vec<u32> = inner.to_vec();
+    i.sort_by(|&a, &b| ang(a).partial_cmp(&ang(b)).unwrap_or(std::cmp::Ordering::Equal));
+    let unwrap = |v: Vec<f64>| {
+        let mut out = v;
+        for k in 1..out.len() {
+            while out[k] < out[k - 1] {
+                out[k] += std::f64::consts::TAU;
+            }
+        }
+        out
+    };
+    let ao = unwrap((0..o.len()).map(|k| ang(o[k])).collect());
+    let ai = unwrap((0..i.len()).map(|k| ang(i[k])).collect());
+    let p = |v: u32| [points[v as usize][0], points[v as usize][1], z];
+    let (n, m) = (o.len(), i.len());
+    let mut out = Vec::with_capacity(n + m);
+    let (mut oi, mut ii) = (0_usize, 0_usize);
+    while oi < n || ii < m {
+        let next_o = if oi + 1 < n { ao[oi + 1] } else { ao[0] + std::f64::consts::TAU };
+        let next_i = if ii + 1 < m { ai[ii + 1] } else { ai[0] + std::f64::consts::TAU };
+        let tri = if oi < n && (ii >= m || next_o <= next_i) {
+            oi += 1;
+            [p(o[oi - 1]), p(o[oi % n]), p(i[ii % m])]
+        } else {
+            ii += 1;
+            [p(i[ii - 1]), p(i[ii % m]), p(o[oi % n])]
+        };
+        let area2 = cross(sub([tri[1][0], tri[1][1]], [tri[0][0], tri[0][1]]), sub([tri[2][0], tri[2][1]], [tri[0][0], tri[0][1]]));
+        out.push(if area2 >= 0.0 { tri } else { [tri[0], tri[2], tri[1]] });
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,8 +586,8 @@ mod tests {
         let near_found = openings(&mesh).expect("openings");
         let far_found = openings(&far).expect("openings far away");
         let all: Vec<usize> = (0..near_found.openings.len()).collect();
-        let (_, near_plugs) = near_found.plug(&mesh, &all).expect("plugged");
-        let (plugged, far_plugs) = far_found.plug(&far, &all).expect("plugged far away");
+        let (_, near_plugs) = near_found.plug(&mesh, &all, false).expect("plugged");
+        let (plugged, far_plugs) = far_found.plug(&far, &all, false).expect("plugged far away");
         assert!(closed(&plugged));
         for (n, f) in near_plugs.iter().zip(&far_plugs) {
             assert_eq!(n.triangles.len(), f.triangles.len());
@@ -408,6 +628,7 @@ mod tests {
         let found = openings(&plate).expect("the hole");
         assert_eq!(found.openings.len(), 1);
         assert!(found.openings[0].square);
+        assert!(found.cap.is_none(), "a plain prism has no cap");
     }
 
     /// A clockwise ring is no ear-clippable cap; a square with a collinear corner is covered by
@@ -415,7 +636,7 @@ mod tests {
     #[test]
     fn caps_cover_their_ring() {
         let points = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
-        let o = Openings { points, openings: Vec::new() };
+        let o = Openings { points, openings: Vec::new(), cap: None };
         let cap = o.cap(&[0, 1, 2, 3, 4]).expect("capped");
         assert_eq!(cap.len(), 3, "{cap:?}");
         // The collinear corner is a corner of a triangle, so the cap meets its ring edge for edge.
@@ -424,5 +645,52 @@ mod tests {
         assert!((area - 100.0).abs() < 1e-9);
         assert!(cap.iter().all(|t| crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]))[2] > 0.0));
         assert!(o.cap(&[4, 3, 2, 1, 0]).is_none());
+    }
+
+    /// The flat mending plate's top edges are rounded all round (r = 2 mm): the outer wall run's
+    /// top and bottom border loops differ, so it is a cap. Plugged, the mesh is a plain plate (with
+    /// rounded corners in plan and its three M4 holes), and the plug is exactly the rounded-off
+    /// volume between the ideal prism and the band.
+    #[test]
+    fn a_rounded_top_edge_is_plugged_as_a_cap() {
+        let mesh = printables("flat-mending-plate-4x20x60");
+        let found = openings(&mesh).expect("features");
+        assert_eq!(found.openings.len(), 3, "the three M4 holes");
+        let cap = found.cap.as_ref().expect("the outer run is a cap");
+        assert!(!cap.band.is_empty() && cap.crease.len() == 40 && cap.top.len() == 4, "{cap:?}");
+        let partial = recognize_partially(&mesh).expect("recognised once capped");
+        let Recognition::Plate { plate, .. } = &partial.recognition else { panic!("a plate") };
+        assert_eq!((plate.x, plate.y, plate.z, plate.holes.len()), (60.0, 20.0, 4.0, 3));
+        assert_eq!(partial.plugs.len(), 1, "only the cap is plugged; the holes stay parametric");
+        assert!(closed(&partial.plugged), "the plugged mesh is closed");
+        let plug = &partial.plugs[0];
+        assert!(closed(plug) && plug.volume() > 0.0, "a closed plug facing outwards");
+        let plugs: f64 = partial.plugs.iter().map(Mesh::volume).sum();
+        // The plug tiles the ideal prism with the mesh: plugged = mesh + plug, exactly.
+        assert!(
+            (partial.plugged.volume() - mesh.volume() - plugs).abs() < 1e-6 * mesh.volume(),
+            "{} + {plugs} vs {}",
+            mesh.volume(),
+            partial.plugged.volume()
+        );
+        // Against the analytic plate the gate is the volume check's own (the mesh's holes and
+        // corner rounds are faceted, the plate's are true circles).
+        assert!(crate::check::volume_matches(plate.volume() - plugs, mesh.volume()));
+    }
+
+    /// The import of the flat mending plate: the plate's history with its holes parametric, then one
+    /// cut of the top-edge round's own facets.
+    #[test]
+    fn the_import_cuts_the_cap_and_keeps_the_holes_parametric() {
+        let mesh = printables("flat-mending-plate-4x20x60");
+        let result = crate::import::import_mesh(&mesh, "flat-mending-plate-4x20x60.stl", &crate::ImportOptions::default());
+        assert!(!crate::import::design_is_mesh_body(&result.design));
+        let json: serde_json::Value = serde_json::from_str(&result.design.to_json()).expect("valid");
+        let names: Vec<&str> = json["features"].as_array().expect("features").iter().filter_map(|f| f["name"].as_str()).collect();
+        for n in ["Unrecognised1Mesh", "Unrecognised1Solid", "Unrecognised1"] {
+            assert!(names.contains(&n), "{n} in {names:?}");
+        }
+        assert!(names.iter().any(|n| n.starts_with("HoleRow")), "the holes are parametric: {names:?}");
+        assert!(result.report.items.iter().any(|i| i.code == "revmesh.partial"), "{:?}", result.report);
     }
 }

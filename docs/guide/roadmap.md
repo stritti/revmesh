@@ -14,9 +14,10 @@ kinds and larger files.
    outlines, stacks and combined parts — holes, slots, bosses, pads, pockets and cuts are
    written as expressions on the part's base parameters, and the move follows the base.
 2. **Partial recognition instead of all-or-nothing** (roadmap 8.2): unknown openings right
-   through a part are cut from the mesh's facets on a parametric part (**unreleased**); unknown
-   bosses, pockets and edge rounds (the flat mending plate) still turn the whole part into a
-   mesh.
+   through a part, and a round along the top edge (the flat mending plate), are cut from the
+   mesh's facets on a parametric part (**unreleased**); unknown bosses, pockets and other
+   non-through regions, bottom-edge rounds, other axes and the convert command still turn the
+   whole part into a mesh.
 3. **Measure the recognition rate on real files** (roadmap 8.3): seven real Printables parts
    today, five recognised; a larger corpus with the rate tracked in CI decides the order of the
    recogniser work below on data instead of guesses.
@@ -266,11 +267,13 @@ kinds and larger files.
       on a symmetry line or at an even distance from an edge is written as an expression on the
       base parameters (`hole_2_x` = `base_cx`, `hole_3_x` = `base_cx + base_x / 2 - 10`), so
       changing the base keeps it where the designer meant it
-   2. (first step done, **unreleased**: `partial.rs` plugs the through-openings along Z that no
-      recogniser knows, recognises the plugged part and cuts each opening back out of its own
-      facets — `mesh_import`, `mesh_convert`, `combine` cut — exact, within the volume gate,
-      reported as `revmesh.partial`; bosses, pockets and other non-through regions, other axes
-      and the convert command remain) partial recognition: when the base part is recognised but one feature is not, keep the
+   2. (partly done, **unreleased**: `partial.rs` plugs the through-openings along Z that no
+      recogniser knows and the top-edge cap (the outer wall run whose top and bottom border loops
+      differ — a round or chamfer all round), recognises the plugged part and cuts each feature
+      back out of its own facets — `mesh_import`, `mesh_convert`, `combine` cut — exact, within
+      the volume gate, reported as `revmesh.partial`; bosses, pockets and other non-through
+      regions, bottom-edge rounds, other axes and the convert command remain) partial
+      recognition: when the base part is recognised but one feature is not, keep the
       parametric base and report what is missing instead of falling back to a mesh for the whole
       part — the volume gate then has to account for the missing feature (a spike settles
       whether the remainder can stay as a mesh body combined with the base)

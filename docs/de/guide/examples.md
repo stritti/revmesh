@@ -282,12 +282,14 @@ CC0: Kegelsenkungen, die sich durch die ganze Platte ziehen. Die Platte wird erk
 ausgeschnitten (`Unrecognised1` bis `Unrecognised4`, siehe
 [Teilweise erkannte Teile](/de/guide/recognition#partly-recognised-parts)).
 
-### Noch nicht erkannt
-
 ![Heavy Duty Flat Mending Plate von Mateusz Tokarz](/examples/printables/flat-mending-plate-4x20x60.png)
 
 [Heavy Duty Flat Mending Plates](https://www.printables.com/model/1549159-heavy-duty-flat-mending-plates-20x4mm-m4)
-von Mateusz Tokarz, CC BY 4.0: ihre Oberkanten sind rundum verrundet. Bleibt ein Netz.
+von Mateusz Tokarz, CC BY 4.0: ihre Oberkanten sind rundum verrundet. Die Platte wird erkannt
+(60 x 20 x 4 mm mit 2 mm verrundeten Ecken und ihren drei M4-Bohrungen parametrisch, `fillet_r` 2,
+`hole_row_1_d` 4.5), und die Oberkanten-Verrundung wird aus den Facetten des Netzes selbst
+ausgeschnitten (`Unrecognised1`, siehe
+[Teilweise erkannte Teile](/de/guide/recognition#partly-recognised-parts)).
 
 ## Selber machen
 

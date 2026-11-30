@@ -64,17 +64,22 @@ its face at 90°. A mesh that fails either is kept as a mesh, with the reason in
 
 ## Partly recognised parts
 
-When a part is refused only because of openings right through it that no recogniser knows yet
-(a hole that tapers all the way through, a countersink running through the whole plate), the
-import does not keep it whole as a mesh (roadmap 8.2). It plugs those openings, recognises the
-plugged part as usual, and cuts each opening back out of it from the mesh's own facets:
-`Unrecognised<n>Mesh` (the opening as a mesh body), `Unrecognised<n>Solid` (turned into a solid
-with SolidCraft's mesh conversion) and `Unrecognised<n>` (cut from the part). The result matches
-the mesh exactly and still passes the 1% volume gate; the report says which openings were cut
-and why (code `revmesh.partial`). The rest of the part is parametric as usual, but these cuts are
-not: they stay where they are in the file when the part's parameters change. Openings with square
-walls are plugged only when the part is refused even with the others plugged. The convert command
-keeps such parts a mesh for now.
+When a part is refused only because of features no recogniser knows yet — an opening right
+through it (a hole that tapers all the way through, a countersink running through the whole
+plate) or a round along its top edge — the import does not keep it whole as a mesh (roadmap 8.2).
+It plugs those features, recognises the plugged part as usual, and cuts each feature back out of
+it from the mesh's own facets: `Unrecognised<n>Mesh` (the feature as a mesh body),
+`Unrecognised<n>Solid` (turned into a solid with SolidCraft's mesh conversion) and
+`Unrecognised<n>` (cut from the part). An opening is a run of wall facets joining one hole loop
+in the top face to one in the bottom face; its plug is its walls turned inside out and capped flat
+at both faces. A top-edge round or chamfer is the outer wall run whose top and bottom border loops
+differ; its plug is the band's facets above the crease turned inside out, closed by the vertical
+strip from the crease up to the top face and the annulus at the top. The result matches the mesh
+and still passes the 1% volume gate; the report says which features were cut and why (code
+`revmesh.partial`). The rest of the part is parametric as usual, but these cuts are not: they stay
+where they are in the file when the part's parameters change. Openings with square walls are
+plugged only when the part is refused even with the others plugged. The convert command keeps such
+parts a mesh for now.
 
 ## Not recognised yet
 

@@ -60,8 +60,9 @@ pub struct ImportOptions {
     /// The file's units.
     pub units: Units,
     /// Keep a part the recognisers refuse whole as a mesh, instead of recognising it with its
-    /// unknown openings cut from the mesh's own facets (partial recognition, roadmap 8.2). Not a
-    /// dialog option: the convert command sets it, as it replays the history feature by feature.
+    /// unknown features (openings, a top-edge round) cut from the mesh's own facets (partial
+    /// recognition, roadmap 8.2). Not a dialog option: the convert command sets it, as it replays
+    /// the history feature by feature.
     #[serde(skip)]
     pub whole_only: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
