@@ -1,5 +1,6 @@
 use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
+    SplineSide,
 };
 use super::{Axis, Prism, Recognition, recognize, recognize_with};
 
@@ -547,6 +548,13 @@ fn outline_pockets_get_their_own_sketch_and_cut() {
     let lengths: Vec<u64> = constraints.iter().filter(|c| c["type"] == "length").filter_map(|c| c["l"].as_u64()).collect();
     assert_eq!(lengths, [0, 1], "one Length per driving side of the triangular mouth");
     assert_eq!(constraints.iter().filter(|c| c["type"] == "angle").count(), 1, "one Angle on the longest slanted side");
+    // Roadmap 8.1 review: the mouth's first corner is pinned on the base like a cut-out's, so
+    // the pocket follows the base when it is moved or resized.
+    let p1 = &sketch["points"][1];
+    assert_eq!(p1["fixed"], serde_json::json!(true));
+    assert_eq!(p1["exprs"]["x"], serde_json::json!("base_cx"), "centred across X");
+    assert_eq!(p1["exprs"]["y"], serde_json::json!("base_cy - base_y / 2 + 10 mm"));
+    assert_eq!(p1["pos"], serde_json::json!([30.0, 10.0]), "the drawn position is unchanged");
     let cut = &features[5];
     assert_eq!(cut["type"].as_str(), Some("extrude"));
     assert_eq!(cut["operation"].as_str(), Some("cut"));
@@ -619,6 +627,12 @@ fn outline_arc_sides_become_sketch_arcs() {
     // held with a `Tangent` constraint, like a slot's sides, so a diameter change re-solves.
     let tangents: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "tangent").collect();
     assert_eq!(tangents.len(), 2, "one Tangent per arc-line junction: {tangents:?}");
+    // Roadmap 8.1 review: the arc side's chord looks axis-aligned but carries no `outline_3_len`,
+    // so the base extents stay plain values that include the arc's bulge (70 mm, not 40 mm) —
+    // never an expression on a side parameter that does not exist.
+    assert_eq!(param("base_x").map(|(e, _)| e), Some("60 mm"));
+    assert_eq!(param("base_y").map(|(e, _)| e), Some("70 mm"));
+    assert!(param("outline_3_len").is_none(), "the arc side has no length parameter");
 }
 
 /// In a stadium — two arc sides joined by straight sides tangent to both (as long as the
@@ -2481,4 +2495,50 @@ fn cutouts_anchor_on_the_base() {
         // The drawn position is unchanged: the expressions evaluate to it.
         assert_eq!(p1["pos"], pos, "{axis:?}");
     }
+}
+
+/// Roadmap 8.1 review: a cut-out's spline interior fit points are anchored on the base like its
+/// pinned first corner, so the whole opening translates with the base instead of deforming when
+/// the base moves.
+#[test]
+fn cutout_spline_fit_points_anchor_on_the_base() {
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 20.0], [10.0, 20.0]],
+            arcs: Vec::new(),
+            splines: vec![None, None, Some(SplineSide { pts: vec![[30.0, 20.0], [20.0, 26.0], [10.0, 20.0]] }), None],
+            fillet_rs: Vec::new(),
+            ellipse: None,
+        }],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+        ellipse: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let params = json["params"].as_array().expect("params");
+    let expr = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
+    // The spline side 3's single interior fit point (20, 26), anchored on the 60x40 base.
+    assert_eq!(expr("cutout_1_spline_3_1_x"), Some("base_cx - base_x / 2 + 20 mm"));
+    assert_eq!(expr("cutout_1_spline_3_1_y"), Some("base_cy + base_y / 2 - 14 mm"));
+    let features = json["features"].as_array().expect("features");
+    let sketch = features.iter().find(|f| f["name"] == "Cutout1Sketch").expect("cutout sketch");
+    // Points: the origin, the four corners, then the interior fit point.
+    let fit = &sketch["sketch"]["points"][5];
+    assert_eq!(fit["fixed"], serde_json::json!(true));
+    assert_eq!(fit["exprs"]["x"], serde_json::json!("cutout_1_spline_3_1_x"));
+    assert_eq!(fit["exprs"]["y"], serde_json::json!("cutout_1_spline_3_1_y"));
+    assert_eq!(fit["pos"], serde_json::json!([20.0, 26.0]), "the drawn position is unchanged");
+    // The anchor corner stays pinned as before.
+    let p1 = &sketch["sketch"]["points"][1];
+    assert_eq!(p1["exprs"]["x"], serde_json::json!("base_cx - base_x / 2 + 10 mm"));
+    assert_eq!(p1["exprs"]["y"], serde_json::json!("base_cy - base_y / 2 + 10 mm"));
 }

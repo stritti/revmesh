@@ -272,7 +272,11 @@ fn rectangle_base_derivations(corners: &[[f64; 2]], dim: &[bool]) -> Option<[Str
 fn outline_base(b: &mut DesignBuilder, axis: Axis, at: Vec3, spec: &ProfileSpec, dim: Option<&[bool]>) -> (Base, f64) {
     let (lo, hi) = outline_bounds(&spec.corners, spec.arc_sides(), spec.spline_sides(), spec.ellipse.as_ref());
     let scale = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(spec.z);
-    let derive = if spec.ellipse.is_none() { dim.and_then(|dim| rectangle_base_derivations(&spec.corners, dim)) } else { None };
+    // Only a genuinely straight-sided rectangle derives its base extents from driving sides —
+    // an arc or spline side's chord may look axis-aligned but carries no `outline_<i>_len`.
+    let straight_only = spec.arc_sides().iter().all(Option::is_none) && spec.spline_sides().iter().all(Option::is_none);
+    let derive =
+        if spec.ellipse.is_none() && straight_only { dim.and_then(|dim| rectangle_base_derivations(&spec.corners, dim)) } else { None };
     let base = bbox_base(
         b,
         axis,
@@ -418,7 +422,7 @@ impl PlateSpec {
         slot_features(&mut b, &self.slots, at, axis);
         boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
         side_boss_features(&mut b, &self.side_bosses, self.bosses.len());
-        block_features(&mut b, &self.pads, &self.pockets, &[], at, axis, "base_z0 + base_t", "base_z0", &mut pending_rims);
+        block_features(&mut b, &self.pads, &self.pockets, &[], at, axis, "base_z0 + base_t", "base_z0", &mut pending_rims, &pl);
         if !fillet_groups.is_empty() {
             let mid = at[2] + self.z / 2.0;
             let plate_corners = [[at[0], at[1]], [at[0] + self.x, at[1]], [at[0] + self.x, at[1] + self.y], [at[0], at[1] + self.y]];
@@ -576,7 +580,7 @@ impl ProfileSpec {
         );
         slot_features(&mut b, &self.slots, at, axis);
         boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
-        block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims);
+        block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims, &pl);
         b.build()
     }
 }
@@ -803,6 +807,42 @@ fn spline_side_params(b: &mut DesignBuilder, prefix: &str, splines: &[Option<Spl
         .collect()
 }
 
+/// Like [`spline_side_params`], but for a cut-out's spline sides drawn after the move, in world
+/// sketch coordinates: each interior fit point's x/y parameter is anchored on the part's base
+/// (roadmap 8.1), so the spline translates with the cut-out's pinned corner instead of deforming
+/// when the base moves. `splines` are in the profile frame.
+fn spline_side_params_anchored(
+    b: &mut DesignBuilder,
+    prefix: &str,
+    splines: &[Option<SplineSide>],
+    pl: &Placement,
+    axis: Axis,
+) -> Vec<Option<Vec<(String, String)>>> {
+    splines
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let spline = s.as_ref()?;
+            let interior = &spline.pts[1..spline.pts.len().saturating_sub(1)];
+            let mut params = Vec::with_capacity(interior.len());
+            for (k, q) in interior.iter().enumerate() {
+                let user_x = format!("{prefix}_{}_{}_x", i + 1, k + 1);
+                let user_y = format!("{prefix}_{}_{}_y", i + 1, k + 1);
+                if let Some(exprs) = cutout_anchor_exprs(pl, axis, *q) {
+                    b.param(Param::user_expr(&user_x, exprs[0].clone()));
+                    b.param(Param::user_expr(&user_y, exprs[1].clone()));
+                } else {
+                    let p = axis.sketch_point(pl.at, *q).map(snap_mm);
+                    b.param(Param::user(&user_x, p[0]));
+                    b.param(Param::user(&user_y, p[1]));
+                }
+                params.push((user_x, user_y));
+            }
+            Some(params)
+        })
+        .collect()
+}
+
 /// The parameters of an arc side: when the side drives, a user parameter `<prefix>_<i>_d` (the
 /// outline's prefix is `arc`, a cut-out's `cutout_<n>_arc`) plus the model parameter driving the
 /// arc's `Diameter` constraint. The arc's centre is not placed by a parameter: it is a free
@@ -980,7 +1020,7 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
             let (dim, arc_equals) = arc_polygon_dim(&poly, &arcs);
             let lens = side_len_params(b, &p, &poly, &arcs, &splines, &dim);
             let arc_params = arc_side_params(b, &format!("{p}_arc"), &arcs, &dim);
-            let spline_params = spline_side_params(b, &format!("{p}_spline"), &splines);
+            let spline_params = spline_side_params_anchored(b, &format!("{p}_spline"), c.spline_sides(), pl, axis);
             polygon_sketch_arcs(&poly, &arcs, &splines, &lens, &arc_params, &spline_params, &arc_equals)
         } else {
             let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(&poly));
@@ -1206,6 +1246,7 @@ fn block_features(
     top: &str,
     bottom: &str,
     pending_rims: &mut Vec<PendingRim>,
+    pl: &Placement,
 ) {
     let box_at = |p: &str, along: &str, extent: &str| -> ([String; 3], [String; 3]) {
         let mut corner = [const { String::new() }; 3];
@@ -1270,13 +1311,15 @@ fn block_features(
         let poly: Vec<[f64; 2]> = s.corners.iter().map(|c| axis.sketch_point(at, *c).map(snap_mm)).collect();
         let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(&poly));
         let angle = side_angle_param(b, &p, &poly);
+        let mut geom = polygon_sketch_dimensioned(&poly, &lens, angle.as_ref());
+        // Pin the mouth's first corner on the base (roadmap 8.1), like a cut-out's.
+        if let Some(exprs) = cutout_anchor_exprs(pl, axis, s.corners[0]) {
+            pin_point(&mut geom, 1, &exprs);
+        }
         let sketch = b.feature(
             format!("Pocket{n}Sketch"),
             vec![],
-            FeatureKind::Sketch {
-                plane: Plane::Origin { name: axis.plane() },
-                sketch: polygon_sketch_dimensioned(&poly, &lens, angle.as_ref()),
-            },
+            FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch: geom },
         );
         let start = if s.bottom { bottom.to_owned() } else { format!("{top} - {p}_depth") };
         let pocket = b.feature(
