@@ -335,8 +335,12 @@ Eine elliptische Kontur ist eine `ellipse`-Kurve wie in Ellipsen-Skizzen, ohne S
 
 Da revmesh ein Teil dort lässt, wo es in der Datei ist, bleiben Skizze und Extrusion am Ursprung und ein
 `move`-Feature direkt nach der Extrusion bringt den Body dorthin: bei einer rechteckigen Platte um
-`[base_cx - base_x / 2, base_cy - base_y / 2, base_z0]`, bei einer Kontur um ihre Ecke und `extrude_0`.
-Bohrungen und Verrundungs-Picks sind in Weltkoordinaten. In `solidcraft-cli 0.52.0` baut `plate-holes.stl` mit
+`[base_cx - base_x / 2, base_cy - base_y / 2, base_z0]`, bei einer Kontur um
+`[base_cx - base_x / 2, base_cy - base_y / 2, extrude_0]` (die Grundfläche des Bounding Box quer zur
+Profilebene, Roadmap 8.1), ebenso bei einem Stapel, und bei einem kombinierten Teil entlang jeder
+Achse um die `extrude_<a>_0` ihrer Kontur oder die `base_c<a> - base_<a> / 2` der Box. Bohrungen und
+Verrundungs-Picks sind in Weltkoordinaten, an diesen Grundparametern verankert (Roadmap 8.1): eine
+mittige Bohrung ist die Mitte der Basis, alles andere ihr Abstand zur näheren Kante. In `solidcraft-cli 0.52.0` baut `plate-holes.stl` mit
 `base_cx = 50`, `base_x = 90`, `base_z0 = 5`, `fillet_r = 5` und `hole_2_x = 70` fehlerfrei und ohne Warnungen auf
 20.978.79 mm³ neu, und das L-Winkelstück (in der Datei bei (20, 10)) mit `extrude_0 = 4`, `extrude_len = 8` und
 `outline_fillet_r = 4` auf 9.706.85 mm³, beides wie gerechnet.

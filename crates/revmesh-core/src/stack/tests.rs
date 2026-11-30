@@ -64,6 +64,12 @@ fn writes_joined_extrusions() {
     assert_eq!(user("outline_2_6_len"), Some("15 mm"));
     assert_eq!(user("outline_3_1_len"), Some("12.7279 mm"));
     assert_eq!(user("outline_3_4_angle"), Some("225 deg"));
+    // The bounding box's base across the stack's axis comes after the extrudes; the move follows
+    // it (roadmap 8.1).
+    assert_eq!(user("base_x"), Some("60 mm"));
+    assert_eq!(user("base_y"), Some("40 mm"));
+    assert_eq!(user("base_cx"), Some("31 mm"));
+    assert_eq!(user("base_cy"), Some("22 mm"));
     let features = json["features"].as_array().expect("features");
     // The sketches carry the Length/Angle constraints behind those parameters.
     let constraints = |k: usize| features[k]["sketch"]["constraints"].as_array().expect("constraints");
@@ -74,7 +80,7 @@ fn writes_joined_extrusions() {
     assert_eq!(ops, ["new_body", "join", "join"]);
     assert_eq!(features[1]["extent"].get("start_offset"), None);
     assert_eq!(features[3]["extent"]["start_offset"], "extrude_z2_0 - extrude_z1_0");
-    assert_eq!(features[6]["translate"], serde_json::json!(["1", "2", "extrude_z1_0"]));
+    assert_eq!(features[6]["translate"], serde_json::json!(["base_cx - base_x / 2", "base_cy - base_y / 2", "extrude_z1_0"]));
 }
 
 /// The same stack lying along X and along Y is found along that axis.
@@ -510,4 +516,48 @@ fn a_roof_that_consumes_the_top_bands_walls_is_a_stack() {
     assert_eq!(chamfers[0]["distance"], "chamfer");
     assert!(chamfers[0].get("distance2").is_none());
     assert_eq!(chamfers[0]["edge_names"].as_array().expect("names").len(), 4);
+}
+
+/// Roadmap 8.1: a stack writes its bounding box's base across the stacking axis (`base_<l>`/
+/// `base_c<l>`) and moves with it; along the axis the bands' spans stay the cumulative extrude
+/// expressions, so changing a band's length moves the bands above.
+#[test]
+fn writes_the_base_and_moves_with_it() {
+    use super::super::stack::{Band, StackSpec};
+    let spec = StackSpec {
+        size: [60.0, 40.0, 18.0],
+        bands: vec![
+            Band { outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], cutouts: vec![], from: 0.0, to: 10.0, chamfer: None },
+            Band {
+                outline: vec![[20.0, 10.0], [40.0, 10.0], [40.0, 30.0], [20.0, 30.0]],
+                cutouts: vec![],
+                from: 10.0,
+                to: 18.0,
+                chamfer: None,
+            },
+        ],
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [1.0, 2.0, 3.0], Axis::Z).to_json()).expect("json");
+    let params = json["params"].as_array().expect("params");
+    let value = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
+    assert_eq!(value("base_x"), Some("60 mm"));
+    assert_eq!(value("base_y"), Some("40 mm"));
+    assert_eq!(value("base_cx"), Some("31 mm"));
+    assert_eq!(value("base_cy"), Some("22 mm"));
+    assert_eq!(value("extrude_z2_0"), Some("extrude_z1_0 + extrude_z1_len"));
+    let move_ = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "move").expect("a move");
+    assert_eq!(move_["translate"], serde_json::json!(["base_cx - base_x / 2", "base_cy - base_y / 2", "extrude_z1_0"]));
+    // Every expression names only parameters written before it, as `parameters.add` needs.
+    for (i, p) in params.iter().enumerate() {
+        for word in p["expr"]
+            .as_str()
+            .expect("expr")
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| w.starts_with(char::is_alphabetic))
+        {
+            if word != "mm" && word != "deg" {
+                assert!(params[..i].iter().any(|q| q["name"] == word), "{} uses {word} before it is written", p["name"]);
+            }
+        }
+    }
 }

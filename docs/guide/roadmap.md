@@ -10,10 +10,9 @@ Reprioritised on 2026-11-30 from a product review of both plugins (item 8): what
 imported part worth editing and how many real parts are recognised now comes before more curve
 kinds and larger files.
 
-1. **Design intent in the parameters** (roadmap 8.1): done for plates (**unreleased**); outlines,
-   stacks and combined parts still place holes, bosses and cut-outs in absolute world
-   coordinates, so changing a side leaves a centred hole off-centre — the biggest gap for
-   editing an imported part.
+1. **Design intent in the parameters** (roadmap 8.1): done (**unreleased**) for plates,
+   outlines, stacks and combined parts — holes, slots, bosses, pads, pockets and cuts are
+   written as expressions on the part's base parameters, and the move follows the base.
 2. **Partial recognition instead of all-or-nothing** (roadmap 8.2): unknown openings right
    through a part are cut from the mesh's facets on a parametric part (**unreleased**); unknown
    bosses, pockets and edge rounds (the flat mending plate) still turn the whole part into a
@@ -255,15 +254,18 @@ kinds and larger files.
 8. **Usable in practice** — from the product review of both plugins on 2026-11-30 (after the
    clean-code reviews were closed): what decides whether an imported part can be edited and
    designed on, rather than which shapes are recognised:
-   1. (done for plates, **unreleased**: `anchored` and `pattern_pos_param` in
-      `recognize/to_design.rs` write a plate's hole, slot, boss, pad and pocket positions on
-      `base_cx`/`base_cy`/`base_z0` — the centre, or the distance from the nearer edge — and a
-      centred grid or row from the centre by half its span; outlines, stacks and combined parts
-      still write world coordinates) design intent in the parameters: a hole, boss or cut-out that sits on the part's centre,
+   1. (done, **unreleased**: `anchored` and `pattern_pos_param` in
+      `recognize/to_design.rs` write a part's hole, slot, boss, pad, pocket and cut positions on
+      its base parameters — for a plate `base_cx`/`base_cy`/`base_z0`, for an outline its
+      bounding box's `base_<l>`/`base_c<l>` across the profile plane with `extrude_0`/`extrude_len`
+      along the axis, for a stack the same across the stacking axis with the bands'
+      `extrude_<a><k>_*` spans along it, for a combined part the outlines' `extrude_<a>_*` along
+      their axes and the box's `base_<a>`/`base_c<a>` along the rest — the centre, or the
+      distance from the nearer edge, and a centred grid or row from the centre by half its span;
+      each part's move follows its base) design intent in the parameters: a hole, boss or cut-out that sits on the part's centre,
       on a symmetry line or at an even distance from an edge is written as an expression on the
       base parameters (`hole_2_x` = `base_cx`, `hole_3_x` = `base_cx + base_x / 2 - 10`), so
-      changing the base keeps it where the designer meant it; today they are absolute world
-      coordinates (`hole_<n>_x/_y` in `recognize/to_design.rs`)
+      changing the base keeps it where the designer meant it
    2. (first step done, **unreleased**: `partial.rs` plugs the through-openings along Z that no
       recogniser knows, recognises the plugged part and cuts each opening back out of its own
       facets — `mesh_import`, `mesh_convert`, `combine` cut — exact, within the volume gate,

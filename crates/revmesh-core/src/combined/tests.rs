@@ -91,16 +91,20 @@ fn recognises_a_pocket_as_a_cut() {
     assert_eq!(cut["extent"]["distance"], "cut_1_len");
     assert_eq!(cut["extent"]["start_offset"], "cut_1_0 - extrude_x_0");
     let value = |name: &str| json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
-    assert_eq!(value("cut_1_0"), Some("7 mm".into()));
+    // The cut's start anchors on the part's outline along X (roadmap 8.1): 5 mm in from its low
+    // side, not the world value 7 mm.
+    assert_eq!(value("cut_1_0"), Some("extrude_x_0 + 5 mm".into()));
     assert_eq!(value("cut_1_len"), Some("10 mm".into()));
     // The cut's outline is dimensioned too, as `cut_1_<i>_len` (its 5 and 6 mm sides).
     assert_eq!(value("cut_1_1_len"), Some("5 mm".into()));
     assert_eq!(value("cut_1_2_len"), Some("6 mm".into()));
 }
 
-/// A cut along an axis without an outline starts at a number: where the part starts along it.
+/// A cut along an axis without an outline starts at the base's low side there: the part's
+/// bounding box writes `base_<a>`/`base_c<a>` along that axis, and the cut opens on the face, so
+/// its start is the base's low side expression (roadmap 8.1).
 #[test]
-fn a_cut_along_a_plain_axis_starts_at_a_number() {
+fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
     let block = crate::recognize::tests::block(20.0, 10.0, 10.0, [0.0; 3]);
     let base = CombinedSpec {
         size: [20.0, 10.0, 10.0],
@@ -118,9 +122,15 @@ fn a_cut_along_a_plain_axis_starts_at_a_number() {
         holes: vec![],
     };
     assert!((base.volume() - (block.volume() - 4.0 * 4.0 * 3.0)).abs() < 1e-9, "{}", base.volume());
-    for (y, start) in [(0.0, "cut_1_0"), (-4.5, "cut_1_0 + 4.5"), (7.0, "cut_1_0 - 7")] {
+    for y in [0.0, -4.5, 7.0] {
         let json: serde_json::Value = serde_json::from_str(&base.to_design_at("", [0.0, y, 0.0]).to_json()).expect("json");
-        assert_eq!(json["features"][3]["extent"]["start_offset"], start);
+        let value = |name: &str| json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+        assert_eq!(value("base_y"), Some("10 mm".into()));
+        assert_eq!(value("base_cy"), Some(serde_json::json!(format!("{} mm", y + 5.0))));
+        assert_eq!(value("cut_1_0"), Some("base_cy - base_y / 2".into()));
+        // The start stays driven by `cut_1_0` less the move's start, even where they are equal now.
+        assert_eq!(json["features"][3]["extent"]["start_offset"], "cut_1_0 - (base_cy - base_y / 2)");
+        assert_eq!(json["features"].as_array().expect("features").last().expect("move")["translate"][1], "base_cy - base_y / 2");
     }
 }
 
@@ -241,7 +251,13 @@ fn writes_an_intersection_of_extrusions() {
     assert_eq!(features[0]["plane"]["name"], "XY");
     assert_eq!(features[2]["plane"]["name"], "YZ");
     assert_eq!(features[3]["extent"]["distance"], "extrude_x_len");
-    assert_eq!(features[4]["translate"], serde_json::json!(["extrude_x_0", "2", "extrude_z_0"]));
+    // Along Y (no outline of its own) the base's `base_cy - base_y / 2` places the part (roadmap 8.1).
+    assert_eq!(features[4]["translate"], serde_json::json!(["extrude_x_0", "base_cy - base_y / 2", "extrude_z_0"]));
+    let value = |name: &str| {
+        json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
+    };
+    assert_eq!(value("base_y"), Some("40 mm"));
+    assert_eq!(value("base_cy"), Some("22 mm"));
 }
 
 /// The spec's volume follows the outlines it holds.
@@ -280,7 +296,9 @@ fn recognises_round_holes() {
     let features = json["features"].as_array().expect("features");
     let cylinders: Vec<&serde_json::Value> = features.iter().filter(|f| f["type"] == "cylinder").collect();
     assert_eq!(cylinders.len(), 3);
-    assert_eq!(cylinders[0]["base"], serde_json::json!(["-1", "hole_1_y - 2", "hole_1_z - extrude_z_0"]));
+    // The holes' positions anchor on the part's base (roadmap 8.1): along Y the box's
+    // `base_cy`/`base_y`, along X and Z the outlines' `extrude_*_0`/`_len`.
+    assert_eq!(cylinders[0]["base"], serde_json::json!(["-1", "hole_1_y - (base_cy - base_y / 2)", "hole_1_z - extrude_z_0"]));
     assert_eq!(cylinders[0]["height"], "extrude_x_len + 2");
     assert_eq!(cylinders[1]["base"], serde_json::json!(["hole_2_x - extrude_x_0", "-1", "hole_2_z - extrude_z_0"]));
     assert_eq!(cylinders[1]["axis"], serde_json::json!([0.0, 1.0, 0.0]));
@@ -288,9 +306,12 @@ fn recognises_round_holes() {
     assert_eq!(cylinders[2]["radius"], "hole_3_d / 2");
     assert!(cylinders.iter().all(|c| c["operation"] == "cut"));
     let value = |name: &str| json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+    assert_eq!(value("hole_1_y"), Some("base_cy - base_y / 2 + 12 mm".into()));
+    assert_eq!(value("hole_1_z"), Some("extrude_z_0 + extrude_z_len / 2".into()));
     assert_eq!(value("hole_2_depth"), Some("10 mm".into()));
-    assert_eq!(value("hole_2_z"), Some("11 mm".into()));
-    assert_eq!(value("hole_3_x"), Some("51 mm".into()));
+    assert_eq!(value("hole_2_x"), Some("extrude_x_0 + 10 mm".into()));
+    assert_eq!(value("hole_2_z"), Some("extrude_z_0 + 8 mm".into()));
+    assert_eq!(value("hole_3_x"), Some("extrude_x_0 + extrude_x_len - 10 mm".into()));
     assert_eq!(features.last().expect("move")["type"], "move");
 }
 
@@ -652,4 +673,52 @@ fn blind_bores_floor_fan_is_not_measured_against_the_bore() {
     // not appear.
     let sagitta = 9.0 * (1.0 - (std::f64::consts::PI / 64.0).cos());
     assert!(hole.1 < 0.05, "the bore measures its wall chords' sagitta {sagitta}, not the floor's diagonals: {hole:?}");
+}
+
+/// Roadmap 8.1: a combined part's holes and cuts anchor on its base — the outlines' extrude
+/// parameters along their axes, the bounding box's `base_<a>`/`base_c<a>` along the rest — and
+/// the move follows them, so a centred hole stays centred and a cut opening on a face starts at
+/// that face.
+#[test]
+fn positions_follow_the_base() {
+    use crate::recognize::{CombinedHole, Cut, Extrusion};
+    let spec = CombinedSpec {
+        size: [60.0, 40.0, 30.0],
+        extrusions: vec![
+            Extrusion { axis: Axis::Z, outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], cutouts: vec![] },
+            Extrusion { axis: Axis::X, outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]], cutouts: vec![] },
+        ],
+        cuts: vec![Cut { axis: Axis::Y, outline: vec![[10.0, -20.0], [30.0, -20.0], [30.0, -10.0], [10.0, -10.0]], from: 0.0, to: 8.0 }],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0 }],
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
+    let params = json["params"].as_array().expect("params");
+    let value = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
+    // Y has no outline of its own: the bounding box's base is written along it.
+    assert_eq!(value("base_y"), Some("40 mm"));
+    assert_eq!(value("base_cy"), Some("22 mm"));
+    // The through hole sits on the base's middle along both axes it crosses.
+    assert_eq!(value("hole_1_x"), Some("extrude_x_0 + extrude_x_len / 2"));
+    assert_eq!(value("hole_1_y"), Some("base_cy"));
+    // The cut opens on the box's front face along Y: its start is the base's low side, and stays
+    // driven by `cut_1_0` less the move's start.
+    assert_eq!(value("cut_1_0"), Some("base_cy - base_y / 2"));
+    let cut =
+        json["features"].as_array().expect("features").iter().find(|f| f["type"] == "extrude" && f["operation"] == "cut").expect("a cut");
+    assert_eq!(cut["extent"]["start_offset"], "cut_1_0 - (base_cy - base_y / 2)");
+    let move_ = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "move").expect("a move");
+    assert_eq!(move_["translate"], serde_json::json!(["extrude_x_0", "base_cy - base_y / 2", "extrude_z_0"]));
+    // Every expression names only parameters written before it, as `parameters.add` needs.
+    for (i, p) in params.iter().enumerate() {
+        for word in p["expr"]
+            .as_str()
+            .expect("expr")
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| w.starts_with(char::is_alphabetic))
+        {
+            if word != "mm" && word != "deg" {
+                assert!(params[..i].iter().any(|q| q["name"] == word), "{} uses {word} before it is written", p["name"]);
+            }
+        }
+    }
 }

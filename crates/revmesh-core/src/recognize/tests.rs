@@ -1,5 +1,6 @@
 use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
+    SplineSide,
 };
 use super::{Axis, Prism, Recognition, recognize, recognize_with};
 
@@ -547,6 +548,13 @@ fn outline_pockets_get_their_own_sketch_and_cut() {
     let lengths: Vec<u64> = constraints.iter().filter(|c| c["type"] == "length").filter_map(|c| c["l"].as_u64()).collect();
     assert_eq!(lengths, [0, 1], "one Length per driving side of the triangular mouth");
     assert_eq!(constraints.iter().filter(|c| c["type"] == "angle").count(), 1, "one Angle on the longest slanted side");
+    // Roadmap 8.1 review: the mouth's first corner is pinned on the base like a cut-out's, so
+    // the pocket follows the base when it is moved or resized.
+    let p1 = &sketch["points"][1];
+    assert_eq!(p1["fixed"], serde_json::json!(true));
+    assert_eq!(p1["exprs"]["x"], serde_json::json!("base_cx"), "centred across X");
+    assert_eq!(p1["exprs"]["y"], serde_json::json!("base_cy - base_y / 2 + 10 mm"));
+    assert_eq!(p1["pos"], serde_json::json!([30.0, 10.0]), "the drawn position is unchanged");
     let cut = &features[5];
     assert_eq!(cut["type"].as_str(), Some("extrude"));
     assert_eq!(cut["operation"].as_str(), Some("cut"));
@@ -619,6 +627,12 @@ fn outline_arc_sides_become_sketch_arcs() {
     // held with a `Tangent` constraint, like a slot's sides, so a diameter change re-solves.
     let tangents: Vec<&serde_json::Value> = constraints.iter().filter(|c| c["type"] == "tangent").collect();
     assert_eq!(tangents.len(), 2, "one Tangent per arc-line junction: {tangents:?}");
+    // Roadmap 8.1 review: the arc side's chord looks axis-aligned but carries no `outline_3_len`,
+    // so the base extents stay plain values that include the arc's bulge (70 mm, not 40 mm) —
+    // never an expression on a side parameter that does not exist.
+    assert_eq!(param("base_x").map(|(e, _)| e), Some("60 mm"));
+    assert_eq!(param("base_y").map(|(e, _)| e), Some("70 mm"));
+    assert!(param("outline_3_len").is_none(), "the arc side has no length parameter");
 }
 
 /// In a stadium — two arc sides joined by straight sides tangent to both (as long as the
@@ -657,7 +671,17 @@ fn stadium_straight_sides_do_not_drive_beside_arc_sides() {
     assert!(!names.iter().any(|n| n.starts_with("outline_") && n.ends_with("_len")), "no outline length drives: {names:?}");
     let arc_diams: Vec<&str> = names.iter().filter(|n| n.starts_with("arc_") && n.ends_with("_d")).copied().collect();
     assert_eq!(arc_diams, ["arc_4_d"], "only the first of the tied arc pair drives: {names:?}");
-    assert!(!names.iter().any(|n| n.contains("_cx") || n.contains("_cy")), "no centre parameters: {names:?}");
+    assert!(
+        !names.iter().any(|n| (n.contains("_cx") || n.contains("_cy")) && !n.starts_with("base_")),
+        "no centre parameters but the base's: {names:?}"
+    );
+    // The base is the outline's true bounding box, the arcs' bulges included: 60 x 20, centred
+    // at (20, 20) (roadmap 8.1).
+    let base = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr").to_owned());
+    assert_eq!(base("base_x").as_deref(), Some("60 mm"));
+    assert_eq!(base("base_y").as_deref(), Some("20 mm"));
+    assert_eq!(base("base_cx").as_deref(), Some("20 mm"));
+    assert_eq!(base("base_cy").as_deref(), Some("20 mm"));
     // Both arc centres are free sketch points, placed by no parameter.
     let points = json["features"][0]["sketch"]["points"].as_array().expect("points");
     for pos in [[40.0, 20.0], [0.0, 20.0]] {
@@ -896,14 +920,22 @@ fn x_extruded_plate_becomes_a_yz_profile() {
     let features = json["features"].as_array().expect("features");
     assert_eq!(features[0]["plane"]["name"], "YZ");
     assert_eq!(features[1]["extent"]["direction"], "positive");
-    assert_eq!(features[2]["translate"], serde_json::json!(["extrude_0", "3", "7"]));
+    assert_eq!(features[2]["translate"], serde_json::json!(["extrude_0", "base_cy - base_y / 2", "base_cz - base_z / 2"]));
     let param = |name: &str| {
         json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
     };
     assert_eq!(param("extrude_len"), Some("60 mm"));
     assert_eq!(param("extrude_0"), Some("11 mm"));
-    assert_eq!(param("hole_1_y"), Some("13 mm"));
-    assert_eq!(param("hole_1_z"), Some("12 mm"));
+    // The bounding box's base across the profile plane; the hole's positions anchor on it
+    // (roadmap 8.1): its distance from the nearer side.
+    // A rectangular outline's base extents are its driving sides' parameters (roadmap 8.1), so
+    // resizing a side resizes the base, the move and the anchored positions with it.
+    assert_eq!(param("base_y"), Some("outline_1_len"));
+    assert_eq!(param("base_z"), Some("outline_2_len"));
+    assert_eq!(param("base_cy"), Some("23 mm"));
+    assert_eq!(param("base_cz"), Some("17 mm"));
+    assert_eq!(param("hole_1_y"), Some("base_cy - base_y / 2 + 10 mm"));
+    assert_eq!(param("hole_1_z"), Some("base_cz - base_z / 2 + 5 mm"));
     assert_eq!(param("hole_1_d"), Some("6 mm"));
     let hole = features.iter().find(|f| f["type"] == "hole").expect("a hole");
     assert_eq!(hole["direction"], serde_json::json!([-1.0, 0.0, 0.0]));
@@ -973,13 +1005,19 @@ fn y_extruded_profile_uses_the_xz_plane() {
     let json: serde_json::Value = serde_json::from_str(&profile.to_design_on("", offset, axis).to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
     assert_eq!(features[0]["plane"]["name"], "XZ");
-    assert_eq!(features[2]["translate"], serde_json::json!(["3", "extrude_0", "-7"]));
+    assert_eq!(features[2]["translate"], serde_json::json!(["base_cx - base_x / 2", "extrude_0", "base_cz + base_z / 2"]));
     let param = |name: &str| {
         json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
     };
     assert_eq!(param("extrude_0"), Some("11 mm"));
-    assert_eq!(param("hole_1_x"), Some("8 mm"));
-    assert_eq!(param("hole_1_z"), Some("-27 mm"));
+    // The base across the XZ plane; along Z the profile coordinate runs against the world axis,
+    // so the hole's z is its distance from the low side measured the other way round (roadmap 8.1).
+    assert_eq!(param("base_x"), Some("30 mm"));
+    assert_eq!(param("base_z"), Some("25 mm"));
+    assert_eq!(param("base_cx"), Some("18 mm"));
+    assert_eq!(param("base_cz"), Some("-19.5 mm"));
+    assert_eq!(param("hole_1_x"), Some("base_cx - base_x / 2 + 5 mm"));
+    assert_eq!(param("hole_1_z"), Some("base_cz - base_z / 2 + 5 mm"));
     assert_eq!(param("outline_fillet_r"), Some("2 mm"));
     let hole = features.iter().find(|f| f["type"] == "hole").expect("a hole");
     assert_eq!(hole["direction"], serde_json::json!([0.0, -1.0, 0.0]));
@@ -1223,8 +1261,8 @@ fn y_extrusion_negates_the_second_profile_coordinate_in_expressions() {
     let param = |name: &str| {
         json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
     };
-    assert_eq!(param("slot_1_x"), Some("13 mm"));
-    assert_eq!(param("slot_1_z"), Some("-15 mm"));
+    assert_eq!(param("slot_1_x"), Some("base_cx - base_x / 2 + 10 mm"));
+    assert_eq!(param("slot_1_z"), Some("base_cz + base_z / 2 - 8 mm"));
     // The bolt circle's seed: world (x, y, z) expressions, the z one with the minus sign.
     let seed = features.iter().find(|f| f["name"] == "HoleCircle1").expect("circle seed");
     assert_eq!(
@@ -1236,8 +1274,9 @@ fn y_extrusion_negates_the_second_profile_coordinate_in_expressions() {
         ])
     );
     assert_eq!(seed["position"], serde_json::json!([35.0, 61.0, -22.0]));
-    assert_eq!(param("hole_circle_1_cx"), Some("23 mm"));
-    assert_eq!(param("hole_circle_1_cz"), Some("-22 mm"));
+    // The bolt circle sits on the base's middle along both profile axes (roadmap 8.1).
+    assert_eq!(param("hole_circle_1_cx"), Some("base_cx"));
+    assert_eq!(param("hole_circle_1_cz"), Some("base_cz"));
 
     // On X both profile signs are +1: the same expressions keep the plus.
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [11.0, 3.0, 7.0], Axis::X).to_json()).expect("valid");
@@ -2338,4 +2377,168 @@ fn plate_positions_follow_the_base() {
             }
         }
     }
+}
+
+/// An outline's positions carry the design intent too (roadmap 8.1): the bounding box's base
+/// across the profile plane (`base_<l>`/`base_c<l>`) and the extrude parameters along the axis
+/// anchor them, the move follows the base, and a centred hole, a corner hole and a centred grid
+/// are written as on a plate — so resizing or moving the base keeps them where they were meant
+/// to be.
+#[test]
+fn profile_positions_follow_the_base() {
+    let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
+    let mut holes = vec![hole(40.0, 25.0, 10.0), hole(5.0, 44.0, 3.0)];
+    // A 2 x 2 grid of Ø4 holes on 30 x 20, centred on the 80 x 50 outline.
+    holes.extend([[25.0, 15.0], [55.0, 15.0], [25.0, 35.0], [55.0, 35.0]].map(|[x, y]| hole(x, y, 4.0)));
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
+        z: 5.0,
+        holes,
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+        ellipse: None,
+    };
+    let design = spec.to_design_at("", [100.0, 0.0, 0.0]);
+    let param = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| p.expr.as_str());
+    // The rectangular outline's base extents are its driving sides' parameters (roadmap 8.1).
+    assert_eq!(param("base_x"), Some("outline_1_len"));
+    assert_eq!(param("base_y"), Some("outline_2_len"));
+    assert_eq!(param("base_cx"), Some("140 mm"));
+    assert_eq!(param("base_cy"), Some("25 mm"));
+    assert_eq!(param("hole_1_x"), Some("base_cx"));
+    assert_eq!(param("hole_1_y"), Some("base_cy"));
+    assert_eq!(param("hole_2_x"), Some("base_cx - base_x / 2 + 5 mm"));
+    assert_eq!(param("hole_2_y"), Some("base_cy + base_y / 2 - 6 mm"));
+    assert_eq!(param("hole_grid_1_x"), Some("base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2"));
+    assert_eq!(param("hole_grid_1_y"), Some("base_cy - hole_grid_1_pitch_y * (hole_grid_1_ny - 1) / 2"));
+    // The move follows the base across the profile plane and the extrude along the axis.
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid");
+    let move_ = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "move").expect("a move");
+    assert_eq!(move_["translate"], serde_json::json!(["base_cx - base_x / 2", "base_cy - base_y / 2", "extrude_0"]));
+    // Every expression names only parameters written before it, as `parameters.add` needs.
+    for (i, p) in design.params.iter().enumerate() {
+        for word in p.expr.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| w.starts_with(char::is_alphabetic)) {
+            if word != "mm" && word != "deg" {
+                assert!(design.params[..i].iter().any(|q| q.name == word), "{} uses {word} before it is written", p.name);
+            }
+        }
+    }
+}
+
+/// A centred pattern on a Y-extruded profile (whose second profile coordinate runs along −Z) is
+/// caught by the centring test with the signed span and written from the middle with the
+/// matching sign (roadmap 8.1): `base_cz + span / 2`, not `base_cz - span / 2`.
+#[test]
+fn a_centred_grid_on_a_y_profile_stays_centred() {
+    let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]],
+        z: 50.0,
+        // A 2 x 2 grid of Ø4 holes on 20 x 20, centred on the 40 x 30 outline.
+        holes: vec![hole(10.0, 5.0, 4.0), hole(30.0, 5.0, 4.0), hole(10.0, 25.0, 4.0), hole(30.0, 25.0, 4.0)],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+        ellipse: None,
+    };
+    let design = spec.to_design_on("", [3.0, 11.0, -7.0], Axis::Y);
+    let param = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| p.expr.as_str());
+    assert_eq!(param("base_cx"), Some("23 mm"));
+    assert_eq!(param("base_cz"), Some("-22 mm"));
+    assert_eq!(param("hole_grid_1_x"), Some("base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2"));
+    assert_eq!(param("hole_grid_1_z"), Some("base_cz + hole_grid_1_pitch_y * (hole_grid_1_ny - 1) / 2"));
+}
+
+/// A cut-out's sketch anchor (its first corner, or an ellipse's centre) is a fixed point placed
+/// by expressions on the part's base (roadmap 8.1), so the cut-out follows the base when it is
+/// resized or moved — along Y with the sketch axis's −Z negated.
+#[test]
+fn cutouts_anchor_on_the_base() {
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![cutout(&[[10.0, 10.0], [30.0, 10.0], [30.0, 20.0], [10.0, 20.0]])],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+        ellipse: None,
+    };
+    for (axis, at, ex, ey, pos) in [
+        (Axis::Z, [100.0, 50.0, 7.0], "base_cx - base_x / 2 + 10 mm", "base_cy - base_y / 2 + 10 mm", serde_json::json!([110.0, 60.0])),
+        (Axis::Y, [3.0, 11.0, -7.0], "base_cx - base_x / 2 + 10 mm", "-(base_cz + base_z / 2 - 10 mm)", serde_json::json!([13.0, 17.0])),
+    ] {
+        let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", at, axis).to_json()).expect("valid");
+        let sketch = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "CutoutsSketch").expect("cutouts sketch");
+        let p1 = &sketch["sketch"]["points"][1];
+        assert_eq!(p1["fixed"], serde_json::json!(true), "{axis:?}");
+        assert_eq!(p1["exprs"]["x"], serde_json::json!(ex), "{axis:?}");
+        assert_eq!(p1["exprs"]["y"], serde_json::json!(ey), "{axis:?}");
+        // The drawn position is unchanged: the expressions evaluate to it.
+        assert_eq!(p1["pos"], pos, "{axis:?}");
+    }
+}
+
+/// Roadmap 8.1 review: a cut-out's spline interior fit points are anchored on the base like its
+/// pinned first corner, so the whole opening translates with the base instead of deforming when
+/// the base moves.
+#[test]
+fn cutout_spline_fit_points_anchor_on_the_base() {
+    let spec = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: Vec::new(),
+        bosses: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 20.0], [10.0, 20.0]],
+            arcs: Vec::new(),
+            splines: vec![None, None, Some(SplineSide { pts: vec![[30.0, 20.0], [20.0, 26.0], [10.0, 20.0]] }), None],
+            fillet_rs: Vec::new(),
+            ellipse: None,
+        }],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+        ellipse: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let params = json["params"].as_array().expect("params");
+    let expr = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
+    // The spline side 3's single interior fit point (20, 26), anchored on the 60x40 base.
+    assert_eq!(expr("cutout_1_spline_3_1_x"), Some("base_cx - base_x / 2 + 20 mm"));
+    assert_eq!(expr("cutout_1_spline_3_1_y"), Some("base_cy + base_y / 2 - 14 mm"));
+    let features = json["features"].as_array().expect("features");
+    let sketch = features.iter().find(|f| f["name"] == "Cutout1Sketch").expect("cutout sketch");
+    // Points: the origin, the four corners, then the interior fit point.
+    let fit = &sketch["sketch"]["points"][5];
+    assert_eq!(fit["fixed"], serde_json::json!(true));
+    assert_eq!(fit["exprs"]["x"], serde_json::json!("cutout_1_spline_3_1_x"));
+    assert_eq!(fit["exprs"]["y"], serde_json::json!("cutout_1_spline_3_1_y"));
+    assert_eq!(fit["pos"], serde_json::json!([20.0, 26.0]), "the drawn position is unchanged");
+    // The anchor corner stays pinned as before.
+    let p1 = &sketch["sketch"]["points"][1];
+    assert_eq!(p1["exprs"]["x"], serde_json::json!("base_cx - base_x / 2 + 10 mm"));
+    assert_eq!(p1["exprs"]["y"], serde_json::json!("base_cy - base_y / 2 + 10 mm"));
 }

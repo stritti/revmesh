@@ -2,14 +2,15 @@ use std::collections::HashMap;
 
 use super::axis::Axis;
 use super::spec::{
-    ArcSide, BossChamfer, BossSpec, CutoutSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec,
-    SideBossSpec, SlotSpec, SplineSide, Wall,
+    ArcSide, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
+    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall,
 };
 
 use crate::design::{
-    Design, DesignBuilder, EllipseDimensions, Extent, FeatureKind, HoleKind, Operation, Param, PatternKind, Plane, PolygonAngle, Profiles,
-    SlotDimensions, dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch, fmt_number, line_arc_tangent,
-    polygon_sketch_arcs, polygon_sketch_dimensioned, polygons_sketch_dimensioned, rectangle_sketch, slot_sketch,
+    Design, DesignBuilder, EllipseDimensions, Extent, FeatureKind, HoleKind, Operation, Param, PatternKind, Plane, PointExprs,
+    PolygonAngle, Profiles, Sketch, SlotDimensions, dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch,
+    fmt_number, line_arc_tangent, polygon_sketch_arcs, polygon_sketch_dimensioned, polygons_sketch_dimensioned, rectangle_sketch,
+    slot_sketch,
 };
 use crate::mesh::{Vec3, snap_dim, snap_mm};
 use crate::patterns::{HoleGroup, group_holes_with_members, row_is_axis_aligned};
@@ -28,82 +29,281 @@ fn world_exprs(prefix: &str, axis: Axis, face: &str) -> [String; 3] {
 }
 
 /// Where a part's position parameters are written: its extrusion axis, the lowest corner of its
-/// bounding box in the file, and — for a plate — the base rectangle the positions are anchored
-/// on (roadmap 8.1).
-#[derive(Clone, Copy)]
-struct Placement {
+/// bounding box in the file, and — where the part has base parameters — the base the positions
+/// are anchored on (roadmap 8.1).
+#[derive(Clone)]
+pub(crate) struct Placement {
     axis: Axis,
     at: Vec3,
-    /// The plate's base along its two profile axes (`base_x`, `base_y`) and the recognition
-    /// tolerance; `None` for a part without a base rectangle, whose positions stay world values.
-    base: Option<([f64; 2], f64)>,
+    /// The part's base: per world axis the anchor expressions, and across the part's two
+    /// profile axes the base's extents and the recognition tolerance; `None` for a part without
+    /// base parameters, whose positions stay world values.
+    base: Option<Base>,
 }
 
 impl Placement {
-    /// A part without a base rectangle: its positions are world coordinates.
-    fn world(axis: Axis, at: Vec3) -> Self {
-        Self { axis, at, base: None }
+    /// A part whose positions anchor on `base` (roadmap 8.1).
+    pub(crate) fn on(axis: Axis, at: Vec3, base: Base) -> Self {
+        Self { axis, at, base: Some(base) }
     }
 }
 
-/// One extent of a plate's base as expressions: its middle, its low and its high side, so a
+/// One extent of a part's base as expressions: its middle, its low and its high side, so a
 /// position on it can follow the base when the base is resized (roadmap 8.1).
-struct Anchor<'a> {
-    middle: &'a str,
-    low: &'a str,
-    high: &'a str,
+#[derive(Clone)]
+pub(crate) struct Anchor {
+    /// The middle's expression.
+    pub middle: String,
+    /// The low side's expression.
+    pub low: String,
+    /// The high side's expression.
+    pub high: String,
+}
+
+/// A part's base that positions anchor on (roadmap 8.1): per world axis the anchor, and across
+/// the part's two profile axes the base's extents `size` and the recognition tolerance.
+#[derive(Clone)]
+pub(crate) struct Base {
+    /// Per world axis.
+    pub anchors: [Anchor; 3],
+    /// Per profile coordinate: where the base's low side sits in the profile frame (`hi = lo +
+    /// size`), and the extent.
+    pub lo: [f64; 2],
+    /// Per profile coordinate.
+    pub size: [f64; 2],
+    /// The recognition tolerance (see `plate::tolerance`).
+    pub tol: f64,
 }
 
 /// The plate's anchors along X, Y and Z: `base_cx`/`base_cy` with `base_x`/`base_y` across,
 /// `base_z0` with `base_t` up.
-const PLATE_ANCHORS: [Anchor<'static>; 3] = [
-    Anchor { middle: "base_cx", low: "base_cx - base_x / 2", high: "base_cx + base_x / 2" },
-    Anchor { middle: "base_cy", low: "base_cy - base_y / 2", high: "base_cy + base_y / 2" },
-    Anchor { middle: "base_z0 + base_t / 2", low: "base_z0", high: "base_z0 + base_t" },
-];
+pub(crate) fn plate_anchors() -> [Anchor; 3] {
+    [
+        Anchor { middle: "base_cx".into(), low: "base_cx - base_x / 2".into(), high: "base_cx + base_x / 2".into() },
+        Anchor { middle: "base_cy".into(), low: "base_cy - base_y / 2".into(), high: "base_cy + base_y / 2".into() },
+        Anchor { middle: "base_z0 + base_t / 2".into(), low: "base_z0".into(), high: "base_z0 + base_t".into() },
+    ]
+}
+
+/// Writes the base parameters of a part's bounding box across its two profile axes —
+/// `base_<l>` (the extent along the world axis with letter `l`) and `base_c<l>` (its middle in
+/// world coordinates, for a part whose bounding box's lowest corner is at `at`, its profile
+/// spanning `lo`..`hi`) — and returns the [`Base`] to anchor positions on, with `along` the
+/// anchor expressions along the extrusion axis (the extrude parameters an outline or a stack
+/// already writes; roadmap 8.1). `derive[i]`, when given, is the user parameter driving the
+/// outline's side along profile axis `i`, so `base_<l>` is written as an expression on it and
+/// resizing that side resizes the base (and the move and the anchored positions with it), as on
+/// a plate.
+#[allow(clippy::too_many_arguments)] // one part of one base's frame
+pub(crate) fn bbox_base(
+    b: &mut DesignBuilder,
+    axis: Axis,
+    at: Vec3,
+    lo: [f64; 2],
+    hi: [f64; 2],
+    along: [&str; 3],
+    tol: f64,
+    derive: Option<&[String; 2]>,
+) -> Base {
+    let size = [hi[0] - lo[0], hi[1] - lo[1]];
+    let mut anchors: [Anchor; 3] = std::array::from_fn(|w| {
+        let l = "xyz".as_bytes()[w] as char;
+        Anchor { middle: format!("base_c{l}"), low: format!("base_c{l} - base_{l} / 2"), high: format!("base_c{l} + base_{l} / 2") }
+    });
+    anchors[axis.index()] = Anchor { middle: along[0].into(), low: along[1].into(), high: along[2].into() };
+    for (i, &w) in axis.profile_axes().iter().enumerate() {
+        let l = "xyz".as_bytes()[w] as char;
+        match derive.and_then(|d| d.get(i)) {
+            Some(param) => b.param(Param::user_expr(format!("base_{l}"), param.clone())),
+            None => b.param(Param::user(format!("base_{l}"), snap_mm(size[i]))),
+        };
+    }
+    for (i, &w) in axis.profile_axes().iter().enumerate() {
+        let l = "xyz".as_bytes()[w] as char;
+        b.param(Param::user(format!("base_c{l}"), snap_mm(at[w] + axis.profile_sign(i) * (lo[i] + hi[i]) / 2.0)));
+    }
+    Base { anchors, lo, size, tol }
+}
 
 /// The design intent behind a position `v` (from the low side) on an extent `size` long, as an
 /// expression on the extent's anchor (roadmap 8.1): the middle when it sits there within `tol`,
 /// otherwise its distance from the nearer side — so a centred hole stays centred and a corner
 /// hole keeps its edge distance when the base is resized.
-fn anchored(anchor: &Anchor, v: f64, size: f64, tol: f64) -> String {
+pub(crate) fn anchored(anchor: &Anchor, v: f64, size: f64, tol: f64) -> String {
     if (v - size / 2.0).abs() <= tol {
-        return anchor.middle.to_owned();
+        return anchor.middle.clone();
     }
-    let (edge, sign, d) = if v < size / 2.0 { (anchor.low, '+', snap_mm(v)) } else { (anchor.high, '-', snap_mm(size - v)) };
-    if d.abs() <= tol { edge.to_owned() } else { format!("{edge} {sign} {} mm", fmt_number(d)) }
+    let (edge, sign, d) = if v < size / 2.0 { (&anchor.low, '+', snap_mm(v)) } else { (&anchor.high, '-', snap_mm(size - v)) };
+    if d.abs() <= tol { edge.clone() } else { format!("{edge} {sign} {} mm", fmt_number(d)) }
+}
+
+/// The profile coordinate `i` with value `v`, measured from the base's low side: where the
+/// profile axis runs against the world axis (the XZ plane's sketch y is −Z), the world low side
+/// is the profile coordinate's high side.
+fn from_low(pl: &Placement, i: usize, v: f64) -> f64 {
+    match &pl.base {
+        Some(base) if pl.axis.profile_sign(i) < 0.0 => base.lo[i] + base.size[i] - v,
+        Some(base) => v - base.lo[i],
+        None => v,
+    }
 }
 
 /// A position parameter named `name` for profile coordinate `i` with value `v`: anchored on the
-/// plate's base where the part has one (see [`anchored`]), else its world coordinate.
-fn pos_param(name: String, pl: Placement, i: usize, v: f64) -> Param {
-    match pl.base {
-        Some((size, tol)) => Param::user_expr(name, anchored(&PLATE_ANCHORS[pl.axis.profile_axes()[i]], v, size[i], tol)),
+/// part's base where it has one (see [`anchored`]), else its world coordinate.
+fn pos_param(name: String, pl: &Placement, i: usize, v: f64) -> Param {
+    match &pl.base {
+        Some(base) => {
+            Param::user_expr(name, anchored(&base.anchors[pl.axis.profile_axes()[i]], from_low(pl, i, v), base.size[i], base.tol))
+        }
         None => Param::user(name, snap_mm(pl.axis.profile_world(pl.at, i, v))),
     }
 }
 
 /// The first-hole position parameter of a pattern spanning `span` (its expression and its length
 /// from the first to the last hole, along profile coordinate `i`): when the pattern sits centred on
-/// a plate's base, its first hole is written half the span before the middle, so the pattern
+/// the part's base, its first hole is written half the span before the middle, so the pattern
 /// stays centred when the base, the pitch or the count changes (roadmap 8.1); otherwise as
 /// [`pos_param`].
-fn pattern_pos_param(name: String, pl: Placement, i: usize, v: f64, span: Option<(String, f64)>) -> Param {
-    if let (Some((size, tol)), Some((expr, len))) = (pl.base, span)
-        && (v + len / 2.0 - size[i] / 2.0).abs() <= tol
-    {
-        return Param::user_expr(name, format!("{} - {expr} / 2", PLATE_ANCHORS[pl.axis.profile_axes()[i]].middle));
+fn pattern_pos_param(name: String, pl: &Placement, i: usize, v: f64, span: Option<(String, f64)>) -> Param {
+    if let (Some(base), Some((expr, len))) = (&pl.base, span) {
+        // The span runs along the profile axis; measured from the world low side it carries the
+        // profile axis's sign (the XZ plane's sketch y is −Z), so a centred pattern is caught and
+        // written with the sign on both sides of the middle.
+        let s = pl.axis.profile_sign(i);
+        let span = s * len;
+        if (from_low(pl, i, v) + span / 2.0 - base.size[i] / 2.0).abs() <= base.tol {
+            let sign = if s < 0.0 { "+" } else { "-" };
+            return Param::user_expr(name, format!("{} {sign} {expr} / 2", base.anchors[pl.axis.profile_axes()[i]].middle));
+        }
     }
     pos_param(name, pl, i, v)
 }
 
 /// The two position parameters of a point `(u, v)` in the profile plane, named after their world
 /// axis letters (mesh2cad's `hole_<n>_y`, `hole_<n>_z` on an X extrusion), in world coordinates
-/// for a part whose bounding box's lowest corner is at `at`, or anchored on a plate's base.
-fn pos_params(b: &mut DesignBuilder, name: &str, pl: Placement, p: [f64; 2]) {
+/// for a part whose bounding box's lowest corner is at `at`, or anchored on the part's base.
+pub(crate) fn pos_params(b: &mut DesignBuilder, name: &str, pl: &Placement, p: [f64; 2]) {
     for (i, value) in p.iter().enumerate() {
         b.param(pos_param(format!("{name}_{}", pl.axis.profile_letter(i)), pl, i, *value));
     }
+}
+
+/// An outline's true bounding box in its profile coordinates: the corners, every spline side's
+/// fit points, every arc side's sweep (each axis extreme that lies on the sweep), or the whole
+/// ellipse's — the recognition frame puts this box's lowest corner at the origin, so the base
+/// parameters and the move follow it, arc bulges included.
+#[allow(clippy::many_single_char_names)] // the angles a0, a1, e and the arc's centre c, radius r
+fn outline_bounds(
+    corners: &[[f64; 2]],
+    arcs: &[Option<ArcSide>],
+    splines: &[Option<SplineSide>],
+    ellipse: Option<&EllipseSpec>,
+) -> ([f64; 2], [f64; 2]) {
+    if let Some(e) = ellipse {
+        let s = e.size();
+        return ([e.centre[0] - s[0] / 2.0, e.centre[1] - s[1] / 2.0], [e.centre[0] + s[0] / 2.0, e.centre[1] + s[1] / 2.0]);
+    }
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    let mut take = |p: [f64; 2]| {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    };
+    for c in corners {
+        take(*c);
+    }
+    let n = corners.len();
+    for (i, arc) in arcs.iter().enumerate() {
+        let Some(a) = arc else { continue };
+        let (p, q) = (corners[i], corners[(i + 1) % n]);
+        // The sweep from p to q: counter-clockwise, or clockwise for a concave (cw) side.
+        let a0 = (p[1] - a.centre[1]).atan2(p[0] - a.centre[0]);
+        let mut a1 = (q[1] - a.centre[1]).atan2(q[0] - a.centre[0]);
+        if a.cw {
+            if a1 > a0 {
+                a1 -= std::f64::consts::TAU;
+            }
+        } else if a1 < a0 {
+            a1 += std::f64::consts::TAU;
+        }
+        for e in [0.0, std::f64::consts::FRAC_PI_2, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2] {
+            for ee in [e, e + std::f64::consts::TAU, e - std::f64::consts::TAU] {
+                let in_sweep = if a.cw { ee >= a1 && ee <= a0 } else { ee >= a0 && ee <= a1 };
+                if in_sweep {
+                    take([a.centre[0] + a.r * ee.cos(), a.centre[1] + a.r * ee.sin()]);
+                }
+            }
+        }
+    }
+    for s in splines.iter().flatten() {
+        for p in &s.pts {
+            take(*p);
+        }
+    }
+    (lo, hi)
+}
+
+/// If `corners` is an axis-aligned rectangle whose driving sides (`dim`) run along the two
+/// profile axes, the user parameters driving those sides, per profile coordinate — the base
+/// extents are written as expressions on them, so resizing a side resizes the base with the
+/// outline (roadmap 8.1), as on a plate. `None` for any other outline.
+fn rectangle_base_derivations(corners: &[[f64; 2]], dim: &[bool]) -> Option<[String; 2]> {
+    let n = corners.len();
+    if n != 4 || (0..n).any(|i| !crate::design::axis_aligned(corners, i)) {
+        return None;
+    }
+    let mut out = [None, None];
+    for i in 0..n {
+        if !dim.get(i).copied().unwrap_or(false) {
+            continue;
+        }
+        let (a, c) = (corners[i], corners[(i + 1) % n]);
+        let along = usize::from((a[1] - c[1]).abs() >= 1e-9);
+        out[along] = Some(format!("outline_{}_len", i + 1));
+    }
+    Some([out[0].take()?, out[1].take()?])
+}
+
+/// An outline's bounding box and the base written for it:
+/// `base_<l>`/`base_c<l>` across the profile plane with the extrude parameters along the axis as
+/// anchors there (roadmap 8.1). For a rectangular outline the base extents are expressions on
+/// the driving sides' parameters (`dim`). Returns the [`Base`] the positions anchor on and the
+/// outline's scale for the tolerance.
+fn outline_base(b: &mut DesignBuilder, axis: Axis, at: Vec3, spec: &ProfileSpec, dim: Option<&[bool]>) -> (Base, f64) {
+    let (lo, hi) = outline_bounds(&spec.corners, spec.arc_sides(), spec.spline_sides(), spec.ellipse.as_ref());
+    let scale = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(spec.z);
+    // Only a genuinely straight-sided rectangle derives its base extents from driving sides —
+    // an arc or spline side's chord may look axis-aligned but carries no `outline_<i>_len`.
+    let straight_only = spec.arc_sides().iter().all(Option::is_none) && spec.spline_sides().iter().all(Option::is_none);
+    let derive =
+        if spec.ellipse.is_none() && straight_only { dim.and_then(|dim| rectangle_base_derivations(&spec.corners, dim)) } else { None };
+    let base = bbox_base(
+        b,
+        axis,
+        at,
+        lo,
+        hi,
+        ["extrude_0 + extrude_len / 2", "extrude_0", "extrude_0 + extrude_len"],
+        crate::plate::tolerance(scale),
+        derive.as_ref(),
+    );
+    (base, scale)
+}
+
+/// The `move` feature's translation that takes the sketched body to a part anchored on its base
+/// (roadmap 8.1): across the base's middle less half its extent, along the extrusion axis the
+/// `along` expression (the extrude start an outline or a stack already writes).
+pub(crate) fn base_translate(axis: Axis, at: Vec3, along: &str) -> [String; 3] {
+    let mut out = axis.translate(at);
+    along.clone_into(&mut out[axis.index()]);
+    for (i, &w) in axis.profile_axes().iter().enumerate() {
+        let l = "xyz".as_bytes()[w] as char;
+        // Where the profile axis runs against the world axis (the XZ plane's sketch y is −Z),
+        // the frame's origin sits at the base's high side, so the move is its high side there.
+        let sign = if axis.profile_sign(i) < 0.0 { "+" } else { "-" };
+        out[w] = format!("base_c{l} {sign} base_{l} / 2");
+    }
+    out
 }
 
 /// The corner radii `radii` grouped by equal value, each group's radius with its corners' indices,
@@ -145,12 +345,13 @@ impl PlateSpec {
         b.param(Param::user("base_cx", snap_mm(at[0] + self.x / 2.0)))
             .param(Param::user("base_cy", snap_mm(at[1] + self.y / 2.0)))
             .param(Param::user("base_z0", snap_mm(at[2])));
-        let pl = Placement { axis, at, base: Some(([self.x, self.y], crate::plate::tolerance(self.x.max(self.y).max(self.z)))) };
-        hole_params(&mut b, &self.holes, pl);
-        slot_params(&mut b, &self.slots, pl);
-        boss_params(&mut b, &self.bosses, pl);
-        side_boss_params(&mut b, &self.side_bosses, [self.x, self.y, self.z], pl, self.bosses.len());
-        block_params(&mut b, &self.pads, &self.pockets, pl);
+        let tol = crate::plate::tolerance(self.x.max(self.y).max(self.z));
+        let pl = Placement { axis, at, base: Some(Base { anchors: plate_anchors(), lo: [0.0, 0.0], size: [self.x, self.y], tol }) };
+        hole_params(&mut b, &self.holes, &pl);
+        slot_params(&mut b, &self.slots, &pl);
+        boss_params(&mut b, &self.bosses, &pl);
+        side_boss_params(&mut b, &self.side_bosses, [self.x, self.y, self.z], &pl, self.bosses.len());
+        block_params(&mut b, &self.pads, &self.pockets, &pl);
         let fillet_groups = radius_groups(&self.outline_fillet_rs);
         if fillet_groups.len() == 1 {
             b.param(Param::user("fillet_r", fillet_groups[0].0));
@@ -202,7 +403,7 @@ impl PlateSpec {
             }
             b.feature("Fillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into() });
         }
-        cutout_features(&mut b, &self.cutouts, at, axis, self.z);
+        cutout_features(&mut b, &self.cutouts, at, axis, self.z, &pl);
         let mut pending_rims = Vec::new();
         hole_features(
             &mut b,
@@ -221,7 +422,7 @@ impl PlateSpec {
         slot_features(&mut b, &self.slots, at, axis);
         boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
         side_boss_features(&mut b, &self.side_bosses, self.bosses.len());
-        block_features(&mut b, &self.pads, &self.pockets, &[], at, axis, "base_z0 + base_t", "base_z0", &mut pending_rims);
+        block_features(&mut b, &self.pads, &self.pockets, &[], at, axis, "base_z0 + base_t", "base_z0", &mut pending_rims, &pl);
         if !fillet_groups.is_empty() {
             let mid = at[2] + self.z / 2.0;
             let plate_corners = [[at[0], at[1]], [at[0] + self.x, at[1]], [at[0] + self.x, at[1] + self.y], [at[0], at[1] + self.y]];
@@ -282,10 +483,32 @@ impl ProfileSpec {
         let mut b = DesignBuilder::new(name);
         let top = "extrude_0 + extrude_len";
         b.param(Param::user("extrude_len", self.z)).param(Param::user("extrude_0", snap_mm(at[axis.index()])));
-        hole_params(&mut b, &self.holes, Placement::world(axis, at));
-        slot_params(&mut b, &self.slots, Placement::world(axis, at));
-        boss_params(&mut b, &self.bosses, Placement::world(axis, at));
-        block_params(&mut b, &self.pads, &self.pockets, Placement::world(axis, at));
+        let arcs = self.arc_sides();
+        let splines = self.spline_sides();
+        let has_arcs = arcs.iter().any(Option::is_some);
+        let has_splines = splines.iter().any(Option::is_some);
+        let has_curved = has_arcs || has_splines;
+        // The outline's driving sides' parameters come first: a rectangular outline's base
+        // extents are expressions on them (see `outline_base`), so they must be written before
+        // the base (roadmap 8.1). An elliptical outline has no sides to dimension.
+        let (dim, arc_equals, outline_lens, outline_angle, arc_params, spline_params) = if self.ellipse.is_some() {
+            (Vec::new(), Vec::new(), Vec::new(), None, Vec::new(), Vec::new())
+        } else {
+            let (dim, arc_equals) =
+                if has_curved { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
+            let lens = side_len_params(&mut b, "outline", &self.corners, arcs, splines, &dim);
+            let angle = if has_curved { None } else { side_angle_param(&mut b, "outline", &self.corners) };
+            let arc_params = if has_curved { arc_side_params(&mut b, "arc", arcs, &dim) } else { Vec::new() };
+            let spline_params = if has_curved { spline_side_params(&mut b, "spline", splines) } else { Vec::new() };
+            (dim, arc_equals, lens, angle, arc_params, spline_params)
+        };
+        // The outline's bounding box as the base the positions are anchored on (roadmap 8.1).
+        let (base, scale) = outline_base(&mut b, axis, at, self, if self.ellipse.is_some() { None } else { Some(dim.as_slice()) });
+        let pl = Placement::on(axis, at, base);
+        hole_params(&mut b, &self.holes, &pl);
+        slot_params(&mut b, &self.slots, &pl);
+        boss_params(&mut b, &self.bosses, &pl);
+        block_params(&mut b, &self.pads, &self.pockets, &pl);
         let fillet_groups = radius_groups(&self.outline_fillet_rs);
         if fillet_groups.len() == 1 {
             b.param(Param::user("outline_fillet_r", fillet_groups[0].0));
@@ -294,11 +517,6 @@ impl ProfileSpec {
                 b.param(Param::user(format!("outline_fillet_r_{}", g + 1), *r));
             }
         }
-        let arcs = self.arc_sides();
-        let splines = self.spline_sides();
-        let has_arcs = arcs.iter().any(Option::is_some);
-        let has_splines = splines.iter().any(Option::is_some);
-        let has_curved = has_arcs || has_splines;
         let sketch_geom = if let Some(e) = self.ellipse {
             // The whole outline is one ellipse: one `Ellipse` curve, dimensioned by the
             // semi-axes and the major axis's angle (see `ellipse_sketch`). The angle is mod π
@@ -306,18 +524,10 @@ impl ProfileSpec {
             let angle = e.angle.rem_euclid(std::f64::consts::PI);
             let dims = ellipse_params(&mut b, "ellipse", e.a, e.b, angle);
             ellipse_sketch(e.centre, e.a, e.b, angle, &dims)
+        } else if has_curved {
+            polygon_sketch_arcs(&self.corners, arcs, splines, &outline_lens, &arc_params, &spline_params, &arc_equals)
         } else {
-            let (dim, arc_equals) =
-                if has_curved { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
-            let outline_lens = side_len_params(&mut b, "outline", &self.corners, arcs, splines, &dim);
-            let outline_angle = if has_curved { None } else { side_angle_param(&mut b, "outline", &self.corners) };
-            if has_curved {
-                let arc_params = arc_side_params(&mut b, "arc", arcs, &dim);
-                let spline_params = spline_side_params(&mut b, "spline", splines);
-                polygon_sketch_arcs(&self.corners, arcs, splines, &outline_lens, &arc_params, &spline_params, &arc_equals)
-            } else {
-                polygon_sketch_dimensioned(&self.corners, &outline_lens, outline_angle.as_ref())
-            }
+            polygon_sketch_dimensioned(&self.corners, &outline_lens, outline_angle.as_ref())
         };
         let sketch = b.feature("Sketch1", vec![], FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch: sketch_geom });
         let extrude = b.feature(
@@ -330,7 +540,7 @@ impl ProfileSpec {
                 operation: Operation::NewBody,
             },
         );
-        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate: axis.translate(at) });
+        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate: base_translate(axis, at, "extrude_0") });
         if !fillet_groups.is_empty() {
             let n = self.corners.len();
             for (g, (_, idxs)) in fillet_groups.iter().enumerate() {
@@ -352,19 +562,8 @@ impl ProfileSpec {
                 b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
             }
         }
-        cutout_features(&mut b, &self.cutouts, at, axis, self.z);
+        cutout_features(&mut b, &self.cutouts, at, axis, self.z, &pl);
         let mut pending_rims = Vec::new();
-        let scale = if let Some(e) = &self.ellipse {
-            let s = e.size();
-            s[0].max(s[1]).max(self.z)
-        } else {
-            let (mut lo, mut hi) = (self.corners[0], self.corners[0]);
-            for c in &self.corners {
-                lo = [lo[0].min(c[0]), lo[1].min(c[1])];
-                hi = [hi[0].max(c[0]), hi[1].max(c[1])];
-            }
-            (hi[0] - lo[0]).max(hi[1] - lo[1]).max(self.z)
-        };
         hole_features(
             &mut b,
             &self.holes,
@@ -381,7 +580,7 @@ impl ProfileSpec {
         );
         slot_features(&mut b, &self.slots, at, axis);
         boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
-        block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims);
+        block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims, &pl);
         b.build()
     }
 }
@@ -608,6 +807,42 @@ fn spline_side_params(b: &mut DesignBuilder, prefix: &str, splines: &[Option<Spl
         .collect()
 }
 
+/// Like [`spline_side_params`], but for a cut-out's spline sides drawn after the move, in world
+/// sketch coordinates: each interior fit point's x/y parameter is anchored on the part's base
+/// (roadmap 8.1), so the spline translates with the cut-out's pinned corner instead of deforming
+/// when the base moves. `splines` are in the profile frame.
+fn spline_side_params_anchored(
+    b: &mut DesignBuilder,
+    prefix: &str,
+    splines: &[Option<SplineSide>],
+    pl: &Placement,
+    axis: Axis,
+) -> Vec<Option<Vec<(String, String)>>> {
+    splines
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let spline = s.as_ref()?;
+            let interior = &spline.pts[1..spline.pts.len().saturating_sub(1)];
+            let mut params = Vec::with_capacity(interior.len());
+            for (k, q) in interior.iter().enumerate() {
+                let user_x = format!("{prefix}_{}_{}_x", i + 1, k + 1);
+                let user_y = format!("{prefix}_{}_{}_y", i + 1, k + 1);
+                if let Some(exprs) = cutout_anchor_exprs(pl, axis, *q) {
+                    b.param(Param::user_expr(&user_x, exprs[0].clone()));
+                    b.param(Param::user_expr(&user_y, exprs[1].clone()));
+                } else {
+                    let p = axis.sketch_point(pl.at, *q).map(snap_mm);
+                    b.param(Param::user(&user_x, p[0]));
+                    b.param(Param::user(&user_y, p[1]));
+                }
+                params.push((user_x, user_y));
+            }
+            Some(params)
+        })
+        .collect()
+}
+
 /// The parameters of an arc side: when the side drives, a user parameter `<prefix>_<i>_d` (the
 /// outline's prefix is `arc`, a cut-out's `cutout_<n>_arc`) plus the model parameter driving the
 /// arc's `Diameter` constraint. The arc's centre is not placed by a parameter: it is a free
@@ -635,7 +870,7 @@ fn arc_side_params(b: &mut DesignBuilder, prefix: &str, arcs: &[Option<ArcSide>]
 /// The slots' parameters, as mesh2cad names them: `slot_<n>_len` (between the end centres),
 /// `_w`, the middle's two profile-plane coordinates (in world coordinates, named after their
 /// world axis letters) and `_angle` (of the long axis from the profile's first axis).
-fn slot_params(b: &mut DesignBuilder, slots: &[SlotSpec], pl: Placement) {
+fn slot_params(b: &mut DesignBuilder, slots: &[SlotSpec], pl: &Placement) {
     for (i, s) in slots.iter().enumerate() {
         let p = format!("slot_{}", i + 1);
         b.param(Param::user(format!("{p}_len"), s.len)).param(Param::user(format!("{p}_w"), s.w));
@@ -698,7 +933,32 @@ fn slot_features(b: &mut DesignBuilder, slots: &[SlotSpec], at: Vec3, axis: Axis
 /// rounded drawn sharp and then filleted on its vertical edges (one `Cutout<n>Fillet<g>` per
 /// radius group, after the cut whose edges it rounds), radius `cutout_<n>_fillet_r` (or
 /// `cutout_<n>_fillet_r_<g>` per group), like the outline's corners.
-fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis: Axis, z: f64) {
+/// The expressions placing a cut-out's anchor point (its first corner, or an elliptical one's
+/// centre) in sketch coordinates, anchored on the part's base where it has one (roadmap 8.1) —
+/// the cut-out then follows the base when it is resized or moved, like the holes do. `None` for
+/// a part without base parameters.
+fn cutout_anchor_exprs(pl: &Placement, axis: Axis, q: [f64; 2]) -> Option<[String; 2]> {
+    let base = pl.base.as_ref()?;
+    let mut out = [String::new(), String::new()];
+    for i in 0..2 {
+        let w = axis.profile_axes()[i];
+        let world = anchored(&base.anchors[w], from_low(pl, i, q[i]), base.size[i], base.tol);
+        // The sketch axis runs against the world axis where the profile sign is −1 (the XZ
+        // plane's sketch y is −Z).
+        out[i] = if axis.profile_sign(i) < 0.0 { format!("-({world})") } else { world };
+    }
+    Some(out)
+}
+
+/// Pins the sketch point `idx` with the expressions that place it, so its polygon follows the
+/// base (roadmap 8.1).
+fn pin_point(sketch: &mut Sketch, idx: usize, exprs: &[String; 2]) {
+    let p = &mut sketch.points[idx];
+    p.fixed = true;
+    p.exprs = Some(PointExprs { x: exprs[0].clone(), y: exprs[1].clone() });
+}
+
+fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis: Axis, z: f64, pl: &Placement) {
     if cutouts.is_empty() {
         return;
     }
@@ -714,14 +974,18 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
             .collect();
         let angles: Vec<Option<PolygonAngle>> =
             sketched.iter().enumerate().map(|(k, poly)| side_angle_param(b, &format!("cutout_{}", k + 1), poly)).collect();
-        let sketch = b.feature(
-            "CutoutsSketch",
-            vec![],
-            FeatureKind::Sketch {
-                plane: Plane::Origin { name: axis.plane() },
-                sketch: polygons_sketch_dimensioned(&sketched, &lens, &angles),
-            },
-        );
+        let mut geom = polygons_sketch_dimensioned(&sketched, &lens, &angles);
+        // Pin each cut-out's first corner on the base (roadmap 8.1); the shared X axis line, when
+        // any polygon angles, sits after the origin and before the polygons' points.
+        let first = 1 + usize::from(angles.iter().any(Option::is_some)) * 2;
+        let mut idx = first;
+        for c in cutouts {
+            if let Some(exprs) = cutout_anchor_exprs(pl, axis, c.corners[0]) {
+                pin_point(&mut geom, idx, &exprs);
+            }
+            idx += c.corners.len();
+        }
+        let sketch = b.feature("CutoutsSketch", vec![], FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch: geom });
         b.feature(
             "Cutouts",
             vec![],
@@ -732,7 +996,8 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
     for (k, c) in cutouts.iter().enumerate() {
         let p = format!("cutout_{}", k + 1);
         let poly: Vec<[f64; 2]> = c.corners.iter().map(|q| axis.sketch_point(at, *q).map(snap_mm)).collect();
-        let sketch_geom = if let Some(e) = &c.ellipse {
+        let anchor = if let Some(e) = &c.ellipse { Some(e.centre) } else { c.corners.first().copied() };
+        let mut sketch_geom = if let Some(e) = &c.ellipse {
             // A cut-out that is one full ellipse: drawn at its world profile coordinates, the
             // centre and the major-axis end mapped into sketch coordinates, so the angle is
             // read off them (a reflection in the map negates it, as it should).
@@ -755,13 +1020,18 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
             let (dim, arc_equals) = arc_polygon_dim(&poly, &arcs);
             let lens = side_len_params(b, &p, &poly, &arcs, &splines, &dim);
             let arc_params = arc_side_params(b, &format!("{p}_arc"), &arcs, &dim);
-            let spline_params = spline_side_params(b, &format!("{p}_spline"), &splines);
+            let spline_params = spline_side_params_anchored(b, &format!("{p}_spline"), c.spline_sides(), pl, axis);
             polygon_sketch_arcs(&poly, &arcs, &splines, &lens, &arc_params, &spline_params, &arc_equals)
         } else {
             let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(&poly));
             let angle = side_angle_param(b, &p, &poly);
             polygon_sketch_dimensioned(&poly, &lens, angle.as_ref())
         };
+        // Pin the anchor point (the first corner, or an ellipse's centre — point p1 after the
+        // origin) on the base (roadmap 8.1).
+        if let Some(exprs) = anchor.and_then(|q| cutout_anchor_exprs(pl, axis, q)) {
+            pin_point(&mut sketch_geom, 1, &exprs);
+        }
         let sketch = b.feature(
             format!("Cutout{}Sketch", k + 1),
             vec![],
@@ -817,7 +1087,7 @@ fn cutout_fillet_features(b: &mut DesignBuilder, p: &str, n: usize, c: &CutoutSp
 /// The bosses' parameters, as mesh2cad names them: `boss_<n>_d`, `_h` (above the face the boss
 /// stands on), `_fillet` (the round at its foot, if it has one) and the centre's two
 /// profile-plane coordinates (in world coordinates).
-fn boss_params(b: &mut DesignBuilder, bosses: &[BossSpec], pl: Placement) {
+fn boss_params(b: &mut DesignBuilder, bosses: &[BossSpec], pl: &Placement) {
     for (i, s) in bosses.iter().enumerate() {
         let p = format!("boss_{}", i + 1);
         b.param(Param::user(format!("{p}_d"), s.d)).param(Param::user(format!("{p}_h"), s.h));
@@ -899,8 +1169,9 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
 /// The side bosses' parameters, numbered after the top bosses: `boss_<n>_d`, `boss_<n>_h` and the
 /// axis's two world coordinates across the wall (`boss_<n>_y`/`_z` on an X wall, `boss_<n>_x`/`_z`
 /// on a Y wall), anchored on the plate's base (see [`anchored`]); `size` is the plate's extent.
-fn side_boss_params(b: &mut DesignBuilder, bosses: &[SideBossSpec], size: [f64; 3], pl: Placement, base: usize) {
-    let tol = pl.base.map_or(0.0, |(_, tol)| tol);
+fn side_boss_params(b: &mut DesignBuilder, bosses: &[SideBossSpec], size: [f64; 3], pl: &Placement, base: usize) {
+    let tol = pl.base.as_ref().map_or(0.0, |base| base.tol);
+    let anchors = plate_anchors();
     for (i, s) in bosses.iter().enumerate() {
         let p = format!("boss_{}", base + i + 1);
         b.param(Param::user(format!("{p}_d"), s.d)).param(Param::user(format!("{p}_h"), s.h));
@@ -910,8 +1181,8 @@ fn side_boss_params(b: &mut DesignBuilder, bosses: &[SideBossSpec], size: [f64; 
             Wall::PosY | Wall::NegY => 0,
         };
         let letter = ["x", "y"][horiz];
-        b.param(Param::user_expr(format!("{p}_{letter}"), anchored(&PLATE_ANCHORS[horiz], s.at[0], size[horiz], tol)));
-        b.param(Param::user_expr(format!("{p}_z"), anchored(&PLATE_ANCHORS[2], s.at[1], size[2], tol)));
+        b.param(Param::user_expr(format!("{p}_{letter}"), anchored(&anchors[horiz], s.at[0], size[horiz], tol)));
+        b.param(Param::user_expr(format!("{p}_z"), anchored(&anchors[2], s.at[1], size[2], tol)));
     }
 }
 
@@ -944,7 +1215,7 @@ fn side_boss_features(b: &mut DesignBuilder, bosses: &[SideBossSpec], base: usiz
 /// (along its second), `_h` and the middle's two profile-plane coordinates, as mesh2cad names
 /// a pad, and `pocket_<n>_w`, `_l`, `_depth`, and the middle's alike (in world coordinates for a
 /// part whose corner is at `at`).
-fn block_params(b: &mut DesignBuilder, pads: &[PadSpec], pockets: &[PocketSpec], pl: Placement) {
+fn block_params(b: &mut DesignBuilder, pads: &[PadSpec], pockets: &[PocketSpec], pl: &Placement) {
     for (i, s) in pads.iter().enumerate() {
         let p = format!("pad_{}", i + 1);
         b.param(Param::user(format!("{p}_w"), s.w)).param(Param::user(format!("{p}_l"), s.l)).param(Param::user(format!("{p}_h"), s.h));
@@ -975,6 +1246,7 @@ fn block_features(
     top: &str,
     bottom: &str,
     pending_rims: &mut Vec<PendingRim>,
+    pl: &Placement,
 ) {
     let box_at = |p: &str, along: &str, extent: &str| -> ([String; 3], [String; 3]) {
         let mut corner = [const { String::new() }; 3];
@@ -1039,13 +1311,15 @@ fn block_features(
         let poly: Vec<[f64; 2]> = s.corners.iter().map(|c| axis.sketch_point(at, *c).map(snap_mm)).collect();
         let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(&poly));
         let angle = side_angle_param(b, &p, &poly);
+        let mut geom = polygon_sketch_dimensioned(&poly, &lens, angle.as_ref());
+        // Pin the mouth's first corner on the base (roadmap 8.1), like a cut-out's.
+        if let Some(exprs) = cutout_anchor_exprs(pl, axis, s.corners[0]) {
+            pin_point(&mut geom, 1, &exprs);
+        }
         let sketch = b.feature(
             format!("Pocket{n}Sketch"),
             vec![],
-            FeatureKind::Sketch {
-                plane: Plane::Origin { name: axis.plane() },
-                sketch: polygon_sketch_dimensioned(&poly, &lens, angle.as_ref()),
-            },
+            FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch: geom },
         );
         let start = if s.bottom { bottom.to_owned() } else { format!("{top} - {p}_depth") };
         let pocket = b.feature(
@@ -1109,7 +1383,7 @@ fn hole_groups(holes: &[HoleSpec]) -> Vec<(String, HoleGroup)> {
 /// The holes' parameters, positions in world coordinates for a part whose corner is at `at`,
 /// named after the profile plane's world axis letters.
 #[allow(clippy::many_single_char_names)] // x, y, d, r as in the parameter names
-fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], pl: Placement) {
+fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], pl: &Placement) {
     for (p, group) in hole_groups(holes) {
         match group {
             HoleGroup::Single(h) => {

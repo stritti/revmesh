@@ -74,10 +74,10 @@ whose six sides you can dimension; the plate is that sketch extruded.
 
 | In SolidCraft | Parameters |
 |---|---|
-| `Sketch1` (the L), `Extrude1`, `Move1` | `extrude_len` 4, `extrude_0` 0; the sides in the sketch |
+| `Sketch1` (the L), `Extrude1`, `Move1` | `extrude_len` 4, `extrude_0` 0; the bounding box's base `base_x` 70, `base_y` 50, `base_cx` 35, `base_cy` 25; the sides in the sketch |
 | `Fillet1`: all six vertical corners | `outline_fillet_r` 3 |
-| `HoleRow1` + `HoleRow1Pattern`: three Ø5 holes along the long leg | `hole_row_1_n` 3, `hole_row_1_pitch` 22, `hole_row_1_d` 5 |
-| `Hole1`: the Ø6 hole in the short leg | `hole_1_d` 6, `hole_1_x` 10, `hole_1_y` 38 |
+| `HoleRow1` + `HoleRow1Pattern`: three Ø5 holes along the long leg | `hole_row_1_n` 3, `hole_row_1_pitch` 22, `hole_row_1_d` 5, `hole_row_1_x` = `base_cx - base_x / 2 + 10 mm`, `hole_row_1_y` = `base_cy - base_y / 2 + 10 mm` |
+| `Hole1`: the Ø6 hole in the short leg | `hole_1_d` 6, `hole_1_x` = `base_cx - base_x / 2 + 10 mm`, `hole_1_y` = `base_cy + base_y / 2 - 12 mm` |
 
 Holes of one diameter become a pattern only when all of them form it, which is why the hole in
 the short leg has a diameter of its own here.
@@ -92,9 +92,9 @@ more straight side of the outline, so the cover's sketch has eight sides.
 
 | In SolidCraft | Parameters |
 |---|---|
-| `Sketch1` (eight sides), `Extrude1`, `Move1` | `extrude_len` 4 |
-| `HoleRow1` + pattern | `hole_row_1_n` 4, `hole_row_1_pitch` 20, `hole_row_1_d` 4 |
-| `Hole1`: the cable hole | `hole_1_d` 12 |
+| `Sketch1` (eight sides), `Extrude1`, `Move1` | `extrude_len` 4, `base_x` 80, `base_y` 50, `base_cx` 40, `base_cy` 25 |
+| `HoleRow1` + pattern | `hole_row_1_n` 4, `hole_row_1_pitch` 20, `hole_row_1_d` 4, centred on the cover (`hole_row_1_x` = `base_cx - hole_row_1_pitch * (hole_row_1_n - 1) / 2`, `hole_row_1_y` = `base_cy + base_y / 2 - 10 mm`) |
+| `Hole1`: the cable hole | `hole_1_d` 12, `hole_1_x` = `base_cx`, `hole_1_y` = `base_cy - base_y / 2 + 18 mm` |
 
 ### Spacer bar
 
@@ -106,8 +106,8 @@ sat in an assembly. revmesh sees that it is extruded along X, not Z, and keeps i
 
 | In SolidCraft | Parameters |
 |---|---|
-| `Sketch1` on the YZ plane, `Extrude1` along X, `Move1` | `extrude_len` 70, `extrude_0` 15 (where it starts along X) |
-| `Hole1` along X | `hole_1_d` 6.5, `hole_1_y` 15, `hole_1_z` 16 |
+| `Sketch1` on the YZ plane, `Extrude1` along X, `Move1` | `extrude_len` 70, `extrude_0` 15 (where it starts along X); the rectangular outline's base extents are its driving sides' parameters: `base_y` = `outline_1_len` (20), `base_z` = `outline_2_len` (12); the centre `base_cy` 15, `base_cz` 16 |
+| `Hole1` along X | `hole_1_d` 6.5, centred in the bar's section: `hole_1_y` = `base_cy`, `hole_1_z` = `base_cz` |
 
 ### Rounded block
 
@@ -236,7 +236,7 @@ the design's source, the test checks revmesh's parameters against it.
 by diegotrap, CC BY 4.0. Every number matches the author's DXF: the 42 x 80 outline with 2 mm
 chamfers (`Sketch1`, eight sides, `extrude_len` 4), the motor's holes (`HoleGrid1`,
 `hole_grid_1_d` 3.2 on 31 mm), the Ø24 pilot bore (`hole_1_d` 24) and two slots
-(`slot_<n>_len` 24, `slot_<n>_w` 5.25, `slot_1_x` −10, `slot_2_x` 10).
+(`slot_<n>_len` 24, `slot_<n>_w` 5.25, `slot_1_x` = `base_cx - base_x / 2 + 11 mm`, `slot_2_x` = `base_cx + base_x / 2 - 11 mm` — 10 mm either side of the middle's line). The pilot bore is centred: `hole_1_x` = `base_cx`.
 
 ### Simple tiny calibration block
 
@@ -270,7 +270,7 @@ makes it a counterbored `Hole1` (`hole_1_cbore_depth` 2); the slot is `Pocket1`
 [90 degree angle bracket](https://www.printables.com/model/276330-90-degree-angle-bracket) by
 Ken S, CC0. As in the author's OpenSCAD file: the side view (base, upright and gusset) is one
 outline extruded 30 mm along X (`extrude_x_len` 30), and the two Ø10 holes are `Hole1` in the
-upright, 25 mm up (`hole_1_z` 25), and `Hole2` in the base (`hole_2_x` 15, `hole_2_y` 15).
+upright, 25 mm up (`hole_1_z` = `base_cz + base_z / 2 - 15 mm`), and `Hole2` in the base (`hole_2_x` = `extrude_x_0 + extrude_x_len / 2`, `hole_2_y` = `base_cy - base_y / 2 + 15 mm`).
 
 ### Partly recognised
 

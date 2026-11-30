@@ -957,7 +957,22 @@ mod tests {
         let names: Vec<&str> = result.design.params.iter().filter(|p| !p.model).map(|p| p.name.as_str()).collect();
         // A rectangle's outline is fully axis-aligned, so only two independent sides drive it
         // (see `dimensioned_sides`).
-        assert_eq!(names, ["extrude_len", "extrude_0", "hole_1_y", "hole_1_z", "hole_1_d", "outline_1_len", "outline_2_len"]);
+        assert_eq!(
+            names,
+            [
+                "extrude_len",
+                "extrude_0",
+                "outline_1_len",
+                "outline_2_len",
+                "base_y",
+                "base_z",
+                "base_cy",
+                "base_cz",
+                "hole_1_y",
+                "hole_1_z",
+                "hole_1_d"
+            ]
+        );
         let hole = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "hole").expect("a hole");
         assert_eq!(hole["direction"], serde_json::json!([-1.0, 0.0, 0.0]));
         assert_eq!(result.report.summary, "A 40 x 20 x 60 mm plate with a 4-sided outline and 1 hole");
@@ -987,24 +1002,34 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&result.design.to_json()).expect("valid");
         let names: Vec<&str> = result.design.params.iter().filter(|p| !p.model).map(|p| p.name.as_str()).collect();
         // The L's outline is fully axis-aligned: the longest horizontal and vertical sides are
-        // derived through loop closure, so only sides 2 to 5 drive (see `dimensioned_sides`).
+        // derived through loop closure, so only sides 2 to 5 drive (see `dimensioned_sides`);
+        // their parameters come first, then the bounding box's base, then the hole's positions
+        // anchored on it (roadmap 8.1).
         assert_eq!(
             names,
             [
                 "extrude_len",
                 "extrude_0",
-                "hole_1_x",
-                "hole_1_y",
-                "hole_1_d",
                 "outline_2_len",
                 "outline_3_len",
                 "outline_4_len",
-                "outline_5_len"
+                "outline_5_len",
+                "base_x",
+                "base_y",
+                "base_cx",
+                "base_cy",
+                "hole_1_x",
+                "hole_1_y",
+                "hole_1_d"
             ]
         );
-        assert_eq!(result.design.params[1].expr, "3 mm");
-        assert_eq!(result.design.params[2].expr, "27.5 mm");
-        assert_eq!(json["features"][2]["translate"], serde_json::json!(["20", "10", "extrude_0"]));
+        let expr = |name: &str| result.design.params.iter().find(|p| p.name == name).map(|p| p.expr.as_str());
+        assert_eq!(expr("extrude_0"), Some("3 mm"));
+        assert_eq!(expr("base_cx"), Some("50 mm"));
+        assert_eq!(expr("base_cy"), Some("30 mm"));
+        assert_eq!(expr("hole_1_x"), Some("base_cx - base_x / 2 + 7.5 mm"));
+        assert_eq!(expr("hole_1_y"), Some("base_cy + base_y / 2 - 10 mm"));
+        assert_eq!(json["features"][2]["translate"], serde_json::json!(["base_cx - base_x / 2", "base_cy - base_y / 2", "extrude_0"]));
         assert_eq!(json["features"][3]["at"], serde_json::json!(["hole_1_x", "hole_1_y", "extrude_0 + extrude_len"]));
     }
 

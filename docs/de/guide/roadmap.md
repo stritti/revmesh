@@ -11,11 +11,10 @@ Am 2026-11-30 nach einem Produkt-Review beider Plugins neu priorisiert (Punkt 8)
 importiertes Teil bearbeitbar macht und wie viele echte Teile heute erkannt werden, kommt vor
 weiteren Kurvenarten und größeren Dateien.
 
-1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): für Platten erledigt
-   (**unveröffentlicht**); Konturen, Stapel und kombinierte Teile setzen Bohrungen, Zapfen und
-   Ausschnitte weiterhin in absolute Weltkoordinaten, deshalb sitzt eine mittige Bohrung nach
-   einer Änderung einer Seite nicht mehr mittig — die größte Lücke beim Weiterkonstruieren eines
-   importierten Teils.
+1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): erledigt (**unveröffentlicht**)
+   für Platten, Konturen, Stapel und kombinierte Teile — Bohrungen, Langlöcher, Zapfen, Pads, Taschen
+   und Schnitte werden als Ausdrücke auf den Grundparametern des Teils geschrieben, und das
+   Verschieben folgt der Basis.
 2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): unbekannte durchgehende Durchbrüche
    werden aus den Netzfacetten aus einem parametrischen Teil geschnitten (**unveröffentlicht**);
    unbekannte Zapfen, Taschen und Kantenverrundungen (die flache Verbindungsplatte) machen das
@@ -272,17 +271,20 @@ weiteren Kurvenarten und größeren Dateien.
 8. **Praxistauglich** — aus dem Produkt-Review beider Plugins am 2026-11-30 (nachdem die
    Clean-Code-Reviews abgeschlossen waren): was darüber entscheidet, ob man ein importiertes Teil
    bearbeiten und daran weiterkonstruieren kann, statt welche Formen erkannt werden:
-   1. (erledigt für Platten, **unveröffentlicht**: `anchored` und `pattern_pos_param` in
-      `recognize/to_design.rs` schreiben die Positionen von Bohrungen, Langlöchern, Zapfen, Pads
-      und Taschen einer Platte auf `base_cx`/`base_cy`/`base_z0` — die Mitte oder den Abstand zur
-      näheren Kante — und ein zentriertes Raster oder eine zentrierte Reihe von der Mitte aus um
-      die halbe Spannweite; Konturen, Stapel und kombinierte Teile schreiben weiterhin
-      Weltkoordinaten) Konstruktionsabsicht in den Parametern: eine Bohrung, ein Zapfen oder ein Ausschnitt, der
+   1. (erledigt, **unveröffentlicht**: `anchored` und `pattern_pos_param` in
+      `recognize/to_design.rs` schreiben die Positionen von Bohrungen, Langlöchern, Zapfen, Pads,
+      Taschen und Schnitten eines Teils auf dessen Grundparameter — bei einer Platte
+      `base_cx`/`base_cy`/`base_z0`, bei einer Kontur ihr Bounding-Box-Grundfläche
+      `base_<l>`/`base_c<l>` quer zur Profilebene mit `extrude_0`/`extrude_len` entlang der Achse,
+      bei einem Stapel ebenso quer zur Stapelachse mit den Bändern `extrude_<a><k>_*` entlang
+      derselben, bei einem kombinierten Teil die `extrude_<a>_*` der Konturen entlang ihrer Achsen
+      und der Box-Grundfläche `base_<a>`/`base_c<a>` entlang des Übrigen — die Mitte oder den Abstand
+      zur näheren Kante, und ein zentriertes Raster oder eine zentrierte Reihe von der Mitte aus um
+      die halbe Spannweite; das Verschieben jedes Teils folgt seiner Basis) Konstruktionsabsicht in den Parametern: eine Bohrung, ein Zapfen oder ein Ausschnitt, der
       auf der Mitte des Teils, auf einer Symmetrielinie oder in gleichem Abstand zu einer Kante
       sitzt, wird als Ausdruck auf den Grundparametern geschrieben (`hole_2_x` = `base_cx`,
       `hole_3_x` = `base_cx + base_x / 2 - 10`), sodass er bei einer Änderung des Grundkörpers
-      bleibt, wo der Konstrukteur ihn wollte; heute sind es absolute Weltkoordinaten
-      (`hole_<n>_x/_y` in `recognize/to_design.rs`)
+      bleibt, wo der Konstrukteur ihn wollte
    2. (erster Schritt erledigt, **unveröffentlicht**: `partial.rs` verschließt die Durchbrüche
       entlang Z, die kein Erkenner kennt, erkennt das verschlossene Teil und schneidet jeden
       Durchbruch aus seinen eigenen Facetten wieder heraus — `mesh_import`, `mesh_convert`,

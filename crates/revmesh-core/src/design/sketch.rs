@@ -397,7 +397,8 @@ pub fn dimensioned_sides(corners: &[[f64; 2]]) -> Vec<bool> {
 
 /// Whether side `i` of a closed polygon is axis-aligned, so the sketch holds it horizontal or
 /// vertical (as `polygon_sketch_sized` does).
-fn axis_aligned(corners: &[[f64; 2]], i: usize) -> bool {
+#[must_use]
+pub fn axis_aligned(corners: &[[f64; 2]], i: usize) -> bool {
     let n = corners.len();
     let (a, b) = (corners[i], corners[(i + 1) % n]);
     (a[1] - b[1]).abs() < 1e-9 || (a[0] - b[0]).abs() < 1e-9
