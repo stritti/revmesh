@@ -55,12 +55,14 @@ fn near_slots_are_refused() {
     }
     // (A slot with ends of three facets is an octagonal cut-out, see `polygonal_cut_outs`.)
     // The rounded rectangle is a cut-out with rounded corners now (roadmap 5.2), recognised in
-    // `rounded_corner_cut_out_is_recognised`; the uneven stadium stays a mesh.
+    // `rounded_corner_cut_out_is_recognised`. The uneven stadium fits no circle, but its loop is
+    // a curve no arc holds within the tolerance: a cut-out with spline sides (roadmap 5.2).
     let (plate, _) = found_profile(&plate_with_cutout(rounded));
     assert_eq!(plate.cutouts.len(), 1);
     assert_eq!(plate.cutouts[0].fillet_rs, vec![1.5; 4]);
-    let why = reason(&plate_with_cutout(uneven));
-    assert!(why.contains("not round") || why.contains("corners"), "{why}");
+    let (plate, _) = found_profile(&plate_with_cutout(uneven));
+    assert_eq!(plate.cutouts.len(), 1);
+    assert!(plate.cutouts[0].has_splines(), "{:?}", plate.cutouts[0]);
     // The slot with long facets across to a short tip is no slot, but its four sides lie on
     // circles: one cut-out of four arc sides.
     let (plate, _) = found_profile(&plate_with_cutout(cut));

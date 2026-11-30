@@ -67,7 +67,8 @@ behält solche Teile vorerst als Netz.
 
 Diese bleiben ein Netz, mit dem Grund im Bericht:
 
-- gekrümmte Seiten, die keine Kreisbögen oder ganzen Ellipsen sind (Splines, partielle Kegelschnitte)
+- eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist, und gekrümmte
+  Seiten, die keine Spline innerhalb der Toleranz hält
 - verrundete Ecken gemischt mit Bogen-Seiten in einer Kontur
 - nur einige Ecken verrundet
 - Sackloch- oder schräge Langlöcher

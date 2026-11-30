@@ -2,11 +2,10 @@
 //! corner checks.
 
 use super::geometry::{distance, ellipse_distance, sagitta, segment_distance, segments};
-use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec};
+use super::{P2, WALL_CELL_MIN_TOL, WALL_CELLS_ACROSS, WALL_SAMPLE_HALVES, poly_distance, polyline_min_radius, spline_polyline_tol};
+use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, SplineSide};
 use std::collections::HashMap;
 use std::f64::consts::PI;
-
-use super::{P2, WALL_CELL_MIN_TOL, WALL_CELLS_ACROSS, WALL_SAMPLE_HALVES};
 /// Whether `p` lies on the round wall standing on `wall`, a loop meshed round the circle about
 /// `centre` of radius `radius`: on the circle, or on one of the loop's chords.
 pub(super) fn on_wall(p: P2, centre: P2, radius: f64, wall: &[P2], tol: f64) -> bool {
@@ -26,6 +25,10 @@ pub(super) enum Wall {
     /// from `a` to `b` counter-clockwise (a concave side's span runs the other way round, so its
     /// endpoints are stored swapped).
     ArcSide { centre: P2, r: f64, a: P2, b: P2 },
+    /// A spline side of the outline or a cut-out: on the curve, drawn as the dense polyline
+    /// `poly`; `rho` is its smallest radius of curvature, which bounds a chord's sagitta like a
+    /// circle's radius does.
+    Spline { poly: Vec<P2>, rho: f64 },
     /// A hole's bore, as fitted (not as its rounded parameters).
     Circle(P2, f64),
     /// A full ellipse: the outline itself, or a cut-out loop that is one ellipse all the way
@@ -104,6 +107,7 @@ impl Walls {
         circles: &[(usize, P2, f64)],
         arcs: &[(usize, P2, f64, P2, f64)],
         arc_sides: &[Option<ArcSide>],
+        spline_sides: &[Option<SplineSide>],
         ellipse: Option<EllipseSpec>,
         loops: &[Vec<P2>],
         cutouts: &[CutoutSpec],
@@ -125,10 +129,10 @@ impl Walls {
         let mut labels = Vec::new();
         for i in 0..n {
             let (c, b) = (corners[i], corners[(i + 1) % n]);
-            // An arc side's endpoint chord is no straight wall: it cuts across the part's
+            // A curved side's endpoint chord is no straight wall: it cuts across the part's
             // interior, and a wall tapering to it must fail the checks. The side's meshed
             // facets still enter through `loops`.
-            if arc_sides.get(i).is_none_or(Option::is_none) {
+            if arc_sides.get(i).is_none_or(Option::is_none) && spline_sides.get(i).is_none_or(Option::is_none) {
                 let d = unit(c, b);
                 // The side's straight part, between the tangent points of its two corners' arcs.
                 let (t0, t1) = (rounds[i].0, rounds[(i + 1) % n].0);
@@ -166,6 +170,18 @@ impl Walls {
                 labels.push(format!("arc side {}", i + 1));
             }
         }
+        // Each spline side of the outline is a wall itself, its curve drawn as a polyline,
+        // labelled `spline side <i>`.
+        for (i, side) in spline_sides.iter().enumerate() {
+            if let Some(spline) = side {
+                // Dense enough to lie within the tolerance of the exact curve, so the wall
+                // checks measure against the curve itself.
+                let poly = spline_polyline_tol(&spline.pts, tol);
+                let rho = polyline_min_radius(&poly);
+                walls.push(Wall::Spline { poly, rho });
+                labels.push(format!("spline side {}", i + 1));
+            }
+        }
         // The outline itself when it is one full ellipse (its `corners` are empty then).
         if let Some(e) = ellipse {
             walls.push(Wall::Ellipse(e));
@@ -194,12 +210,18 @@ impl Walls {
             let ring = &cutout.corners;
             let m_len = ring.len();
             let arc_sides = cutout.arc_sides();
+            let spline_sides = cutout.spline_sides();
             let rounds = corner_rounds(ring, &cutout.fillet_rs);
             for i in 0..m_len {
                 if let Some(arc) = arc_sides.get(i).copied().flatten() {
                     let (a, b) = if arc.cw { (ring[(i + 1) % m_len], ring[i]) } else { (ring[i], ring[(i + 1) % m_len]) };
                     walls.push(Wall::ArcSide { centre: arc.centre, r: arc.r, a, b });
                     labels.push(format!("cut-out {num}, arc side {}", i + 1));
+                } else if let Some(spline) = spline_sides.get(i).and_then(Clone::clone) {
+                    let poly = spline_polyline_tol(&spline.pts, tol);
+                    let rho = polyline_min_radius(&poly);
+                    walls.push(Wall::Spline { poly, rho });
+                    labels.push(format!("cut-out {num}, spline side {}", i + 1));
                 } else {
                     let d = unit(ring[i], ring[(i + 1) % m_len]);
                     let (t0, t1) = (rounds[i].0, rounds[(i + 1) % m_len].0);
@@ -273,6 +295,13 @@ impl Walls {
                         })
                         .collect()
                 }
+                Wall::Spline { ref poly, .. } => {
+                    // The curve is already sampled densely; resample it to about the cell
+                    // spacing so the cells along it cover every cell within a tolerance of it.
+                    let total: f64 = poly.windows(2).map(|w| distance(w[0], w[1])).sum();
+                    let steps = (total / (WALL_SAMPLE_HALVES * cell)).ceil().max(1.0) as usize;
+                    resample(poly, total / steps as f64)
+                }
             };
             for p in samples {
                 let (x, y) = ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64);
@@ -309,6 +338,12 @@ impl Walls {
             Wall::Ellipse(e) => {
                 let rho = e.min_curvature_radius();
                 rho * rho > half2 && ellipse_distance(&e, p) <= rho - (rho * rho - half2).sqrt() + tol
+            }
+            // A chord of a spline bows inward by at most the sagitta of the same chord on the
+            // circle of its smallest radius of curvature.
+            Wall::Spline { ref poly, rho } => {
+                let d = poly_distance(p, poly);
+                d <= tol || (rho * rho > half2 && d <= rho - (rho * rho - half2).sqrt() + tol)
             }
         };
         [a, b, p].iter().any(|q| {
@@ -384,6 +419,7 @@ impl Walls {
             }
             Wall::Circle(centre, r) => (distance(p, centre) - r).abs(),
             Wall::Ellipse(e) => ellipse_distance(&e, p),
+            Wall::Spline { ref poly, .. } => poly_distance(p, poly),
         };
         if d < best.map_or(f64::INFINITY, |(b, _)| b) {
             *best = Some((d, k));
@@ -405,6 +441,7 @@ impl Walls {
             Wall::ArcSide { centre, r, a, b } => (distance(p, centre) - r).abs() <= tol && in_arc_span(p, centre, a, b, tol / r),
             Wall::Circle(centre, r) => (distance(p, centre) - r).abs() <= tol,
             Wall::Ellipse(e) => ellipse_distance(&e, p) <= tol,
+            Wall::Spline { ref poly, .. } => poly_distance(p, poly) <= tol,
         }
     }
 
@@ -467,6 +504,38 @@ impl Walls {
             }
             Wall::Circle(centre, r) => (distance(middle, centre) - r).abs(),
             Wall::Ellipse(e) => ellipse_distance(&e, middle),
+            Wall::Spline { ref poly, .. } => poly_distance(middle, poly),
         }
     }
+}
+
+/// The polyline `poly` resampled to about `spacing` between samples, endpoints kept: samples are
+/// interpolated along long segments, not only taken at the polyline's own vertices, so every
+/// grid cell within a spacing of the curve has a sample in it.
+pub(super) fn resample(poly: &[P2], spacing: f64) -> Vec<P2> {
+    if poly.len() < 2 || spacing <= 0.0 {
+        return poly.to_vec();
+    }
+    let mut out = vec![poly[0]];
+    // The arc length from the last emitted sample to the current segment's start.
+    let mut acc = 0.0;
+    for w in poly.windows(2) {
+        let seg = distance(w[0], w[1]);
+        if seg <= 0.0 {
+            continue;
+        }
+        let mut d = spacing - acc;
+        while d <= seg {
+            let t = d / seg;
+            out.push([w[0][0] + t * (w[1][0] - w[0][0]), w[0][1] + t * (w[1][1] - w[0][1])]);
+            d += spacing;
+        }
+        // `d` already carries the previous remainder through `spacing - acc`, so the new
+        // remainder is just the part of the segment past the last emitted sample.
+        acc = seg - (d - spacing);
+    }
+    if out.last() != poly.last() {
+        out.push(poly[poly.len() - 1]);
+    }
+    out
 }

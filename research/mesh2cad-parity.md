@@ -70,8 +70,9 @@ the README's [What `auto` recognises](../README.md#what-auto-recognises).
 8. **No STEP.** mesh2cad's `brep.py` exports an exact B-rep STEP for what it cannot express
    parametrically; revmesh keeps the mesh body inside the SolidCraft design instead, with the
    reason in the import report.
-9. **Not recognised yet** (kept as mesh, with the reason): curved sides that are not circular arcs
-   or full ellipses (splines, partial conics),
+9. **Not recognised yet** (kept as mesh, with the reason): a whole closed one-run curve that is
+   no circle or ellipse, and curved sides too rough for one spline within the tolerance (other
+   curved sides are spline sides since roadmap 5.2),
    rounded corners mixed with arc sides, only some corners
    rounded, other curved cut-outs, blind or slanted slots, corners rounded almost
    all the way along their sides, steps along X or Y, pockets with curved sides, bosses with a
