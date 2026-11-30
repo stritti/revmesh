@@ -10,9 +10,10 @@ Reprioritised on 2026-11-30 from a product review of both plugins (item 8): what
 imported part worth editing and how many real parts are recognised now comes before more curve
 kinds and larger files.
 
-1. **Design intent in the parameters** (roadmap 8.1): holes, bosses and cut-outs are placed in
-   absolute world coordinates, so changing `base_x` leaves a centred hole off-centre and corner
-   holes lose their edge distance — the biggest gap for editing an imported part.
+1. **Design intent in the parameters** (roadmap 8.1): done for plates (**unreleased**); outlines,
+   stacks and combined parts still place holes, bosses and cut-outs in absolute world
+   coordinates, so changing a side leaves a centred hole off-centre — the biggest gap for
+   editing an imported part.
 2. **Partial recognition instead of all-or-nothing** (roadmap 8.2): one unknown feature turns the
    whole part into a mesh (the Printables mending plates); a parametric base with the rest
    reported keeps most real parts editable.
@@ -242,7 +243,11 @@ kinds and larger files.
 8. **Usable in practice** — from the product review of both plugins on 2026-11-30 (after the
    clean-code reviews were closed): what decides whether an imported part can be edited and
    designed on, rather than which shapes are recognised:
-   1. design intent in the parameters: a hole, boss or cut-out that sits on the part's centre,
+   1. (done for plates, **unreleased**: `anchored` and `pattern_pos_param` in
+      `recognize/to_design.rs` write a plate's hole, slot, boss, pad and pocket positions on
+      `base_cx`/`base_cy`/`base_z0` — the centre, or the distance from the nearer edge — and a
+      centred grid or row from the centre by half its span; outlines, stacks and combined parts
+      still write world coordinates) design intent in the parameters: a hole, boss or cut-out that sits on the part's centre,
       on a symmetry line or at an even distance from an edge is written as an expression on the
       base parameters (`hole_2_x` = `base_cx`, `hole_3_x` = `base_cx + base_x / 2 - 10`), so
       changing the base keeps it where the designer meant it; today they are absolute world

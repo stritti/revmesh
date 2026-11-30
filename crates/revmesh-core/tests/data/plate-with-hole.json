@@ -41,13 +41,13 @@
     },
     {
       "name": "hole_1_x",
-      "expr": "35 mm",
+      "expr": "base_cx",
       "unit": "mm",
       "model": false
     },
     {
       "name": "hole_1_y",
-      "expr": "20 mm",
+      "expr": "base_cy",
       "unit": "mm",
       "model": false
     },

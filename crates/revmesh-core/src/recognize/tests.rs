@@ -733,7 +733,9 @@ fn bosses_become_cylinders() {
         (boss["radius"].as_str(), boss["height"].as_str(), boss["operation"].as_str()),
         (Some("boss_1_d / 2"), Some("boss_1_h"), Some("join"))
     );
-    assert!(json["params"].as_array().expect("params").iter().any(|p| p["name"] == "boss_1_x" && p["expr"] == "25 mm"));
+    assert!(
+        json["params"].as_array().expect("params").iter().any(|p| p["name"] == "boss_1_x" && p["expr"] == "base_cx - base_x / 2 + 20 mm")
+    );
     assert!((spec.volume() - (60.0 * 40.0 * 6.0 + std::f64::consts::PI * 25.0 * 4.0)).abs() < 1e-9);
     assert_eq!(spec.describe(), "A 60 x 40 x 6 mm plate with 1 boss");
 }
@@ -1104,9 +1106,9 @@ fn a_slanted_hole_row_is_written_as_single_holes() {
         assert_eq!(param(&format!("hole_{n}_d")), Some("6 mm"));
         assert_eq!(features[3 + i]["diameter"], format!("hole_{n}_d"));
     }
-    assert_eq!(param("hole_1_x"), Some("15 mm"));
-    assert_eq!(param("hole_2_x"), Some("25.392 mm"));
-    assert_eq!(param("hole_2_y"), Some("31 mm"));
+    assert_eq!(param("hole_1_x"), Some("base_cx - base_x / 2 + 15 mm"));
+    assert_eq!(param("hole_2_x"), Some("base_cx - base_x / 2 + 25.392 mm"));
+    assert_eq!(param("hole_2_y"), Some("base_cy + base_y / 2 - 19 mm"));
     // A row along X stays a pattern.
     let aligned: Vec<HoleSpec> =
         (0..4).map(|i| HoleSpec { x: 15.0 + 12.0 * f64::from(i), y: 25.0, d: 6.0, head: None, blind: None }).collect();
@@ -1970,8 +1972,8 @@ fn side_boss_writes_a_cylinder_on_the_wall() {
     };
     assert_eq!(param("boss_2_d"), Some("5 mm"));
     assert_eq!(param("boss_2_h"), Some("5 mm"));
-    assert_eq!(param("boss_2_y"), Some("20 mm"));
-    assert_eq!(param("boss_2_z"), Some("3 mm"));
+    assert_eq!(param("boss_2_y"), Some("base_cy"));
+    assert_eq!(param("boss_2_z"), Some("base_z0 + base_t / 2"));
     let bosses: Vec<&serde_json::Value> =
         json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "cylinder").collect();
     assert_eq!(bosses.len(), 2);
@@ -2255,4 +2257,47 @@ fn an_elliptical_cut_out_gets_its_own_sketch_and_cut() {
     assert_eq!(cut["type"].as_str().expect("type"), "extrude");
     assert_eq!(cut["operation"].as_str().expect("operation"), "cut");
     assert_eq!(cut["sketch"].as_u64(), Some(4));
+}
+
+/// A plate's positions carry the design intent (roadmap 8.1): a centred hole is written on the
+/// base's centre, a corner hole as its distance from the nearer edge, and a centred grid from the
+/// centre by half its span, so resizing the base, the pitch or the count keeps them where they
+/// were meant to be.
+#[test]
+fn plate_positions_follow_the_base() {
+    let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
+    let mut holes = vec![hole(40.0, 25.0, 10.0), hole(5.0, 44.0, 3.0)];
+    // A 2 x 2 grid of Ø4 holes on 30 x 20, centred on the 80 x 50 plate.
+    holes.extend([[25.0, 15.0], [55.0, 15.0], [25.0, 35.0], [55.0, 35.0]].map(|[x, y]| hole(x, y, 4.0)));
+    let spec = PlateSpec {
+        x: 80.0,
+        y: 50.0,
+        z: 5.0,
+        holes,
+        slots: vec![],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        outline_fillet_rs: Vec::new(),
+        edge_fillet_r: None,
+    };
+    let design = spec.to_design_at("", [100.0, 0.0, 0.0]);
+    let param = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| p.expr.as_str());
+    assert_eq!(param("base_cx"), Some("140 mm"));
+    assert_eq!(param("hole_1_x"), Some("base_cx"));
+    assert_eq!(param("hole_1_y"), Some("base_cy"));
+    assert_eq!(param("hole_2_x"), Some("base_cx - base_x / 2 + 5 mm"));
+    assert_eq!(param("hole_2_y"), Some("base_cy + base_y / 2 - 6 mm"));
+    assert_eq!(param("hole_grid_1_x"), Some("base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2"));
+    assert_eq!(param("hole_grid_1_y"), Some("base_cy - hole_grid_1_pitch_y * (hole_grid_1_ny - 1) / 2"));
+    // Every expression names only parameters written before it, as `parameters.add` needs.
+    for (i, p) in design.params.iter().enumerate() {
+        for word in p.expr.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| w.starts_with(char::is_alphabetic)) {
+            if word != "mm" && word != "deg" {
+                assert!(design.params[..i].iter().any(|q| q.name == word), "{} uses {word} before it is written", p.name);
+            }
+        }
+    }
 }

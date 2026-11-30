@@ -25,7 +25,7 @@ Gitter und vier Ø4.5-Bohrungen, um die Platte anzuschrauben.
 |---|---|
 | `Sketch1`, `Extrude1`, `Move1`: die Platte | `base_x` 95, `base_y` 66, `base_t` 3 |
 | `HoleGrid1` + `HoleGrid1Pattern`: die vier Ø4.5-Bohrungen | `hole_grid_1_d` 4.5, `hole_grid_1_pitch_x` 83, `hole_grid_1_pitch_y` 54 |
-| `HoleGrid2` + `HoleGrid2Pattern`: die Bohrungen der Platine | `hole_grid_2_d` 2.7, `hole_grid_2_pitch_x` 58, `hole_grid_2_pitch_y` 49, Ecke `hole_grid_2_x` 18.5, `hole_grid_2_y` 8.5 |
+| `HoleGrid2` + `HoleGrid2Pattern`: die Bohrungen der Platine | `hole_grid_2_d` 2.7, `hole_grid_2_pitch_x` 58, `hole_grid_2_pitch_y` 49, auf der Platte zentriert (`hole_grid_2_x` = `base_cx - hole_grid_2_pitch_x * (hole_grid_2_nx - 1) / 2`, Eckbohrung bei 18.5, 8.5) |
 | `Fillet1`: die vier Ecken | `fillet_r` 4 |
 
 Probiere: setze `hole_grid_2_pitch_x` und `_pitch_y` auf den Lochabstand einer anderen Platine.
@@ -43,7 +43,7 @@ vier Ø5.5-Bohrungen auf einem 48-mm-Quadrat.
 | Die Platte | `base_x` 60, `base_y` 60, `base_t` 5 |
 | `HoleGrid1` + Muster: die Ø5.5-Bohrungen | `hole_grid_1_d` 5.5, `hole_grid_1_pitch_x` / `_pitch_y` 48 |
 | `HoleGrid2` + Muster: die Bohrungen des Motors | `hole_grid_2_d` 3.4, `hole_grid_2_pitch_x` / `_pitch_y` 31 |
-| `Hole1`: die Passbohrung | `hole_1_d` 22.5, `hole_1_x` 30, `hole_1_y` 30 |
+| `Hole1`: die Passbohrung | `hole_1_d` 22.5, `hole_1_x` = `base_cx`, `hole_1_y` = `base_cy` (mittig, bleibt mittig, wenn die Platte größer wird) |
 | `Fillet1` | `fillet_r` 5 |
 
 Probiere: ein NEMA-23-Motor hat seine Bohrungen auf 47.14 mm und eine Ø38.1-Passung.

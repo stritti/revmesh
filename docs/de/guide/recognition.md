@@ -7,7 +7,7 @@
 | Eine Kontur mit Kreisbogen-Seiten (eine Wölbung, das runde Ende eines Stadions, eine konkave Kerbe) | `Sketch1` (die Kontur auf XY, jede Bogen-Seite eine `arc`-Kurve mit einer `Diameter`-Bemaßung, jede gerade Seite eine `Length`-Bemaßung), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `outline_<i>_len` pro gerader Seite, `arc_<i>_d` pro Bogen-Seite (deren Mittelpunkt ein freier Skizzenpunkt) |
 | Eine runde Kontur (ein Kreis ganz herum) | `Sketch1` (der Kreis auf XY als zwei `arc`-Kurven um einen gemeinsamen Mittelpunkt, eine `Diameter`-Bemaßung an der ersten), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `arc_1_d` |
 | Eine elliptische Kontur (eine Ellipse ganz herum) | `Sketch1` (die Ellipse auf XY als eine `ellipse`-Kurve um ihren freien Mittelpunkt durch das Ende der Hauptachse, eine Konstruktions-Mittellinie mit einer `Length`-Bemaßung, eine `Radius`-Bemaßung an der Kurve, ein `Angle` von der verknüpften X-Achse), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `ellipse_a`, `ellipse_b` (die Halbachsen), `ellipse_angle` (die Hauptachse von +X) |
-| Runde vertikale Durchgangsbohrungen (8 oder mehr Facetten, die gleichmäßig um den Kreis laufen; ein Rand mit wenigen Ecken neben dem Kreis wird auf dem Rest per fixed-seed RANSAC-Kreis eingepasst) | `Hole1`, `Hole2`, … von links nach rechts nummeriert | `hole_<n>_x`, `hole_<n>_y` (wo die Bohrung in der Datei liegt), `hole_<n>_d` |
+| Runde vertikale Durchgangsbohrungen (8 oder mehr Facetten, die gleichmäßig um den Kreis laufen; ein Rand mit wenigen Ecken neben dem Kreis wird auf dem Rest per fixed-seed RANSAC-Kreis eingepasst) | `Hole1`, `Hole2`, … von links nach rechts nummeriert | `hole_<n>_x`, `hole_<n>_y` (wo die Bohrung in der Datei liegt; auf einer Platte relativ zu ihrer Mitte oder der näheren Kante, siehe unten), `hole_<n>_d` |
 | Eine Durchgangsbohrung mit Senkung (Counterbore), deren Senkung auf der Ober- oder Unterseite sitzt | `Hole<n>` vom Typ Counterbore (von dieser Fläche gebohrt) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (von dieser Fläche) |
 | Eine Durchgangsbohrung mit Kegelsenkung (Countersink) auf der Ober- oder Unterseite | `Hole<n>` vom Typ Countersink | `hole_<n>_d`, `hole_<n>_csk_d` (an der Fläche), `hole_<n>_csk_angle` (der volle Kegelwinkel) |
 | Eine Durchgangsbohrung mit verrundetem Rand auf der Ober- oder Unterseite | `Hole<n>` und `Hole<n>Rim` (eine Verrundung der Kante zwischen Fläche und Bohrung) | `hole_<n>_d`, `hole_<n>_rim_r` (oben) bzw. `hole_<n>_bot_rim_r` (unten) |
@@ -36,6 +36,15 @@
 Die [Beispiele](/de/guide/examples) zeigen das an konkreten STL-Dateien. Die Parameternamen sind die von
 mesh2cad, und das Teil bleibt an seiner Stelle in der Datei. Eine gefaste Ecke ist einfach eine weitere
 gerade Seite, kommt also exakt rüber.
+
+Auf einer rechteckigen Platte folgen die Positionen der Platte (Roadmap 8.1): was auf ihrer Mitte
+sitzt, wird als `base_cx` / `base_cy` geschrieben (an einer Seitenwand nach oben
+`base_z0 + base_t / 2`), alles andere als Abstand zur näheren Kante (`base_cx - base_x / 2 + 10 mm`),
+und ein auf der Platte zentriertes Bohrungsraster oder eine Reihe von der Mitte aus um die halbe
+Spannweite (`base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2`). Ein größeres `base_x`
+hält also eine mittige Bohrung mittig und eine Eckbohrung auf ihrem Randabstand, und ein neuer
+Abstand oder eine neue Anzahl hält ein zentriertes Muster zentriert. Konturen, Stapel und
+kombinierte Teile schreiben weiterhin Weltkoordinaten.
 
 ## Prüfungen
 
