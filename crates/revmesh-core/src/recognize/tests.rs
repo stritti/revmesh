@@ -2579,3 +2579,31 @@ fn classify_counts_partial_only_within_the_volume_gate() {
     let (verdict, reason) = classify(&mesh);
     assert_eq!((verdict, reason), ("mesh", Some("reason.hole.tapered")), "the gate rejects it: the import keeps the mesh");
 }
+
+/// Roadmap 8.3 review: `classify` applies the importer's size policy (`import_mesh_owned`): above
+/// `MAX_SIMPLIFY_TRIANGLES` the mesh is kept as a mesh without recognising (`revmesh.too_large`),
+/// between the two gates it is simplified losslessly first and the simplified mesh classified —
+/// here a densely tessellated box, which then classifies as the plate it is.
+#[test]
+fn classify_applies_the_importers_size_policy() {
+    let tri = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let big = Mesh::new(vec![tri; crate::import::MAX_SIMPLIFY_TRIANGLES + 1]);
+    assert_eq!(classify(&big), ("mesh", Some("revmesh.too_large")));
+
+    let subdivide = |mesh: &Mesh| -> Mesh {
+        Mesh::new(
+            mesh.triangles
+                .iter()
+                .flat_map(|&[a, b, c]| {
+                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|k| f64::midpoint(a[k], b[k]));
+                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
+                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+                })
+                .collect(),
+        )
+    };
+    let mesh = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+    let n = mesh.triangles.len();
+    assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
+    assert_eq!(classify(&mesh), ("plate", None), "simplified losslessly, then recognised");
+}

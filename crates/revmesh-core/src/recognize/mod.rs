@@ -551,11 +551,22 @@ impl Recognition {
 /// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
 /// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"partial"` (recognised once its unknown
 /// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
-/// and the refusal reason's catalog id when the mesh is kept. A partial case counts only when the
-/// import would accept it: the plugged part recognised and the plugs subtracted within the volume
-/// gate ([`crate::check::volume_matches`]), as `import::partial_result` checks.
+/// and the refusal code when the mesh is kept. The importer's own policies apply first, so the
+/// report measures actual import outcomes: above [`crate::import::MAX_RECOGNITION_TRIANGLES`] the
+/// mesh is simplified losslessly (up to [`crate::import::MAX_SIMPLIFY_TRIANGLES`]) and the simplified
+/// mesh classified, above that it is kept as a mesh (`revmesh.too_large`); a partial case counts
+/// only when the plugs subtract within the volume gate ([`crate::check::volume_matches`]), as
+/// `import::partial_result` checks.
 #[must_use]
 pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
+    let n = mesh.triangles.len();
+    if n > crate::import::MAX_RECOGNITION_TRIANGLES {
+        if n <= crate::import::MAX_SIMPLIFY_TRIANGLES {
+            let simplified = crate::simplify::simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
+            return classify(&simplified);
+        }
+        return ("mesh", Some("revmesh.too_large"));
+    }
     match recognize(mesh) {
         Recognition::Plate { .. } => ("plate", None),
         Recognition::Profile { .. } => ("profile", None),
