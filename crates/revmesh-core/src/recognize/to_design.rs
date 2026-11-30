@@ -39,6 +39,13 @@ struct Placement {
     base: Option<([f64; 2], f64)>,
 }
 
+impl Placement {
+    /// A part without a base rectangle: its positions are world coordinates.
+    fn world(axis: Axis, at: Vec3) -> Self {
+        Self { axis, at, base: None }
+    }
+}
+
 /// One extent of a plate's base as expressions: its middle, its low and its high side, so a
 /// position on it can follow the base when the base is resized (roadmap 8.1).
 struct Anchor<'a> {
@@ -275,11 +282,10 @@ impl ProfileSpec {
         let mut b = DesignBuilder::new(name);
         let top = "extrude_0 + extrude_len";
         b.param(Param::user("extrude_len", self.z)).param(Param::user("extrude_0", snap_mm(at[axis.index()])));
-        let pl = Placement { axis, at, base: None };
-        hole_params(&mut b, &self.holes, pl);
-        slot_params(&mut b, &self.slots, pl);
-        boss_params(&mut b, &self.bosses, pl);
-        block_params(&mut b, &self.pads, &self.pockets, pl);
+        hole_params(&mut b, &self.holes, Placement::world(axis, at));
+        slot_params(&mut b, &self.slots, Placement::world(axis, at));
+        boss_params(&mut b, &self.bosses, Placement::world(axis, at));
+        block_params(&mut b, &self.pads, &self.pockets, Placement::world(axis, at));
         let fillet_groups = radius_groups(&self.outline_fillet_rs);
         if fillet_groups.len() == 1 {
             b.param(Param::user("outline_fillet_r", fillet_groups[0].0));
