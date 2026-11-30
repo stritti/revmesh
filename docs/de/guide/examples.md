@@ -74,10 +74,10 @@ ist eine Skizze, deren sechs Seiten du bemaßen kannst; die Platte ist diese Ski
 
 | In SolidCraft | Parameter |
 |---|---|
-| `Sketch1` (das L), `Extrude1`, `Move1` | `extrude_len` 4, `extrude_0` 0; die Seiten in der Skizze |
+| `Sketch1` (das L), `Extrude1`, `Move1` | `extrude_len` 4, `extrude_0` 0; die Grundfläche des Bounding Box `base_x` 70, `base_y` 50, `base_cx` 35, `base_cy` 25; die Seiten in der Skizze |
 | `Fillet1`: alle sechs vertikalen Ecken | `outline_fillet_r` 3 |
-| `HoleRow1` + `HoleRow1Pattern`: drei Ø5-Bohrungen entlang des langen Schenkels | `hole_row_1_n` 3, `hole_row_1_pitch` 22, `hole_row_1_d` 5 |
-| `Hole1`: die Ø6-Bohrung im kurzen Schenkel | `hole_1_d` 6, `hole_1_x` 10, `hole_1_y` 38 |
+| `HoleRow1` + `HoleRow1Pattern`: drei Ø5-Bohrungen entlang des langen Schenkels | `hole_row_1_n` 3, `hole_row_1_pitch` 22, `hole_row_1_d` 5, `hole_row_1_x` = `base_cx - base_x / 2 + 10 mm`, `hole_row_1_y` = `base_cy - base_y / 2 + 10 mm` |
+| `Hole1`: die Ø6-Bohrung im kurzen Schenkel | `hole_1_d` 6, `hole_1_x` = `base_cx - base_x / 2 + 10 mm`, `hole_1_y` = `base_cy + base_y / 2 - 12 mm` |
 
 Bohrungen eines Durchmessers werden nur dann zu einem Muster, wenn alle sie bilden — daher hat die
 Bohrung im kurzen Schenkel hier einen eigenen Durchmesser.
@@ -92,9 +92,9 @@ ist eine weitere gerade Seite der Kontur, daher hat die Skizze der Abdeckung ach
 
 | In SolidCraft | Parameter |
 |---|---|
-| `Sketch1` (acht Seiten), `Extrude1`, `Move1` | `extrude_len` 4 |
-| `HoleRow1` + Muster | `hole_row_1_n` 4, `hole_row_1_pitch` 20, `hole_row_1_d` 4 |
-| `Hole1`: das Kabelloch | `hole_1_d` 12 |
+| `Sketch1` (acht Seiten), `Extrude1`, `Move1` | `extrude_len` 4, `base_x` 80, `base_y` 50, `base_cx` 40, `base_cy` 25 |
+| `HoleRow1` + Muster | `hole_row_1_n` 4, `hole_row_1_pitch` 20, `hole_row_1_d` 4, auf der Abdeckung zentriert (`hole_row_1_x` = `base_cx - hole_row_1_pitch * (hole_row_1_n - 1) / 2`, `hole_row_1_y` = `base_cy + base_y / 2 - 10 mm`) |
+| `Hole1`: das Kabelloch | `hole_1_d` 12, `hole_1_x` = `base_cx`, `hole_1_y` = `base_cy - base_y / 2 + 18 mm` |
 
 ### Distanzstab
 
@@ -107,8 +107,8 @@ extrudiert ist, und lässt ihn, wo er ist.
 
 | In SolidCraft | Parameter |
 |---|---|
-| `Sketch1` auf der YZ-Ebene, `Extrude1` entlang X, `Move1` | `extrude_len` 70, `extrude_0` 15 (wo er entlang X beginnt) |
-| `Hole1` entlang X | `hole_1_d` 6.5, `hole_1_y` 15, `hole_1_z` 16 |
+| `Sketch1` auf der YZ-Ebene, `Extrude1` entlang X, `Move1` | `extrude_len` 70, `extrude_0` 15 (wo er entlang X beginnt); die Grundfläche des Bounding Box `base_y` 20, `base_z` 12, `base_cy` 15, `base_cz` 16 |
+| `Hole1` entlang X | `hole_1_d` 6.5, mittig im 20 x 12-Querschnitt: `hole_1_y` = `base_cy`, `hole_1_z` = `base_cz` |
 
 ### Verrundeter Block
 
@@ -236,7 +236,7 @@ Teils veröffentlicht hat, prüft der Test revmeshs Parameter dagegen.
 von diegotrap, CC BY 4.0. Jede Zahl stimmt mit der DXF des Autors überein: die 42 x 80 Kontur mit 2 mm
 Fasen (`Sketch1`, acht Seiten, `extrude_len` 4), die Bohrungen des Motors (`HoleGrid1`,
 `hole_grid_1_d` 3.2 auf 31 mm), die Ø24-Passbohrung (`hole_1_d` 24) und zwei Langlöcher
-(`slot_<n>_len` 24, `slot_<n>_w` 5.25, `slot_1_x` −10, `slot_2_x` 10).
+(`slot_<n>_len` 24, `slot_<n>_w` 5.25, `slot_1_x` = `base_cx - base_x / 2 + 11 mm`, `slot_2_x` = `base_cx + base_x / 2 - 11 mm` — 10 mm beidseits der Mittellinie). Die Passbohrung ist mittig: `hole_1_x` = `base_cx`.
 
 ### Einfacher winziger Kalibrierblock
 
@@ -270,7 +270,7 @@ revmesh daraus eine `Hole1` mit Senkung (`hole_1_cbore_depth` 2); das Langloch i
 [90 degree angle bracket](https://www.printables.com/model/276330-90-degree-angle-bracket) von
 Ken S, CC0. Wie in der OpenSCAD-Datei des Autors: die Seitenansicht (Basis, Stütze und Strebe) ist eine
 Kontur, 30 mm entlang X extrudiert (`extrude_x_len` 30), und die zwei Ø10-Bohrungen sind `Hole1` in der
-Stütze, 25 mm hoch (`hole_1_z` 25), und `Hole2` in der Basis (`hole_2_x` 15, `hole_2_y` 15).
+Stütze, 25 mm hoch (`hole_1_z` = `base_cz + base_z / 2 - 15 mm`), und `Hole2` in der Basis (`hole_2_x` = `extrude_x_0 + extrude_x_len / 2`, `hole_2_y` = `base_cy - base_y / 2 + 15 mm`).
 
 ### Teilweise erkannt
 

@@ -1,7 +1,7 @@
 //! A stack of outlines, each extruded over its own span along one axis, and its design.
 
 use super::axis::Axis;
-use super::to_design::dimensioned_polygon_params;
+use super::to_design::{base_translate, bbox_base, dimensioned_polygon_params};
 
 use crate::Locale;
 use crate::design::{
@@ -123,9 +123,11 @@ impl StackSpec {
     /// The stack as a parametric history with its frame's origin at the world point `at`, along
     /// `axis`, as mesh2cad writes a union of extrusions: per band `k` the parameters
     /// `extrude_<a><k>_len` and `extrude_<a><k>_0` (where it starts; a band above the first
-    /// starts where the one below ends, so changing a length moves the bands above), a sketch of
-    /// its section on the axis's plane — dimensioned like a plate's outline, the band's outline
-    /// by `outline_<k>_<i>_len` and `outline_<k>_<i>_angle`, its openings by
+    /// starts where the one below ends, so changing a length moves the bands above); the
+    /// bounding box's base across the axis as `base_<l>` (the extent along the world axis with
+    /// letter `l`) and `base_c<l>` (its middle, so the move follows the base; roadmap 8.1); a
+    /// sketch of each band's section on the axis's plane — dimensioned like a plate's outline,
+    /// the band's outline by `outline_<k>_<i>_len` and `outline_<k>_<i>_angle`, its openings by
     /// `cutout_<n>_<i>_len`/`_angle` — and an extrusion along the plane's normal from its start,
     /// the first a new body and the next joined to it; then a move to where the part is, and the
     /// top band's top edges chamfered (a bevel or a roof, roadmap 3.12) as `Chamfer1`, driven by
@@ -143,6 +145,19 @@ impl StackSpec {
                 b.param(Param::user_expr(format!("extrude_{a}{n}_0"), format!("extrude_{a}{k}_0 + extrude_{a}{k}_len")));
             }
         }
+        // The bounding box's base across the axis, so the move follows it (roadmap 8.1); along
+        // the axis the bands' own extrude parameters anchor.
+        let spans = (1..=self.bands.len()).map(|k| format!("extrude_{a}{k}_len")).collect::<Vec<_>>().join(" + ");
+        let tol = crate::plate::tolerance(self.size.into_iter().fold(0.0, f64::max));
+        bbox_base(
+            &mut b,
+            axis,
+            at,
+            [0.0, 0.0],
+            [self.size[0], self.size[1]],
+            [&format!("extrude_{a}1_0 + ({spans}) / 2"), &format!("extrude_{a}1_0"), &format!("extrude_{a}1_0 + {spans}")],
+            tol,
+        );
         // The top band's chamfer (roadmap 3.12); a 45° one keeps mesh2cad's single parameter.
         let chamfer = self.bands.last().and_then(|band| band.chamfer);
         let (w_expr, h_expr) = match chamfer {
@@ -201,8 +216,7 @@ impl StackSpec {
                 },
             );
         }
-        let mut translate = axis.translate(at);
-        translate[axis.index()] = format!("extrude_{a}1_0");
+        let translate = base_translate(axis, at, &format!("extrude_{a}1_0"));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         if let Some(top) = self.bands.last().filter(|band| band.chamfer.is_some()) {
             chamfer_features(&mut b, axis, at, top, top_extrude, &w_expr, &h_expr);

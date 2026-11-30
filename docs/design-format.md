@@ -347,8 +347,12 @@ thick) imports in `solidcraft-cli 0.52.0` to 18,849.556 mm³, and setting `ellip
 
 Since revmesh keeps a part where it is in the file, the sketch and extrusion stay at the
 origin and a `move` feature right after the extrusion takes the body there: for a rectangular
-plate by `[base_cx - base_x / 2, base_cy - base_y / 2, base_z0]`, for an outline by its corner
-and `extrude_0`. Holes and fillet picks are in world coordinates. In `solidcraft-cli 0.52.0`
+plate by `[base_cx - base_x / 2, base_cy - base_y / 2, base_z0]`, for an outline by
+`[base_cx - base_x / 2, base_cy - base_y / 2, extrude_0]` (the bounding box's base across the
+profile plane, roadmap 8.1), likewise for a stack, and for a combined part along each axis by
+its outline's `extrude_<a>_0` or the box's `base_c<a> - base_<a> / 2`. Holes and fillet picks
+are in world coordinates, anchored on those base parameters (roadmap 8.1): a centred hole is
+the base's middle, anything else its distance from the nearer edge. In `solidcraft-cli 0.52.0`
 `plate-holes.stl` with `base_cx = 50`, `base_x = 90`, `base_z0 = 5`, `fillet_r = 5` and
 `hole_2_x = 70` rebuilt without errors or warnings to 20,978.79 mm³, and the L-bracket (in the
 file at (20, 10)) with `extrude_0 = 4`, `extrude_len = 8` and `outline_fillet_r = 4` to

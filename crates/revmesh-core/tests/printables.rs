@@ -42,17 +42,23 @@ fn nema17_extrusion_plate_matches_the_authors_dxf() {
         &["Sketch1", "Extrude1", "Move1", "HoleGrid1", "HoleGrid1Pattern", "Hole1", "Slot1Sketch", "Slot1", "Slot2Sketch", "Slot2"],
         &[
             "extrude_len 4 mm",
+            // The base the positions anchor on (roadmap 8.1), then the author's DXF numbers as
+            // expressions on it: the grid centred on the plate, the pilot on its middle, the
+            // slots 10 mm either side of the middle's line at their edge distances.
+            "base_x 42 mm",
+            "base_y 80 mm",
             "hole_grid_1_pitch_x 31 mm",
             "hole_grid_1_pitch_y 31 mm",
             "hole_grid_1_d 3.2 mm",
-            "hole_1_x 0 mm",
-            "hole_1_y 0 mm",
+            "hole_grid_1_x base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2",
+            "hole_1_x base_cx",
+            "hole_1_y base_cy + base_y / 2 - 21 mm",
             "hole_1_d 24 mm",
             "slot_1_len 24 mm",
             "slot_1_w 5.25 mm",
-            "slot_1_x -10 mm",
-            "slot_1_y -37.5 mm",
-            "slot_2_x 10 mm",
+            "slot_1_x base_cx - base_x / 2 + 11 mm",
+            "slot_1_y base_cy - base_y / 2 + 21.5 mm",
+            "slot_2_x base_cx + base_x / 2 - 11 mm",
         ],
     );
 }
@@ -115,11 +121,13 @@ fn angle_bracket_matches_the_authors_scad() {
         &[
             "extrude_x_len 30 mm",
             "hole_1_d 10 mm",
-            "hole_1_x 15 mm",
-            "hole_1_z 25 mm",
+            // The holes' positions anchor on the part's base (roadmap 8.1): mid-length along X,
+            // edge distances across Y and Z.
+            "hole_1_x extrude_x_0 + extrude_x_len / 2",
+            "hole_1_z base_cz + base_z / 2 - 15 mm",
             "hole_2_d 10 mm",
-            "hole_2_x 15 mm",
-            "hole_2_y 15 mm",
+            "hole_2_x extrude_x_0 + extrude_x_len / 2",
+            "hole_2_y base_cy - base_y / 2 + 15 mm",
         ],
     );
 }

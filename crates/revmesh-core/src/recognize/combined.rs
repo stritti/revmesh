@@ -1,7 +1,7 @@
 //! A part that is the intersection of outlines extruded along X, Y and Z, and its design.
 
 use super::axis::Axis;
-use super::to_design::dimensioned_polygon_params;
+use super::to_design::{Anchor, Base, Placement, anchored, dimensioned_polygon_params, pos_params};
 
 use crate::Locale;
 use crate::design::{
@@ -205,20 +205,54 @@ impl CombinedSpec {
         self.to_design_at(name, [0.0; 3])
     }
 
+    /// The recognition tolerance (see `plate::tolerance`).
+    fn tol(&self) -> f64 {
+        crate::plate::tolerance(self.size.into_iter().fold(0.0, f64::max))
+    }
+
+    /// The part's anchors per world axis (roadmap 8.1): along an axis with an outline of its own
+    /// the `extrude_<a>_0`/`extrude_<a>_len` parameters, along a box-only axis the
+    /// `base_<a>`/`base_c<a>` parameters written for it.
+    fn anchors(&self) -> [Anchor; 3] {
+        std::array::from_fn(|w| {
+            let axis = [Axis::X, Axis::Y, Axis::Z][w];
+            let a = axis.letter().to_ascii_lowercase();
+            if self.outline(axis).is_some() {
+                Anchor {
+                    middle: format!("extrude_{a}_0 + extrude_{a}_len / 2"),
+                    low: format!("extrude_{a}_0"),
+                    high: format!("extrude_{a}_0 + extrude_{a}_len"),
+                }
+            } else {
+                Anchor { middle: format!("base_c{a}"), low: format!("base_c{a} - base_{a} / 2"), high: format!("base_c{a} + base_{a} / 2") }
+            }
+        })
+    }
+
     /// The part as a parametric history with its bounding box's lowest corner at `at`, as
     /// mesh2cad writes an intersection of extrusions: parameters `extrude_<a>_len` (the length
-    /// along axis `a`) and `extrude_<a>_0` (where it starts) for each outline; per outline a
+    /// along axis `a`) and `extrude_<a>_0` (where it starts) for each outline; along an axis
+    /// without an outline the bounding box's base as `base_<a>` and `base_c<a>` (its middle), so
+    /// positions there anchor on parameters too (roadmap 8.1); per outline a
     /// sketch on the axis's plane — dimensioned like a plate's outline, the outline's sides by
     /// `outline_<a>_<i>_len` and `outline_<a>_<i>_angle`, its openings by `cutout_<n>_<i>_len`
     /// and `cutout_<n>_<i>_angle` — and an extrusion along its normal, the first a new body and
     /// each further one intersecting it; and a move to where the part is (its start along each
-    /// outline's axis is that outline's `extrude_<a>_0`).
+    /// outline's axis is that outline's `extrude_<a>_0`, along a box-only axis the base's).
     #[must_use]
     pub fn to_design_at(&self, name: &str, at: Vec3) -> Design {
         let mut b = DesignBuilder::new(name);
         for e in &self.extrusions {
             let (a, i) = (e.axis.letter().to_ascii_lowercase(), e.axis.index());
             b.param(Param::user(format!("extrude_{a}_len"), self.size[i])).param(Param::user(format!("extrude_{a}_0"), snap_mm(at[i])));
+        }
+        // The bounding box's base along the axes without an outline of their own (roadmap 8.1).
+        for axis in Axis::ALL {
+            if self.outline(axis).is_none() {
+                let (a, i) = (axis.letter().to_ascii_lowercase(), axis.index());
+                b.param(Param::user(format!("base_{a}"), self.size[i]))
+                    .param(Param::user(format!("base_c{a}"), snap_mm(at[i] + self.size[i] / 2.0)));
+            }
         }
         // The openings are numbered across the outlines, in design order.
         let mut cutout_n = 0;
@@ -267,30 +301,33 @@ impl CombinedSpec {
                 },
             );
         }
-        self.cut_features(&mut b, at);
+        self.cut_features(&mut b);
         self.hole_features(&mut b, at);
-        let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis, at));
+        let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
     }
 
-    /// Where the part starts along `axis`: its outline's `extrude_<a>_0`, or the number where it
-    /// has none (the move's translation).
-    fn origin(&self, axis: Axis, at: Vec3) -> String {
-        if self.outline(axis).is_some() {
-            format!("extrude_{}_0", axis.letter().to_ascii_lowercase())
-        } else {
-            fmt_number(snap_mm(at[axis.index()]))
-        }
+    /// Where the part starts along `axis` (the move's translation): its outline's
+    /// `extrude_<a>_0`, or the base's low side `base_c<a> - base_<a> / 2` where it has no outline
+    /// (roadmap 8.1).
+    fn origin(&self, axis: Axis) -> String {
+        let a = axis.letter().to_ascii_lowercase();
+        if self.outline(axis).is_some() { format!("extrude_{a}_0") } else { format!("base_c{a} - base_{a} / 2") }
     }
 
     /// The cuts before the move, in the part's own frame: each starts at its floor (or at the
-    /// box's face) along its plane's normal, `cut_<n>_0` in the file less where the part starts.
-    fn cut_features(&self, b: &mut DesignBuilder, at: Vec3) {
+    /// box's face) along its plane's normal, `cut_<n>_0` less where the part starts (the move's
+    /// translation, so the cut sits at its place in the file).
+    fn cut_features(&self, b: &mut DesignBuilder) {
+        let anchors = self.anchors();
         for (k, c) in self.cuts.iter().enumerate() {
             let (n, i) = (k + 1, c.axis.index());
+            // Where the cut starts along its axis, anchored on the part's base where it opens on
+            // a face (roadmap 8.1); the extent is relative to the move's start, as before.
+            let start_expr = anchored(&anchors[i], c.from, self.size[i], self.tol());
             b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from)))
-                .param(Param::user(format!("cut_{n}_0"), snap_mm(at[i] + c.from)));
+                .param(Param::user_expr(format!("cut_{n}_0"), start_expr.clone()));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
             let (lens, angle) = dimensioned_polygon_params(b, &format!("cut_{n}"), &c.outline);
             let sketch = b.feature(
@@ -307,7 +344,10 @@ impl CombinedSpec {
                 FeatureKind::Extrude {
                     sketch,
                     profiles: Profiles::All,
-                    extent: Extent::positive(format!("cut_{n}_len")).starting_at(less(format!("cut_{n}_0"), &self.origin(c.axis, at))),
+                    extent: Extent::positive(format!("cut_{n}_len")).starting_at({
+                        let origin = self.origin(c.axis);
+                        if start_expr == origin { "0".to_owned() } else { less(format!("cut_{n}_0"), &origin) }
+                    }),
                     operation: Operation::Cut,
                 },
             );
@@ -320,16 +360,25 @@ impl CombinedSpec {
         for (k, h) in self.holes.iter().enumerate() {
             let (n, a) = (k + 1, h.axis.index());
             b.param(Param::user(format!("hole_{n}_d"), h.d));
+            // The hole's two coordinates across its axis, anchored on the part's base (roadmap 8.1).
+            let axes = h.axis.profile_axes();
+            // Along Y the profile's second coordinate is −Z, so the frame's origin sits at the
+            // base's high side there: the low side is at −size.
+            let lo = [0, 1].map(|i| if h.axis.profile_sign(i) < 0.0 { -self.size[axes[i]] } else { 0.0 });
+            let pl = Placement::on(
+                h.axis,
+                at,
+                Base { anchors: self.anchors(), lo, size: [self.size[axes[0]], self.size[axes[1]]], tol: self.tol() },
+            );
+            pos_params(b, &format!("hole_{n}"), &pl, h.centre);
             let mut base = [String::new(), String::new(), String::new()];
-            for (i, &w) in h.axis.profile_axes().iter().enumerate() {
-                let name = format!("hole_{n}_{}", h.axis.profile_letter(i));
-                b.param(Param::user(&name, snap_mm(at[w] + h.axis.profile_sign(i) * h.centre[i])));
-                base[w] = less(name, &self.origin([Axis::X, Axis::Y, Axis::Z][w], at));
+            for (i, &w) in axes.iter().enumerate() {
+                base[w] = less(format!("hole_{n}_{}", h.axis.profile_letter(i)), &self.origin([Axis::X, Axis::Y, Axis::Z][w]));
             }
             let length = if self.outline(h.axis).is_some() {
                 format!("extrude_{}_len", h.axis.letter().to_ascii_lowercase())
             } else {
-                fmt_number(self.size[a])
+                format!("base_{}", h.axis.letter().to_ascii_lowercase())
             };
             let mut dir = h.axis.dir();
             let height = if h.through(self.size) {
@@ -354,11 +403,13 @@ impl CombinedSpec {
     }
 }
 
-/// `value` less `origin` (an expression or a number), written without `- 0` or `- -3`.
+/// `value` less `origin` (an expression or a number), written without `- 0` or `- -3`,
+/// parenthesised where the origin is a compound expression.
 fn less(value: String, origin: &str) -> String {
     match origin {
         "0" => value,
         o if o.starts_with('-') => format!("{value} + {}", &o[1..]),
+        o if o.chars().any(|c| c == '+' || c == '-' || c == '*' || c == '/' || c.is_whitespace()) => format!("{value} - ({o})"),
         o => format!("{value} - {o}"),
     }
 }
