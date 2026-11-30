@@ -326,8 +326,7 @@ impl CombinedSpec {
             // Where the cut starts along its axis, anchored on the part's base where it opens on
             // a face (roadmap 8.1); the extent is relative to the move's start, as before.
             let start_expr = anchored(&anchors[i], c.from, self.size[i], self.tol());
-            b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from)))
-                .param(Param::user_expr(format!("cut_{n}_0"), start_expr.clone()));
+            b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from))).param(Param::user_expr(format!("cut_{n}_0"), start_expr));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
             let (lens, angle) = dimensioned_polygon_params(b, &format!("cut_{n}"), &c.outline);
             let sketch = b.feature(
@@ -344,10 +343,9 @@ impl CombinedSpec {
                 FeatureKind::Extrude {
                     sketch,
                     profiles: Profiles::All,
-                    extent: Extent::positive(format!("cut_{n}_len")).starting_at({
-                        let origin = self.origin(c.axis);
-                        if start_expr == origin { "0".to_owned() } else { less(format!("cut_{n}_0"), &origin) }
-                    }),
+                    // The start stays driven by `cut_<n>_0` less the move's start, even where the
+                    // two are equal now: after an edit they need not stay equal.
+                    extent: Extent::positive(format!("cut_{n}_len")).starting_at(less(format!("cut_{n}_0"), &self.origin(c.axis))),
                     operation: Operation::Cut,
                 },
             );

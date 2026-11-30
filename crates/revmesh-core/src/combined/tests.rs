@@ -102,7 +102,7 @@ fn recognises_a_pocket_as_a_cut() {
 
 /// A cut along an axis without an outline starts at the base's low side there: the part's
 /// bounding box writes `base_<a>`/`base_c<a>` along that axis, and the cut opens on the face, so
-/// its start is the base's low side expression and the move cancels it out (roadmap 8.1).
+/// its start is the base's low side expression (roadmap 8.1).
 #[test]
 fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
     let block = crate::recognize::tests::block(20.0, 10.0, 10.0, [0.0; 3]);
@@ -128,7 +128,8 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
         assert_eq!(value("base_y"), Some("10 mm".into()));
         assert_eq!(value("base_cy"), Some(serde_json::json!(format!("{} mm", y + 5.0))));
         assert_eq!(value("cut_1_0"), Some("base_cy - base_y / 2".into()));
-        assert_eq!(json["features"][3]["extent"]["start_offset"], "0");
+        // The start stays driven by `cut_1_0` less the move's start, even where they are equal now.
+        assert_eq!(json["features"][3]["extent"]["start_offset"], "cut_1_0 - (base_cy - base_y / 2)");
         assert_eq!(json["features"].as_array().expect("features").last().expect("move")["translate"][1], "base_cy - base_y / 2");
     }
 }
@@ -699,12 +700,12 @@ fn positions_follow_the_base() {
     // The through hole sits on the base's middle along both axes it crosses.
     assert_eq!(value("hole_1_x"), Some("extrude_x_0 + extrude_x_len / 2"));
     assert_eq!(value("hole_1_y"), Some("base_cy"));
-    // The cut opens on the box's front face along Y: its start is the base's low side, which the
-    // move cancels out.
+    // The cut opens on the box's front face along Y: its start is the base's low side, and stays
+    // driven by `cut_1_0` less the move's start.
     assert_eq!(value("cut_1_0"), Some("base_cy - base_y / 2"));
     let cut =
         json["features"].as_array().expect("features").iter().find(|f| f["type"] == "extrude" && f["operation"] == "cut").expect("a cut");
-    assert_eq!(cut["extent"]["start_offset"], "0");
+    assert_eq!(cut["extent"]["start_offset"], "cut_1_0 - (base_cy - base_y / 2)");
     let move_ = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "move").expect("a move");
     assert_eq!(move_["translate"], serde_json::json!(["extrude_x_0", "base_cy - base_y / 2", "extrude_z_0"]));
     // Every expression names only parameters written before it, as `parameters.add` needs.
