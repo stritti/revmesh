@@ -24,7 +24,7 @@ kinds and larger files.
    prints it per file and per refusal reason; today seven parts, five fully recognised and two
    partial, **unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
-4. **Real-world feature gaps** (roadmap 8.4): rounds on only some edges, rounded top edges,
+4. **Real-world feature gaps** (roadmap 8.4): rounds or chamfers on only some of a box's edges,
    countersinks through the whole plate, holes in stacks — likely more common in printed parts
    than splines; re-ordered once 8.3 has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
@@ -288,9 +288,14 @@ kinds and larger files.
       printables README) a real-world corpus: about 50 functional parts (CC0 / CC BY, as in
       `plugin/revmesh/tests/printables/`) with the recognition rate per kind of failure tracked
       in CI, so the open points are ordered by how often each gap occurs
-   4. the common gaps in printed parts: rounds or chamfers on only some edges, rounded top
-      edges, countersinks running through the whole plate, holes in stacks and combined parts
-      (see [Not recognised yet](/guide/recognition#not-recognised-yet))
+   4. (partly done, **unreleased**: outlines with only some corners rounded are recognised, with
+      one radius per corner (`0` for a sharp corner) and one fillet feature per non-zero radius
+      group — `outline_shape` in `plate/outline.rs`, `radius_groups` in `recognize/to_design.rs`;
+      rounds or chamfers on only some of a box's edges, countersinks running through the whole
+      plate, holes in stacks and combined parts remain) the common gaps in printed parts:
+      rounds or chamfers on only some edges, rounded top edges, countersinks running through
+      the whole plate, holes in stacks and combined parts (see
+      [Not recognised yet](/guide/recognition#not-recognised-yet))
    5. slanted parts (recognised since 6.1, kept a mesh): an import option that writes them
       aligned to the axes as a parametric part, or construction planes once the SolidCraft pin
       offers them

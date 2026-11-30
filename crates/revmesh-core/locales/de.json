@@ -160,7 +160,6 @@
   "reason.mesh.not_manifold": "das Netz ist keine geschlossene Oberfläche: eine Kante gehört zu mehr oder weniger als zwei Flächen",
   "reason.outline.curved_side": "der Umriss hat eine gekrümmte Seite, die keine Spline-Seite innerhalb der Toleranz hält (Bogenseiten, Spline-Seiten und volle Ellipsen werden erkannt)",
   "reason.outline.degenerate": "der Umriss ist entartet",
-  "reason.outline.mixed_corners": "nur einige Ecken des Umrisses sind verrundet (gemischte Ecken werden noch nicht erkannt)",
   "reason.outline.round_end": "eine Ecke ist ganz herum verrundet (langlochförmige Enden werden noch nicht erkannt)",
   "reason.outline.rounded_and_arcs": "verrundete Ecken zusammen mit Bogenseiten werden noch nicht erkannt",
   "reason.plate.not_closed": "das Netz ist nicht geschlossen, oder Ober- und Unterseite unterscheiden sich",

@@ -73,8 +73,7 @@ the README's [What `auto` recognises](../README.md#what-auto-recognises).
 9. **Not recognised yet** (kept as mesh, with the reason): a whole closed one-run curve that is
    no circle or ellipse, and curved sides too rough for one spline within the tolerance (other
    curved sides are spline sides since roadmap 5.2),
-   rounded corners mixed with arc sides, only some corners
-   rounded, other curved cut-outs, blind or slanted slots, corners rounded almost
+   rounded corners mixed with arc sides, other curved cut-outs, blind or slanted slots, corners rounded almost
    all the way along their sides, steps along X or Y, pockets with curved sides, bosses with a
    draft, a round or a hole, other shapes on the top face, a counterbore/countersink/rounded rim
    opening on a step's level, blind holes with a drill point or a counterbore, parts rotated off

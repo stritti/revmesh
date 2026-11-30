@@ -106,14 +106,26 @@ fn recognises_an_l_with_different_corner_radii() {
     assert_eq!(found_profile(&reread).0, expected);
 }
 
-/// Only some corners rounded (three of four) stays a mesh: sharp and rounded corners are not
-/// mixed in one outline.
+/// Roadmap 8.4: only some corners rounded (three of four) is recognised, with one radius per
+/// corner — 0 for the sharp one.
 #[test]
-fn only_some_rounded_corners_stay_a_mesh() {
-    let mut mixed = spec(&[], Some(3.0));
+fn recognises_a_plate_with_only_some_corners_rounded() {
+    let mut mixed = spec(&[(40.0, 25.0, 10.0)], Some(3.0));
     mixed.outline_fillet_rs = vec![3.0, 3.0, 3.0, 0.0];
-    let why = reason(&synth::plate(&mixed, 32, [0.0; 3]));
-    assert!(why.contains("only some corners"), "{why}");
+    let mesh = synth::plate(&mixed, 48, [0.0; 3]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    assert_eq!(found(&reread).0, mixed);
+}
+
+/// Roadmap 8.4: the same on any outline — an L with sharp corners among rounded ones, the
+/// inside corner included.
+#[test]
+fn recognises_a_profile_with_only_some_corners_rounded() {
+    let mut mixed = ell(None);
+    mixed.outline_fillet_rs = vec![2.0, 0.0, 3.0, 4.0, 0.0, 5.0];
+    let mesh = synth::profile(&mixed, 48, [12.5, 7.0, 0.0]);
+    let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
+    assert_eq!(found_profile(&reread).0, mixed);
 }
 
 /// Roadmap 5.2: a side of the outline that is a circular arc is recognised as an arc side —

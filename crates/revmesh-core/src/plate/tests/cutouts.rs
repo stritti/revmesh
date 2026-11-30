@@ -361,6 +361,19 @@ fn a_concave_rounded_cut_out_is_recognised() {
     assert_eq!(plate.cutouts[0].fillet_rs, vec![2.0; 6]);
 }
 
+/// Roadmap 8.4: a cut-out with only some corners rounded is recognised the same way — one
+/// radius per corner, 0 for the sharp ones.
+#[test]
+fn a_cut_out_with_only_some_corners_rounded_is_recognised() {
+    let corners = [[10.0, 10.0], [50.0, 10.0], [50.0, 20.0], [20.0, 20.0], [20.0, 40.0], [10.0, 40.0]];
+    let radii = [2.0, 0.0, 3.0, 0.0, 2.0, 0.0];
+    let ring = synth::rounded(&corners, &radii, 32);
+    let (plate, _) = found_profile(&plate_with_cutout(ring));
+    assert_eq!(plate.cutouts.len(), 1);
+    assert_eq!(plate.cutouts[0].corners, corners);
+    assert_eq!(plate.cutouts[0].fillet_rs, radii);
+}
+
 /// A rounded cut-out whose sharp corner lies inside ANOTHER opening is still refused: the
 /// sharp cut would merge with that opening and the fillet's edge would not exist (codex
 /// finding on #132 — only the cut-out's own loop is excluded from the check).

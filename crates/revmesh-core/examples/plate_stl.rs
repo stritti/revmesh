@@ -24,6 +24,8 @@
 //! - `mixed-radii`: `plugin/revmesh/tests/mixed-radii.stl`, a 70 x 40 x 6 mm plate with one
 //!   through hole and its four corners rounded with different radii (2, 3, 5 and 4 mm,
 //!   counter-clockwise from the origin corner);
+//! - `mixed-corners`: `plugin/revmesh/tests/mixed-corners.stl`, a 70 x 40 x 6 mm plate with one
+//!   through hole and only two of its corners rounded (3 mm), the other two sharp;
 //! - `side-boss`: `plugin/revmesh/tests/side-boss.stl`, a 60 x 40 x 6 mm plate with a 6 mm
 //!   through hole and a Ø5 x 5 mm round boss on its +X side wall.
 //! - `block-obj`, `block-ply`, `block-ply-bin`: `plugin/revmesh/tests/block-60x40x6.obj`,
@@ -42,6 +44,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- ellipse > plugin/revmesh/tests/ellipse.stl
 //! cargo run -p revmesh-core --example plate_stl -- ellipse-cutout > plugin/revmesh/tests/ellipse-cutout.stl
 //! cargo run -p revmesh-core --example plate_stl -- mixed-radii > plugin/revmesh/tests/mixed-radii.stl
+//! cargo run -p revmesh-core --example plate_stl -- mixed-corners > plugin/revmesh/tests/mixed-corners.stl
 //! cargo run -p revmesh-core --example plate_stl -- side-boss > plugin/revmesh/tests/side-boss.stl
 //! cargo run -p revmesh-core --example plate_stl -- block-obj > plugin/revmesh/tests/block-60x40x6.obj
 //! cargo run -p revmesh-core --example plate_stl -- block-ply > plugin/revmesh/tests/block-60x40x6.ply
@@ -290,6 +293,26 @@ fn mixed_radii() -> PlateSpec {
     }
 }
 
+/// The plate in `mixed-corners.stl`: a 70 x 40 x 6 mm plate with one centred hole and only the
+/// first two corners (counter-clockwise from the origin corner) rounded with 3 mm; the other
+/// two stay sharp.
+fn mixed_corners() -> PlateSpec {
+    PlateSpec {
+        x: 70.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![HoleSpec { x: 35.0, y: 20.0, d: 8.0, head: None, blind: None }],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        slots: vec![],
+        outline_fillet_rs: vec![3.0, 3.0, 0.0, 0.0],
+        edge_fillet_r: None,
+    }
+}
+
 /// The plate in `side-boss.stl`: a 60 x 40 x 6 mm plate with a 6 mm through hole and a
 /// Ø5 x 5 mm boss on its +X side wall at (y, z) = (20, 3).
 fn side_boss() -> PlateSpec {
@@ -423,6 +446,7 @@ fn main() -> std::io::Result<()> {
         let spec = match which.as_deref() {
             Some("patterns") => patterns(),
             Some("mixed-radii") => mixed_radii(),
+            Some("mixed-corners") => mixed_corners(),
             Some("side-boss") => side_boss(),
             _ => plate(),
         };
