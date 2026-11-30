@@ -8,7 +8,7 @@ use super::spec::{
 
 use crate::design::{
     Design, DesignBuilder, EllipseDimensions, Extent, FeatureKind, HoleKind, Operation, Param, PatternKind, Plane, PolygonAngle, Profiles,
-    SlotDimensions, dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch, line_arc_tangent,
+    SlotDimensions, dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch, fmt_number, line_arc_tangent,
     polygon_sketch_arcs, polygon_sketch_dimensioned, polygons_sketch_dimensioned, rectangle_sketch, slot_sketch,
 };
 use crate::mesh::{Vec3, snap_dim, snap_mm};
@@ -27,12 +27,82 @@ fn world_exprs(prefix: &str, axis: Axis, face: &str) -> [String; 3] {
     out
 }
 
+/// Where a part's position parameters are written: its extrusion axis, the lowest corner of its
+/// bounding box in the file, and — for a plate — the base rectangle the positions are anchored
+/// on (roadmap 8.1).
+#[derive(Clone, Copy)]
+struct Placement {
+    axis: Axis,
+    at: Vec3,
+    /// The plate's base along its two profile axes (`base_x`, `base_y`) and the recognition
+    /// tolerance; `None` for a part without a base rectangle, whose positions stay world values.
+    base: Option<([f64; 2], f64)>,
+}
+
+impl Placement {
+    /// A part without a base rectangle: its positions are world coordinates.
+    fn world(axis: Axis, at: Vec3) -> Self {
+        Self { axis, at, base: None }
+    }
+}
+
+/// One extent of a plate's base as expressions: its middle, its low and its high side, so a
+/// position on it can follow the base when the base is resized (roadmap 8.1).
+struct Anchor<'a> {
+    middle: &'a str,
+    low: &'a str,
+    high: &'a str,
+}
+
+/// The plate's anchors along X, Y and Z: `base_cx`/`base_cy` with `base_x`/`base_y` across,
+/// `base_z0` with `base_t` up.
+const PLATE_ANCHORS: [Anchor<'static>; 3] = [
+    Anchor { middle: "base_cx", low: "base_cx - base_x / 2", high: "base_cx + base_x / 2" },
+    Anchor { middle: "base_cy", low: "base_cy - base_y / 2", high: "base_cy + base_y / 2" },
+    Anchor { middle: "base_z0 + base_t / 2", low: "base_z0", high: "base_z0 + base_t" },
+];
+
+/// The design intent behind a position `v` (from the low side) on an extent `size` long, as an
+/// expression on the extent's anchor (roadmap 8.1): the middle when it sits there within `tol`,
+/// otherwise its distance from the nearer side — so a centred hole stays centred and a corner
+/// hole keeps its edge distance when the base is resized.
+fn anchored(anchor: &Anchor, v: f64, size: f64, tol: f64) -> String {
+    if (v - size / 2.0).abs() <= tol {
+        return anchor.middle.to_owned();
+    }
+    let (edge, sign, d) = if v < size / 2.0 { (anchor.low, '+', snap_mm(v)) } else { (anchor.high, '-', snap_mm(size - v)) };
+    if d.abs() <= tol { edge.to_owned() } else { format!("{edge} {sign} {} mm", fmt_number(d)) }
+}
+
+/// A position parameter named `name` for profile coordinate `i` with value `v`: anchored on the
+/// plate's base where the part has one (see [`anchored`]), else its world coordinate.
+fn pos_param(name: String, pl: Placement, i: usize, v: f64) -> Param {
+    match pl.base {
+        Some((size, tol)) => Param::user_expr(name, anchored(&PLATE_ANCHORS[pl.axis.profile_axes()[i]], v, size[i], tol)),
+        None => Param::user(name, snap_mm(pl.axis.profile_world(pl.at, i, v))),
+    }
+}
+
+/// The first-hole position parameter of a pattern spanning `span` (its expression and its length
+/// from the first to the last hole, along profile coordinate `i`): when the pattern sits centred on
+/// a plate's base, its first hole is written half the span before the middle, so the pattern
+/// stays centred when the base, the pitch or the count changes (roadmap 8.1); otherwise as
+/// [`pos_param`].
+fn pattern_pos_param(name: String, pl: Placement, i: usize, v: f64, span: Option<(String, f64)>) -> Param {
+    if let (Some((size, tol)), Some((expr, len))) = (pl.base, span)
+        && (v + len / 2.0 - size[i] / 2.0).abs() <= tol
+    {
+        return Param::user_expr(name, format!("{} - {expr} / 2", PLATE_ANCHORS[pl.axis.profile_axes()[i]].middle));
+    }
+    pos_param(name, pl, i, v)
+}
+
 /// The two position parameters of a point `(u, v)` in the profile plane, named after their world
 /// axis letters (mesh2cad's `hole_<n>_y`, `hole_<n>_z` on an X extrusion), in world coordinates
-/// for a part whose bounding box's lowest corner is at `at`.
-fn pos_params(b: &mut DesignBuilder, name: &str, axis: Axis, at: Vec3, p: [f64; 2]) {
+/// for a part whose bounding box's lowest corner is at `at`, or anchored on a plate's base.
+fn pos_params(b: &mut DesignBuilder, name: &str, pl: Placement, p: [f64; 2]) {
     for (i, value) in p.iter().enumerate() {
-        b.param(Param::user(format!("{name}_{}", axis.profile_letter(i)), snap_mm(axis.profile_world(at, i, *value))));
+        b.param(pos_param(format!("{name}_{}", pl.axis.profile_letter(i)), pl, i, *value));
     }
 }
 
@@ -62,7 +132,8 @@ impl PlateSpec {
 
     /// The plate as a parametric history with its lowest corner at `at`, as mesh2cad writes it:
     /// parameters `base_x`, `base_y`, `base_t`, the centre `base_cx`, `base_cy` and the bottom
-    /// `base_z0`, `hole_<n>_x/_y/_d` (in world coordinates) and `fillet_r` (or `fillet_r_<g>` per
+    /// `base_z0`, `hole_<n>_x/_y/_d` (positions anchored on the base's centre or nearer edge, see
+    /// roadmap 8.1) and `fillet_r` (or `fillet_r_<g>` per
     /// radius group when the corners are rounded with different radii); a sketch and an
     /// extrusion at the origin, a move to where the plate is, a hole per hole and a fillet of the
     /// four vertical corners (one `Fillet<g>` per radius group). A plate is always a Z extrusion.
@@ -74,11 +145,12 @@ impl PlateSpec {
         b.param(Param::user("base_cx", snap_mm(at[0] + self.x / 2.0)))
             .param(Param::user("base_cy", snap_mm(at[1] + self.y / 2.0)))
             .param(Param::user("base_z0", snap_mm(at[2])));
-        hole_params(&mut b, &self.holes, at, axis);
-        slot_params(&mut b, &self.slots, at, axis);
-        boss_params(&mut b, &self.bosses, at, axis);
-        side_boss_params(&mut b, &self.side_bosses, at, self.bosses.len());
-        block_params(&mut b, &self.pads, &self.pockets, at, axis);
+        let pl = Placement { axis, at, base: Some(([self.x, self.y], crate::plate::tolerance(self.x.max(self.y).max(self.z)))) };
+        hole_params(&mut b, &self.holes, pl);
+        slot_params(&mut b, &self.slots, pl);
+        boss_params(&mut b, &self.bosses, pl);
+        side_boss_params(&mut b, &self.side_bosses, [self.x, self.y, self.z], pl, self.bosses.len());
+        block_params(&mut b, &self.pads, &self.pockets, pl);
         let fillet_groups = radius_groups(&self.outline_fillet_rs);
         if fillet_groups.len() == 1 {
             b.param(Param::user("fillet_r", fillet_groups[0].0));
@@ -210,10 +282,10 @@ impl ProfileSpec {
         let mut b = DesignBuilder::new(name);
         let top = "extrude_0 + extrude_len";
         b.param(Param::user("extrude_len", self.z)).param(Param::user("extrude_0", snap_mm(at[axis.index()])));
-        hole_params(&mut b, &self.holes, at, axis);
-        slot_params(&mut b, &self.slots, at, axis);
-        boss_params(&mut b, &self.bosses, at, axis);
-        block_params(&mut b, &self.pads, &self.pockets, at, axis);
+        hole_params(&mut b, &self.holes, Placement::world(axis, at));
+        slot_params(&mut b, &self.slots, Placement::world(axis, at));
+        boss_params(&mut b, &self.bosses, Placement::world(axis, at));
+        block_params(&mut b, &self.pads, &self.pockets, Placement::world(axis, at));
         let fillet_groups = radius_groups(&self.outline_fillet_rs);
         if fillet_groups.len() == 1 {
             b.param(Param::user("outline_fillet_r", fillet_groups[0].0));
@@ -563,11 +635,11 @@ fn arc_side_params(b: &mut DesignBuilder, prefix: &str, arcs: &[Option<ArcSide>]
 /// The slots' parameters, as mesh2cad names them: `slot_<n>_len` (between the end centres),
 /// `_w`, the middle's two profile-plane coordinates (in world coordinates, named after their
 /// world axis letters) and `_angle` (of the long axis from the profile's first axis).
-fn slot_params(b: &mut DesignBuilder, slots: &[SlotSpec], at: Vec3, axis: Axis) {
+fn slot_params(b: &mut DesignBuilder, slots: &[SlotSpec], pl: Placement) {
     for (i, s) in slots.iter().enumerate() {
         let p = format!("slot_{}", i + 1);
         b.param(Param::user(format!("{p}_len"), s.len)).param(Param::user(format!("{p}_w"), s.w));
-        pos_params(b, &p, axis, at, [s.x, s.y]);
+        pos_params(b, &p, pl, [s.x, s.y]);
         b.param(Param::angle(format!("{p}_angle"), s.angle));
     }
 }
@@ -745,14 +817,14 @@ fn cutout_fillet_features(b: &mut DesignBuilder, p: &str, n: usize, c: &CutoutSp
 /// The bosses' parameters, as mesh2cad names them: `boss_<n>_d`, `_h` (above the face the boss
 /// stands on), `_fillet` (the round at its foot, if it has one) and the centre's two
 /// profile-plane coordinates (in world coordinates).
-fn boss_params(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, axis: Axis) {
+fn boss_params(b: &mut DesignBuilder, bosses: &[BossSpec], pl: Placement) {
     for (i, s) in bosses.iter().enumerate() {
         let p = format!("boss_{}", i + 1);
         b.param(Param::user(format!("{p}_d"), s.d)).param(Param::user(format!("{p}_h"), s.h));
         if let Some(f) = s.fillet {
             b.param(Param::user(format!("{p}_fillet"), f));
         }
-        pos_params(b, &p, axis, at, [s.x, s.y]);
+        pos_params(b, &p, pl, [s.x, s.y]);
         if let Some(draft) = s.draft_deg {
             b.param(Param::angle(format!("{p}_draft_deg"), draft));
         } else if let Some(BossChamfer { w, h }) = s.chamfer {
@@ -826,17 +898,20 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
 
 /// The side bosses' parameters, numbered after the top bosses: `boss_<n>_d`, `boss_<n>_h` and the
 /// axis's two world coordinates across the wall (`boss_<n>_y`/`_z` on an X wall, `boss_<n>_x`/`_z`
-/// on a Y wall), in world coordinates for a plate whose corner is at `at`.
-fn side_boss_params(b: &mut DesignBuilder, bosses: &[SideBossSpec], at: Vec3, base: usize) {
+/// on a Y wall), anchored on the plate's base (see [`anchored`]); `size` is the plate's extent.
+fn side_boss_params(b: &mut DesignBuilder, bosses: &[SideBossSpec], size: [f64; 3], pl: Placement, base: usize) {
+    let tol = pl.base.map_or(0.0, |(_, tol)| tol);
     for (i, s) in bosses.iter().enumerate() {
         let p = format!("boss_{}", base + i + 1);
         b.param(Param::user(format!("{p}_d"), s.d)).param(Param::user(format!("{p}_h"), s.h));
-        let (horiz, world) = match s.wall {
-            Wall::PosX | Wall::NegX => ("y", at[1] + s.at[0]),
-            Wall::PosY | Wall::NegY => ("x", at[0] + s.at[0]),
+        // Across the wall and up it, each anchored on the base (roadmap 8.1).
+        let horiz = match s.wall {
+            Wall::PosX | Wall::NegX => 1,
+            Wall::PosY | Wall::NegY => 0,
         };
-        b.param(Param::user(format!("{p}_{horiz}"), snap_mm(world)));
-        b.param(Param::user(format!("{p}_z"), snap_mm(at[2] + s.at[1])));
+        let letter = ["x", "y"][horiz];
+        b.param(Param::user_expr(format!("{p}_{letter}"), anchored(&PLATE_ANCHORS[horiz], s.at[0], size[horiz], tol)));
+        b.param(Param::user_expr(format!("{p}_z"), anchored(&PLATE_ANCHORS[2], s.at[1], size[2], tol)));
     }
 }
 
@@ -869,18 +944,18 @@ fn side_boss_features(b: &mut DesignBuilder, bosses: &[SideBossSpec], base: usiz
 /// (along its second), `_h` and the middle's two profile-plane coordinates, as mesh2cad names
 /// a pad, and `pocket_<n>_w`, `_l`, `_depth`, and the middle's alike (in world coordinates for a
 /// part whose corner is at `at`).
-fn block_params(b: &mut DesignBuilder, pads: &[PadSpec], pockets: &[PocketSpec], at: Vec3, axis: Axis) {
+fn block_params(b: &mut DesignBuilder, pads: &[PadSpec], pockets: &[PocketSpec], pl: Placement) {
     for (i, s) in pads.iter().enumerate() {
         let p = format!("pad_{}", i + 1);
         b.param(Param::user(format!("{p}_w"), s.w)).param(Param::user(format!("{p}_l"), s.l)).param(Param::user(format!("{p}_h"), s.h));
-        pos_params(b, &p, axis, at, [s.x, s.y]);
+        pos_params(b, &p, pl, [s.x, s.y]);
     }
     for (i, s) in pockets.iter().enumerate() {
         let p = format!("pocket_{}", i + 1);
         b.param(Param::user(format!("{p}_w"), s.w))
             .param(Param::user(format!("{p}_l"), s.l))
             .param(Param::user(format!("{p}_depth"), s.depth));
-        pos_params(b, &p, axis, at, [s.x, s.y]);
+        pos_params(b, &p, pl, [s.x, s.y]);
     }
 }
 
@@ -1034,11 +1109,11 @@ fn hole_groups(holes: &[HoleSpec]) -> Vec<(String, HoleGroup)> {
 /// The holes' parameters, positions in world coordinates for a part whose corner is at `at`,
 /// named after the profile plane's world axis letters.
 #[allow(clippy::many_single_char_names)] // x, y, d, r as in the parameter names
-fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], at: Vec3, axis: Axis) {
+fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], pl: Placement) {
     for (p, group) in hole_groups(holes) {
         match group {
             HoleGroup::Single(h) => {
-                pos_params(b, &p, axis, at, [h.x, h.y]);
+                pos_params(b, &p, pl, [h.x, h.y]);
                 b.param(Param::user(format!("{p}_d"), h.d));
                 if let Some(blind) = h.blind {
                     b.param(Param::user(format!("{p}_depth"), blind.depth));
@@ -1057,11 +1132,24 @@ fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], at: Vec3, axis: Axis) 
                     }
                 }
             }
-            HoleGroup::Row { n, pitch, d, x, y, .. } => {
+            HoleGroup::Row { n, pitch, d, x, y, angle } => {
                 b.param(Param::count(format!("{p}_n"), n))
                     .param(Param::user(format!("{p}_pitch"), pitch))
                     .param(Param::user(format!("{p}_d"), d));
-                pos_params(b, &p, axis, at, [x, y]);
+                // A row along +X or +Y spans its pitches along that axis.
+                let along = if angle.abs() <= 45.0 {
+                    Some(0)
+                } else if angle > 0.0 {
+                    Some(1)
+                } else {
+                    None
+                };
+                #[allow(clippy::cast_precision_loss)] // a hole count
+                let len = pitch * (n - 1) as f64;
+                for (i, value) in [x, y].into_iter().enumerate() {
+                    let span = (along == Some(i)).then(|| (format!("{p}_pitch * ({p}_n - 1)"), len));
+                    b.param(pattern_pos_param(format!("{p}_{}", pl.axis.profile_letter(i)), pl, i, value, span));
+                }
             }
             HoleGroup::Grid { nx, ny, pitch_x, pitch_y, d, x, y } => {
                 b.param(Param::count(format!("{p}_nx"), nx))
@@ -1069,12 +1157,19 @@ fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], at: Vec3, axis: Axis) 
                     .param(Param::user(format!("{p}_pitch_x"), pitch_x))
                     .param(Param::user(format!("{p}_pitch_y"), pitch_y))
                     .param(Param::user(format!("{p}_d"), d));
-                pos_params(b, &p, axis, at, [x, y]);
+                #[allow(clippy::cast_precision_loss)] // hole counts
+                let spans = [
+                    (format!("{p}_pitch_x * ({p}_nx - 1)"), pitch_x * (nx - 1) as f64),
+                    (format!("{p}_pitch_y * ({p}_ny - 1)"), pitch_y * (ny - 1) as f64),
+                ];
+                for (i, (value, span)) in [x, y].into_iter().zip(spans).enumerate() {
+                    b.param(pattern_pos_param(format!("{p}_{}", pl.axis.profile_letter(i)), pl, i, value, Some(span)));
+                }
             }
             HoleGroup::Circle { n, d, r, cx, cy, angle } => {
                 b.param(Param::count(format!("{p}_n"), n)).param(Param::user(format!("{p}_d"), d)).param(Param::user(format!("{p}_r"), r));
                 for (i, c) in [cx, cy].iter().enumerate() {
-                    b.param(Param::user(format!("{p}_c{}", axis.profile_letter(i)), snap_mm(axis.profile_world(at, i, *c))));
+                    b.param(pos_param(format!("{p}_c{}", pl.axis.profile_letter(i)), pl, i, *c));
                 }
                 b.param(Param::angle(format!("{p}_angle"), angle));
             }

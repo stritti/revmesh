@@ -831,8 +831,8 @@ mod tests {
                 ("base_cx", "0 mm"),
                 ("base_cy", "0 mm"),
                 ("base_z0", "0 mm"),
-                ("hole_1_x", "0 mm"),
-                ("hole_1_y", "0 mm"),
+                ("hole_1_x", "base_cx"),
+                ("hole_1_y", "base_cy"),
                 ("hole_1_d", "10 mm"),
                 ("fillet_r", "4 mm"),
             ]

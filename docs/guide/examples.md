@@ -25,7 +25,7 @@ and four Ø4.5 holes to screw the plate down.
 |---|---|
 | `Sketch1`, `Extrude1`, `Move1`: the plate | `base_x` 95, `base_y` 66, `base_t` 3 |
 | `HoleGrid1` + `HoleGrid1Pattern`: the four Ø4.5 holes | `hole_grid_1_d` 4.5, `hole_grid_1_pitch_x` 83, `hole_grid_1_pitch_y` 54 |
-| `HoleGrid2` + `HoleGrid2Pattern`: the board's holes | `hole_grid_2_d` 2.7, `hole_grid_2_pitch_x` 58, `hole_grid_2_pitch_y` 49, corner `hole_grid_2_x` 18.5, `hole_grid_2_y` 8.5 |
+| `HoleGrid2` + `HoleGrid2Pattern`: the board's holes | `hole_grid_2_d` 2.7, `hole_grid_2_pitch_x` 58, `hole_grid_2_pitch_y` 49, centred on the plate (`hole_grid_2_x` = `base_cx - hole_grid_2_pitch_x * (hole_grid_2_nx - 1) / 2`, corner hole at 18.5, 8.5) |
 | `Fillet1`: the four corners | `fillet_r` 4 |
 
 Try: set `hole_grid_2_pitch_x` and `_pitch_y` to another board's hole spacing.
@@ -43,7 +43,7 @@ four Ø5.5 holes on a 48 mm square.
 | The plate | `base_x` 60, `base_y` 60, `base_t` 5 |
 | `HoleGrid1` + pattern: the Ø5.5 holes | `hole_grid_1_d` 5.5, `hole_grid_1_pitch_x` / `_pitch_y` 48 |
 | `HoleGrid2` + pattern: the motor's holes | `hole_grid_2_d` 3.4, `hole_grid_2_pitch_x` / `_pitch_y` 31 |
-| `Hole1`: the pilot bore | `hole_1_d` 22.5, `hole_1_x` 30, `hole_1_y` 30 |
+| `Hole1`: the pilot bore | `hole_1_d` 22.5, `hole_1_x` = `base_cx`, `hole_1_y` = `base_cy` (centred, stays centred when the plate is resized) |
 | `Fillet1` | `fillet_r` 5 |
 
 Try: a NEMA 23 motor has its holes on 47.14 mm and a Ø38.1 pilot.

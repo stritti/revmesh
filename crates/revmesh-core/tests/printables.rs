@@ -72,8 +72,8 @@ fn tiny_calibration_block_matches_the_authors_scad() {
             "pocket_1_w 20 mm",
             "pocket_1_l 10 mm",
             "pocket_1_depth 7 mm",
-            "pocket_1_x 15 mm",
-            "pocket_1_y 10 mm",
+            "pocket_1_x base_cx",
+            "pocket_1_y base_cy",
         ],
     );
 }

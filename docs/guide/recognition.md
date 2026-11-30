@@ -7,7 +7,7 @@
 | An outline with circular arc sides (a bulge, a stadium's round end, a concave notch) | `Sketch1` (the outline on XY, each arc side an `arc` curve with a `Diameter` dimension, each straight side a `Length` dimension), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `outline_<i>_len` per straight side, `arc_<i>_d` per arc side (its centre a free sketch point) |
 | A round outline (a circle all the way round) | `Sketch1` (the circle on XY as two `arc` curves about one shared centre point, one `Diameter` dimension on the first), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `arc_1_d` |
 | An elliptical outline (one ellipse all the way round) | `Sketch1` (the ellipse on XY as one `ellipse` curve about its free centre point through the major-axis end, a construction centreline with a `Length` dimension, a `Radius` dimension on the curve, an `Angle` from the linked X axis), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `ellipse_a`, `ellipse_b` (the semi-axes), `ellipse_angle` (the major axis from +X) |
-| Round vertical through holes (8 or more facets going evenly round the circle; a rim with a few corners off the circle is fitted on the rest by a fixed-seed RANSAC circle) | `Hole1`, `Hole2`, … numbered from left to right | `hole_<n>_x`, `hole_<n>_y` (where the hole is in the file), `hole_<n>_d` |
+| Round vertical through holes (8 or more facets going evenly round the circle; a rim with a few corners off the circle is fitted on the rest by a fixed-seed RANSAC circle) | `Hole1`, `Hole2`, … numbered from left to right | `hole_<n>_x`, `hole_<n>_y` (where the hole is in the file; on a plate relative to its centre or nearer edge, see below), `hole_<n>_d` |
 | A counterbored through hole, its counterbore on the top or the bottom face | `Hole<n>` of type counterbore (drilled from that face) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (from that face) |
 | A countersunk through hole, on the top or the bottom face | `Hole<n>` of type countersink | `hole_<n>_d`, `hole_<n>_csk_d` (at the face), `hole_<n>_csk_angle` (the cone's full angle) |
 | A through hole whose rim is rounded, on the top or the bottom face | `Hole<n>` and `Hole<n>Rim` (a fillet of the edge between the face and the bore) | `hole_<n>_d`, `hole_<n>_rim_r` (top) or `hole_<n>_bot_rim_r` (bottom) |
@@ -36,6 +36,14 @@
 The [examples](/guide/examples) show these on concrete STL files. The parameter names are
 mesh2cad's, and the part stays where it is in the file. A chamfered
 corner is simply one more straight side, so it comes over exactly.
+
+On a rectangular plate the positions follow the plate (roadmap 8.1): what sits on its centre is
+written as `base_cx` / `base_cy` (or `base_z0 + base_t / 2` up a side wall), anything else as its
+distance from the nearer edge (`base_cx - base_x / 2 + 10 mm`), and a hole grid or row centred
+on the plate from the centre by half its span
+(`base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2`). So a larger `base_x` keeps a
+centred hole centred and a corner hole at its edge distance, and a new pitch or count keeps a
+centred pattern centred. Outlines, stacks and combined parts still write world coordinates.
 
 ## Checks
 
