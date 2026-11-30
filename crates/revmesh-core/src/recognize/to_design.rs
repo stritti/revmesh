@@ -307,13 +307,17 @@ pub(crate) fn base_translate(axis: Axis, at: Vec3, along: &str) -> [String; 3] {
 }
 
 /// The corner radii `radii` grouped by equal value, each group's radius with its corners' indices,
-/// in the order the groups first occur. A fillet feature takes one radius, so the design writes
-/// one feature per group; a single group keeps the plain parameter name (`fillet_r` /
-/// `outline_fillet_r`) and feature name `Fillet1`, so designs with one radius stay as they were.
+/// in the order the groups first occur; a sharp corner (radius 0) is no group and stays sharp.
+/// A fillet feature takes one radius, so the design writes one feature per group; a single group
+/// keeps the plain parameter name (`fillet_r` / `outline_fillet_r`) and feature name `Fillet1`,
+/// so designs with one radius stay as they were.
 #[allow(clippy::float_cmp)] // exact equality is intended: the radii are snapped output values
 fn radius_groups(radii: &[f64]) -> Vec<(f64, Vec<usize>)> {
     let mut groups: Vec<(f64, Vec<usize>)> = Vec::new();
     for (i, &r) in radii.iter().enumerate() {
+        if r <= 0.0 {
+            continue;
+        }
         if let Some(g) = groups.iter_mut().find(|(gr, _)| *gr == r) {
             g.1.push(i);
         } else {

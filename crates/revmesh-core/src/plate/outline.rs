@@ -18,7 +18,8 @@ use std::f64::consts::PI;
 pub(super) struct OutlineShape {
     /// The corners as if every side were straight.
     pub corners: Vec<P2>,
-    /// One radius per corner, parallel to `corners`; empty when every corner is sharp.
+    /// One radius per corner, parallel to `corners`, `0.0` for a sharp corner; empty when every
+    /// corner is sharp.
     pub radii: Vec<f64>,
     /// `arcs[i]` is the arc side from corner `i` to corner `i + 1` when that side is a circular
     /// arc, `None` otherwise.
@@ -39,8 +40,8 @@ type CurvedSide = (usize, usize, P2, f64, bool);
 /// A spline side: from corner, to corner, and the fitted spline.
 type SplineRun = (usize, usize, SplineSide);
 
-/// Reads `outline` (counter-clockwise) as a polygon of sides whose corners are all sharp or all
-/// rounded (each with its own radius), where any side may instead be a circular arc (a curved
+/// Reads `outline` (counter-clockwise) as a polygon of sides whose corners are each sharp or
+/// rounded with their own radius, where any side may instead be a circular arc (a curved
 /// side, convex or concave — a concave one sweeps clockwise round its circle and bulges into
 /// the outline). A run all the way round one circle is a round outline, read as two corners
 /// opposite each other on the circle with a semicircular arc side between them either way (a
@@ -456,9 +457,6 @@ impl Ring {
         let side_splines: Vec<Option<SplineSide>> = corner_src.iter().map(|&src| spline_of(src)).collect();
         if arcs.is_empty() {
             return Ok(OutlineShape { corners, radii: Vec::new(), arcs: side_arcs, splines: side_splines, ellipse: None });
-        }
-        if arcs.len() != corners.len() {
-            return Err(Reason::new("reason.outline.mixed_corners"));
         }
         Ok(OutlineShape { corners, radii: corner_r, arcs: side_arcs, splines: side_splines, ellipse: None })
     }

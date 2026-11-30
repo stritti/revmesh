@@ -1099,6 +1099,82 @@ fn mixed_corner_radii_write_one_fillet_per_radius_group() {
     assert_eq!(fillets[3]["radius"], "outline_fillet_r_4");
 }
 
+/// Roadmap 8.4: a sharp corner (radius 0) is no fillet group — three rounded of four corners
+/// keep the plain `fillet_r` / `Fillet1` with only the rounded corners' edges, and the summary
+/// lists no 0 mm radius; two radii among sharp corners write one feature per radius, skipping
+/// the sharp corners' edges.
+#[test]
+fn sharp_corners_get_no_fillet_group() {
+    let plate = PlateSpec {
+        x: 70.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        slots: vec![],
+        outline_fillet_rs: vec![3.0, 3.0, 0.0, 0.0],
+        edge_fillet_r: None,
+    };
+    assert_eq!(plate.describe(), "A 70 x 40 x 6 mm plate with 3 mm rounded corners");
+    let json: serde_json::Value = serde_json::from_str(&plate.to_design("").to_json()).expect("valid");
+    let params: Vec<&str> = json["params"].as_array().expect("params").iter().filter_map(|p| p["name"].as_str()).collect();
+    assert!(params.contains(&"fillet_r"), "{params:?}");
+    assert!(!params.iter().any(|p| p.starts_with("fillet_r_")), "{params:?}");
+    let fillets: Vec<&serde_json::Value> =
+        json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "fillet").collect();
+    assert_eq!(fillets.len(), 1);
+    assert_eq!(fillets[0]["name"], "Fillet1");
+    assert_eq!(fillets[0]["radius"], "fillet_r");
+    assert_eq!(fillets[0]["edges"], serde_json::json!([[0.0, 0.0, 3.0], [70.0, 0.0, 3.0]]));
+    assert_eq!(fillets[0]["edge_names"], serde_json::json!(["F2:side:l1|F2:side:l4", "F2:side:l1|F2:side:l2"]));
+
+    let mixed = PlateSpec { outline_fillet_rs: vec![3.0, 0.0, 4.0, 0.0], ..plate.clone() };
+    assert_eq!(mixed.describe(), "A 70 x 40 x 6 mm plate with rounded corners with radii 3, 4 mm");
+    let json: serde_json::Value = serde_json::from_str(&mixed.to_design("").to_json()).expect("valid");
+    let param = |name: &str| {
+        json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
+    };
+    assert_eq!(param("fillet_r"), None);
+    assert_eq!(param("fillet_r_1"), Some("3 mm"));
+    assert_eq!(param("fillet_r_2"), Some("4 mm"));
+    let fillets: Vec<&serde_json::Value> =
+        json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "fillet").collect();
+    assert_eq!(fillets.len(), 2);
+    assert_eq!(fillets[0]["edges"], serde_json::json!([[0.0, 0.0, 3.0]]));
+    assert_eq!(fillets[0]["edge_names"], serde_json::json!(["F2:side:l1|F2:side:l4"]));
+    assert_eq!(fillets[1]["radius"], "fillet_r_2");
+    assert_eq!(fillets[1]["edges"], serde_json::json!([[70.0, 40.0, 3.0]]));
+    assert_eq!(fillets[1]["edge_names"], serde_json::json!(["F2:side:l2|F2:side:l3"]));
+
+    let ell = ProfileSpec {
+        corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        pads: vec![],
+        pockets: vec![],
+        outline_pockets: vec![],
+        bosses: vec![],
+        cutouts: vec![],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        outline_fillet_rs: vec![2.0, 0.0, 3.0, 0.0, 4.0, 0.0],
+        ellipse: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&ell.to_design("").to_json()).expect("valid");
+    let fillets: Vec<&serde_json::Value> =
+        json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "fillet").collect();
+    assert_eq!(fillets.len(), 3);
+    assert_eq!(fillets[0]["radius"], "outline_fillet_r_1");
+    assert_eq!(fillets[0]["edge_names"], serde_json::json!(["F2:side:l1|F2:side:l6"]));
+    assert_eq!(fillets[1]["edge_names"], serde_json::json!(["F2:side:l2|F2:side:l3"]));
+    assert_eq!(fillets[2]["edge_names"], serde_json::json!(["F2:side:l4|F2:side:l5"]));
+}
+
 /// The design the spike opened in SolidCraft 0.52: a plate with a centred hole and rounded
 /// corners. The golden file was opened in SolidCraft and rebuilt without errors or warnings
 /// after changing `base_x` and `hole_1_d`.

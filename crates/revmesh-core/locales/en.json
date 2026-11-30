@@ -160,7 +160,6 @@
   "reason.mesh.not_manifold": "the mesh is not a closed surface: an edge belongs to more or fewer than two faces",
   "reason.outline.curved_side": "the outline has a curved side that no spline side holds within the tolerance (arc sides, spline sides and full ellipses are recognised)",
   "reason.outline.degenerate": "the outline is degenerate",
-  "reason.outline.mixed_corners": "only some corners of the outline are rounded (mixed corners are not recognised yet)",
   "reason.outline.round_end": "a corner is rounded all the way round (slot-shaped ends are not recognised yet)",
   "reason.outline.rounded_and_arcs": "rounded corners mixed with arc sides are not recognised yet",
   "reason.plate.not_closed": "the mesh is not closed, or its top and bottom faces differ",

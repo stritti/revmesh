@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "mixed-corners.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 5, "loss_report": {"summary": "A 70 x 40 x 6 mm plate with 1 hole and 3 mm rounded corners"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 16475.230107}},
+    "tolerance": 1e-4
+  }
+}

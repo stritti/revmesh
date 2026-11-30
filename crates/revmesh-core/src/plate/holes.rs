@@ -512,13 +512,13 @@ pub(super) const MIN_CUTOUT_TURN: f64 = 15.0 * PI / 180.0;
 
 /// A cut-out of straight sides, arc or spline sides (convex or concave), rounded corners or one
 /// full ellipse, as a shape: its corners counter-clockwise and the arc per side (`None` for a
-/// straight or spline side), the spline per non-circular curved side, one radius per corner when
-/// they are rounded, or the ellipse when the whole loop is one. Straight sides first, as
-/// [`polygon_cutout`] reads them; a loop of gentle corners
+/// straight or spline side), the spline per non-circular curved side, one radius per corner
+/// (`0.0` for a sharp corner) when any corner is rounded, or the ellipse when the whole loop is
+/// one. Straight sides first, as [`polygon_cutout`] reads them; a loop of gentle corners
 /// that is no straight-sided polygon is read like an outline (see [`outline_shape`]) and
 /// accepted when it has arc or spline sides and no rounded corners — a D-shape of two corners and its
 /// arc included, but a full circle excluded (that is a hole's shape) — when the whole loop is
-/// one ellipse, or when every corner is rounded and no side is curved. Rounded corners mixed
+/// one ellipse, or when some corners are rounded and no side is curved. Rounded corners mixed
 /// with curved sides stay a mesh.
 pub(super) fn cutout_shape(ring: &[P2], tol: f64) -> Option<CutoutSpec> {
     if let Some(corners) = polygon_cutout(ring, tol) {
@@ -556,7 +556,7 @@ pub(super) fn cutout_shape(ring: &[P2], tol: f64) -> Option<CutoutSpec> {
         }
         return None;
     }
-    // A polygon whose every corner is rounded, with no curved side.
+    // A polygon with rounded corners (some possibly sharp), with no curved side.
     if !radii.is_empty() && !has_arcs && !has_splines && corners.len() >= 3 {
         return Some(CutoutSpec { corners, arcs: Vec::new(), splines: Vec::new(), fillet_rs: radii, ellipse: None });
     }

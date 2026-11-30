@@ -1259,7 +1259,7 @@ pub(super) fn check_walls(
         .chain(cutouts.slot_arcs.iter().map(|(_, _, r, _, _)| *r))
         .chain(arc_sides.iter().flatten().map(|a| a.r))
         .chain(spline_sides.iter().flatten().map(SplineSide::min_radius))
-        .chain(radii.iter().copied())
+        .chain(radii.iter().copied().filter(|&r| r > 0.0))
         .chain(ellipse.iter().map(EllipseSpec::min_curvature_radius))
         .chain(cutouts.cutouts.iter().flat_map(|c| c.ellipse.iter().map(EllipseSpec::min_curvature_radius)))
         .chain(cutouts.cutouts.iter().flat_map(|c| c.fillet_rs.iter().copied()).filter(|&r| r > 0.0))

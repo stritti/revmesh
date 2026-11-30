@@ -27,8 +27,7 @@ pub struct PlateSpec {
     /// sides.
     pub cutouts: Vec<CutoutSpec>,
     /// One radius per vertical corner edge, parallel to the corners `[0, 0]`, `[x, 0]`,
-    /// `[x, y]`, `[0, y]`; empty when the corners are sharp. All four corners are rounded or
-    /// none.
+    /// `[x, y]`, `[0, y]`, `0.0` for a sharp corner; empty when every corner is sharp.
     pub outline_fillet_rs: Vec<f64>,
     /// The radius of all twelve edges (the four vertical corner edges and the eight on the top
     /// and bottom faces), if the box is rounded all over; mesh2cad's `edge_fillet_r`. Never set
@@ -516,8 +515,9 @@ pub struct CutoutSpec {
     /// curve that is no circular arc, `None` when it is straight or an arc. Empty when no side
     /// is a spline. A side is an arc or a spline, never both.
     pub splines: Vec<Option<SplineSide>>,
-    /// One radius per corner, parallel to `corners`, when every corner is rounded; empty when
-    /// the corners are sharp. Arc or spline sides and rounded corners do not mix in one cut-out.
+    /// One radius per corner, parallel to `corners`, `0.0` for a sharp corner, when any corner is
+    /// rounded; empty when every corner is sharp. Arc or spline sides and rounded corners do not
+    /// mix in one cut-out.
     pub fillet_rs: Vec<f64>,
     /// The whole loop is one ellipse, when `Some`; then `corners`, `arcs` and `splines` are
     /// empty.
@@ -611,7 +611,7 @@ pub struct ProfileSpec {
     /// sides.
     pub cutouts: Vec<CutoutSpec>,
     /// One radius per vertical corner edge, parallel to `corners`, inside and outside corners
-    /// alike; empty when the corners are sharp. All corners are rounded or none.
+    /// alike, `0.0` for a sharp corner; empty when every corner is sharp.
     pub outline_fillet_rs: Vec<f64>,
 }
 
@@ -801,7 +801,7 @@ fn describe(
     // One radius reads as before ("3 mm rounded corners"); different radii list them.
     let mut distinct: Vec<f64> = Vec::new();
     for &r in fillet_rs {
-        if !distinct.contains(&r) {
+        if r > 0.0 && !distinct.contains(&r) {
             distinct.push(r);
         }
     }
