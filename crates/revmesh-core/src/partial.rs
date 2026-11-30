@@ -98,6 +98,7 @@ struct Openings {
     points: Vec<Vec3>,
     openings: Vec<Opening>,
     cap: Option<Cap>,
+    tol: f64,
 }
 
 /// A cap feature: the outer wall run whose top and bottom border loops differ — a round or chamfer
@@ -242,7 +243,7 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         let square = run.iter().all(|&i| normal(&mesh.triangles[i])[2].abs() <= 1e-9);
         openings.push(Opening { walls: run, top, bottom, square });
     }
-    if openings.is_empty() && cap.is_none() { None } else { Some(Openings { points, openings, cap }) }
+    if openings.is_empty() && cap.is_none() { None } else { Some(Openings { points, openings, cap, tol }) }
 }
 
 /// Whether the two loops are the same in xy (within `tol`) — a plain prism's outer walls border on
@@ -368,46 +369,71 @@ impl Openings {
     }
 
     /// The cap plug and the caps the plugged mesh needs for it: the volume between the ideal prism
-    /// (the bottom loop extruded to the top face's z) and the actual band — the band's facets turned
-    /// inside out, a vertical strip from the crease loop up to the top face's z, and the annulus at
-    /// the top between the crease's loop and the top face's border. The strip and annulus close the
-    /// plugged mesh's wall and top in the same orientation. `None` when the annulus cannot be
-    /// triangulated or the plug is not closed and outward-facing.
+    /// (the bottom loop extruded to the top face's z) and the actual band. The exact strip and
+    /// annulus close the plugged mesh's wall and top; the plug's own shell is overshot by
+    /// [`CAP_OVERSHOOT`] — the band's bottom ring moved outward, its top ring raised past the top
+    /// face, the strip and annulus beyond — so that no plug edge lies on the recognised part's
+    /// surface (SolidCraft's boolean refuses a cut tool sharing an edge with the target). Outside
+    /// the part the cut result is unchanged; the shear is within the conversion tolerance. `None`
+    /// when the annulus cannot be triangulated or the plug is not closed and outward-facing.
     fn plug_cap(&self, mesh: &Mesh, cap: &Cap) -> Option<(Vec<Triangle>, Vec<Triangle>)> {
         let h = self.points[cap.top[0] as usize][2];
+        let eps = CAP_OVERSHOOT;
+        let tol = self.tol;
         let at = |v: u32| self.points[v as usize];
-        // The band, turned inside out: the plug's boundary there points into the part.
+        let xy_of = |ring: &[u32]| -> Vec<[f64; 2]> { ring.iter().map(|&v| [at(v)[0], at(v)[1]]).collect() };
+        let centroid = |ring: &[u32]| {
+            let p = xy_of(ring);
+            [p.iter().map(|q| q[0]).sum::<f64>() / p.len() as f64, p.iter().map(|q| q[1]).sum::<f64>() / p.len() as f64]
+        };
+        let crease_xy = xy_of(&cap.crease);
+        let top_xy = xy_of(&cap.top);
+        let cc = centroid(&cap.crease);
+        // The exact strip and annulus, which close the plugged mesh's wall and top.
+        let strip = strip_quads(&crease_xy, cap.z, h, cc);
+        let ann = annulus(&self.points, &cap.crease, &cap.top, h)?;
+        // The crease loop offset outward, for the plug's shell.
+        let out_crease: Vec<[f64; 2]> = crease_xy
+            .iter()
+            .map(|p| {
+                let d = [p[0] - cc[0], p[1] - cc[1]];
+                let l = d[0].hypot(d[1]).max(1e-12);
+                [p[0] + d[0] / l * eps, p[1] + d[1] / l * eps]
+            })
+            .collect();
+        // The plug's band, turned inside out, with its bottom ring offset outward and its top ring
+        // raised past the top face.
+        let map_v = |p: Vec3| {
+            let mut q = p;
+            if (p[2] - cap.z).abs() <= tol {
+                let d = [p[0] - cc[0], p[1] - cc[1]];
+                let l = d[0].hypot(d[1]).max(1e-12);
+                q[0] += d[0] / l * eps;
+                q[1] += d[1] / l * eps;
+            }
+            if (p[2] - h).abs() <= tol {
+                q[2] = h + eps;
+            }
+            q
+        };
         let mut plug: Vec<Triangle> = cap
             .band
             .iter()
             .map(|&w| {
                 let [a, b, c] = mesh.triangles[w];
+                let (a, b, c) = (map_v(a), map_v(b), map_v(c));
                 [a, c, b]
             })
             .collect();
-        // The strip from the crease loop (at cap.z) up to the same loop at the top face's z, each
-        // quad's normal pointing away from the loop's centroid.
+        // The strip from the offset crease (at cap.z) up to the same loop at the top face plus the
+        // overshoot, and the annulus on top of that between the offset crease and the top border.
+        plug.extend(strip_quads(&out_crease, cap.z, h + eps, cc));
+        let mut pts: Vec<Vec3> = out_crease.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        pts.extend(top_xy.iter().map(|p| [p[0], p[1], 0.0]));
         let n = cap.crease.len();
-        let centroid =
-            [cap.crease.iter().map(|&v| at(v)[0]).sum::<f64>() / n as f64, cap.crease.iter().map(|&v| at(v)[1]).sum::<f64>() / n as f64];
-        let mut strip: Vec<Triangle> = Vec::with_capacity(2 * n);
-        for k in 0..n {
-            let (a, b) = (cap.crease[k], cap.crease[(k + 1) % n]);
-            let (pa, pb) = (at(a), at(b));
-            let (a0, b0) = ([pa[0], pa[1], cap.z], [pb[0], pb[1], cap.z]);
-            let (a1, b1) = ([pa[0], pa[1], h], [pb[0], pb[1], h]);
-            let mut quad = vec![[a0, b0, b1], [a0, b1, a1]];
-            let nrm = crate::mesh::cross(crate::mesh::sub(quad[0][1], quad[0][0]), crate::mesh::sub(quad[0][2], quad[0][0]));
-            let mid = [pa[0].midpoint(pb[0]) - centroid[0], pa[1].midpoint(pb[1]) - centroid[1]];
-            if nrm[0] * mid[0] + nrm[1] * mid[1] < 0.0 {
-                quad = quad.iter().map(|t| [t[0], t[2], t[1]]).collect();
-            }
-            strip.extend(quad);
-        }
-        // The annulus at the top face's z between the crease's loop (outer) and the top border.
-        let ann = annulus(&self.points, &cap.crease, &cap.top, h)?;
-        plug.extend(strip.iter().copied());
-        plug.extend(ann.iter().copied());
+        let outer: Vec<u32> = (0..n as u32).collect();
+        let inner: Vec<u32> = (n as u32..(n + cap.top.len()) as u32).collect();
+        plug.extend(annulus(&pts, &outer, &inner, h + eps)?);
         let closed = {
             let mut edges: HashMap<([u64; 3], [u64; 3]), i32> = HashMap::new();
             for t in &plug {
@@ -482,6 +508,30 @@ impl Openings {
 /// Whether `q` lies in the counter-clockwise triangle `a`, `b`, `c` or on its border.
 fn in_triangle(q: P2, a: P2, b: P2, c: P2, eps: f64) -> bool {
     cross(sub(b, a), sub(q, a)) >= -eps && cross(sub(c, b), sub(q, b)) >= -eps && cross(sub(a, c), sub(q, c)) >= -eps
+}
+
+/// How far the cap plug pokes out past the recognised part's side and top faces: a cut tool whose
+/// faces lie exactly on the target's fails SolidCraft's boolean ("another entity is already
+/// related"), so the plug's shell is overshot by a hair. Outside the part the cut result — and the
+/// deviation report — are unchanged; the plug's volume grows by well under the volume gate's 1%.
+const CAP_OVERSHOOT: f64 = 0.001;
+
+/// The vertical strip over the ring `ring` (xy points) from `z0` to `z1`: one quad per edge, each
+/// normal pointing away from `centroid`.
+fn strip_quads(ring: &[[f64; 2]], z0: f64, z1: f64, centroid: [f64; 2]) -> Vec<Triangle> {
+    let n = ring.len();
+    let mut out = Vec::with_capacity(2 * n);
+    for k in 0..n {
+        let (a, b) = (ring[k], ring[(k + 1) % n]);
+        let mut quad = vec![[[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1]], [[a[0], a[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]]];
+        let nrm = crate::mesh::cross(crate::mesh::sub(quad[0][1], quad[0][0]), crate::mesh::sub(quad[0][2], quad[0][0]));
+        let mid = [a[0].midpoint(b[0]) - centroid[0], a[1].midpoint(b[1]) - centroid[1]];
+        if nrm[0] * mid[0] + nrm[1] * mid[1] < 0.0 {
+            quad = quad.iter().map(|t| [t[0], t[2], t[1]]).collect();
+        }
+        out.extend(quad);
+    }
+    out
 }
 
 /// The planar annulus at height `z` between the outer loop `outer` and the inner loop `inner`
@@ -636,7 +686,7 @@ mod tests {
     #[test]
     fn caps_cover_their_ring() {
         let points = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
-        let o = Openings { points, openings: Vec::new(), cap: None };
+        let o = Openings { points, openings: Vec::new(), cap: None, tol: 1e-4 };
         let cap = o.cap(&[0, 1, 2, 3, 4]).expect("capped");
         assert_eq!(cap.len(), 3, "{cap:?}");
         // The collinear corner is a corner of a triangle, so the cap meets its ring edge for edge.
@@ -666,9 +716,10 @@ mod tests {
         let plug = &partial.plugs[0];
         assert!(closed(plug) && plug.volume() > 0.0, "a closed plug facing outwards");
         let plugs: f64 = partial.plugs.iter().map(Mesh::volume).sum();
-        // The plug tiles the ideal prism with the mesh: plugged = mesh + plug, exactly.
+        // The plug tiles the ideal prism with the mesh — up to the overshoot shell (CAP_OVERSHOOT
+        // past the part's side and top, a hair of the plug's volume): plugged ≈ mesh + plug.
         assert!(
-            (partial.plugged.volume() - mesh.volume() - plugs).abs() < 1e-6 * mesh.volume(),
+            (partial.plugged.volume() - mesh.volume() - plugs).abs() < 0.02 * plugs,
             "{} + {plugs} vs {}",
             mesh.volume(),
             partial.plugged.volume()
