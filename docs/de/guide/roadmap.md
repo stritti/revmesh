@@ -16,9 +16,10 @@ weiteren Kurvenarten und größeren Dateien.
    und Schnitte werden als Ausdrücke auf den Grundparametern des Teils geschrieben, und das
    Verschieben folgt der Basis.
 2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): unbekannte durchgehende Durchbrüche
-   werden aus den Netzfacetten aus einem parametrischen Teil geschnitten (**unveröffentlicht**);
-   unbekannte Zapfen, Taschen und Kantenverrundungen (die flache Verbindungsplatte) machen das
-   ganze Teil weiterhin zum Netz.
+   und eine Verrundung entlang der Oberkante (die flache Verbindungsplatte) werden aus den
+   Netzfacetten aus einem parametrischen Teil geschnitten (**unveröffentlicht**); unbekannte
+   Zapfen, Taschen und andere nicht durchgehende Bereiche, Verrundungen an der Unterkante, andere
+   Achsen und der Convert-Befehl machen das ganze Teil weiterhin zum Netz.
 3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): heute sieben echte
    Printables-Teile, fünf davon erkannt; ein größerer Korpus mit der Quote im CI ordnet die
    Erkenner-Arbeit unten nach Daten statt nach Vermutungen.
@@ -285,12 +286,14 @@ weiteren Kurvenarten und größeren Dateien.
       sitzt, wird als Ausdruck auf den Grundparametern geschrieben (`hole_2_x` = `base_cx`,
       `hole_3_x` = `base_cx + base_x / 2 - 10`), sodass er bei einer Änderung des Grundkörpers
       bleibt, wo der Konstrukteur ihn wollte
-   2. (erster Schritt erledigt, **unveröffentlicht**: `partial.rs` verschließt die Durchbrüche
-      entlang Z, die kein Erkenner kennt, erkennt das verschlossene Teil und schneidet jeden
-      Durchbruch aus seinen eigenen Facetten wieder heraus — `mesh_import`, `mesh_convert`,
-      `combine` cut — exakt, innerhalb des Volumen-Gates, gemeldet als `revmesh.partial`; Zapfen,
-      Taschen und andere nicht durchgehende Bereiche, andere Achsen und der Convert-Befehl
-      fehlen noch) Teilerkennung: wird der Grundkörper erkannt, ein Merkmal aber nicht, bleibt der
+   2. (teilweise erledigt, **unveröffentlicht**: `partial.rs` verschließt die Durchbrüche
+      entlang Z, die kein Erkenner kennt, und die Oberkanten-Kappe (der äußere Wandlauf, dessen obere
+      und untere Begrenzungsschleife sich unterscheiden — eine Verrundung oder Fase rundum),
+      erkennt das verschlossene Teil und schneidet jedes Merkmal aus seinen eigenen Facetten
+      wieder heraus — `mesh_import`, `mesh_convert`, `combine` cut — exakt, innerhalb des
+      Volumen-Gates, gemeldet als `revmesh.partial`; Zapfen, Taschen und andere nicht durchgehende
+      Bereiche, Verrundungen an der Unterkante, andere Achsen und der Convert-Befehl fehlen noch)
+      Teilerkennung: wird der Grundkörper erkannt, ein Merkmal aber nicht, bleibt der
       parametrische Grundkörper und der Bericht nennt, was fehlt, statt das ganze Teil als Netz
       zu importieren — das Volumen-Gate muss dann das fehlende Merkmal berücksichtigen (ein
       Spike klärt, ob der Rest als Netz-Body zusammen mit dem Grundkörper bleiben kann)

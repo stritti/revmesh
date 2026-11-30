@@ -152,11 +152,29 @@ fn mending_plate_is_recognised_with_its_countersinks_cut_from_the_mesh() {
 }
 
 /// Mateusz Tokarz's flat mending plate 4 x 20 x 60 (CC BY 4.0): its top edges are rounded all
-/// round, so the top and bottom faces differ. Not recognised yet.
+/// round (r = 2 mm), so the top and bottom faces differ. The plate itself is recognised — 60 x
+/// 20 x 4 with 2 mm rounded corners in plan and its three M4 holes parametric — and the top-edge
+/// round comes back as one cut of the mesh's own facets (partial recognition, roadmap 8.2).
 #[test]
-fn flat_mending_plate_stays_a_mesh() {
-    let (summary, _, params, items) = imported("flat-mending-plate-4x20x60");
-    assert_eq!(summary, "A mesh of 1248 triangles");
-    assert_eq!(params, Vec::<String>::new());
-    assert!(items.iter().any(|m| m.contains("top and bottom faces differ")), "{items:?}");
+fn flat_mending_plate_is_recognised_with_its_top_edge_round_cut_from_the_mesh() {
+    let (summary, features, params, items) = imported("flat-mending-plate-4x20x60");
+    assert_eq!(summary, "A 60 x 20 x 4 mm plate with 3 holes and 2 mm rounded corners");
+    assert_eq!(
+        features,
+        [
+            "Sketch1",
+            "Extrude1",
+            "Move1",
+            "HoleRow1",
+            "HoleRow1Pattern",
+            "Fillet1",
+            "Unrecognised1Mesh",
+            "Unrecognised1Solid",
+            "Unrecognised1"
+        ]
+    );
+    for param in ["base_x 60 mm", "base_y 20 mm", "base_t 4 mm", "fillet_r 2 mm", "hole_row_1_d 4.5 mm"] {
+        assert!(params.iter().any(|p| p == param), "{param} in {params:?}");
+    }
+    assert!(items.iter().any(|m| m.contains("top and bottom faces differ") && m.contains("Unrecognised1")), "{items:?}");
 }
