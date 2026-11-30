@@ -39,7 +39,8 @@ weiteren Kurvenarten und größeren Dateien.
    bei nacharbeitbaren Skizzen (Punkt 5).
 7. **Bodies über 16.384 Dreiecken konvertieren** (Roadmap 8.6): der Convert-Befehl lehnt sie
    wegen des Transfer-Budgets von `model.mesh` ab; braucht eine Änderung in SolidCraft.
-8. **Auffindbarkeit und hilfreiche Berichte** (Roadmap 8.7): *Datei › Öffnen* nutzt weiter
+8. **Auffindbarkeit und hilfreiche Berichte** (Roadmap 8.7): der Convert-Befehl wird jetzt dort
+   angeboten, wo die Mesh-Bodies sind (Panel **Mesh-Bodies**, **unveröffentlicht**); *Datei › Öffnen* nutzt weiter
    SolidCrafts eigenen STL-Import, und eine fehlgeschlagene Erkennung sagt warum, aber nicht,
    was man als Nächstes versuchen kann.
 9. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
@@ -302,7 +303,13 @@ weiteren Kurvenarten und größeren Dateien.
       angepinnte SolidCraft-Version sie bietet
    6. Bodies über dem Transfer-Budget von `model.mesh` (16.384 Dreiecke) konvertieren:
       stückweises Lesen oder ein größeres Budget, bei SolidCraft angefragt
-   7. Auffindbarkeit und hilfreiche Berichte: der Import über *Datei › Öffnen*, sobald SolidCraft
+   7. (erster Schritt erledigt, **unveröffentlicht**: das angedockte Panel **Mesh-Bodies** des
+      Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
+      sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
+      **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
+      gelistet; SolidCraft 0.52 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
+      Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
       blockiert hat und was man versuchen kann (andere Einheit, der Convert-Befehl, ein
       einfacherer Export)

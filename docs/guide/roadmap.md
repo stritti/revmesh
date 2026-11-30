@@ -35,8 +35,9 @@ kinds and larger files.
    these two are what is left of the curve gap in reworkable sketches (item 5).
 7. **Converting bodies above 16,384 triangles** (roadmap 8.6): the convert command refuses them
    because of `model.mesh`'s transfer budget; needs an upstream change in SolidCraft.
-8. **Discoverability and actionable reports** (roadmap 8.7): *File › Open* keeps SolidCraft's own
-   STL import, and a failed recognition says why but not what to try next.
+8. **Discoverability and actionable reports** (roadmap 8.7): the convert command is now offered
+   where the mesh bodies are (the **Mesh bodies** panel, **unreleased**); *File › Open* keeps
+   SolidCraft's own STL import, and a failed recognition says why but not what to try next.
 9. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    files up to 64 MiB now import and meshes up to 500k triangles are simplified losslessly before
@@ -282,7 +283,12 @@ kinds and larger files.
       offers them
    6. converting bodies above `model.mesh`'s 16,384-triangle transfer budget: chunked reads or a
       larger budget, requested upstream
-   7. discoverability and actionable reports: the import reached from *File › Open* where
+   7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
+      panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
+      and converts the one picked with its **Convert** button; a body imported together with
+      others is listed as not convertible; SolidCraft 0.52 has no context menu, so the panel is
+      the place to offer it) discoverability and actionable reports: the convert command offered
+      where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
       blocked it and what to try (a different unit, the convert command, a simpler export)
 

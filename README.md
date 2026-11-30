@@ -94,7 +94,8 @@ with the features and parameters it gets.
 
 A mesh body that is already in the open design — opened through SolidCraft's own *File › Open*, or
 a revmesh import that was not recognised — converts in place with the **revmesh-convert** package's
-**convert** command (Model ribbon tab; select the body): the body is recognised exactly like a file
+**convert** command (Model ribbon tab; select the body), or from its **Mesh bodies** panel, which
+lists the design's mesh bodies with a **Convert** button: the body is recognised exactly like a file
 import and replaced by its parametric history in one undo step, with the volume checked against the
 mesh within 1 %. If nothing is recognised, the body stays a mesh and the report says why
 (roadmap 7.7, issue #70).

@@ -1,0 +1,17 @@
+{
+  "entry": "select",
+  "description": "Picking a row of the Mesh bodies panel selects that body in the model (the host passes the table event as the params); the design is not changed.",
+  "design": "mesh-two-plates.json",
+  "params": {
+    "panel": "meshes",
+    "event": "select",
+    "path": "/bodies",
+    "row": "plate-copy",
+    "value": null
+  },
+  "expect": {
+    "model": {
+      "body_count": 2
+    }
+  }
+}

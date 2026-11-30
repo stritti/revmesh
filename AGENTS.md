@@ -31,7 +31,7 @@ with the host and for full utilization of the plugin interface.
   recognition, limits): [docs/architecture.md](docs/architecture.md).
 - Two plugin packages share this repo and the vendored WIT (`crates/revmesh-plugin/wit`):
   `revmesh` (importer, world `importer-plugin`; `crates/revmesh-plugin` + `plugin/revmesh`) and
-  `revmesh-convert` (command, world `command-plugin`; `crates/revmesh-convert` +
+  `revmesh-convert` (command with the docked Mesh bodies panel, world `panel-plugin`; `crates/revmesh-convert` +
   `plugin/revmesh-convert`, issue #70). `cargo xtask component`/`dist`/`plugin-test` build, package
   and test both; CI lints and size-checks both components. They cannot be one package: SolidCraft
   allows one kind of entry per plugin (`validate_kind` in its `craft-plugin`), so each manifest
