@@ -1,0 +1,19 @@
+{
+  "entry": "mesh-bodies",
+  "description": "The ribbon's Mesh bodies button fills the panel with the one mesh body of the design and shows it; the design is not changed.",
+  "design": "mesh-block.json",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "bodies": 1
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 14400
+      }
+    }
+  }
+}

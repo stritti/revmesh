@@ -1,0 +1,16 @@
+{
+  "entry": "refresh",
+  "description": "The Mesh bodies panel lists the open design's mesh bodies: two plates imported one by one are both listed (and both convertible); the design is not changed.",
+  "design": "mesh-two-plates.json",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "bodies": 2
+      }
+    },
+    "model": {
+      "body_count": 2
+    }
+  }
+}

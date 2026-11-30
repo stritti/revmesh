@@ -42,8 +42,9 @@ crates/
     tests/data/        fixtures and golden designs
   revmesh-plugin/   the importer component: craft:plugin@0.2.0, importer-plugin world
     wit/plugin.wit     vendored from SolidCraft v0.52.0, shared with revmesh-convert
-  revmesh-convert/  the command component: craft:plugin@0.2.0, command-plugin world — reads a
-                    selected mesh body and writes the recognised history back (issue #70)
+  revmesh-convert/  the command component: craft:plugin@0.2.0, panel-plugin world (command-plugin
+                    plus a docked panel) — reads a selected mesh body and writes the recognised
+                    history back (issue #70); its Mesh bodies panel lists the convertible bodies
 plugin/revmesh/          the importer package: plugin.json, icons/ (the SVG SolidCraft shows in its Plugins menu), the built .wasm, SolidCraft test cases
 plugin/revmesh-convert/  the command package, same shape (issue #70)
 xtask/                 component wrapping, packaging, plugin tests — for both packages
