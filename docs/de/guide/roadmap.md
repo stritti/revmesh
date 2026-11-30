@@ -31,7 +31,7 @@ weiteren Kurvenarten und größeren Dateien.
    Oberkanten, durchgehende Kegelsenkungen, Bohrungen in Stapeln — bei Druckteilen vermutlich
    häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
-   als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.52
+   als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
    bearbeitbar.
 6. **Eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist** (ein grob
    facettierter Squircle, als ein Ring gelesen), und **gekrümmte Seiten, die keine Spline
@@ -180,7 +180,7 @@ weiteren Kurvenarten und größeren Dateien.
       und liefert die eigentliche Drehung `Frame`, die diese Achse auf +Z bringt; wenn keine
       Hauptachse passt, läuft `recognize` die Z-Pipeline in diesem Frame und liefert
       `Recognition::Slanted { prism, frame, offset }`.
-      Nur auf Erkennungsseite: SolidCraft 0.52.0s Skizzen auf Ursprungsebenen und
+      Nur auf Erkennungsseite: SolidCraft 0.53.0s Skizzen auf Ursprungsebenen und
       translate-only-Verschiebungen können ein schräges Prisma in der gepinnten Version nicht
       platzieren, daher behält der Import das Netz und meldet, was erkannt wurde (`revmesh.slanted`);
       parametrisches Schreiben braucht Konstruktionsebenen oder einen neueren Pin)
@@ -322,7 +322,7 @@ weiteren Kurvenarten und größeren Dateien.
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
-      gelistet; SolidCraft 0.52 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      gelistet; SolidCraft 0.53 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
       Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
       Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
