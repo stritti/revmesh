@@ -1,0 +1,22 @@
+{
+  "entry": "convert-selected",
+  "description": "The panel's Convert button with no body selected is refused with invalid_input and the design stays unchanged (the 60 x 40 x 6 block is still a mesh of 14400 mm3).",
+  "design": "mesh-block.json",
+  "params": {
+    "panel": "meshes",
+    "event": "press",
+    "path": "",
+    "row": null,
+    "value": null
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Select a mesh body first",
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 14400
+      }
+    }
+  }
+}

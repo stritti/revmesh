@@ -1,0 +1,16 @@
+{
+  "entry": "refresh",
+  "description": "Two mesh bodies from one import feature are both listed in the Mesh bodies panel (marked as not convertible); the design is not changed.",
+  "design": "mesh-shared.json",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "bodies": 2
+      }
+    },
+    "model": {
+      "body_count": 2
+    }
+  }
+}

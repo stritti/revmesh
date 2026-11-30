@@ -87,8 +87,11 @@ impl Locale {
 }
 
 /// Puts `locale`'s texts into a parsed `plugin.json`: the description (`manifest.<id>.description`,
-/// falling back to `manifest.description` for the importer package) and each entry's option titles
-/// and descriptions (`manifest.<entry>.<option>.title` and `.description`). Texts without a message
+/// falling back to `manifest.description` for the importer package), each entry's title and
+/// description (`manifest.<entry>.title` and `.description`) and its option titles and
+/// descriptions (`manifest.<entry>.<option>.title` and `.description`), and each docked panel's
+/// title (`manifest.panel.<panel>.title`) and labels: a button's by the entry it runs, a table
+/// column's or form field's by its key (`manifest.panel.<panel>.<entry or key>`). Texts without a message
 /// in the catalog stay as they are; option values (`enum`, `default`) are never touched, as the
 /// plugin parses them.
 pub fn localize_manifest(manifest: &mut serde_json::Value, locale: Locale) {
@@ -103,8 +106,17 @@ pub fn localize_manifest(manifest: &mut serde_json::Value, locale: Locale) {
     let Some(entries) = manifest.pointer_mut("/runtime/entries").and_then(serde_json::Value::as_array_mut) else {
         return;
     };
-    for entry in entries {
+    for entry in entries.iter_mut() {
         let name = entry["name"].as_str().unwrap_or_default().to_owned();
+        if let Some(schema) = entry.get_mut("input_schema") {
+            for field in ["title", "description"] {
+                if schema.get(field).is_some()
+                    && let Some(text) = translated(format!("manifest.{name}.{field}"))
+                {
+                    schema[field] = text.into();
+                }
+            }
+        }
         let Some(properties) = entry.pointer_mut("/input_schema/properties").and_then(serde_json::Value::as_object_mut) else {
             continue;
         };
@@ -114,6 +126,39 @@ pub fn localize_manifest(manifest: &mut serde_json::Value, locale: Locale) {
                     && let Some(text) = translated(format!("manifest.{name}.{option}.{field}"))
                 {
                     schema[field] = text.into();
+                }
+            }
+        }
+    }
+    let Some(panels) = manifest.pointer_mut("/runtime/ui/panels").and_then(serde_json::Value::as_array_mut) else {
+        return;
+    };
+    for panel in panels {
+        let id = panel["id"].as_str().unwrap_or_default().to_owned();
+        let put = |value: &mut serde_json::Value, key: &str| {
+            if let Some(text) = translated(format!("manifest.panel.{id}.{key}")) {
+                *value = text.into();
+            }
+        };
+        if panel.get("title").is_some() {
+            put(&mut panel["title"], "title");
+        }
+        let nodes = panel.pointer_mut("/layout/nodes").and_then(serde_json::Value::as_array_mut).into_iter().flatten();
+        for widget in nodes.filter_map(|node| node.get_mut("widget").and_then(serde_json::Value::as_object_mut)) {
+            for (kind, spec) in widget.iter_mut() {
+                // Buttons are named for the entry they run, columns and fields for their key.
+                let (labelled, key): (Vec<&mut serde_json::Value>, &str) = match kind.as_str() {
+                    "toolbar" => (spec.as_array_mut().into_iter().flatten().collect(), "entry"),
+                    "button" => (vec![spec], "entry"),
+                    "table" => (spec.get_mut("columns").and_then(serde_json::Value::as_array_mut).into_iter().flatten().collect(), "key"),
+                    "form" => (spec.get_mut("fields").and_then(serde_json::Value::as_array_mut).into_iter().flatten().collect(), "key"),
+                    _ => continue,
+                };
+                for item in labelled {
+                    let name = item[key].as_str().unwrap_or_default().to_owned();
+                    if item.get("label").is_some() {
+                        put(&mut item["label"], &name);
+                    }
                 }
             }
         }
@@ -235,6 +280,17 @@ mod tests {
         assert_eq!(body["title"], "Zu konvertierender Body");
         assert_eq!(body["x-solidcraft-selection"], serde_json::json!({"version": 1, "accept": ["body"]}));
         assert_eq!(convert["runtime"]["entries"][0]["effect"], "edit");
+        // The panel entries and the docked panel's title, buttons, columns and field.
+        assert_eq!(convert["runtime"]["entries"][1]["input_schema"]["title"], "Mesh-Bodies");
+        let panel = &convert["runtime"]["ui"]["panels"][0];
+        assert_eq!(panel["title"], "Mesh-Bodies");
+        let nodes = &panel["layout"]["nodes"];
+        assert_eq!(nodes[1]["widget"]["toolbar"][0]["label"], "Konvertieren");
+        assert_eq!(nodes[1]["widget"]["toolbar"][0]["entry"], "convert-selected", "entry names stay");
+        assert_eq!(nodes[1]["widget"]["toolbar"][1]["label"], "Aktualisieren");
+        assert_eq!(nodes[2]["widget"]["form"]["fields"][0]["label"], "Status");
+        assert_eq!(nodes[3]["widget"]["table"]["columns"][1]["label"], "Konvertierbar");
+        assert_eq!(nodes[3]["widget"]["table"]["columns"][1]["key"], "convertible", "keys stay");
     }
 
     #[test]

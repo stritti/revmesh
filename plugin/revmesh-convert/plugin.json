@@ -7,7 +7,9 @@
     "github": "stritti/revmesh"
   },
   "capabilities": [
-    "commands@0.2"
+    "commands@0.2",
+    "ui@0.1",
+    "design@0.1"
   ],
   "runtime": {
     "module": "revmesh-convert.wasm",
@@ -18,7 +20,9 @@
       "timeline.add",
       "timeline.delete",
       "parameters.add",
-      "inspect.measure"
+      "inspect.measure",
+      "selection.get",
+      "select.set"
     ],
     "entries": [
       {
@@ -52,8 +56,145 @@
             "body"
           ]
         }
+      },
+      {
+        "name": "mesh-bodies",
+        "effect": "read",
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Model"
+          }
+        ],
+        "input_schema": {
+          "type": "object",
+          "title": "Mesh bodies",
+          "description": "Shows the panel that lists the open design's mesh bodies, each one ready to convert",
+          "x-solidcraft-icon": "icons/convert.svg",
+          "properties": {}
+        }
+      },
+      {
+        "name": "refresh",
+        "effect": "read",
+        "input_schema": {
+          "type": "object",
+          "title": "Refresh mesh bodies",
+          "properties": {}
+        }
+      },
+      {
+        "name": "select",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Select mesh body",
+          "properties": {}
+        }
+      },
+      {
+        "name": "convert-selected",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Convert selected mesh body",
+          "x-solidcraft-icon": "icons/convert.svg",
+          "properties": {}
+        }
       }
     ],
+    "listeners": [
+      {
+        "entry": "refresh",
+        "on": [
+          "design.changed"
+        ]
+      }
+    ],
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "meshes",
+          "title": "Mesh bodies",
+          "zones": [
+            "right",
+            "left",
+            "bottom"
+          ],
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {
+                "widget": {
+                  "group": [
+                    1,
+                    2,
+                    3
+                  ]
+                }
+              },
+              {
+                "widget": {
+                  "toolbar": [
+                    {
+                      "label": "Convert",
+                      "icon": null,
+                      "entry": "convert-selected"
+                    },
+                    {
+                      "label": "Refresh",
+                      "icon": null,
+                      "entry": "refresh"
+                    }
+                  ]
+                }
+              },
+              {
+                "widget": {
+                  "form": {
+                    "bind": "/info",
+                    "fields": [
+                      {
+                        "key": "status",
+                        "label": "Status",
+                        "kind": "text",
+                        "choices": [],
+                        "on_change": null
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "widget": {
+                  "table": {
+                    "bind": "/bodies",
+                    "row_id": "name",
+                    "columns": [
+                      {
+                        "key": "name",
+                        "label": "Body",
+                        "unit": null
+                      },
+                      {
+                        "key": "convertible",
+                        "label": "Convertible",
+                        "unit": null
+                      }
+                    ],
+                    "select": "single",
+                    "on_select": "select",
+                    "on_edit": null
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "workspaces": []
+    },
     "limits": {
       "fuel": 100000000000,
       "memory_mib": 128,
