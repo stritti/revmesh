@@ -224,7 +224,7 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
         recognised => Ok(recognised_design(recognised, locale)),
     };
     match recognised {
-        Ok((design, summary, volume)) => recognised_result(mesh, &found, design, summary, volume, &body, locale),
+        Ok((design, summary, volume)) => recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale),
         Err(reason) => {
             if !options.whole_only
                 && let Some(partial) = crate::partial::recognize_partially(mesh)
@@ -254,19 +254,19 @@ fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f6
     }
 }
 
-/// The import of a recognised part: its design and a report with the smoothing note and the
-/// per-face deviations of `found` from `mesh`.
+/// The import of a recognised part: its design and a report with the smoothing note (`change`,
+/// the design's volume against the source mesh's, as a fraction) and the per-face deviations of
+/// `found` from `mesh` (for a partly recognised part the plugged mesh it was found in).
 fn recognised_result(
     mesh: &Mesh,
     found: &Recognition,
     design: Design,
     summary: String,
-    volume: f64,
+    change: f64,
     body: &str,
     locale: Locale,
 ) -> ImportResult {
     let mut report = LossReport::new(summary);
-    let change = volume / mesh.volume() - 1.0;
     if change.abs() > SMOOTHING_NOTE {
         report.push(LossItem::new(
             LossKind::Smoothed,
@@ -320,7 +320,7 @@ fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, b
         );
         names.push(name);
     }
-    let mut result = recognised_result(&partial.plugged, &partial.recognition, design, summary, volume, body, locale);
+    let mut result = recognised_result(&partial.plugged, &partial.recognition, design, summary, volume / mesh.volume() - 1.0, body, locale);
     let count = names.len();
     result.report.push(LossItem::new(
         LossKind::Partial,

@@ -258,31 +258,36 @@ impl Openings {
     }
 
     /// The counter-clockwise ring `ring` (seen from +Z, welded vertex ids) cut into triangles by
-    /// ear clipping, each counter-clockwise; collinear corners are dropped without a triangle.
+    /// ear clipping, each counter-clockwise. Every corner stays a corner of some triangle (a
+    /// collinear one is no ear, but the ears next to it take it in), so the cap meets the face
+    /// around it edge for edge. Coordinates are taken relative to the ring's own box, and the
+    /// collinearity tolerance from its size, so a part far from the origin caps alike.
     #[allow(clippy::many_single_char_names)] // the ear a, b, c and the point p, as in the geometry
     fn cap(&self, ring: &[u32]) -> Option<Vec<Triangle>> {
         if ring.len() < 3 || ring.len() > MAX_CAP_CORNERS {
             return None;
         }
         let p = |v: u32| self.points[v as usize];
-        let xy = |v: u32| -> P2 { [p(v)[0], p(v)[1]] };
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for &v in ring {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p(v)[k]);
+                hi[k] = hi[k].max(p(v)[k]);
+            }
+        }
+        let xy = |v: u32| -> P2 { [p(v)[0] - lo[0], p(v)[1] - lo[1]] };
         let mut left: Vec<u32> = ring.to_vec();
         let mut out = Vec::with_capacity(ring.len());
-        let scale = left.iter().map(|&v| xy(v)).fold(0.0_f64, |m, q| m.max(q[0].abs()).max(q[1].abs())).max(1.0);
-        let eps = 1e-12 * scale * scale;
+        let size = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+        let eps = 1e-12 * size * size;
         while left.len() > 3 {
             let n = left.len();
             let mut clipped = false;
             for k in 0..n {
                 let (a, b, c) = (left[(k + n - 1) % n], left[k], left[(k + 1) % n]);
                 let turn = cross(sub(xy(b), xy(a)), sub(xy(c), xy(b)));
-                if turn.abs() <= eps {
-                    left.remove(k); // a collinear corner: no area to cut off
-                    clipped = true;
-                    break;
-                }
-                if turn < 0.0 {
-                    continue; // a reflex corner is no ear
+                if turn <= eps {
+                    continue; // a reflex or collinear corner is no ear
                 }
                 let inside = left.iter().any(|&v| v != a && v != b && v != c && in_triangle(xy(v), xy(a), xy(b), xy(c), eps));
                 if !inside {
@@ -352,6 +357,24 @@ mod tests {
         assert!((plate.volume() - plugs - mesh.volume()).abs() < 1e-6 * mesh.volume(), "{} - {plugs} vs {}", plate.volume(), mesh.volume());
     }
 
+    /// Far from the origin the caps are the same: the tolerance follows the ring's size, not its
+    /// distance from the origin, so no curved corner is taken for a straight one.
+    #[test]
+    fn plugs_far_from_the_origin_are_the_same() {
+        let mesh = printables("mending-plate");
+        let far = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 1e6, p[1] + 1e6, p[2]])).collect());
+        let near_found = openings(&mesh).expect("openings");
+        let far_found = openings(&far).expect("openings far away");
+        let all: Vec<usize> = (0..near_found.openings.len()).collect();
+        let (_, near_plugs) = near_found.plug(&mesh, &all).expect("plugged");
+        let (plugged, far_plugs) = far_found.plug(&far, &all).expect("plugged far away");
+        assert!(closed(&plugged));
+        for (n, f) in near_plugs.iter().zip(&far_plugs) {
+            assert_eq!(n.triangles.len(), f.triangles.len());
+            assert!((n.volume() - f.volume()).abs() < 1e-6 * n.volume(), "{} vs {}", n.volume(), f.volume());
+        }
+    }
+
     /// The import writes the partial part as the plate's history and one cut per plug, and the
     /// convert command's `whole_only` keeps the part a mesh as before.
     #[test]
@@ -366,6 +389,8 @@ mod tests {
             (Some("combine"), Some("Body1"), Some("cut"))
         );
         assert!(result.report.items.iter().any(|i| i.code == "revmesh.partial"), "{:?}", result.report);
+        // The cuts give the mesh's volume back exactly: no smoothing note for the plugs' volume.
+        assert!(!result.report.items.iter().any(|i| i.code == "revmesh.smoothed"), "{:?}", result.report);
         let whole = crate::ImportOptions { whole_only: true, ..crate::ImportOptions::default() };
         let kept = crate::import::import_mesh(&mesh, "mending-plate.stl", &whole);
         assert!(crate::import::design_is_mesh_body(&kept.design));
@@ -386,13 +411,15 @@ mod tests {
     }
 
     /// A clockwise ring is no ear-clippable cap; a square with a collinear corner is covered by
-    /// triangles of its area, none of them empty.
+    /// triangles of its area, none of them empty, the collinear corner kept.
     #[test]
     fn caps_cover_their_ring() {
         let points = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
         let o = Openings { points, openings: Vec::new() };
         let cap = o.cap(&[0, 1, 2, 3, 4]).expect("capped");
-        assert!((2..=3).contains(&cap.len()), "{cap:?}");
+        assert_eq!(cap.len(), 3, "{cap:?}");
+        // The collinear corner is a corner of a triangle, so the cap meets its ring edge for edge.
+        assert!(cap.iter().any(|t| t.contains(&[5.0, 0.0, 0.0])));
         let area: f64 = cap.iter().map(|t| crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]))[2] / 2.0).sum();
         assert!((area - 100.0).abs() < 1e-9);
         assert!(cap.iter().all(|t| crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]))[2] > 0.0));
