@@ -11,10 +11,11 @@ Am 2026-11-30 nach einem Produkt-Review beider Plugins neu priorisiert (Punkt 8)
 importiertes Teil bearbeitbar macht und wie viele echte Teile heute erkannt werden, kommt vor
 weiteren Kurvenarten und größeren Dateien.
 
-1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): Bohrungen, Zapfen und Ausschnitte
-   stehen in absoluten Weltkoordinaten, deshalb sitzt eine mittige Bohrung nach einer Änderung von
-   `base_x` nicht mehr mittig und Eckbohrungen verlieren ihren Randabstand — die größte Lücke beim
-   Weiterkonstruieren eines importierten Teils.
+1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): für Platten erledigt
+   (**unveröffentlicht**); Konturen, Stapel und kombinierte Teile setzen Bohrungen, Zapfen und
+   Ausschnitte weiterhin in absolute Weltkoordinaten, deshalb sitzt eine mittige Bohrung nach
+   einer Änderung einer Seite nicht mehr mittig — die größte Lücke beim Weiterkonstruieren eines
+   importierten Teils.
 2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): ein einziges unbekanntes Merkmal macht
    das ganze Teil zum Netz (die Printables-Verbindungsplatten); ein parametrischer Grundkörper mit
    gemeldetem Rest hält die meisten echten Teile bearbeitbar.
@@ -269,7 +270,12 @@ weiteren Kurvenarten und größeren Dateien.
 8. **Praxistauglich** — aus dem Produkt-Review beider Plugins am 2026-11-30 (nachdem die
    Clean-Code-Reviews abgeschlossen waren): was darüber entscheidet, ob man ein importiertes Teil
    bearbeiten und daran weiterkonstruieren kann, statt welche Formen erkannt werden:
-   1. Konstruktionsabsicht in den Parametern: eine Bohrung, ein Zapfen oder ein Ausschnitt, der
+   1. (erledigt für Platten, **unveröffentlicht**: `anchored` und `pattern_pos_param` in
+      `recognize/to_design.rs` schreiben die Positionen von Bohrungen, Langlöchern, Zapfen, Pads
+      und Taschen einer Platte auf `base_cx`/`base_cy`/`base_z0` — die Mitte oder den Abstand zur
+      näheren Kante — und ein zentriertes Raster oder eine zentrierte Reihe von der Mitte aus um
+      die halbe Spannweite; Konturen, Stapel und kombinierte Teile schreiben weiterhin
+      Weltkoordinaten) Konstruktionsabsicht in den Parametern: eine Bohrung, ein Zapfen oder ein Ausschnitt, der
       auf der Mitte des Teils, auf einer Symmetrielinie oder in gleichem Abstand zu einer Kante
       sitzt, wird als Ausdruck auf den Grundparametern geschrieben (`hole_2_x` = `base_cx`,
       `hole_3_x` = `base_cx + base_x / 2 - 10`), sodass er bei einer Änderung des Grundkörpers
