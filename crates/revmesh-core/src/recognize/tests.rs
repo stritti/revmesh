@@ -1175,7 +1175,7 @@ fn sharp_corners_get_no_fillet_group() {
     assert_eq!(fillets[2]["edge_names"], serde_json::json!(["F2:side:l4|F2:side:l5"]));
 }
 
-/// The design the spike opened in SolidCraft 0.52: a plate with a centred hole and rounded
+/// The design the spike opened in SolidCraft 0.53: a plate with a centred hole and rounded
 /// corners. The golden file was opened in SolidCraft and rebuilt without errors or warnings
 /// after changing `base_x` and `hole_1_d`.
 #[test]

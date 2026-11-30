@@ -2,7 +2,7 @@
 //!
 //! The command side of revmesh (issue #70): a WebAssembly component in the `panel-plugin`
 //! world (`command-plugin` plus a docked panel) of `craft:plugin@0.2.0` (vendored in `crates/revmesh-plugin/wit/plugin.wit`, from
-//! SolidCraft 0.52.0 — shared with the importer crate, so the two never drift apart). One entry,
+//! SolidCraft 0.53.0 — shared with the importer crate, so the two never drift apart). One entry,
 //! `convert`, takes a selected mesh body, reads its mesh with `model.mesh`, recognises it with
 //! [`revmesh_core`] exactly as a file import does, and writes the result back into the open
 //! design: the import feature is deleted (`timeline.delete`), the user parameters are added

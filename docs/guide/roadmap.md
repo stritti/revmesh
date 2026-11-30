@@ -28,7 +28,7 @@ kinds and larger files.
    countersinks through the whole plate, holes in stacks — likely more common in printed parts
    than splines; re-ordered once 8.3 has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
-   mesh; an "align to axes" import option makes them editable at SolidCraft 0.52.
+   mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
 6. **A whole closed curve that is no circle or ellipse in one run** (a coarse squircle read as
    one loop), and **curved sides too rough for one spline within the tolerance**, in outlines
    and cut-outs: still mesh-only — see
@@ -167,7 +167,7 @@ kinds and larger files.
       the proper rotation `Frame` taking that axis to +Z; when no principal axis fits,
       `recognize` runs the Z pipeline in that frame and returns
       `Recognition::Slanted { prism, frame, offset }`.
-      Recognition-side only: SolidCraft 0.52.0's origin-plane sketches and translate-only moves
+      Recognition-side only: SolidCraft 0.53.0's origin-plane sketches and translate-only moves
       cannot place a slanted prism at the pinned version, so the import keeps the mesh and
       reports what was recognised (`revmesh.slanted`); writing it parametrically needs
       construction planes or a newer pin)
@@ -304,7 +304,7 @@ kinds and larger files.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.52 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.53 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
