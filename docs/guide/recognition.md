@@ -39,14 +39,17 @@ corner is simply one more straight side, so it comes over exactly.
 
 The positions follow the part's base (roadmap 8.1): what sits on its centre is written as the
 base's middle, anything else as its distance from the nearer edge, and a hole grid or row
-centred on the part from the middle by half its span. On a rectangular plate the base is
+centred on the part from the middle by half its span; cut-outs anchor their sketch's first
+corner (an elliptical one's centre) on the base the same way. On a rectangular plate the base is
 `base_cx` / `base_cy` (or `base_z0 + base_t / 2` up a side wall) with `base_x` / `base_y` across
 (`base_cx - base_x / 2 + 10 mm`, `base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2`). On
 any other outline the base is its bounding box across the profile plane, `base_<l>` /
 `base_c<l>`, with `extrude_0` / `extrude_len` along the extrusion axis; on a stack the same
 across the stacking axis, with the bands' `extrude_<a><k>_len` spans along it; on a combined
 part the outlines' `extrude_<a>_0` / `extrude_<a>_len` along their axes and the box's
-`base_<a>` / `base_c<a>` along the rest. Each part's move follows its base, so a larger base
+`base_<a>` / `base_c<a>` along the rest; on a rectangular outline the base extents are the
+outline's driving sides' own parameters, so resizing a side resizes the base with it. Each
+part's move follows its base, so a larger base
 keeps a centred hole centred and a corner hole at its edge distance, and a new pitch or count
 keeps a centred pattern centred.
 

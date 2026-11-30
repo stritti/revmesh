@@ -106,7 +106,7 @@ sat in an assembly. revmesh sees that it is extruded along X, not Z, and keeps i
 
 | In SolidCraft | Parameters |
 |---|---|
-| `Sketch1` on the YZ plane, `Extrude1` along X, `Move1` | `extrude_len` 70, `extrude_0` 15 (where it starts along X); the bounding box's base `base_y` 20, `base_z` 12, `base_cy` 15, `base_cz` 16 |
+| `Sketch1` on the YZ plane, `Extrude1` along X, `Move1` | `extrude_len` 70, `extrude_0` 15 (where it starts along X); the rectangular outline's base extents are its driving sides' parameters: `base_y` = `outline_1_len` (20), `base_z` = `outline_2_len` (12); the centre `base_cy` 15, `base_cz` 16 |
 | `Hole1` along X | `hole_1_d` 6.5, centred in the bar's section: `hole_1_y` = `base_cy`, `hole_1_z` = `base_cz` |
 
 ### Rounded block

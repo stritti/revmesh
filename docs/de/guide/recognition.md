@@ -39,7 +39,8 @@ gerade Seite, kommt also exakt rüber.
 
 Die Positionen folgen der Basis des Teils (Roadmap 8.1): was auf seiner Mitte sitzt, wird als
 Mitte der Basis geschrieben, alles andere als Abstand zur näheren Kante, und ein zentriertes
-Bohrungsraster oder eine zentrierte Reihe von der Mitte aus um die halbe Spannweite. Auf einer
+Bohrungsraster oder eine zentrierte Reihe von der Mitte aus um die halbe Spannweite; Ausschnitte
+verankern die erste Ecke ihrer Skizze (bei einer Ellipse ihren Mittelpunkt) ebenso an der Basis. Auf einer
 rechteckigen Platte ist die Basis `base_cx` / `base_cy` (an einer Seitenwand nach oben
 `base_z0 + base_t / 2`) mit `base_x` / `base_y` quer dazu (`base_cx - base_x / 2 + 10 mm`,
 `base_cx - hole_grid_1_pitch_x * (hole_grid_1_nx - 1) / 2`). Auf jeder anderen Kontur ist die
@@ -47,7 +48,8 @@ Basis ihr Bounding Box quer zur Profilebene, `base_<l>` / `base_c<l>`, mit `extr
 `extrude_len` entlang der Extrusionsachse; bei einem Stapel ebenso quer zur Stapelachse, mit
 den Bändern `extrude_<a><k>_len` entlang derselben; bei einem kombinierten Teil die
 `extrude_<a>_0` / `extrude_<a>_len` der Konturen entlang ihrer Achsen und der Box `base_<a>` /
-`base_c<a>` entlang des Übrigen. Das Verschieben jedes Teils folgt seiner Basis, ein größeres
+`base_c<a>` entlang des Übrigen; bei einer rechteckigen Kontur sind die Basis-Extents die Parameter
+der Kontur treibenden Seiten selbst, sodass eine Seitenänderung die Basis mit skaliert. Das Verschieben jedes Teils folgt seiner Basis, ein größeres
 `base_x` hält also eine mittige Bohrung mittig und eine Eckbohrung auf ihrem Randabstand, und ein
 neuer Abstand oder eine neue Anzahl hält ein zentriertes Muster zentriert.
 

@@ -157,6 +157,7 @@ impl StackSpec {
             [self.size[0], self.size[1]],
             [&format!("extrude_{a}1_0 + ({spans}) / 2"), &format!("extrude_{a}1_0"), &format!("extrude_{a}1_0 + {spans}")],
             tol,
+            None,
         );
         // The top band's chamfer (roadmap 3.12); a 45° one keeps mesh2cad's single parameter.
         let chamfer = self.bands.last().and_then(|band| band.chamfer);

@@ -107,7 +107,7 @@ extrudiert ist, und lässt ihn, wo er ist.
 
 | In SolidCraft | Parameter |
 |---|---|
-| `Sketch1` auf der YZ-Ebene, `Extrude1` entlang X, `Move1` | `extrude_len` 70, `extrude_0` 15 (wo er entlang X beginnt); die Grundfläche des Bounding Box `base_y` 20, `base_z` 12, `base_cy` 15, `base_cz` 16 |
+| `Sketch1` auf der YZ-Ebene, `Extrude1` entlang X, `Move1` | `extrude_len` 70, `extrude_0` 15 (wo er entlang X beginnt); die Grundflächen der rechteckigen Kontur sind die Parameter ihrer treibenden Seiten: `base_y` = `outline_1_len` (20), `base_z` = `outline_2_len` (12); die Mitte `base_cy` 15, `base_cz` 16 |
 | `Hole1` entlang X | `hole_1_d` 6.5, mittig im 20 x 12-Querschnitt: `hole_1_y` = `base_cy`, `hole_1_z` = `base_cz` |
 
 ### Verrundeter Block
