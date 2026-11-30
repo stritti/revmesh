@@ -740,14 +740,18 @@ pub fn polygon_sketch_arcs(
     // snapped geometry's tolerance) is held with a `Tangent` constraint, like a slot's sides.
     // Without it, growing a semicircular side's diameter would need its centre to slide off the
     // chord — second order, which no solver does from the snapped position.
+    // A side is a straight line only when it is neither an arc nor a spline: a spline side's
+    // endpoint chord is not its tangent, so a spline neighbouring an arc never gets a `Tangent`
+    // from this chord test (tangency to a spline would have to come from the spline itself).
+    let is_line = |k: usize| arcs.get(k).is_none_or(Option::is_none) && splines.get(k).is_none_or(Option::is_none);
     for i in 0..n {
         let Some(arc) = arcs.get(i).copied().flatten() else { continue };
         let prev = (i + n - 1) % n;
-        if arcs.get(prev).is_none_or(Option::is_none) && line_arc_tangent(corners[prev], corners[i], arc.centre, arc.r) {
+        if is_line(prev) && line_arc_tangent(corners[prev], corners[i], arc.centre, arc.r) {
             constraints.push(Constraint::Tangent { id: format!("k{}", constraints.len() + 1), a: side_curve[prev], b: side_curve[i] });
         }
         let next = (i + 1) % n;
-        if arcs.get(next).is_none_or(Option::is_none) && line_arc_tangent(corners[(i + 2) % n], corners[next], arc.centre, arc.r) {
+        if is_line(next) && line_arc_tangent(corners[(i + 2) % n], corners[next], arc.centre, arc.r) {
             constraints.push(Constraint::Tangent { id: format!("k{}", constraints.len() + 1), a: side_curve[i], b: side_curve[next] });
         }
     }

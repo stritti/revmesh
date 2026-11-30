@@ -1,7 +1,7 @@
 use crate::mesh::{Mesh, cross, sub};
 use crate::plate::P2;
 use crate::plate::geometry::distance;
-use crate::plate::walls::Walls;
+use crate::plate::walls::{Walls, resample};
 use crate::recognize::{ArcSide, Axis, HoleSpec, PlateSpec, Recognition, recognize};
 use crate::synth;
 
@@ -214,4 +214,28 @@ fn a_facet_across_a_corner_is_no_wall() {
     assert!(mesh.volume() > 0.0);
     let why = reason(&mesh);
     assert!(why.contains("not vertical"), "{why}");
+}
+
+/// A shallow spline's tolerance-based polyline has few points over a long side; the wall grid's
+/// samples must be interpolated along its segments, so every cell near the curve gets a spline
+/// candidate and `holds` finds the spline mid-side (review finding on #150).
+#[test]
+fn spline_wall_grid_interpolates_shallow_curves() {
+    let spline = crate::recognize::SplineSide { pts: vec![[0.0, 0.0], [50.0, 0.02], [100.0, 0.0]] };
+    let poly = crate::plate::spline_polyline(&spline.pts, 8);
+    let cell = 100.0 / 256.0;
+    let samples = resample(&poly, 2.0 * cell);
+    assert!(samples.len() > poly.len(), "interpolated: {} samples from {} points", samples.len(), poly.len());
+    for w in samples.windows(2) {
+        let gap = distance(w[0], w[1]);
+        assert!(gap <= 2.0 * cell + 1e-9, "gap {gap} beyond the spacing");
+    }
+    // A Walls over a plate whose bottom side is that spline holds a point on the curve mid-side.
+    let corners: Vec<P2> = vec![[0.0, 0.0], [100.0, 0.0], [100.0, 10.0], [0.0, 10.0]];
+    let splines = vec![Some(spline), None, None, None];
+    let walls = Walls::new(&corners, &[], &[], &[], &[], &splines, None, &[], &[], &[], &[], 0, 100.0, 1e-3);
+    let dense = crate::plate::spline_polyline_tol(&splines[0].as_ref().expect("a spline").pts, 1e-3);
+    for p in [dense[dense.len() / 4], dense[dense.len() / 2], dense[3 * dense.len() / 4]] {
+        assert!(walls.holds(p), "the spline is indexed at {p:?}");
+    }
 }

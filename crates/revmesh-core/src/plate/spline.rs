@@ -124,9 +124,6 @@ const MAX_FIT_POINTS: usize = 128;
 /// spline is checked against a probe of the whole run once.
 const PROBE: usize = 128;
 
-/// How many of a very long run's corners the final check measures.
-const FINAL_PROBE: usize = 2048;
-
 /// An evenly spaced probe of `n` indices with both endpoints, at most `cap` of them.
 fn probe_of(n: usize, cap: usize) -> Vec<usize> {
     if n <= cap {
@@ -158,8 +155,9 @@ pub(crate) fn fit_spline(pts: &[P2], tol: f64) -> Option<Vec<P2>> {
         let poly = spline_polyline_tol(&sel, tol);
         let dev = probe.iter().map(|&i| poly_distance(pts[i], &poly)).fold(0.0_f64, f64::max);
         if dev <= tol {
-            // The probe is met: check the spline against a probe of the whole run once.
-            if probe_of(n, FINAL_PROBE).iter().all(|&i| poly_distance(pts[i], &poly) <= tol) {
+            // The probe is met: check the spline against every corner of the run, so an
+            // accepted fit respects the exact-or-nothing invariant at each vertex.
+            if pts.iter().all(|p| poly_distance(*p, &poly) <= tol) {
                 return Some(sel);
             }
             return None;

@@ -509,19 +509,28 @@ impl Walls {
     }
 }
 
-/// The polyline `poly` resampled to about `spacing` between samples, endpoints kept.
-fn resample(poly: &[P2], spacing: f64) -> Vec<P2> {
+/// The polyline `poly` resampled to about `spacing` between samples, endpoints kept: samples are
+/// interpolated along long segments, not only taken at the polyline's own vertices, so every
+/// grid cell within a spacing of the curve has a sample in it.
+pub(super) fn resample(poly: &[P2], spacing: f64) -> Vec<P2> {
     if poly.len() < 2 || spacing <= 0.0 {
         return poly.to_vec();
     }
     let mut out = vec![poly[0]];
+    // The arc length from the last emitted sample to the current segment's start.
     let mut acc = 0.0;
     for w in poly.windows(2) {
-        acc += distance(w[0], w[1]);
-        if acc >= spacing {
-            out.push(w[1]);
-            acc = 0.0;
+        let seg = distance(w[0], w[1]);
+        if seg <= 0.0 {
+            continue;
         }
+        let mut d = spacing - acc;
+        while d <= seg {
+            let t = d / seg;
+            out.push([w[0][0] + t * (w[1][0] - w[0][0]), w[0][1] + t * (w[1][1] - w[0][1])]);
+            d += spacing;
+        }
+        acc = acc + seg - (d - spacing);
     }
     if out.last() != poly.last() {
         out.push(poly[poly.len() - 1]);

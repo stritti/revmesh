@@ -91,3 +91,18 @@ fn polyline_side_area_is_signed() {
     let line: Vec<P2> = vec![[0.0, 0.0], [5.0, 0.0]];
     assert_eq!(polyline_side_area(&line), 0.0);
 }
+
+/// The final acceptance check covers every vertex of the run, not just a probe: a localized
+/// deviation at an index the greedy probe never measures still refuses the fit (review finding
+/// on #150). Here 4,097 points lie on one three-point spline except vertex 1,000, pushed off by
+/// ten times the tolerance.
+#[test]
+fn a_localized_deviation_off_the_probe_refuses_the_fit() {
+    let tol = 1e-3;
+    let base = spline_polyline(&[[0.0, 0.0], [50.0, 10.0], [100.0, 0.0]], 2048);
+    assert_eq!(base.len(), 4097);
+    assert!(fit_spline(&base, tol).is_some(), "the clean run fits");
+    let mut perturbed = base.clone();
+    perturbed[1000][1] += 10.0 * tol;
+    assert!(fit_spline(&perturbed, tol).is_none(), "vertex 1000 lies 10x tol off, and is not in the greedy probe");
+}
