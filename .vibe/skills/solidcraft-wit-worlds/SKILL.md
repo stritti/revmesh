@@ -8,7 +8,7 @@ license: MIT
 # The craft:plugin WIT interface
 
 The interface is vendored at `crates/revmesh-plugin/wit/plugin.wit` (package `craft:plugin@0.2.0`,
-from SolidCraft 0.52.0 — the release pinned in `SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`).
+from SolidCraft 0.53.0 — the release pinned in `SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`).
 SolidCraft links no WASI, so the plugin is a **component** whose imports/exports are these worlds.
 
 ## Plugin-interface conformance — always check this
@@ -16,7 +16,7 @@ SolidCraft links no WASI, so the plugin is a **component** whose imports/exports
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.52.0`](https://github.com/tangency-labs/solidcraft/blob/v0.52.0/docs/plugins.md)
+[tag `v0.53.0`](https://github.com/tangency-labs/solidcraft/blob/v0.53.0/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
