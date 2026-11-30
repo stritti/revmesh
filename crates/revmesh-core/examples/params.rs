@@ -49,13 +49,10 @@ fn main() -> ExitCode {
         eprintln!("  {}: {}", item.title, item.message);
     }
     if let Ok(mesh) = format::parse(&bytes, &name) {
-        let volume = match recognize(&mesh) {
-            Recognition::Plate { plate, .. } => plate.volume(),
-            Recognition::Profile { profile, .. } => profile.volume(),
-            Recognition::Combined { spec, .. } => spec.volume(),
-            Recognition::Stack { spec, .. } => spec.volume(),
+        let found = recognize(&mesh);
+        let volume = match found {
             Recognition::Unrecognized { .. } => mesh.volume(),
-            Recognition::Slanted { prism, .. } => prism.volume(),
+            ref recognised => recognised.volume(),
         };
         eprintln!("features {}, volume after rebuild {volume:.6} mm³", result.design.features.len());
     }

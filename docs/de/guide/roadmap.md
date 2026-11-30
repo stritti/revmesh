@@ -20,9 +20,13 @@ weiteren Kurvenarten und größeren Dateien.
    Netzfacetten aus einem parametrischen Teil geschnitten (**unveröffentlicht**); unbekannte
    Zapfen, Taschen und andere nicht durchgehende Bereiche, Verrundungen an der Unterkante, andere
    Achsen und der Convert-Befehl machen das ganze Teil weiterhin zum Netz.
-3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): heute sieben echte
-   Printables-Teile, fünf davon erkannt; ein größerer Korpus mit der Quote im CI ordnet die
-   Erkenner-Arbeit unten nach Daten statt nach Vermutungen.
+3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): die Quote über den
+   Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
+   `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
+   und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, fünf vollständig und
+   zwei teilweise erkannt, **unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
+   der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
+   Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Verrundungen an nur einigen Kanten, verrundete
    Oberkanten, durchgehende Kegelsenkungen, Bohrungen in Stapeln — bei Druckteilen vermutlich
    häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
@@ -297,9 +301,15 @@ weiteren Kurvenarten und größeren Dateien.
       parametrische Grundkörper und der Bericht nennt, was fehlt, statt das ganze Teil als Netz
       zu importieren — das Volumen-Gate muss dann das fehlende Merkmal berücksichtigen (ein
       Spike klärt, ob der Rest als Netz-Body zusammen mit dem Grundkörper bleiben kann)
-   3. ein Korpus echter Teile: etwa 50 funktionale Teile (CC0 / CC BY, wie in
-      `plugin/revmesh/tests/printables/`), die Erkennungsquote pro Fehlerart im CI verfolgt,
-      sodass die offenen Punkte danach geordnet sind, wie oft jede Lücke vorkommt
+   3. (die Tracking-Hälfte erledigt, **unveröffentlicht**: `recognize::classify` und das Beispiel
+      `recognition_rate` melden die Quote pro Ablehnungsgrund über
+      `plugin/revmesh/tests/printables/`, der CI-Job `recognition rate` druckt die Tabelle, und
+      `crates/revmesh-core/tests/printables.rs::the_corpus_recognition_rate` hält die Zahlen fest;
+      der Korpus selbst wächst noch auf etwa 50 funktionale Teile unter CC0 / CC BY, ergänzt nach
+      der README der Printables-Dateien) ein Korpus echter Teile: etwa 50 funktionale Teile
+      (CC0 / CC BY, wie in `plugin/revmesh/tests/printables/`), die Erkennungsquote pro Fehlerart
+      im CI verfolgt, sodass die offenen Punkte danach geordnet sind, wie oft jede Lücke
+      vorkommt
    4. die häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
       verrundete Oberkanten, Kegelsenkungen durch die ganze Platte, Bohrungen in Stapeln und
       kombinierten Teilen (siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet))

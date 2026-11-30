@@ -2,7 +2,7 @@ use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
     SplineSide,
 };
-use super::{Axis, Prism, Recognition, recognize, recognize_with};
+use super::{Axis, Prism, Recognition, classify, recognize, recognize_with};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -2541,4 +2541,89 @@ fn cutout_spline_fit_points_anchor_on_the_base() {
     let p1 = &sketch["sketch"]["points"][1];
     assert_eq!(p1["exprs"]["x"], serde_json::json!("base_cx - base_x / 2 + 10 mm"));
     assert_eq!(p1["exprs"]["y"], serde_json::json!("base_cy - base_y / 2 + 10 mm"));
+}
+
+/// Roadmap 8.3: `classify` applies the import's own acceptance, so a part whose plugged recognition
+/// succeeds but whose plugged volume misses the 1% gate counts as `mesh`, not `partial` — here a
+/// 64-facet round prism (r 10, h 4) with a tapered through-opening (r 9 at the bottom, 9.5 at the
+/// top): plugged it recognises as a disk, but the faceting gap exceeds the gate once the opening is
+/// subtracted, so the import keeps the whole part as a mesh.
+#[test]
+fn classify_counts_partial_only_within_the_volume_gate() {
+    let segments = 64;
+    let (r, h, r0, r1) = (10.0, 4.0, 9.0, 9.5);
+    let ring = |rad: f64, z: f64| -> Vec<crate::mesh::Vec3> {
+        (0..segments)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * i as f64 / segments as f64;
+                [rad * a.cos(), rad * a.sin(), z]
+            })
+            .collect()
+    };
+    let (ot, ob, ht, hb) = (ring(r, h), ring(r, 0.0), ring(r1, h), ring(r0, 0.0));
+    let mut tris: Vec<crate::mesh::Triangle> = Vec::new();
+    let quad =
+        |tris: &mut Vec<crate::mesh::Triangle>, a: crate::mesh::Vec3, b: crate::mesh::Vec3, c: crate::mesh::Vec3, d: crate::mesh::Vec3| {
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        };
+    for i in 0..segments {
+        let j = (i + 1) % segments;
+        quad(&mut tris, ob[i], ob[j], ot[j], ot[i]); // outer wall, outward
+        quad(&mut tris, hb[j], hb[i], ht[i], ht[j]); // hole wall, toward the axis
+        quad(&mut tris, ot[i], ot[j], ht[j], ht[i]); // top annulus, +Z
+        quad(&mut tris, ob[j], ob[i], hb[i], hb[j]); // bottom annulus, -Z
+    }
+    let mesh = Mesh::new(tris);
+    assert!(crate::partial::recognize_partially(&mesh).is_some(), "plugged it recognises");
+    let (verdict, reason) = classify(&mesh);
+    assert_eq!((verdict, reason), ("mesh", Some("reason.hole.tapered")), "the gate rejects it: the import keeps the mesh");
+}
+
+/// Roadmap 8.3 review: `classify` applies the importer's size policy (`import_mesh_owned`): above
+/// `MAX_SIMPLIFY_TRIANGLES` the mesh is kept as a mesh without recognising (`revmesh.too_large`),
+/// between the two gates it is simplified losslessly first and the simplified mesh classified —
+/// here a densely tessellated box, which then classifies as the plate it is.
+#[test]
+fn classify_applies_the_importers_size_policy() {
+    let tri = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let big = Mesh::new(vec![tri; crate::import::MAX_SIMPLIFY_TRIANGLES + 1]);
+    assert_eq!(classify(&big), ("mesh", Some("revmesh.too_large")));
+
+    let subdivide = |mesh: &Mesh| -> Mesh {
+        Mesh::new(
+            mesh.triangles
+                .iter()
+                .flat_map(|&[a, b, c]| {
+                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|k| f64::midpoint(a[k], b[k]));
+                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
+                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+                })
+                .collect(),
+        )
+    };
+    let mesh = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+    let n = mesh.triangles.len();
+    assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
+    assert_eq!(classify(&mesh), ("plate", None), "simplified losslessly, then recognised");
+
+    // Between the gates but not simplifiable below the recognition limit (a dense cylinder wall:
+    // no coplanar facets to merge): simplified once, still above the limit, kept as a mesh — no
+    // retry loop.
+    let (segments, bands, radius) = (3000_usize, 60_usize, 5.0_f64);
+    let mut tris = Vec::new();
+    for s in 0..segments {
+        let (a0, a1) =
+            (2.0 * std::f64::consts::PI * s as f64 / segments as f64, 2.0 * std::f64::consts::PI * (s + 1) as f64 / segments as f64);
+        for b in 0..bands {
+            let (z0, z1) = (b as f64, b as f64 + 1.0);
+            let p = |a: f64, z: f64| [radius * a.cos(), radius * a.sin(), z];
+            tris.push([p(a0, z0), p(a1, z0), p(a1, z1)]);
+            tris.push([p(a0, z0), p(a1, z1), p(a0, z1)]);
+        }
+    }
+    let curved = Mesh::new(tris);
+    let n = curved.triangles.len();
+    assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
+    assert_eq!(classify(&curved), ("mesh", Some("revmesh.too_large")), "simplification cannot get below the limit: kept as a mesh");
 }

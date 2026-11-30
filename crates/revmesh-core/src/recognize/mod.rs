@@ -532,6 +532,66 @@ pub fn recognize(mesh: &Mesh) -> Recognition {
     recognize_with(mesh, MAX_ROTATED_TRIANGLES)
 }
 
+impl Recognition {
+    /// The volume of the recognised part, in mm³ — what SolidCraft measures after rebuilding its
+    /// design (0 for [`Recognition::Unrecognized`]).
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        match self {
+            Self::Plate { plate, .. } => plate.volume(),
+            Self::Profile { profile, .. } => profile.volume(),
+            Self::Combined { spec, .. } => spec.volume(),
+            Self::Stack { spec, .. } => spec.volume(),
+            Self::Slanted { prism, .. } => prism.volume(),
+            Self::Unrecognized { .. } => 0.0,
+        }
+    }
+}
+
+/// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
+/// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"partial"` (recognised once its unknown
+/// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
+/// and the refusal code when the mesh is kept. The importer's own policies apply first, so the
+/// report measures actual import outcomes, exactly as `import_mesh_owned` applies them: above
+/// [`crate::import::MAX_RECOGNITION_TRIANGLES`] the mesh is simplified losslessly once (up to
+/// [`crate::import::MAX_SIMPLIFY_TRIANGLES`]) and the simplified mesh classified — if it still
+/// exceeds the limit, it is kept as a mesh (`revmesh.too_large`), above
+/// [`crate::import::MAX_SIMPLIFY_TRIANGLES`] it is kept as a mesh straight away; a partial case
+/// counts only when the plugs subtract within the volume gate
+/// ([`crate::check::volume_matches`]), as `import::partial_result` checks.
+#[must_use]
+pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
+    let simplified;
+    let mesh = if mesh.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+        if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
+            return ("mesh", Some("revmesh.too_large"));
+        }
+        simplified = crate::simplify::simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
+        if simplified.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+            return ("mesh", Some("revmesh.too_large"));
+        }
+        &simplified
+    } else {
+        mesh
+    };
+    match recognize(mesh) {
+        Recognition::Plate { .. } => ("plate", None),
+        Recognition::Profile { .. } => ("profile", None),
+        Recognition::Combined { .. } => ("combined", None),
+        Recognition::Stack { .. } => ("stack", None),
+        Recognition::Slanted { .. } => ("slanted", None),
+        Recognition::Unrecognized { reason } => {
+            if let Some(partial) = crate::partial::recognize_partially(mesh) {
+                let volume = partial.recognition.volume() - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
+                if crate::check::volume_matches(volume, mesh.volume()) {
+                    return ("partial", Some(reason.id()));
+                }
+            }
+            ("mesh", Some(reason.id()))
+        }
+    }
+}
+
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
 fn axes_to_try(mesh: &Mesh, max_rotated_triangles: usize) -> impl Iterator<Item = Axis> {

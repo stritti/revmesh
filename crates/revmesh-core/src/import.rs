@@ -242,15 +242,12 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
 
 /// The design, summary and volume of a recognised part (not slanted, not unrecognised).
 fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f64) {
+    let volume = found.volume();
     match found {
-        Recognition::Plate { plate, offset } => (plate.to_design_at("", *offset), plate.describe_in(locale), plate.volume()),
-        Recognition::Profile { profile, offset, axis } => {
-            (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), profile.volume())
-        }
-        Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), spec.volume()),
-        Recognition::Stack { spec, offset, axis } => {
-            (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), spec.volume())
-        }
+        Recognition::Plate { plate, offset } => (plate.to_design_at("", *offset), plate.describe_in(locale), volume),
+        Recognition::Profile { profile, offset, axis } => (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), volume),
+        Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
+        Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
         Recognition::Slanted { .. } | Recognition::Unrecognized { .. } => unreachable!("the caller handles slanted and unrecognised parts"),
     }
 }
