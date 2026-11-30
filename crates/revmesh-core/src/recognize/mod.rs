@@ -532,10 +532,28 @@ pub fn recognize(mesh: &Mesh) -> Recognition {
     recognize_with(mesh, MAX_ROTATED_TRIANGLES)
 }
 
+impl Recognition {
+    /// The volume of the recognised part, in mm³ — what SolidCraft measures after rebuilding its
+    /// design (0 for [`Recognition::Unrecognized`]).
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        match self {
+            Self::Plate { plate, .. } => plate.volume(),
+            Self::Profile { profile, .. } => profile.volume(),
+            Self::Combined { spec, .. } => spec.volume(),
+            Self::Stack { spec, .. } => spec.volume(),
+            Self::Slanted { prism, .. } => prism.volume(),
+            Self::Unrecognized { .. } => 0.0,
+        }
+    }
+}
+
 /// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
 /// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"partial"` (recognised once its unknown
 /// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
-/// and the refusal reason's catalog id when the mesh is kept.
+/// and the refusal reason's catalog id when the mesh is kept. A partial case counts only when the
+/// import would accept it: the plugged part recognised and the plugs subtracted within the volume
+/// gate ([`crate::check::volume_matches`]), as `import::partial_result` checks.
 #[must_use]
 pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
     match recognize(mesh) {
@@ -545,11 +563,13 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
         Recognition::Stack { .. } => ("stack", None),
         Recognition::Slanted { .. } => ("slanted", None),
         Recognition::Unrecognized { reason } => {
-            if crate::partial::recognize_partially(mesh).is_some() {
-                ("partial", Some(reason.id()))
-            } else {
-                ("mesh", Some(reason.id()))
+            if let Some(partial) = crate::partial::recognize_partially(mesh) {
+                let volume = partial.recognition.volume() - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
+                if crate::check::volume_matches(volume, mesh.volume()) {
+                    return ("partial", Some(reason.id()));
+                }
             }
+            ("mesh", Some(reason.id()))
         }
     }
 }

@@ -2,7 +2,7 @@ use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
     SplineSide,
 };
-use super::{Axis, Prism, Recognition, recognize, recognize_with};
+use super::{Axis, Prism, Recognition, classify, recognize, recognize_with};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -2541,4 +2541,41 @@ fn cutout_spline_fit_points_anchor_on_the_base() {
     let p1 = &sketch["sketch"]["points"][1];
     assert_eq!(p1["exprs"]["x"], serde_json::json!("base_cx - base_x / 2 + 10 mm"));
     assert_eq!(p1["exprs"]["y"], serde_json::json!("base_cy - base_y / 2 + 10 mm"));
+}
+
+/// Roadmap 8.3: `classify` applies the import's own acceptance, so a part whose plugged recognition
+/// succeeds but whose plugged volume misses the 1% gate counts as `mesh`, not `partial` — here a
+/// 64-facet round prism (r 10, h 4) with a tapered through-opening (r 9 at the bottom, 9.5 at the
+/// top): plugged it recognises as a disk, but the faceting gap exceeds the gate once the opening is
+/// subtracted, so the import keeps the whole part as a mesh.
+#[test]
+fn classify_counts_partial_only_within_the_volume_gate() {
+    let segments = 64;
+    let (r, h, r0, r1) = (10.0, 4.0, 9.0, 9.5);
+    let ring = |rad: f64, z: f64| -> Vec<crate::mesh::Vec3> {
+        (0..segments)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * i as f64 / segments as f64;
+                [rad * a.cos(), rad * a.sin(), z]
+            })
+            .collect()
+    };
+    let (ot, ob, ht, hb) = (ring(r, h), ring(r, 0.0), ring(r1, h), ring(r0, 0.0));
+    let mut tris: Vec<crate::mesh::Triangle> = Vec::new();
+    let quad =
+        |tris: &mut Vec<crate::mesh::Triangle>, a: crate::mesh::Vec3, b: crate::mesh::Vec3, c: crate::mesh::Vec3, d: crate::mesh::Vec3| {
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        };
+    for i in 0..segments {
+        let j = (i + 1) % segments;
+        quad(&mut tris, ob[i], ob[j], ot[j], ot[i]); // outer wall, outward
+        quad(&mut tris, hb[j], hb[i], ht[i], ht[j]); // hole wall, toward the axis
+        quad(&mut tris, ot[i], ot[j], ht[j], ht[i]); // top annulus, +Z
+        quad(&mut tris, ob[j], ob[i], hb[i], hb[j]); // bottom annulus, -Z
+    }
+    let mesh = Mesh::new(tris);
+    assert!(crate::partial::recognize_partially(&mesh).is_some(), "plugged it recognises");
+    let (verdict, reason) = classify(&mesh);
+    assert_eq!((verdict, reason), ("mesh", Some("reason.hole.tapered")), "the gate rejects it: the import keeps the mesh");
 }
