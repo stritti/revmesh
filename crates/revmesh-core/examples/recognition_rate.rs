@@ -1,0 +1,69 @@
+//! The recognition rate on a corpus of real mesh files (roadmap 8.3): imports every mesh file in
+//! a directory (default `plugin/revmesh/tests/printables`) the way the plugin would and prints one
+//! line per file with what recognition made of it, then the totals and a breakdown of the refusal
+//! reasons. Run in CI as the `recognition rate` job, so the rate is tracked as the corpus grows:
+//!
+//! ```sh
+//! cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables
+//! ```
+
+use std::process::ExitCode;
+
+use revmesh_core::{format, recognize};
+
+fn main() -> ExitCode {
+    let dir = std::env::args().nth(1).unwrap_or_else(|| "plugin/revmesh/tests/printables".to_owned());
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+        .map(|e| e.expect("dir entry").path())
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("stl" | "obj" | "ply")))
+        .collect();
+    files.sort();
+    if files.is_empty() {
+        eprintln!("{dir}: no mesh files");
+        return ExitCode::FAILURE;
+    }
+    let mut rows: Vec<(String, &'static str, Option<&'static str>)> = Vec::new();
+    for path in &files {
+        let name = path.file_name().expect("file name").to_string_lossy().into_owned();
+        let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let mesh = format::parse(&bytes, &name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (verdict, reason) = recognize::classify(&mesh);
+        rows.push((name, verdict, reason));
+    }
+    println!("| file | result |");
+    println!("|---|---|");
+    let mut counts: std::collections::BTreeMap<&'static str, usize> = std::collections::BTreeMap::new();
+    let mut reasons: std::collections::BTreeMap<&'static str, usize> = std::collections::BTreeMap::new();
+    for (name, verdict, reason) in &rows {
+        let result = match reason {
+            Some(id) => format!("{verdict} (`{id}`)"),
+            None => (*verdict).to_owned(),
+        };
+        println!("| {name} | {result} |");
+        *counts.entry(verdict).or_default() += 1;
+        if let Some(id) = reason {
+            *reasons.entry(id).or_default() += 1;
+        }
+    }
+    let total = rows.len();
+    let parametric = counts.get("plate").copied().unwrap_or(0)
+        + counts.get("profile").copied().unwrap_or(0)
+        + counts.get("combined").copied().unwrap_or(0)
+        + counts.get("stack").copied().unwrap_or(0)
+        + counts.get("partial").copied().unwrap_or(0);
+    let full = parametric - counts.get("partial").copied().unwrap_or(0);
+    println!();
+    println!(
+        "**{total} files: {full} fully recognised, {} partial, {} kept as mesh — {:.0}% parametric, {:.0}% fully**",
+        counts.get("partial").copied().unwrap_or(0),
+        total - parametric,
+        100.0 * parametric as f64 / total as f64,
+        100.0 * full as f64 / total as f64
+    );
+    if !reasons.is_empty() {
+        let breakdown = reasons.iter().map(|(id, n)| format!("`{id}` × {n}")).collect::<Vec<_>>().join(", ");
+        println!("refusal reasons (partial or mesh): {breakdown}");
+    }
+    ExitCode::SUCCESS
+}

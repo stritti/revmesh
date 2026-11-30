@@ -532,6 +532,28 @@ pub fn recognize(mesh: &Mesh) -> Recognition {
     recognize_with(mesh, MAX_ROTATED_TRIANGLES)
 }
 
+/// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
+/// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"partial"` (recognised once its unknown
+/// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
+/// and the refusal reason's catalog id when the mesh is kept.
+#[must_use]
+pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
+    match recognize(mesh) {
+        Recognition::Plate { .. } => ("plate", None),
+        Recognition::Profile { .. } => ("profile", None),
+        Recognition::Combined { .. } => ("combined", None),
+        Recognition::Stack { .. } => ("stack", None),
+        Recognition::Slanted { .. } => ("slanted", None),
+        Recognition::Unrecognized { reason } => {
+            if crate::partial::recognize_partially(mesh).is_some() {
+                ("partial", Some(reason.id()))
+            } else {
+                ("mesh", Some(reason.id()))
+            }
+        }
+    }
+}
+
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
 fn axes_to_try(mesh: &Mesh, max_rotated_triangles: usize) -> impl Iterator<Item = Axis> {

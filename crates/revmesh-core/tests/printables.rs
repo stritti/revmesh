@@ -178,3 +178,29 @@ fn flat_mending_plate_is_recognised_with_its_top_edge_round_cut_from_the_mesh() 
     }
     assert!(items.iter().any(|m| m.contains("top and bottom faces differ") && m.contains("Unrecognised1")), "{items:?}");
 }
+
+/// Roadmap 8.3: the corpus' recognition rate, tracked here and by the `recognition_rate` example
+/// (CI's `recognition rate` job prints it over the same directory). When a file is added per the
+/// printables README, update these counts.
+#[test]
+fn the_corpus_recognition_rate() {
+    let dir = format!("{}/../../plugin/revmesh/tests/printables", env!("CARGO_MANIFEST_DIR"));
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .expect("dir")
+        .map(|e| e.expect("entry").path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("stl"))
+        .collect();
+    files.sort();
+    let (mut full, mut partial, mut mesh) = (0, 0, 0);
+    for path in files {
+        let name = path.file_name().expect("name").to_string_lossy().into_owned();
+        let bytes = std::fs::read(&path).expect("reads");
+        let parsed = revmesh_core::format::parse(&bytes, &name).expect("parses");
+        match revmesh_core::recognize::classify(&parsed) {
+            ("partial", _) => partial += 1,
+            ("mesh" | "slanted", _) => mesh += 1,
+            _ => full += 1,
+        }
+    }
+    assert_eq!((full, partial, mesh), (5, 2, 0), "update with the printables README when the corpus grows");
+}

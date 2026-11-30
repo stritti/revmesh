@@ -18,9 +18,12 @@ kinds and larger files.
    mesh's facets on a parametric part (**unreleased**); unknown bosses, pockets and other
    non-through regions, bottom-edge rounds, other axes and the convert command still turn the
    whole part into a mesh.
-3. **Measure the recognition rate on real files** (roadmap 8.3): seven real Printables parts
-   today, five recognised; a larger corpus with the rate tracked in CI decides the order of the
-   recogniser work below on data instead of guesses.
+3. **Measure the recognition rate on real files** (roadmap 8.3): the rate on the Printables
+   corpus is tracked in CI (the `recognition rate` job runs
+   `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
+   prints it per file and per refusal reason; today seven parts, five fully recognised and two
+   partial, **unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
+   README) decides the order of the recogniser work below on data instead of guesses.
 4. **Real-world feature gaps** (roadmap 8.4): rounds on only some edges, rounded top edges,
    countersinks through the whole plate, holes in stacks — likely more common in printed parts
    than splines; re-ordered once 8.3 has numbers.
@@ -277,7 +280,12 @@ kinds and larger files.
       parametric base and report what is missing instead of falling back to a mesh for the whole
       part — the volume gate then has to account for the missing feature (a spike settles
       whether the remainder can stay as a mesh body combined with the base)
-   3. a real-world corpus: about 50 functional parts (CC0 / CC BY, as in
+   3. (the tracking half done, **unreleased**: `recognize::classify` plus the
+      `recognition_rate` example report the rate per refusal reason over
+      `plugin/revmesh/tests/printables/`, CI's `recognition rate` job prints the table, and
+      `crates/revmesh-core/tests/printables.rs::the_corpus_recognition_rate` holds the counts;
+      the corpus itself still grows to about 50 functional parts under CC0 / CC BY, added per the
+      printables README) a real-world corpus: about 50 functional parts (CC0 / CC BY, as in
       `plugin/revmesh/tests/printables/`) with the recognition rate per kind of failure tracked
       in CI, so the open points are ordered by how often each gap occurs
    4. the common gaps in printed parts: rounds or chamfers on only some edges, rounded top
