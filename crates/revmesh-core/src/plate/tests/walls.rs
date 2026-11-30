@@ -239,3 +239,20 @@ fn spline_wall_grid_interpolates_shallow_curves() {
         assert!(walls.holds(p), "the spline is indexed at {p:?}");
     }
 }
+
+/// The carried remainder in `resample` is not double-counted: resampling a dense straight
+/// polyline at a spacing larger than the segments emits only points inside the input range
+/// (review finding on #150).
+#[test]
+fn resample_carry_is_not_double_counted() {
+    let dense: Vec<P2> = (0..=10).map(|i| [f64::from(i) / 10.0, 0.0]).collect();
+    let samples = resample(&dense, 1.0);
+    assert_eq!(samples.len(), 2, "just the endpoints: {samples:?}");
+    assert!(samples.iter().all(|p| (0.0..=1.0).contains(&p[0])), "no extrapolated points: {samples:?}");
+    // At a spacing within the polyline, samples stay inside and gap-bounded.
+    let samples = resample(&dense, 0.3);
+    assert!(samples.iter().all(|p| (0.0..=1.0).contains(&p[0])), "no extrapolated points: {samples:?}");
+    for w in samples.windows(2) {
+        assert!(distance(w[0], w[1]) <= 0.3 + 1e-9, "gap {}", distance(w[0], w[1]));
+    }
+}

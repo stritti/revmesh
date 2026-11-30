@@ -530,7 +530,9 @@ pub(super) fn resample(poly: &[P2], spacing: f64) -> Vec<P2> {
             out.push([w[0][0] + t * (w[1][0] - w[0][0]), w[0][1] + t * (w[1][1] - w[0][1])]);
             d += spacing;
         }
-        acc = acc + seg - (d - spacing);
+        // `d` already carries the previous remainder through `spacing - acc`, so the new
+        // remainder is just the part of the segment past the last emitted sample.
+        acc = seg - (d - spacing);
     }
     if out.last() != poly.last() {
         out.push(poly[poly.len() - 1]);
