@@ -552,21 +552,28 @@ impl Recognition {
 /// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"partial"` (recognised once its unknown
 /// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
 /// and the refusal code when the mesh is kept. The importer's own policies apply first, so the
-/// report measures actual import outcomes: above [`crate::import::MAX_RECOGNITION_TRIANGLES`] the
-/// mesh is simplified losslessly (up to [`crate::import::MAX_SIMPLIFY_TRIANGLES`]) and the simplified
-/// mesh classified, above that it is kept as a mesh (`revmesh.too_large`); a partial case counts
-/// only when the plugs subtract within the volume gate ([`crate::check::volume_matches`]), as
-/// `import::partial_result` checks.
+/// report measures actual import outcomes, exactly as `import_mesh_owned` applies them: above
+/// [`crate::import::MAX_RECOGNITION_TRIANGLES`] the mesh is simplified losslessly once (up to
+/// [`crate::import::MAX_SIMPLIFY_TRIANGLES`]) and the simplified mesh classified — if it still
+/// exceeds the limit, it is kept as a mesh (`revmesh.too_large`), above
+/// [`crate::import::MAX_SIMPLIFY_TRIANGLES`] it is kept as a mesh straight away; a partial case
+/// counts only when the plugs subtract within the volume gate
+/// ([`crate::check::volume_matches`]), as `import::partial_result` checks.
 #[must_use]
 pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
-    let n = mesh.triangles.len();
-    if n > crate::import::MAX_RECOGNITION_TRIANGLES {
-        if n <= crate::import::MAX_SIMPLIFY_TRIANGLES {
-            let simplified = crate::simplify::simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
-            return classify(&simplified);
+    let simplified;
+    let mesh = if mesh.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+        if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
+            return ("mesh", Some("revmesh.too_large"));
         }
-        return ("mesh", Some("revmesh.too_large"));
-    }
+        simplified = crate::simplify::simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
+        if simplified.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+            return ("mesh", Some("revmesh.too_large"));
+        }
+        &simplified
+    } else {
+        mesh
+    };
     match recognize(mesh) {
         Recognition::Plate { .. } => ("plate", None),
         Recognition::Profile { .. } => ("profile", None),

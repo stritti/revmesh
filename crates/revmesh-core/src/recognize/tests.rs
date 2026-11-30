@@ -2606,4 +2606,24 @@ fn classify_applies_the_importers_size_policy() {
     let n = mesh.triangles.len();
     assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
     assert_eq!(classify(&mesh), ("plate", None), "simplified losslessly, then recognised");
+
+    // Between the gates but not simplifiable below the recognition limit (a dense cylinder wall:
+    // no coplanar facets to merge): simplified once, still above the limit, kept as a mesh — no
+    // retry loop.
+    let (segments, bands, radius) = (3000_usize, 60_usize, 5.0_f64);
+    let mut tris = Vec::new();
+    for s in 0..segments {
+        let (a0, a1) =
+            (2.0 * std::f64::consts::PI * s as f64 / segments as f64, 2.0 * std::f64::consts::PI * (s + 1) as f64 / segments as f64);
+        for b in 0..bands {
+            let (z0, z1) = (b as f64, b as f64 + 1.0);
+            let p = |a: f64, z: f64| [radius * a.cos(), radius * a.sin(), z];
+            tris.push([p(a0, z0), p(a1, z0), p(a1, z1)]);
+            tris.push([p(a0, z0), p(a1, z1), p(a0, z1)]);
+        }
+    }
+    let curved = Mesh::new(tris);
+    let n = curved.triangles.len();
+    assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
+    assert_eq!(classify(&curved), ("mesh", Some("revmesh.too_large")), "simplification cannot get below the limit: kept as a mesh");
 }
