@@ -99,7 +99,7 @@ pub(crate) fn bbox_base(b: &mut DesignBuilder, axis: Axis, at: Vec3, lo: [f64; 2
     anchors[axis.index()] = Anchor { middle: along[0].into(), low: along[1].into(), high: along[2].into() };
     for (i, &w) in axis.profile_axes().iter().enumerate() {
         let l = "xyz".as_bytes()[w] as char;
-        b.param(Param::user(format!("base_{l}"), size[i]));
+        b.param(Param::user(format!("base_{l}"), snap_mm(size[i])));
     }
     for (i, &w) in axis.profile_axes().iter().enumerate() {
         let l = "xyz".as_bytes()[w] as char;
@@ -165,23 +165,68 @@ pub(crate) fn pos_params(b: &mut DesignBuilder, name: &str, pl: &Placement, p: [
     }
 }
 
-/// An outline's bounding box in its profile coordinates, and the base written for it:
+/// An outline's true bounding box in its profile coordinates: the corners, every spline side's
+/// fit points, every arc side's sweep (each axis extreme that lies on the sweep), or the whole
+/// ellipse's — the recognition frame puts this box's lowest corner at the origin, so the base
+/// parameters and the move follow it, arc bulges included.
+#[allow(clippy::many_single_char_names)] // the angles a0, a1, e and the arc's centre c, radius r
+fn outline_bounds(
+    corners: &[[f64; 2]],
+    arcs: &[Option<ArcSide>],
+    splines: &[Option<SplineSide>],
+    ellipse: Option<&EllipseSpec>,
+) -> ([f64; 2], [f64; 2]) {
+    if let Some(e) = ellipse {
+        let s = e.size();
+        return ([e.centre[0] - s[0] / 2.0, e.centre[1] - s[1] / 2.0], [e.centre[0] + s[0] / 2.0, e.centre[1] + s[1] / 2.0]);
+    }
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    let mut take = |p: [f64; 2]| {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    };
+    for c in corners {
+        take(*c);
+    }
+    let n = corners.len();
+    for (i, arc) in arcs.iter().enumerate() {
+        let Some(a) = arc else { continue };
+        let (p, q) = (corners[i], corners[(i + 1) % n]);
+        // The sweep from p to q: counter-clockwise, or clockwise for a concave (cw) side.
+        let a0 = (p[1] - a.centre[1]).atan2(p[0] - a.centre[0]);
+        let mut a1 = (q[1] - a.centre[1]).atan2(q[0] - a.centre[0]);
+        if a.cw {
+            if a1 > a0 {
+                a1 -= std::f64::consts::TAU;
+            }
+        } else if a1 < a0 {
+            a1 += std::f64::consts::TAU;
+        }
+        for e in [0.0, std::f64::consts::FRAC_PI_2, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2] {
+            for ee in [e, e + std::f64::consts::TAU, e - std::f64::consts::TAU] {
+                let in_sweep = if a.cw { ee >= a1 && ee <= a0 } else { ee >= a0 && ee <= a1 };
+                if in_sweep {
+                    take([a.centre[0] + a.r * ee.cos(), a.centre[1] + a.r * ee.sin()]);
+                }
+            }
+        }
+    }
+    for s in splines.iter().flatten() {
+        for p in &s.pts {
+            take(*p);
+        }
+    }
+    (lo, hi)
+}
+
+/// An outline's bounding box and the base written for it:
 /// `base_<l>`/`base_c<l>` across the profile plane with the extrude parameters along the axis as
 /// anchors there (roadmap 8.1). Returns the [`Base`] the positions anchor on and the outline's
 /// scale for the tolerance.
-fn outline_base(b: &mut DesignBuilder, axis: Axis, at: Vec3, corners: &[[f64; 2]], ellipse: Option<&EllipseSpec>, z: f64) -> (Base, f64) {
-    let (lo, hi) = if let Some(e) = ellipse {
-        let s = e.size();
-        ([e.centre[0] - s[0] / 2.0, e.centre[1] - s[1] / 2.0], [e.centre[0] + s[0] / 2.0, e.centre[1] + s[1] / 2.0])
-    } else {
-        let (mut lo, mut hi) = (corners[0], corners[0]);
-        for c in corners {
-            lo = [lo[0].min(c[0]), lo[1].min(c[1])];
-            hi = [hi[0].max(c[0]), hi[1].max(c[1])];
-        }
-        (lo, hi)
-    };
-    let scale = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(z);
+fn outline_base(b: &mut DesignBuilder, axis: Axis, at: Vec3, spec: &ProfileSpec) -> (Base, f64) {
+    let (lo, hi) = outline_bounds(&spec.corners, spec.arc_sides(), spec.spline_sides(), spec.ellipse.as_ref());
+    let scale = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(spec.z);
     let base = bbox_base(
         b,
         axis,
@@ -200,11 +245,12 @@ fn outline_base(b: &mut DesignBuilder, axis: Axis, at: Vec3, corners: &[[f64; 2]
 pub(crate) fn base_translate(axis: Axis, at: Vec3, along: &str) -> [String; 3] {
     let mut out = axis.translate(at);
     along.clone_into(&mut out[axis.index()]);
-    for (w, slot) in out.iter_mut().enumerate() {
-        if w != axis.index() {
-            let l = "xyz".as_bytes()[w] as char;
-            *slot = format!("base_c{l} - base_{l} / 2");
-        }
+    for (i, &w) in axis.profile_axes().iter().enumerate() {
+        let l = "xyz".as_bytes()[w] as char;
+        // Where the profile axis runs against the world axis (the XZ plane's sketch y is −Z),
+        // the frame's origin sits at the base's high side, so the move is its high side there.
+        let sign = if axis.profile_sign(i) < 0.0 { "+" } else { "-" };
+        out[w] = format!("base_c{l} {sign} base_{l} / 2");
     }
     out
 }
@@ -387,7 +433,7 @@ impl ProfileSpec {
         let top = "extrude_0 + extrude_len";
         b.param(Param::user("extrude_len", self.z)).param(Param::user("extrude_0", snap_mm(at[axis.index()])));
         // The outline's bounding box as the base the positions are anchored on (roadmap 8.1).
-        let (base, scale) = outline_base(&mut b, axis, at, &self.corners, self.ellipse.as_ref(), self.z);
+        let (base, scale) = outline_base(&mut b, axis, at, self);
         let pl = Placement::on(axis, at, base);
         hole_params(&mut b, &self.holes, &pl);
         slot_params(&mut b, &self.slots, &pl);

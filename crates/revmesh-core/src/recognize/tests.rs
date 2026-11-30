@@ -661,6 +661,13 @@ fn stadium_straight_sides_do_not_drive_beside_arc_sides() {
         !names.iter().any(|n| (n.contains("_cx") || n.contains("_cy")) && !n.starts_with("base_")),
         "no centre parameters but the base's: {names:?}"
     );
+    // The base is the outline's true bounding box, the arcs' bulges included: 60 x 20, centred
+    // at (20, 20) (roadmap 8.1).
+    let base = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr").to_owned());
+    assert_eq!(base("base_x").as_deref(), Some("60 mm"));
+    assert_eq!(base("base_y").as_deref(), Some("20 mm"));
+    assert_eq!(base("base_cx").as_deref(), Some("20 mm"));
+    assert_eq!(base("base_cy").as_deref(), Some("20 mm"));
     // Both arc centres are free sketch points, placed by no parameter.
     let points = json["features"][0]["sketch"]["points"].as_array().expect("points");
     for pos in [[40.0, 20.0], [0.0, 20.0]] {
@@ -982,7 +989,7 @@ fn y_extruded_profile_uses_the_xz_plane() {
     let json: serde_json::Value = serde_json::from_str(&profile.to_design_on("", offset, axis).to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
     assert_eq!(features[0]["plane"]["name"], "XZ");
-    assert_eq!(features[2]["translate"], serde_json::json!(["base_cx - base_x / 2", "extrude_0", "base_cz - base_z / 2"]));
+    assert_eq!(features[2]["translate"], serde_json::json!(["base_cx - base_x / 2", "extrude_0", "base_cz + base_z / 2"]));
     let param = |name: &str| {
         json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
     };
