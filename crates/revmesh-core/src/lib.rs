@@ -28,6 +28,7 @@ pub mod i18n;
 pub mod import;
 pub mod mesh;
 pub mod obj;
+pub mod partial;
 pub mod patterns;
 pub mod plate;
 pub mod ply;

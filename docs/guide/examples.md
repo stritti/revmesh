@@ -272,12 +272,17 @@ Ken S, CC0. As in the author's OpenSCAD file: the side view (base, upright and g
 outline extruded 30 mm along X (`extrude_x_len` 30), and the two Ø10 holes are `Hole1` in the
 upright, 25 mm up (`hole_1_z` 25), and `Hole2` in the base (`hole_2_x` 15, `hole_2_y` 15).
 
-### Not recognised yet
+### Partly recognised
 
 ![Mending Plate by Gwilherm Kerherve](/examples/printables/mending-plate.png)
 
 [Mending Plate](https://www.printables.com/model/1840620-mending-plate) by Gwilherm Kerherve,
-CC0: countersinks that taper through the whole plate. Kept as a mesh.
+CC0: countersinks that taper through the whole plate. The plate is recognised (`base_x` 90,
+`base_y` 16, `base_t` 3) and the four countersinks are cut from the mesh's own facets
+(`Unrecognised1` to `Unrecognised4`, see
+[Partly recognised parts](/guide/recognition#partly-recognised-parts)).
+
+### Not recognised yet
 
 ![Heavy Duty Flat Mending Plate by Mateusz Tokarz](/examples/printables/flat-mending-plate-4x20x60.png)
 

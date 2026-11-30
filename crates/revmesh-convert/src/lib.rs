@@ -67,7 +67,7 @@ impl Guest for Convert {
         let reply = run("model.mesh", &json!({"body": body})).map_err(|e| mesh_read_failed(e, locale))?;
         let mesh = convert::mesh_from_model_reply(&reply).map_err(|e| invalid("body", e.message(locale)))?;
         control::progress(0.3, locale.text("progress.recognising"));
-        let options = ImportOptions { locale, ..ImportOptions::default() };
+        let options = ImportOptions { locale, whole_only: true, ..ImportOptions::default() };
         let result = import_mesh(&mesh, &body, &options);
         if import::design_has_mesh_body(&result.design) {
             // Nothing recognised (or over the recognition ceiling): the body stays, the report

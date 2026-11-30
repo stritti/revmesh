@@ -46,6 +46,20 @@ Before that, topology gates refuse a mesh outright: every edge must belong to tw
 recognised faces close into loops; an exporter's T-junctions count), and a side wall must meet
 its face at 90°. A mesh that fails either is kept as a mesh, with the reason in the report.
 
+## Partly recognised parts
+
+When a part is refused only because of openings right through it that no recogniser knows yet
+(a hole that tapers all the way through, a countersink running through the whole plate), the
+import does not keep it whole as a mesh (roadmap 8.2). It plugs those openings, recognises the
+plugged part as usual, and cuts each opening back out of it from the mesh's own facets:
+`Unrecognised<n>Mesh` (the opening as a mesh body), `Unrecognised<n>Solid` (turned into a solid
+with SolidCraft's mesh conversion) and `Unrecognised<n>` (cut from the part). The result matches
+the mesh exactly and still passes the 1% volume gate; the report says which openings were cut
+and why (code `revmesh.partial`). The rest of the part is parametric as usual, but these cuts are
+not: they stay where they are in the file when the part's parameters change. Openings with square
+walls are plugged only when the part is refused even with the others plugged. The convert command
+keeps such parts a mesh for now.
+
 ## Not recognised yet
 
 These are kept as a mesh, with the reason in the report:

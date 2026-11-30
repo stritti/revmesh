@@ -48,6 +48,21 @@ erkannten Flächen schließen zu Schleifen; T-Junctions eines Exporters zählen)
 muss ihre Fläche rechtwinklig treffen. Ein Netz, das beides nicht erfüllt, bleibt ein Netz, mit dem
 Grund im Bericht.
 
+## Teilweise erkannte Teile {#partly-recognised-parts}
+
+Wird ein Teil nur wegen Durchbrüchen abgelehnt, die noch kein Erkenner kennt (eine Bohrung, die
+sich ganz durch verjüngt, eine Kegelsenkung durch die ganze Platte), behält der Import es nicht als
+Ganzes als Netz (Roadmap 8.2). Er verschließt diese Durchbrüche, erkennt das verschlossene Teil wie
+üblich und schneidet jeden Durchbruch aus den Facetten des Netzes selbst wieder heraus:
+`Unrecognised<n>Mesh` (der Durchbruch als Netz-Body), `Unrecognised<n>Solid` (mit SolidCrafts
+Netzkonvertierung in einen Volumenkörper umgewandelt) und `Unrecognised<n>` (aus dem Teil
+geschnitten). Das Ergebnis entspricht dem Netz exakt und besteht weiterhin das 1-%-Volumen-Gate; der
+Bericht nennt, welche Durchbrüche ausgeschnitten wurden und warum (Code `revmesh.partial`). Der Rest
+des Teils ist wie gewohnt parametrisch, diese Schnitte aber nicht: Sie bleiben, wo sie in der Datei
+liegen, wenn sich die Parameter des Teils ändern. Durchbrüche mit senkrechten Wänden werden nur
+verschlossen, wenn das Teil auch mit den anderen verschlossen abgelehnt wird. Der Convert-Befehl
+behält solche Teile vorerst als Netz.
+
 ## Noch nicht erkannt {#not-recognised-yet}
 
 Diese bleiben ein Netz, mit dem Grund im Bericht:

@@ -2,7 +2,7 @@
   "entry": "stl",
   "file": "printables/mending-plate.stl",
   "expect": {
-    "reply": {"bodies": 1, "features": 1, "loss_report": {"summary": "A mesh of 1052 triangles"}},
+    "reply": {"bodies": 1, "features": 15, "loss_report": {"summary": "A 90 x 16 x 3 mm plate"}},
     "model": {"body_count": 1, "total": {"volume_mm3": 3852.726217}},
     "tolerance": 1e-4
   }
