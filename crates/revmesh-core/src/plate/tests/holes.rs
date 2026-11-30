@@ -557,6 +557,93 @@ fn flat_two_band_countersinks_are_no_rounds() {
     assert_eq!(plate.holes[0].head, Some(crate::recognize::HoleHead::Countersink { d: 22.0, angle: 130.0, bottom: false }));
 }
 
+/// A closed 60 x 60 x `z` plate with one hole at (30, 30) whose wall is a straight cone from the
+/// Ø`mouth` ring on one face to the Ø`bore` ring on the other — a countersink running right
+/// through the plate when the cone's depth `mouth/2 - bore/2` equals `z` (90° at Ø10 over Ø4 on
+/// a 3 mm plate). The cone is meshed in `bands` rings of 64 corners, the rings beyond the mouth's
+/// turned by `twist` and the intermediate rings pushed `bulge` mm out of the cone. With `bottom`
+/// the mouth is on the bottom face.
+fn cone_through(mouth: f64, bore: f64, z: f64, bands: usize, twist: f64, bulge: f64, bottom: bool) -> Mesh {
+    let n: usize = 64;
+    let ring = |r: f64, turn: f64| -> Vec<P2> {
+        (0..n).map(|i| 2.0 * PI * i as f64 / n as f64 + turn).map(|a| [30.0 + r * a.cos(), 30.0 + r * a.sin()]).collect()
+    };
+    let (head_r, bore_r) = (mouth / 2.0, bore / 2.0);
+    // The cone's rings from the mouth's face (depth 0) to the far face (depth z).
+    let rings: Vec<Vec<P2>> = (0..=bands)
+        .map(|k| {
+            let d = z * k as f64 / bands as f64;
+            let r = head_r - (head_r - bore_r) * d / z + if k == 0 || k == bands { 0.0 } else { bulge };
+            ring(r, if k == 0 { 0.0 } else { twist })
+        })
+        .collect();
+    let outline = [[0.0, 0.0], [60.0, 0.0], [60.0, 60.0], [0.0, 60.0]];
+    let at = |p: P2, h: f64| [p[0], p[1], h];
+    let mut triangles: Vec<crate::mesh::Triangle> = Vec::new();
+    let (top_ring, bottom_ring) = (rings[0].clone(), rings[bands].clone());
+    for [a, b, c] in synth::triangulate(&outline, std::slice::from_ref(&top_ring)) {
+        triangles.push([at(a, z), at(b, z), at(c, z)]);
+    }
+    for [a, b, c] in synth::triangulate(&outline, std::slice::from_ref(&bottom_ring)) {
+        triangles.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
+    }
+    let mut wall = |lower: &[P2], upper: &[P2], lo: f64, hi: f64| {
+        let m = lower.len();
+        for i in 0..m {
+            let (a, b, c, d) = (at(lower[i], lo), at(lower[(i + 1) % m], lo), at(upper[(i + 1) % m], hi), at(upper[i], hi));
+            triangles.extend([[a, b, c], [a, c, d]]);
+        }
+    };
+    wall(&outline, &outline, 0.0, z);
+    let reversed = |r: &[P2]| r.iter().rev().copied().collect::<Vec<P2>>();
+    for k in 0..bands {
+        let (lo, hi) = (z * (bands - k - 1) as f64 / bands as f64, z * (bands - k) as f64 / bands as f64);
+        wall(&reversed(&rings[k + 1]), &reversed(&rings[k]), lo, hi);
+    }
+    let mesh = Mesh::new(triangles);
+    if bottom {
+        // Mirror in z (and the winding with it), so the mouth opens on the bottom face.
+        return Mesh::new(
+            mesh.triangles
+                .into_iter()
+                .map(|t| {
+                    let f = |p: Vec3| [p[0], p[1], z - p[2]];
+                    [f(t[0]), f(t[2]), f(t[1])]
+                })
+                .collect(),
+        );
+    }
+    mesh
+}
+
+/// Roadmap 8.4: a countersink whose cone runs right through the plate — 90° from the Ø10 mouth
+/// on the top face to the Ø4 bore on the bottom face of a 3 mm plate — is recognised as a
+/// countersunk through hole, meshed in one band or in more.
+#[test]
+fn a_countersink_running_through_the_plate_is_recognised() {
+    let head = Some(HoleHead::Countersink { d: 10.0, angle: 90.0, bottom: false });
+    for bands in [1, 2, 4] {
+        let mesh = cone_through(10.0, 4.0, 3.0, bands, 0.0, 0.0, false);
+        let (plate, _) = found(&mesh);
+        assert_eq!(plate.holes.len(), 1, "{bands} bands");
+        assert_eq!((plate.holes[0].d, plate.holes[0].head), (4.0, head), "{bands} bands");
+        assert!((plate.volume() - mesh.volume()).abs() / mesh.volume() < 1e-2, "{bands} bands: {} vs {}", plate.volume(), mesh.volume());
+    }
+    // The mouth on the bottom face: a countersink drilled up from there.
+    let (plate, _) = found(&cone_through(10.0, 4.0, 3.0, 1, 0.0, 0.0, true));
+    assert_eq!(plate.holes[0].head, Some(HoleHead::Countersink { d: 10.0, angle: 90.0, bottom: true }));
+}
+
+/// A cone through the plate whose rings are turned a quarter turn apart cuts inside the cone,
+/// and a wall that tapers in a curve, no straight cone (its middle ring 0.2 mm off the cone):
+/// both stay unrecognised — the latter as a tapered hole.
+#[test]
+fn a_turned_or_curved_through_taper_is_refused() {
+    reason(&cone_through(10.0, 4.0, 3.0, 1, PI / 2.0, 0.0, false));
+    let why = reason(&cone_through(10.0, 4.0, 3.0, 2, 0.0, 0.2, false));
+    assert!(why.contains("tapered"), "{why}");
+}
+
 /// A rim whose exporter pushed one corner half a millimetre off the circle (the tolerance is
 /// 0.0008 mm): the direct fit fails, the fixed-seed RANSAC fit reads the other eleven facets
 /// as the round hole (roadmap 6.2).

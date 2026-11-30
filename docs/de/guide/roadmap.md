@@ -23,12 +23,12 @@ weiteren Kurvenarten und größeren Dateien.
 3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): die Quote über den
    Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
-   und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, fünf vollständig und
-   zwei teilweise erkannt, **unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
+   und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
+   ein Teil teilweise erkannt, **unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
    Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Verrundungen oder Fasen an nur einigen Kanten
-   einer Box, durchgehende Kegelsenkungen, Bohrungen in Stapeln — bei Druckteilen vermutlich
+   einer Box, Bohrungen in Stapeln — bei Druckteilen vermutlich
    häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
@@ -310,15 +310,16 @@ weiteren Kurvenarten und größeren Dateien.
       (CC0 / CC BY, wie in `plugin/revmesh/tests/printables/`), die Erkennungsquote pro Fehlerart
       im CI verfolgt, sodass die offenen Punkte danach geordnet sind, wie oft jede Lücke
       vorkommt
-   4. (teilweise erledigt, **unveröffentlicht**: Konturen, bei denen nur einige Ecken verrundet
-      sind, werden erkannt, mit einem Radius pro Ecke (`0` für eine scharfe Ecke) und einem
-      Verrundungs-Feature pro Radiusgruppe ohne Null — `outline_shape` in `plate/outline.rs`,
-      `radius_groups` in `recognize/to_design.rs`; Verrundungen oder Fasen an nur einigen Kanten
-      einer Box, Kegelsenkungen durch die ganze Platte, Bohrungen in Stapeln und kombinierten
-      Teilen bleiben) die häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur
-      einigen Kanten, verrundete Oberkanten, Kegelsenkungen durch die ganze Platte, Bohrungen
-      in Stapeln und kombinierten Teilen (siehe
-      [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet))
+   4. (teilweise erledigt, **unveröffentlicht**: zwei der Lücken werden jetzt erkannt — Konturen,
+      bei denen nur einige Ecken verrundet sind (ein Radius pro Ecke, `0` für eine scharfe, ein
+      Verrundungs-Feature pro Radiusgruppe ohne Null; `outline_shape` in `plate/outline.rs`,
+      `radius_groups` in `recognize/to_design.rs`) und Kegelsenkungen, deren Kegel sich durch die
+      ganze Platte zieht (eine durchgehende Senkbohrung; `stepped_hole` in `plate/prism.rs`
+      akzeptiert den geraden Kegel bis zur Gegenseite); Verrundungen oder Fasen an nur einigen
+      Kanten einer Box sowie Bohrungen in Stapeln und kombinierten Teilen bleiben, siehe
+      [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die häufigen Lücken bei
+      Druckteilen: Verrundungen oder Fasen an nur einigen Kanten, verrundete Oberkanten,
+      Kegelsenkungen durch die ganze Platte, Bohrungen in Stapeln und kombinierten Teilen
    5. schräge Teile (seit 6.1 erkannt, als Netz behalten): eine Import-Option, die sie an den
       Achsen ausgerichtet als parametrisches Teil schreibt, oder Konstruktionsebenen, sobald die
       angepinnte SolidCraft-Version sie bietet

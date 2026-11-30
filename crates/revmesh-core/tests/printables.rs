@@ -132,23 +132,22 @@ fn angle_bracket_matches_the_authors_scad() {
     );
 }
 
-/// Gwilherm Kerherve's mending plate (CC0): countersinks that taper through the whole 3 mm
-/// plate. The recognisers do not know them yet, so the plate is recognised with the four
-/// openings plugged and each is cut from the mesh's own facets (partial recognition, roadmap 8.2).
+/// Gwilherm Kerherve's mending plate (CC0): four countersinks whose cones run right through the
+/// whole 3 mm plate, recognised as countersunk through holes (roadmap 8.4).
 #[test]
-fn mending_plate_is_recognised_with_its_countersinks_cut_from_the_mesh() {
+fn mending_plate_is_recognised_with_its_countersinks_through() {
     let (summary, features, params, items) = imported("mending-plate");
-    assert_eq!(summary, "A 90 x 16 x 3 mm plate");
-    assert_eq!(&features[..3], ["Sketch1", "Extrude1", "Move1"]);
-    for n in 1..=4 {
-        for suffix in ["Mesh", "Solid", ""] {
-            assert!(features.contains(&format!("Unrecognised{n}{suffix}")), "{features:?}");
-        }
-    }
+    assert_eq!(summary, "A 90 x 16 x 3 mm plate with 4 holes");
+    assert_eq!(features, ["Sketch1", "Extrude1", "Move1", "Hole1", "Hole2", "Hole3", "Hole4"]);
     for param in ["base_x 90 mm", "base_y 16 mm", "base_t 3 mm"] {
         assert!(params.iter().any(|p| p == param), "{param} in {params:?}");
     }
-    assert!(items.iter().any(|m| m.contains("tapered holes are not recognised yet") && m.contains("Unrecognised4")), "{items:?}");
+    for n in 1..=4 {
+        for param in [format!("hole_{n}_d 5.498 mm"), format!("hole_{n}_csk_d 8.49 mm"), format!("hole_{n}_csk_angle 53 deg")] {
+            assert!(params.contains(&param), "{param} in {params:?}");
+        }
+    }
+    assert!(!items.iter().any(|m| m.contains("tapered")), "{items:?}");
 }
 
 /// Mateusz Tokarz's flat mending plate 4 x 20 x 60 (CC BY 4.0): its top edges are rounded all
@@ -202,5 +201,5 @@ fn the_corpus_recognition_rate() {
             _ => full += 1,
         }
     }
-    assert_eq!((full, partial, mesh), (5, 2, 0), "update with the printables README when the corpus grows");
+    assert_eq!((full, partial, mesh), (6, 1, 0), "update with the printables README when the corpus grows");
 }

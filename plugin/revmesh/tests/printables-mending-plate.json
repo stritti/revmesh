@@ -2,8 +2,8 @@
   "entry": "stl",
   "file": "printables/mending-plate.stl",
   "expect": {
-    "reply": {"bodies": 1, "features": 15, "loss_report": {"summary": "A 90 x 16 x 3 mm plate"}},
-    "model": {"body_count": 1, "total": {"volume_mm3": 3852.726217}},
+    "reply": {"bodies": 1, "features": 7, "loss_report": {"summary": "A 90 x 16 x 3 mm plate with 4 holes"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3851.915040}},
     "tolerance": 1e-4
   }
 }
