@@ -235,6 +235,10 @@ cargo xtask skills --sync      # copies .agents/skills to the other agent skills
    SolidCraft's `eval` (feature errors, volume) and an STL re-export (surface deviation,
    Hausdorff), with mesh2cad's gate, as mesh2cad checks its scripts with CadQuery.
 
+Next up is item 8, **usable in practice**: design intent in the parameters (a centred hole
+stays centred when the part is resized), partial recognition instead of all-or-nothing, and the
+recognition rate measured on real files.
+
 The full roadmap — with the release each done item shipped in and the open points in priority
 order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:
 [docs/de/guide/roadmap.md](docs/de/guide/roadmap.md)).

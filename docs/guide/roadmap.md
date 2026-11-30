@@ -1,17 +1,39 @@
 # Roadmap
 
 Done items carry the release they shipped in (`vX.Y.Z`); work merged after the latest release
-(v0.4.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.5.0).
+(v0.5.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.6.0).
 Tags are read from the `chore: release` commits and `CHANGELOG.md` — never invented.
 
 ## Open points, prioritised
 
-1. **Curved sides that are no circular arcs or full ellipses** (splines, partial conics) in
+Reprioritised on 2026-11-30 from a product review of both plugins (item 8): what makes an
+imported part worth editing and how many real parts are recognised now comes before more curve
+kinds and larger files.
+
+1. **Design intent in the parameters** (roadmap 8.1): holes, bosses and cut-outs are placed in
+   absolute world coordinates, so changing `base_x` leaves a centred hole off-centre and corner
+   holes lose their edge distance — the biggest gap for editing an imported part.
+2. **Partial recognition instead of all-or-nothing** (roadmap 8.2): one unknown feature turns the
+   whole part into a mesh (the Printables mending plates); a parametric base with the rest
+   reported keeps most real parts editable.
+3. **Measure the recognition rate on real files** (roadmap 8.3): seven real Printables parts
+   today, five recognised; a larger corpus with the rate tracked in CI decides the order of the
+   recogniser work below on data instead of guesses.
+4. **Real-world feature gaps** (roadmap 8.4): rounds on only some edges, rounded top edges,
+   countersinks through the whole plate, holes in stacks — likely more common in printed parts
+   than splines; re-ordered once 8.3 has numbers.
+5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
+   mesh; an "align to axes" import option makes them editable at SolidCraft 0.52.
+6. **Curved sides that are no circular arcs or full ellipses** (splines, partial conics) in
    outlines and cut-outs: still mesh-only — see
    [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became parametric
-   (roadmap 5.2) and full ellipses did too (**unreleased**, roadmap 5.2); these are the rest of
+   (roadmap 5.2) and full ellipses did too (v0.5.0, roadmap 5.2); these are the rest of
    the curve gap in reworkable sketches (item 5).
-2. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
+7. **Converting bodies above 16,384 triangles** (roadmap 8.6): the convert command refuses them
+   because of `model.mesh`'s transfer budget; needs an upstream change in SolidCraft.
+8. **Discoverability and actionable reports** (roadmap 8.7): *File › Open* keeps SolidCraft's own
+   STL import, and a failed recognition says why but not what to try next.
+9. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    files up to 64 MiB now import and meshes up to 500k triangles are simplified losslessly before
    recognition; beyond that, index-based face storage in recognition would raise
@@ -83,13 +105,13 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       outlines (done in v0.4.0: a run all
       the way round one circle is read as two opposite corners with a semicircular arc side
       either way, the two arcs sharing one centre point and one `arc_1_d` driving the
-      `Diameter`) — D-shaped cut-outs and rounded-corner cut-outs (done, **unreleased**: a
+      `Diameter`) — D-shaped cut-outs and rounded-corner cut-outs (done in v0.5.0: a
       cut-out's loop is accepted with arc sides — a D-shape of two corners
       included, a full circle excluded — or with every corner rounded, cut sharp and then
       filleted on its vertical edges, `cutout_<n>_fillet_r` per radius group) — concave arc sides
-      (done, **unreleased**: a concave side sweeps clockwise round its circle, and the sketch's
+      (done in v0.5.0: a concave side sweeps clockwise round its circle, and the sketch's
       counter-clockwise `arc` runs from the side's far corner back to its near one, so that sweep
-      is the notch) — full ellipses (done, **unreleased**: a run all the way round one ellipse is
+      is the notch) — full ellipses (done in v0.5.0: a run all the way round one ellipse is
       fitted by its centroid and covariance eigenvectors, then Gauss-Newton on the algebraic
       residual, and read as one `EllipseSpec` with no corners — in `plate/geometry.rs::fit_ellipse`,
       recognised in `plate/outline.rs::outline_shape`, written as one `SketchCurve::Ellipse` with
@@ -203,7 +225,7 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       nothing is recognised (`revmesh.unrecognized`), the app's self-check fails
       (`revmesh.selfcheck`) or the mesh exceeds `MAX_RECOGNITION_TRIANGLES` (`revmesh.too_large`),
       and the loss report says which one happened) an import dialog without a mode choice
-   7. (done, **unreleased**: the second package `revmesh-convert` (`crates/revmesh-convert` +
+   7. (done in v0.5.0: the second package `revmesh-convert` (`crates/revmesh-convert` +
       `plugin/revmesh-convert`, world `command-plugin`), one `convert` command on the Model ribbon
       that takes the selected body (`x-solidcraft-selection`); it reads the body's mesh with
       `model.mesh` (the host's 16,384-triangle transfer budget), recognises it exactly like a file
@@ -216,6 +238,33 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
       and the design stays as it was, a body whose import feature also builds other bodies is
       refused, and a body that is not recognised stays a mesh with the report saying so —
       issue #70) converting a selected mesh body in the open design
+
+8. **Usable in practice** — from the product review of both plugins on 2026-11-30 (after the
+   clean-code reviews were closed): what decides whether an imported part can be edited and
+   designed on, rather than which shapes are recognised:
+   1. design intent in the parameters: a hole, boss or cut-out that sits on the part's centre,
+      on a symmetry line or at an even distance from an edge is written as an expression on the
+      base parameters (`hole_2_x` = `base_cx`, `hole_3_x` = `base_cx + base_x / 2 - 10`), so
+      changing the base keeps it where the designer meant it; today they are absolute world
+      coordinates (`hole_<n>_x/_y` in `recognize/to_design.rs`)
+   2. partial recognition: when the base part is recognised but one feature is not, keep the
+      parametric base and report what is missing instead of falling back to a mesh for the whole
+      part — the volume gate then has to account for the missing feature (a spike settles
+      whether the remainder can stay as a mesh body combined with the base)
+   3. a real-world corpus: about 50 functional parts (CC0 / CC BY, as in
+      `plugin/revmesh/tests/printables/`) with the recognition rate per kind of failure tracked
+      in CI, so the open points are ordered by how often each gap occurs
+   4. the common gaps in printed parts: rounds or chamfers on only some edges, rounded top
+      edges, countersinks running through the whole plate, holes in stacks and combined parts
+      (see [Not recognised yet](/guide/recognition#not-recognised-yet))
+   5. slanted parts (recognised since 6.1, kept a mesh): an import option that writes them
+      aligned to the axes as a parametric part, or construction planes once the SolidCraft pin
+      offers them
+   6. converting bodies above `model.mesh`'s 16,384-triangle transfer budget: chunked reads or a
+      larger budget, requested upstream
+   7. discoverability and actionable reports: the import reached from *File › Open* where
+      SolidCraft allows a plugin to take over a format, and a failed recognition naming what
+      blocked it and what to try (a different unit, the convert command, a simpler export)
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

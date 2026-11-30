@@ -1,18 +1,43 @@
 # Roadmap
 
 Erledigte Punkte tragen das Release, in dem sie erschienen sind (`vX.Y.Z`); Arbeit, die nach dem
-neuesten Release (v0.4.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren Tag,
-sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest man aus den
+neuesten Release (v0.5.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren Tag,
+sobald release-please das nächste Release (v0.6.0) schneidet. Die Tags liest man aus den
 `chore: release`-Commits und der `CHANGELOG.md` — nie erfinden.
 
 ## Offene Punkte, priorisiert
 
-1. **Gebogene Seiten, die keine Kreisbögen oder ganzen Ellipsen sind** (Splines, partielle
+Am 2026-11-30 nach einem Produkt-Review beider Plugins neu priorisiert (Punkt 8): Was ein
+importiertes Teil bearbeitbar macht und wie viele echte Teile heute erkannt werden, kommt vor
+weiteren Kurvenarten und größeren Dateien.
+
+1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): Bohrungen, Zapfen und Ausschnitte
+   stehen in absoluten Weltkoordinaten, deshalb sitzt eine mittige Bohrung nach einer Änderung von
+   `base_x` nicht mehr mittig und Eckbohrungen verlieren ihren Randabstand — die größte Lücke beim
+   Weiterkonstruieren eines importierten Teils.
+2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): ein einziges unbekanntes Merkmal macht
+   das ganze Teil zum Netz (die Printables-Verbindungsplatten); ein parametrischer Grundkörper mit
+   gemeldetem Rest hält die meisten echten Teile bearbeitbar.
+3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): heute sieben echte
+   Printables-Teile, fünf davon erkannt; ein größerer Korpus mit der Quote im CI ordnet die
+   Erkenner-Arbeit unten nach Daten statt nach Vermutungen.
+4. **Lücken bei echten Teilen** (Roadmap 8.4): Verrundungen an nur einigen Kanten, verrundete
+   Oberkanten, durchgehende Kegelsenkungen, Bohrungen in Stapeln — bei Druckteilen vermutlich
+   häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
+5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
+   als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.52
+   bearbeitbar.
+6. **Gebogene Seiten, die keine Kreisbögen oder ganzen Ellipsen sind** (Splines, partielle
    Kegelschnitte) in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
    [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet). Kreisbogen-Seiten sind
-   parametrisch geworden (Roadmap 5.2) und ganze Ellipsen ebenso (**unveröffentlicht**, Roadmap
+   parametrisch geworden (Roadmap 5.2) und ganze Ellipsen ebenso (v0.5.0, Roadmap
    5.2); das ist der Rest der Kurvenlücke bei nacharbeitbaren Skizzen (Punkt 5).
-2. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
+7. **Bodies über 16.384 Dreiecken konvertieren** (Roadmap 8.6): der Convert-Befehl lehnt sie
+   wegen des Transfer-Budgets von `model.mesh` ab; braucht eine Änderung in SolidCraft.
+8. **Auffindbarkeit und hilfreiche Berichte** (Roadmap 8.7): *Datei › Öffnen* nutzt weiter
+   SolidCrafts eigenen STL-Import, und eine fehlgeschlagene Erkennung sagt warum, aber nicht,
+   was man als Nächstes versuchen kann.
+9. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
    Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
    verlustfrei vereinfacht; darüber hinaus würde indexbasierte Flächen-Speicherung in der Erkennung
@@ -88,14 +113,14 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       Konturen (erledigt in v0.4.0: ein Lauf einmal ganz um einen Kreis herum wird als zwei
       gegenüberliegende Ecken mit je einer Halbkreis-Bogen-Seite gelesen, wobei die beiden Bögen
       einen Mittelpunkt teilen und ein `arc_1_d` den `Diameter` treibt) — D-förmige Ausschnitte
-      und Ausschnitte mit verrundeten Ecken (erledigt, **unveröffentlicht**: ein Ausschnitt-Ring wird
+      und Ausschnitte mit verrundeten Ecken (erledigt in v0.5.0: ein Ausschnitt-Ring wird
       mit Bogen-Seiten angenommen — eine D-Form aus zwei Ecken eingeschlossen, ein voller Kreis
       ausgeschlossen — oder mit lauter verrundeten Ecken, scharf geschnitten und dann an seinen
       vertikalen Kanten verrundet, `cutout_<n>_fillet_r` pro Radiusgruppe) — konkave Bogen-Seiten
-      (erledigt, **unveröffentlicht**: eine konkave Seite läuft im Uhrzeigersinn um ihren Kreis,
+      (erledigt in v0.5.0: eine konkave Seite läuft im Uhrzeigersinn um ihren Kreis,
       und der gegen den Uhrzeigersinn laufende `arc` der Skizze läuft von der fernen Ecke der
-      Seite zurück zu ihrer nahen, sodass dieser Bogen die Kerbe ist) — ganze Ellipsen (erledigt,
-      **unveröffentlicht**: ein Lauf ganz um eine Ellipse wird über Schwerpunkt und
+      Seite zurück zu ihrer nahen, sodass dieser Bogen die Kerbe ist) — ganze Ellipsen (erledigt in
+      v0.5.0: ein Lauf ganz um eine Ellipse wird über Schwerpunkt und
       Kovarianz-Eigenvektoren initialisiert und dann per Gauss-Newton am algebraischen Rest
       eingepasst und als ein `EllipseSpec` ohne Ecken gelesen — in
       `plate/geometry.rs::fit_ellipse`, erkannt in `plate/outline.rs::outline_shape`, geschrieben
@@ -213,7 +238,7 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       fehlschlägt (`revmesh.selfcheck`) oder das Netz `MAX_RECOGNITION_TRIANGLES` überschreitet
       (`revmesh.too_large`), und der Verlustbericht sagt, welcher Fall eingetreten ist) einen
       Import-Dialog ohne Moduswahl
-   7. (erledigt, **unveröffentlicht**: das zweite Paket `revmesh-convert` (`crates/revmesh-convert` +
+   7. (erledigt in v0.5.0: das zweite Paket `revmesh-convert` (`crates/revmesh-convert` +
       `plugin/revmesh-convert`, World `command-plugin`), ein `convert`-Befehl in der Ribbon-Gruppe
       Model, der den ausgewählten Body nimmt (`x-solidcraft-selection`); er liest das Netz des
       Bodys mit `model.mesh` (das 16.384-Dreiecke-Transferbudget des Hosts), erkennt es genau wie
@@ -227,6 +252,35 @@ sobald release-please das nächste Release (v0.5.0) schneidet. Die Tags liest ma
       dessen Import-Feature auch andere Bodies baut, wird abgelehnt, und ein nicht erkannter Body
       bleibt ein Netz mit entsprechendem Bericht —
       Issue #70) einen ausgewählten Mesh-Body in der offenen Konstruktion konvertieren
+
+8. **Praxistauglich** — aus dem Produkt-Review beider Plugins am 2026-11-30 (nachdem die
+   Clean-Code-Reviews abgeschlossen waren): was darüber entscheidet, ob man ein importiertes Teil
+   bearbeiten und daran weiterkonstruieren kann, statt welche Formen erkannt werden:
+   1. Konstruktionsabsicht in den Parametern: eine Bohrung, ein Zapfen oder ein Ausschnitt, der
+      auf der Mitte des Teils, auf einer Symmetrielinie oder in gleichem Abstand zu einer Kante
+      sitzt, wird als Ausdruck auf den Grundparametern geschrieben (`hole_2_x` = `base_cx`,
+      `hole_3_x` = `base_cx + base_x / 2 - 10`), sodass er bei einer Änderung des Grundkörpers
+      bleibt, wo der Konstrukteur ihn wollte; heute sind es absolute Weltkoordinaten
+      (`hole_<n>_x/_y` in `recognize/to_design.rs`)
+   2. Teilerkennung: wird der Grundkörper erkannt, ein Merkmal aber nicht, bleibt der
+      parametrische Grundkörper und der Bericht nennt, was fehlt, statt das ganze Teil als Netz
+      zu importieren — das Volumen-Gate muss dann das fehlende Merkmal berücksichtigen (ein
+      Spike klärt, ob der Rest als Netz-Body zusammen mit dem Grundkörper bleiben kann)
+   3. ein Korpus echter Teile: etwa 50 funktionale Teile (CC0 / CC BY, wie in
+      `plugin/revmesh/tests/printables/`), die Erkennungsquote pro Fehlerart im CI verfolgt,
+      sodass die offenen Punkte danach geordnet sind, wie oft jede Lücke vorkommt
+   4. die häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
+      verrundete Oberkanten, Kegelsenkungen durch die ganze Platte, Bohrungen in Stapeln und
+      kombinierten Teilen (siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet))
+   5. schräge Teile (seit 6.1 erkannt, als Netz behalten): eine Import-Option, die sie an den
+      Achsen ausgerichtet als parametrisches Teil schreibt, oder Konstruktionsebenen, sobald die
+      angepinnte SolidCraft-Version sie bietet
+   6. Bodies über dem Transfer-Budget von `model.mesh` (16.384 Dreiecke) konvertieren:
+      stückweises Lesen oder ein größeres Budget, bei SolidCraft angefragt
+   7. Auffindbarkeit und hilfreiche Berichte: der Import über *Datei › Öffnen*, sobald SolidCraft
+      einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
+      blockiert hat und was man versuchen kann (andere Einheit, der Convert-Befehl, ein
+      einfacherer Export)
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt
