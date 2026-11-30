@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::axis::Axis;
 use super::spec::{
     ArcSide, BossChamfer, BossSpec, CutoutSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec,
-    SideBossSpec, SlotSpec, Wall,
+    SideBossSpec, SlotSpec, SplineSide, Wall,
 };
 
 use crate::design::{
@@ -223,7 +223,10 @@ impl ProfileSpec {
             }
         }
         let arcs = self.arc_sides();
+        let splines = self.spline_sides();
         let has_arcs = arcs.iter().any(Option::is_some);
+        let has_splines = splines.iter().any(Option::is_some);
+        let has_curved = has_arcs || has_splines;
         let sketch_geom = if let Some(e) = self.ellipse {
             // The whole outline is one ellipse: one `Ellipse` curve, dimensioned by the
             // semi-axes and the major axis's angle (see `ellipse_sketch`). The angle is mod π
@@ -232,12 +235,14 @@ impl ProfileSpec {
             let dims = ellipse_params(&mut b, "ellipse", e.a, e.b, angle);
             ellipse_sketch(e.centre, e.a, e.b, angle, &dims)
         } else {
-            let (dim, arc_equals) = if has_arcs { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
-            let outline_lens = side_len_params(&mut b, "outline", &self.corners, arcs, &dim);
-            let outline_angle = if has_arcs { None } else { side_angle_param(&mut b, "outline", &self.corners) };
-            if has_arcs {
+            let (dim, arc_equals) =
+                if has_curved { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
+            let outline_lens = side_len_params(&mut b, "outline", &self.corners, arcs, splines, &dim);
+            let outline_angle = if has_curved { None } else { side_angle_param(&mut b, "outline", &self.corners) };
+            if has_curved {
                 let arc_params = arc_side_params(&mut b, "arc", arcs, &dim);
-                polygon_sketch_arcs(&self.corners, arcs, &outline_lens, &arc_params, &arc_equals)
+                let spline_params = spline_side_params(&mut b, "spline", splines);
+                polygon_sketch_arcs(&self.corners, arcs, splines, &outline_lens, &arc_params, &spline_params, &arc_equals)
             } else {
                 polygon_sketch_dimensioned(&self.corners, &outline_lens, outline_angle.as_ref())
             }
@@ -365,7 +370,7 @@ pub(crate) fn dimensioned_polygon_params(
     corners: &[[f64; 2]],
 ) -> (Vec<Option<String>>, Option<PolygonAngle>) {
     let dim = polygon_dim(corners);
-    let lens = side_len_params(b, prefix, corners, &vec![None; corners.len()], &dim);
+    let lens = side_len_params(b, prefix, corners, &vec![None; corners.len()], &vec![None; corners.len()], &dim);
     let angle = side_angle_param(b, prefix, corners);
     (lens, angle)
 }
@@ -476,8 +481,9 @@ fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> (Vec<bool>
 
 /// One user parameter `<prefix>_<i>_len` per driving straight side of `corners` and a model
 /// parameter driving its `Length` constraint in the sketch, so the polygon re-dimensions in
-/// SolidCraft side by side, like the rectangle's `base_x`/`base_y`. `arcs` marks the arc sides
-/// (they drive their `Diameter` instead, see [`arc_side_params`]); `dim` says which straight
+/// SolidCraft side by side, like the rectangle's `base_x`/`base_y`. `arcs` and `splines` mark the
+/// curved sides (they drive their `Diameter` or their fit points instead, see
+/// [`arc_side_params`]/[`spline_side_params`]); `dim` says which straight
 /// sides drive — [`polygon_dim`], adjusted for the arc ties in [`ProfileSpec::to_design_on`].
 /// Returns the model parameters' names, `None` for a side that does not drive.
 pub(crate) fn side_len_params(
@@ -485,12 +491,13 @@ pub(crate) fn side_len_params(
     prefix: &str,
     corners: &[[f64; 2]],
     arcs: &[Option<ArcSide>],
+    splines: &[Option<SplineSide>],
     dim: &[bool],
 ) -> Vec<Option<String>> {
     let n = corners.len();
     (0..n)
         .map(|i| {
-            if !dim[i] || arcs.get(i).is_some_and(Option::is_some) {
+            if !dim[i] || arcs.get(i).is_some_and(Option::is_some) || splines.get(i).is_some_and(Option::is_some) {
                 return None;
             }
             let (a, c) = (corners[i], corners[(i + 1) % n]);
@@ -500,6 +507,31 @@ pub(crate) fn side_len_params(
             let model = b.next_model_param_name();
             b.param(Param::model(&model, &user));
             Some(model)
+        })
+        .collect()
+}
+
+/// The parameters of a spline side: one user parameter pair `<prefix>_<i>_<k>_x` and
+/// `<prefix>_<i>_<k>_y` per interior fit point `k` (the outline's prefix is `spline`, a cut-out's
+/// `cutout_<n>_spline`), each placing the sketch point the `spline` curve passes through (see
+/// [`polygon_sketch_arcs`]). Returns the parameter names per side, `None` for a side that is no
+/// spline.
+fn spline_side_params(b: &mut DesignBuilder, prefix: &str, splines: &[Option<SplineSide>]) -> Vec<Option<Vec<(String, String)>>> {
+    splines
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let spline = s.as_ref()?;
+            let interior = &spline.pts[1..spline.pts.len().saturating_sub(1)];
+            let mut params = Vec::with_capacity(interior.len());
+            for (k, p) in interior.iter().enumerate() {
+                let user_x = format!("{prefix}_{}_{}_x", i + 1, k + 1);
+                let user_y = format!("{prefix}_{}_{}_y", i + 1, k + 1);
+                b.param(Param::user(&user_x, snap_mm(p[0])));
+                b.param(Param::user(&user_y, snap_mm(p[1])));
+                params.push((user_x, user_y));
+            }
+            Some(params)
         })
         .collect()
 }
@@ -598,13 +630,15 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
     if cutouts.is_empty() {
         return;
     }
-    if !cutouts.iter().any(|c| c.has_arcs() || c.has_rounds() || c.ellipse.is_some()) {
+    if !cutouts.iter().any(|c| c.has_arcs() || c.has_splines() || c.has_rounds() || c.ellipse.is_some()) {
         let sketched: Vec<Vec<[f64; 2]>> =
             cutouts.iter().map(|c| c.corners.iter().map(|p| axis.sketch_point(at, *p).map(snap_mm)).collect()).collect();
         let lens: Vec<Vec<Option<String>>> = sketched
             .iter()
             .enumerate()
-            .map(|(k, poly)| side_len_params(b, &format!("cutout_{}", k + 1), poly, &vec![None; poly.len()], &polygon_dim(poly)))
+            .map(|(k, poly)| {
+                side_len_params(b, &format!("cutout_{}", k + 1), poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(poly))
+            })
             .collect();
         let angles: Vec<Option<PolygonAngle>> =
             sketched.iter().enumerate().map(|(k, poly)| side_angle_param(b, &format!("cutout_{}", k + 1), poly)).collect();
@@ -635,18 +669,24 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
             let angle = (end[1] - centre[1]).atan2(end[0] - centre[0]).rem_euclid(std::f64::consts::PI);
             let dims = ellipse_params(b, &format!("{p}_ellipse"), e.a, e.b, angle);
             ellipse_sketch(centre, e.a, e.b, angle, &dims)
-        } else if c.has_arcs() {
+        } else if c.has_arcs() || c.has_splines() {
             let arcs: Vec<Option<ArcSide>> = c
                 .arc_sides()
                 .iter()
                 .map(|a| a.map(|a| ArcSide { centre: axis.sketch_point(at, a.centre).map(snap_mm), r: a.r, cw: a.cw }))
                 .collect();
+            let splines: Vec<Option<SplineSide>> = c
+                .spline_sides()
+                .iter()
+                .map(|s| s.as_ref().map(|s| SplineSide { pts: s.pts.iter().map(|q| axis.sketch_point(at, *q).map(snap_mm)).collect() }))
+                .collect();
             let (dim, arc_equals) = arc_polygon_dim(&poly, &arcs);
-            let lens = side_len_params(b, &p, &poly, &arcs, &dim);
+            let lens = side_len_params(b, &p, &poly, &arcs, &splines, &dim);
             let arc_params = arc_side_params(b, &format!("{p}_arc"), &arcs, &dim);
-            polygon_sketch_arcs(&poly, &arcs, &lens, &arc_params, &arc_equals)
+            let spline_params = spline_side_params(b, &format!("{p}_spline"), &splines);
+            polygon_sketch_arcs(&poly, &arcs, &splines, &lens, &arc_params, &spline_params, &arc_equals)
         } else {
-            let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &polygon_dim(&poly));
+            let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(&poly));
             let angle = side_angle_param(b, &p, &poly);
             polygon_sketch_dimensioned(&poly, &lens, angle.as_ref())
         };
@@ -922,7 +962,7 @@ fn block_features(
         let p = format!("pocket_{n}");
         b.param(Param::user(format!("{p}_depth"), s.depth));
         let poly: Vec<[f64; 2]> = s.corners.iter().map(|c| axis.sketch_point(at, *c).map(snap_mm)).collect();
-        let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &polygon_dim(&poly));
+        let lens = side_len_params(b, &p, &poly, &vec![None; poly.len()], &vec![None; poly.len()], &polygon_dim(&poly));
         let angle = side_angle_param(b, &p, &poly);
         let sketch = b.feature(
             format!("Pocket{n}Sketch"),

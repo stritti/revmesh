@@ -32,7 +32,7 @@ pub use axis::{Axis, Frame};
 pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion};
 pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
-    ProfileSpec, SideBossSpec, SlotSpec, Wall,
+    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall,
 };
 pub use stack::{Band, Chamfer, StackSpec};
 
@@ -87,7 +87,13 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
                 let cutouts: Vec<CutoutSpec> = extrusion.map_or_else(Vec::new, |e| {
                     e.cutouts
                         .iter()
-                        .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+                        .map(|c| CutoutSpec {
+                            corners: c.clone(),
+                            arcs: Vec::new(),
+                            splines: Vec::new(),
+                            fillet_rs: Vec::new(),
+                            ellipse: None,
+                        })
                         .collect()
                 });
                 // The cut's design-wide number travels with it, so the report's `cut <n>` matches
@@ -121,7 +127,7 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
                 let cutouts: Vec<CutoutSpec> = band
                     .cutouts
                     .iter()
-                    .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+                    .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
                     .collect();
                 // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
                 let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();

@@ -35,7 +35,7 @@ to features (sketch dimensions) and are driven by an expression.
 
 | `type` | Key fields | Notes |
 |---|---|---|
-| `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Point 0 is the fixed origin. Curves are `line`, `arc` and `ellipse`; constraints include `length`, `diameter`, `radius`, `angle` and the rest. Curves and constraints refer to points and curves by **index**. A `length`/`diameter`/`radius` constraint names its model parameter in `param`. |
+| `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Point 0 is the fixed origin. Curves are `line`, `arc`, `ellipse` and `spline`; constraints include `length`, `diameter`, `radius`, `angle` and the rest. Curves and constraints refer to points and curves by **index**. A `length`/`diameter`/`radius` constraint names its model parameter in `param`. |
 | `extrude` | `sketch` (feature id), `profiles: {"type":"all"}`, `extent: {distance, convention:"total_distance", direction:"positive"}`, `operation: "new_body"` | `body_names` lists the body it creates. A cut through everything both ways from its sketch: `extent: {distance: "0", convention: "total_distance", direction: "symmetric", through_all: true}`, `operation: "cut"`. |
 | `hole` | `position` (numbers), `at` (three expressions), `direction`, `diameter`, `depth` (a blind hole's, from the face; through all without it), `hole: {"type":"simple"}`, `{"type":"counterbore", cb_diameter, cb_depth}` or `{"type":"countersink", cs_diameter, cs_angle}` | `at` follows parameters; `position` is the pick SolidCraft starts from. A hole whose counterbore or countersink is on the bottom face starts there with `direction: [0, 0, 1]`. A headed hole opening on a step's level (a pocket floor facing up) is drilled from that level: `at`'s axis expression is the level's face `<top> - pocket_<n>_depth`, and a rounded rim there is filleted on the pocket's start edge (`F<Pocket<n>>:start\|F<hole>:bore:side:0`), written after that pocket. `cs_angle` is the cone's full angle; a parameter in degrees drives it. |
 | `fillet` | `edge_names`, `edges` (one point per edge), `radius` | See below. |
@@ -161,7 +161,9 @@ edges: `Cutout<n>Fillet<g>` after the `Cutout<n>` cut, one per radius group, nam
 side's far corner back to its near one (the sketch's arcs are counter-clockwise, so that sweep
 is the notch); a cut-out that is one full ellipse is drawn as one `ellipse` curve (see Ellipse
 sketches below), dimensioned by `cutout_<n>_ellipse_a`/`_b`/`_angle`; a curve that is no circular
-arc or full ellipse stays a mesh.
+arc or full ellipse is a `spline` curve (`{"type": "spline", "pts": [...]}`, the fit points as
+sketch point indices) through its fitted points, each interior fit point a fixed sketch point
+placed by `cutout_<n>_spline_<i>_<k>_x`/`_y`.
 
 ## Bosses
 
@@ -330,7 +332,10 @@ opposite an arc side that is tangent to both its neighbours in a four-sided loop
 side on a rectangle): the tangents make its length the arc's diameter, so it is derived. A
 concave arc side (a notch) sweeps clockwise from its corner to the next, and its `arc` curve is
 emitted with the two endpoints swapped, so the counter-clockwise sweep from `a` to `b` is the
-notch. The
+notch. A spline side (a curve that is no circular arc or full ellipse) is one `spline` curve
+(`{"type": "spline", "pts": [...]}`) through its fitted points: the side's two corners, which the
+sketch already has as points, and each interior fit point a fixed sketch point placed by
+`spline_<i>_<k>_x`/`_y`, so the curve re-dimensions like the sides do. The
 L-bracket of `plugin/revmesh/tests/l-bracket.stl` imports
 in `solidcraft-cli 0.52.0` to 6,118.29 mm³ as computed; setting `outline_fillet_r = 4`,
 `hole_1_d = 8`, `hole_2_x = 50` and `base_z = 8` rebuilt every feature without errors to

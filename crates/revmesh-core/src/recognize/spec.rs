@@ -334,6 +334,7 @@ impl PlateSpec {
             // extrusion's); recognize() tries Z first and never converts it to a profile.
             // Side bosses only attach in the Z frame, so they are always empty here.
             arcs: Vec::new(),
+            splines: Vec::new(),
 
             ellipse: None,
         }
@@ -423,6 +424,31 @@ impl ArcSide {
     }
 }
 
+/// A spline side of an outline or a cut-out: the side from corner `i` to corner `i + 1`
+/// (wrapping round) is the natural cubic spline through the fit points `pts` — the side's two
+/// corners first and last, the curved run's corners in between as fitted — written as one
+/// `spline` sketch curve through the same points (roadmap 5.2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SplineSide {
+    /// The fit points, from corner `i` to corner `i + 1`, both endpoints included.
+    pub pts: Vec<[f64; 2]>,
+}
+
+impl SplineSide {
+    /// The side as a dense polyline, for the wall checks, the area and the deviation report.
+    #[must_use]
+    pub fn polyline(&self) -> Vec<[f64; 2]> {
+        crate::plate::spline_polyline(&self.pts, crate::plate::SPAN_SAMPLES)
+    }
+
+    /// The side's smallest radius of curvature, which bounds a chord's sagitta like a circle's
+    /// radius does.
+    #[must_use]
+    pub fn min_radius(&self) -> f64 {
+        crate::plate::polyline_min_radius(&self.polyline())
+    }
+}
+
 /// A full ellipse: an outline or a cut-out loop that is one ellipse all the way round, written as
 /// one `Ellipse` sketch curve. `a` and `b` are the semi-axes (`a >= b`), `angle` the major axis's
 /// direction from the sketch's X axis in radians.
@@ -476,9 +502,9 @@ impl EllipseSpec {
     }
 }
 
-/// An opening through the plate: a polygon of straight sides, or of straight and arc sides, or
-/// with every corner rounded, its corners counter-clockwise from the lowest, the leftmost of
-/// those.
+/// An opening through the plate: a polygon of straight sides, or of straight and arc or spline
+/// sides, or with every corner rounded, its corners counter-clockwise from the lowest, the
+/// leftmost of those.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CutoutSpec {
     /// The corners as if every side were straight.
@@ -486,10 +512,15 @@ pub struct CutoutSpec {
     /// `arcs[i]` is the arc side from corner `i` to corner `i + 1` when that side is curved,
     /// `None` when it is a straight line. Empty when every side is straight.
     pub arcs: Vec<Option<ArcSide>>,
+    /// `splines[i]` is the spline side from corner `i` to corner `i + 1` when that side is a
+    /// curve that is no circular arc, `None` when it is straight or an arc. Empty when no side
+    /// is a spline. A side is an arc or a spline, never both.
+    pub splines: Vec<Option<SplineSide>>,
     /// One radius per corner, parallel to `corners`, when every corner is rounded; empty when
-    /// the corners are sharp. Arc sides and rounded corners do not mix in one cut-out.
+    /// the corners are sharp. Arc or spline sides and rounded corners do not mix in one cut-out.
     pub fillet_rs: Vec<f64>,
-    /// The whole loop is one ellipse, when `Some`; then `corners` and `arcs` are empty.
+    /// The whole loop is one ellipse, when `Some`; then `corners`, `arcs` and `splines` are
+    /// empty.
     pub ellipse: Option<EllipseSpec>,
 }
 
@@ -501,10 +532,23 @@ impl CutoutSpec {
         if self.arcs.len() == self.corners.len() { &self.arcs } else { &[] }
     }
 
+    /// The spline sides, parallel to `corners` (`splines[i]` from corner `i` to corner `i + 1`);
+    /// an empty slice when no side is a spline.
+    #[must_use]
+    pub fn spline_sides(&self) -> &[Option<SplineSide>] {
+        if self.splines.len() == self.corners.len() { &self.splines } else { &[] }
+    }
+
     /// Whether any side is an arc side.
     #[must_use]
     pub fn has_arcs(&self) -> bool {
         self.arc_sides().iter().any(Option::is_some)
+    }
+
+    /// Whether any side is a spline side.
+    #[must_use]
+    pub fn has_splines(&self) -> bool {
+        self.spline_sides().iter().any(Option::is_some)
     }
 
     /// Whether every corner is rounded.
@@ -513,8 +557,8 @@ impl CutoutSpec {
         self.fillet_rs.len() == self.corners.len() && self.fillet_rs.iter().any(|&r| r > 0.0)
     }
 
-    /// The area the opening takes out of a face: the polygon with its arc sides, less what the
-    /// rounded corners keep (an inside corner gains it back).
+    /// The area the opening takes out of a face: the polygon with its arc and spline sides,
+    /// less what the rounded corners keep (an inside corner gains it back).
     #[must_use]
     #[allow(clippy::many_single_char_names)] // n and the corners a, c, b, as in the geometry
     pub fn area(&self) -> f64 {
@@ -522,7 +566,7 @@ impl CutoutSpec {
             return e.area();
         }
         let n = self.corners.len();
-        let mut area = polygon_area_arcs(&self.corners, self.arc_sides()).abs();
+        let mut area = polygon_area_sides(&self.corners, self.arc_sides(), self.spline_sides()).abs();
         for (i, &r) in self.fillet_rs.iter().enumerate() {
             if r > 0.0 {
                 let (a, c, b) = (self.corners[(i + n - 1) % n], self.corners[i], self.corners[(i + 1) % n]);
@@ -542,7 +586,12 @@ pub struct ProfileSpec {
     /// `arcs[i]` is the arc side from corner `i` to corner `i + 1` when that side is curved,
     /// `None` when it is a straight line. Empty when every side is straight.
     pub arcs: Vec<Option<ArcSide>>,
-    /// The whole outline is one ellipse, when `Some`; then `corners` and `arcs` are empty.
+    /// `splines[i]` is the spline side from corner `i` to corner `i + 1` when that side is a
+    /// curve that is no circular arc, `None` when it is straight or an arc. Empty when no side
+    /// is a spline. A side is an arc or a spline, never both.
+    pub splines: Vec<Option<SplineSide>>,
+    /// The whole outline is one ellipse, when `Some`; then `corners`, `arcs` and `splines` are
+    /// empty.
     pub ellipse: Option<EllipseSpec>,
     /// Thickness along Z.
     pub z: f64,
@@ -572,6 +621,13 @@ impl ProfileSpec {
     #[must_use]
     pub fn arc_sides(&self) -> &[Option<ArcSide>] {
         if self.arcs.len() == self.corners.len() { &self.arcs } else { &[] }
+    }
+
+    /// The spline sides, parallel to `corners` (`splines[i]` from corner `i` to corner `i + 1`);
+    /// an empty slice when no side is a spline.
+    #[must_use]
+    pub fn spline_sides(&self) -> &[Option<SplineSide>] {
+        if self.splines.len() == self.corners.len() { &self.splines } else { &[] }
     }
 
     /// Whether the outline is a full circle: every side an arc about one and the same centre
@@ -638,7 +694,7 @@ impl ProfileSpec {
             take(*c);
         }
         // An arc side's circle extrema that lie within its sweep from one corner to the next
-        // (either way round) bound the outline too.
+        // (either way round) bound the outline too, and a spline side's curve does.
         for (i, arc) in self.arc_sides().iter().enumerate() {
             let Some(arc) = arc else { continue };
             let (a, b) = (self.corners[i], self.corners[(i + 1) % n]);
@@ -652,6 +708,11 @@ impl ProfileSpec {
                 }
             }
         }
+        for spline in self.spline_sides().iter().flatten() {
+            for p in spline.polyline() {
+                take(p);
+            }
+        }
         [max[0] - min[0], max[1] - min[1]]
     }
 
@@ -660,7 +721,8 @@ impl ProfileSpec {
     #[allow(clippy::many_single_char_names)] // n and the corners a, c, b, as in the geometry
     pub fn volume(&self) -> f64 {
         let n = self.corners.len();
-        let mut area = if let Some(e) = &self.ellipse { e.area() } else { polygon_area_arcs(&self.corners, self.arc_sides()) };
+        let mut area =
+            if let Some(e) = &self.ellipse { e.area() } else { polygon_area_sides(&self.corners, self.arc_sides(), self.spline_sides()) };
         for i in 0..n {
             let r = self.outline_fillet_rs.get(i).copied().unwrap_or(0.0);
             if r > 0.0 {
@@ -684,15 +746,19 @@ fn polygon_area(corners: &[[f64; 2]]) -> f64 {
 }
 
 /// The signed area a closed polygon of `corners` (counter-clockwise: positive) with arc sides
-/// `arcs` encloses: the chord polygon's plus each arc side's circular segment between chord and
-/// arc, signed by the sweep — added for a convex side, subtracted for a concave one.
-fn polygon_area_arcs(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> f64 {
+/// `arcs` and spline sides `splines` encloses: the chord polygon's plus each curved side's
+/// segment between chord and curve, signed by the sweep — added for a convex side, subtracted
+/// for a concave one.
+fn polygon_area_sides(corners: &[[f64; 2]], arcs: &[Option<ArcSide>], splines: &[Option<SplineSide>]) -> f64 {
     let n = corners.len();
     let mut area = crate::geom2d::signed_area(corners);
     for (i, arc) in arcs.iter().enumerate() {
         let Some(arc) = arc else { continue };
         let theta = arc.sweep(corners[i], corners[(i + 1) % n]);
         area += 0.5 * arc.r * arc.r * (theta - theta.sin());
+    }
+    for spline in splines.iter().flatten() {
+        area += crate::plate::polyline_side_area(&spline.polyline());
     }
     area
 }

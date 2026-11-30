@@ -153,7 +153,8 @@ angle is written as single holes. A chamfered
 corner is simply one more straight side, so it comes over exactly. The rebuilt part must match
 the mesh's volume within 1%, otherwise the mesh is kept. The import report notes how much the
 volume changed because round facets became true circles. Not recognised yet (kept as a mesh, with the
-reason): curved sides that are not circular arcs or full ellipses (splines, partial conics), rounded corners mixed with arc sides, only some corners rounded,
+reason): a whole closed curve that is no circle or ellipse in one run, curved sides too rough
+for one spline within the tolerance, rounded corners mixed with arc sides, only some corners rounded,
 blind or slanted slots, corners rounded almost all the way along their sides,
 steps along X or Y, pockets with curved sides, bosses with a draft, a round or a hole, other shapes on the top face,
 shaped bosses or pads on a side wall, a counterbore, countersink or
