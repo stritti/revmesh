@@ -111,7 +111,7 @@ pub(crate) fn spline_polyline_tol(pts: &[P2], tol: f64) -> Vec<P2> {
     for w in pts.windows(2) {
         per_span = per_span.max((distance(w[0], w[1]) / h).ceil() as usize);
     }
-    per_span = per_span.min((8_192 / spans).max(8));
+    per_span = per_span.min((4096 / spans).max(8));
     spline_polyline(pts, per_span)
 }
 
