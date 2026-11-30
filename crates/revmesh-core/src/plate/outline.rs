@@ -2,24 +2,42 @@
 //! roundings take.
 
 use super::geometry::{distance, fit_circle, fit_ellipse, line_distance};
+use super::spline::fit_spline;
 use super::{
     CARRY_LEN_SHARE, CARRY_TURN_SHARE, COLLINEAR_SIN, CURVE_LEN_SPREAD, GENTLE_LEN_SPREAD, MAX_CURVE_TURN, MAX_FACET_TURN, P2,
     PARALLEL_DENOM, SHORT_POLYGONAL_RUN,
 };
 use crate::reason::Reason;
-use crate::recognize::{ArcSide, EllipseSpec};
+use crate::recognize::{ArcSide, EllipseSpec, SplineSide};
 use std::f64::consts::PI;
 
 /// An outline read as sides: the corners as if they were sharp, one radius per corner (empty
-/// when every corner is sharp), the arc each side is (`None` for a straight side), and the
+/// when every corner is sharp), the arc each side is (`None` for a straight or spline side),
+/// the spline each non-circular curved side is (`None` for a straight or arc side), and the
 /// ellipse when the whole loop is one.
-pub(super) type OutlineShape = (Vec<P2>, Vec<f64>, Vec<Option<ArcSide>>, Option<EllipseSpec>);
+pub(super) struct OutlineShape {
+    /// The corners as if every side were straight.
+    pub corners: Vec<P2>,
+    /// One radius per corner, parallel to `corners`; empty when every corner is sharp.
+    pub radii: Vec<f64>,
+    /// `arcs[i]` is the arc side from corner `i` to corner `i + 1` when that side is a circular
+    /// arc, `None` otherwise.
+    pub arcs: Vec<Option<ArcSide>>,
+    /// `splines[i]` is the spline side from corner `i` to corner `i + 1` when that side is a
+    /// curve that is no circular arc, `None` otherwise.
+    pub splines: Vec<Option<SplineSide>>,
+    /// The ellipse when the whole loop is one; then `corners`, `arcs` and `splines` are empty.
+    pub ellipse: Option<EllipseSpec>,
+}
 
 /// A rounded corner: its first and last facet corner and its radius.
 type RoundedCorner = (usize, usize, f64);
 
 /// A curved side: from corner, to corner, centre, radius, and whether it sweeps clockwise.
 type CurvedSide = (usize, usize, P2, f64, bool);
+
+/// A spline side: from corner, to corner, and the fitted spline.
+type SplineRun = (usize, usize, SplineSide);
 
 /// Reads `outline` (counter-clockwise) as a polygon of sides whose corners are all sharp or all
 /// rounded (each with its own radius), where any side may instead be a circular arc (a curved
@@ -45,20 +63,20 @@ pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Re
     for &(first, last, _) in &arcs {
         on_arc[first..=last].iter_mut().for_each(|c| *c = true);
     }
-    let arc_sides = match ring.curved_sides(&on_arc)? {
-        CurvedSides::Sides(sides) => sides,
+    let (arc_sides, spline_sides) = match ring.curved_sides(&on_arc)? {
+        CurvedSides::Sides { arcs, splines } => (arcs, splines),
         CurvedSides::Whole(shape) => return Ok(shape),
     };
-    if !arcs.is_empty() && !arc_sides.is_empty() {
+    if !arcs.is_empty() && (!arc_sides.is_empty() || !spline_sides.is_empty()) {
         return Err(Reason::new("reason.outline.rounded_and_arcs"));
     }
-    ring.corners(&arcs, &arc_sides)
+    ring.corners(&arcs, &arc_sides, &spline_sides)
 }
 
 /// What the curved-side scan found: the curved sides of a polygon, or a whole outline that is one
 /// circle or one ellipse.
 enum CurvedSides {
-    Sides(Vec<CurvedSide>),
+    Sides { arcs: Vec<CurvedSide>, splines: Vec<SplineRun> },
     Whole(OutlineShape),
 }
 
@@ -212,7 +230,9 @@ impl Ring {
     /// rounded corner (`on_arc`), the corners at each facet's ends turning a little the same way —
     /// whose corners lie on one circle: an arc side from the run's first corner to its last. A run
     /// all the way round one circle is a round outline (read as two corners and two semicircle arc
-    /// sides); a gentle run on no circle is a non-circular curve and is refused.
+    /// sides); a run all the way round one ellipse is an elliptical outline. Any other long
+    /// gentle run on no circle is a curve that is no circular arc (a spline, a partial conic): a
+    /// spline is fitted through as few of its corners as keep them all within the tolerance.
     fn curved_sides(&self, on_arc: &[bool]) -> Result<CurvedSides, Reason> {
         let n = self.n;
         // Length only decides whether a run carries on: a curve's first facet may follow a much
@@ -231,6 +251,7 @@ impl Ring {
                 || (self.len(to) <= GENTLE_LEN_SPREAD * self.len(from) && self.len(from) <= GENTLE_LEN_SPREAD * self.len(to))
         };
         let mut arc_sides: Vec<CurvedSide> = Vec::new();
+        let mut spline_sides: Vec<SplineRun> = Vec::new();
         let mut scanned = 0;
         let mut j = 0;
         while scanned < n {
@@ -276,7 +297,26 @@ impl Ring {
                     if steps == n
                         && let Some(e) = fit_ellipse(&(first..first + steps).map(|k| self.at(k)).collect::<Vec<P2>>(), self.tol)
                     {
-                        return Ok(CurvedSides::Whole((Vec::new(), Vec::new(), Vec::new(), Some(e))));
+                        return Ok(CurvedSides::Whole(OutlineShape {
+                            corners: Vec::new(),
+                            radii: Vec::new(),
+                            arcs: Vec::new(),
+                            splines: Vec::new(),
+                            ellipse: Some(e),
+                        }));
+                    }
+                    // Any other longer run is a curve that is no circular arc: a spline is fitted
+                    // through as few of its corners as keep every one within the tolerance (a
+                    // partial conic is such a curve, too); the wall checks keep the run's facets
+                    // on it. A run too long to fit stays refused.
+                    if steps < n {
+                        let run: Vec<P2> = (first..=first + steps).map(|k| self.at(k)).collect();
+                        if let Some(pts) = fit_spline(&run, self.tol) {
+                            spline_sides.push((first % n, (first + steps) % n, SplineSide { pts }));
+                            j = (first + steps) % n;
+                            scanned += steps;
+                            continue;
+                        }
                     }
                     return Err(Reason::new("reason.outline.curved_side"));
                 };
@@ -300,7 +340,7 @@ impl Ring {
             j = (first + steps) % n;
             scanned += steps;
         }
-        Ok(CurvedSides::Sides(arc_sides))
+        Ok(CurvedSides::Sides { arcs: arc_sides, splines: spline_sides })
     }
 
     /// Fits one circle to the gentle run of corners `lo..=hi`. Adjoining straight sides pass the
@@ -354,16 +394,26 @@ impl Ring {
             std::mem::swap(&mut a, &mut b);
         }
         let arc = ArcSide { centre, r, cw: false };
-        (vec![self.at(a), self.at(b)], Vec::new(), vec![Some(arc), Some(arc)], None)
+        OutlineShape {
+            corners: vec![self.at(a), self.at(b)],
+            radii: Vec::new(),
+            arcs: vec![Some(arc), Some(arc)],
+            splines: Vec::new(),
+            ellipse: None,
+        }
     }
 
-    /// The polygon's corners from the rounded corners `arcs` and the curved sides `arc_sides`. A
-    /// corner strictly inside an arc side's run is not a corner; a rounded corner becomes the point
-    /// where its two sides meet; sharp corners stay.
-    fn corners(&self, arcs: &[RoundedCorner], arc_sides: &[CurvedSide]) -> Result<OutlineShape, Reason> {
+    /// The polygon's corners from the rounded corners `arcs` and the curved sides `arc_sides`
+    /// and `spline_sides`. A corner strictly inside a curved side's run is not a corner; a
+    /// rounded corner becomes the point where its two sides meet; sharp corners stay.
+    fn corners(&self, arcs: &[RoundedCorner], arc_sides: &[CurvedSide], spline_sides: &[SplineRun]) -> Result<OutlineShape, Reason> {
         let (v, n) = (&self.v, self.n);
-        let inside_arc_side = |k: usize| {
+        let inside_curve = |k: usize| {
             arc_sides.iter().any(|&(f, t, _, _, _)| {
+                let span = (t + n - f) % n;
+                let d = (k + n - f) % n;
+                span > 1 && d > 0 && d < span
+            }) || spline_sides.iter().any(|&(f, t, _)| {
                 let span = (t + n - f) % n;
                 let d = (k + n - f) % n;
                 span > 1 && d > 0 && d < span
@@ -374,7 +424,7 @@ impl Ring {
         let mut corner_r = Vec::new();
         let mut k = 0;
         while k < n {
-            if inside_arc_side(k) {
+            if inside_curve(k) {
                 k += 1;
                 continue;
             }
@@ -402,13 +452,15 @@ impl Ring {
         // the exact fit. Only the output parameters snap, in `recognition`.
         let arc_of = |src: usize| arc_sides.iter().find(|(f, _, _, _, _)| *f == src).map(|&(_, _, c, r, cw)| ArcSide { centre: c, r, cw });
         let side_arcs: Vec<Option<ArcSide>> = corner_src.iter().map(|&src| arc_of(src)).collect();
+        let spline_of = |src: usize| spline_sides.iter().find(|(f, _, _)| *f == src).map(|(_, _, s)| s.clone());
+        let side_splines: Vec<Option<SplineSide>> = corner_src.iter().map(|&src| spline_of(src)).collect();
         if arcs.is_empty() {
-            return Ok((corners, Vec::new(), side_arcs, None));
+            return Ok(OutlineShape { corners, radii: Vec::new(), arcs: side_arcs, splines: side_splines, ellipse: None });
         }
         if arcs.len() != corners.len() {
             return Err(Reason::new("reason.outline.mixed_corners"));
         }
-        Ok((corners, corner_r, side_arcs, None))
+        Ok(OutlineShape { corners, radii: corner_r, arcs: side_arcs, splines: side_splines, ellipse: None })
     }
 }
 

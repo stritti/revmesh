@@ -578,6 +578,7 @@ mod tests {
             outline_pockets: Vec::new(),
             cutouts: vec![],
             arcs: Vec::new(),
+            splines: Vec::new(),
             outline_fillet_rs: Vec::new(),
 
             ellipse: None,
@@ -891,6 +892,7 @@ mod tests {
             bosses: vec![],
             slots: vec![],
             arcs: Vec::new(),
+            splines: Vec::new(),
             outline_fillet_rs: Vec::new(),
 
             ellipse: None,

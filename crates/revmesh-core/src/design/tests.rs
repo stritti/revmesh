@@ -1,5 +1,9 @@
-use super::{DesignBuilder, Extent, FORMAT, FeatureKind, MeshData, Operation, Plane, Profiles, fmt_number, rectangle_sketch};
+use super::{
+    DesignBuilder, Extent, FORMAT, FeatureKind, MeshData, Operation, Plane, Profiles, fmt_number, polygon_sketch_arcs, rectangle_sketch,
+};
+use crate::design::sketch::{Constraint, SketchCurve};
 use crate::mesh::Mesh;
+use crate::recognize::{ArcSide, SplineSide};
 
 #[test]
 fn numbers_drop_trailing_zero() {
@@ -36,4 +40,37 @@ fn builder_numbers_features_and_reserves_bodies() {
     assert_eq!(json["features"][1]["type"], "extrude");
     assert_eq!(json["features"][1]["profiles"]["type"], "all");
     assert!(json["features"][0].get("body_names").is_none());
+}
+
+/// A spline side neighbouring an arc side gets no `Tangent` constraint from the arc's chord
+/// test: the spline's endpoint chord may touch the arc's circle, but that is not tangency of the
+/// curves (review finding on #150). A genuinely straight tangent side still gets one.
+#[test]
+fn a_spline_neighbour_gets_no_false_tangent_to_an_arc() {
+    let corners: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [5.0, 5.0]];
+    let arc = ArcSide { centre: [10.0, 5.0], r: 5.0, cw: false };
+    let spline = SplineSide { pts: vec![[0.0, 0.0], [5.0, -2.0], [10.0, 0.0]] };
+    let tangents_of = |sketch: &super::sketch::Sketch| -> Vec<(usize, usize)> {
+        sketch
+            .constraints
+            .iter()
+            .filter_map(|c| match c {
+                Constraint::Tangent { a, b, .. } => Some((*a, *b)),
+                _ => None,
+            })
+            .collect()
+    };
+    // Side 0 a spline, side 1 the arc: the spline's chord [0,0]-[10,0] touches the arc's circle,
+    // but no Tangent may involve the spline's curve (index 0).
+    let arcs = vec![None, Some(arc), None];
+    let splines = vec![Some(spline.clone()), None, None];
+    let sketch = polygon_sketch_arcs(&corners, &arcs, &splines, &[None, None, None], &[None, None, None], &[None, None, None], &[]);
+    assert!(matches!(sketch.curves[0], SketchCurve::Spline { .. }), "side 0 is the spline");
+    let tangents = tangents_of(&sketch);
+    assert!(tangents.iter().all(|&(a, b)| a != 0 && b != 0), "no tangent on the spline: {tangents:?}");
+    // Control: the same side as a straight line is truly tangent and does get the constraint.
+    let sketch =
+        polygon_sketch_arcs(&corners, &arcs, &[None, None, None], &[None, None, None], &[None, None, None], &[None, None, None], &[]);
+    let tangents = tangents_of(&sketch);
+    assert!(tangents.iter().any(|&(a, b)| a == 0 || b == 0), "the straight side is tangent: {tangents:?}");
 }

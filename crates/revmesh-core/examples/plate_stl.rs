@@ -117,6 +117,7 @@ fn bracket() -> ProfileSpec {
         slots: vec![],
         outline_fillet_rs: vec![2.0; 6],
         arcs: Vec::new(),
+        splines: Vec::new(),
 
         ellipse: None,
     }
@@ -165,6 +166,7 @@ fn inside_hole() -> ProfileSpec {
         outline_fillet_rs: vec![5.0; 6],
         outline_pockets: Vec::new(),
         arcs: Vec::new(),
+        splines: Vec::new(),
         ..bracket()
     }
 }
@@ -188,6 +190,7 @@ fn stadium() -> ProfileSpec {
             None,
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -209,11 +212,13 @@ fn cutout_arc() -> ProfileSpec {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [26.0, 10.0], [26.0, 26.0], [10.0, 26.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [18.0, 26.0], r: 8.0, cw: false }), None],
+            splines: Vec::new(),
             fillet_rs: Vec::new(),
 
             ellipse: None,
         }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -226,6 +231,7 @@ fn ellipse() -> ProfileSpec {
     ProfileSpec {
         corners: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         ellipse: Some(EllipseSpec { centre: [40.0, 25.0], a: 40.0, b: 25.0, angle: 20.0_f64.to_radians() }),
         z: 6.0,
         holes: vec![],
@@ -245,6 +251,7 @@ fn ellipse_cutout() -> ProfileSpec {
     ProfileSpec {
         corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
         arcs: Vec::new(),
+        splines: Vec::new(),
         ellipse: None,
         z: 6.0,
         holes: vec![],
@@ -256,6 +263,7 @@ fn ellipse_cutout() -> ProfileSpec {
         cutouts: vec![CutoutSpec {
             corners: vec![],
             arcs: Vec::new(),
+            splines: Vec::new(),
             fillet_rs: Vec::new(),
             ellipse: Some(EllipseSpec { centre: [35.0, 20.0], a: 12.0, b: 6.0, angle: 0.0 }),
         }],

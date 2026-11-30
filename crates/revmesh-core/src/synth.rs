@@ -7,7 +7,7 @@
 use std::f64::consts::PI;
 
 use crate::mesh::{Mesh, Triangle, Vec3};
-use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, Wall};
+use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, PlateSpec, ProfileSpec, SideBossSpec, SplineSide, Wall};
 
 use crate::geom2d::P2;
 
@@ -144,10 +144,11 @@ fn plate_with_side_bosses(spec: &PlateSpec, openings: &[Vec<P2>], segments: usiz
 #[must_use]
 pub fn profile(spec: &ProfileSpec, segments: usize, offset: Vec3) -> Mesh {
     let arcs = spec.arc_sides();
+    let splines = spec.spline_sides();
     let outline = if let Some(e) = &spec.ellipse {
         faceted_ellipse(e, segments * 4)
-    } else if arcs.iter().any(Option::is_some) {
-        faceted_polygon(&spec.corners, arcs, segments)
+    } else if arcs.iter().any(Option::is_some) || splines.iter().any(Option::is_some) {
+        faceted_polygon(&spec.corners, arcs, splines, segments)
     } else {
         rounded(&spec.corners, &spec.outline_fillet_rs, segments)
     };
@@ -166,7 +167,7 @@ fn openings(holes: &[HoleSpec], cutouts: &[CutoutSpec], segments: usize) -> Vec<
         } else if c.has_rounds() {
             rounded(&c.corners, &c.fillet_rs, segments)
         } else {
-            faceted_polygon(&c.corners, c.arc_sides(), segments)
+            faceted_polygon(&c.corners, c.arc_sides(), c.spline_sides(), segments)
         }
     }));
     rings
@@ -181,16 +182,18 @@ pub fn faceted_ellipse(e: &EllipseSpec, segments: usize) -> Vec<P2> {
 }
 
 /// The closed polygon through `corners` (counter-clockwise) with each arc side `arcs[i]` faceted
-/// into about `segments` facets per quarter circle, as a CAD exporter meshes it.
+/// into about `segments` facets per quarter circle and each spline side `splines[i]` into about
+/// `segments` facets, as a CAD exporter meshes them.
 #[must_use]
-pub fn faceted_polygon(corners: &[P2], arcs: &[Option<ArcSide>], segments: usize) -> Vec<P2> {
-    expand_arcs(corners, arcs, segments)
+pub fn faceted_polygon(corners: &[P2], arcs: &[Option<ArcSide>], splines: &[Option<SplineSide>], segments: usize) -> Vec<P2> {
+    expand_sides(corners, arcs, splines, segments)
 }
 
 /// The outline's corners with each arc side faceted into about `segments` facets per quarter
-/// circle, as a CAD exporter meshes it. A concave side (`cw`) is faceted clockwise.
+/// circle and each spline side into about `segments` facets, as a CAD exporter meshes them. A
+/// concave side (`cw`) is faceted clockwise.
 #[allow(clippy::cast_sign_loss)] // theta's absolute value is in (0, 2 pi], so the quarter count is at least 1
-fn expand_arcs(corners: &[P2], arcs: &[Option<ArcSide>], segments: usize) -> Vec<P2> {
+fn expand_sides(corners: &[P2], arcs: &[Option<ArcSide>], splines: &[Option<SplineSide>], segments: usize) -> Vec<P2> {
     let n = corners.len();
     let mut out = Vec::new();
     for i in 0..n {
@@ -206,9 +209,20 @@ fn expand_arcs(corners: &[P2], arcs: &[Option<ArcSide>], segments: usize) -> Vec
                 let t = aa + theta * k as f64 / steps as f64;
                 out.push([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
             }
+        } else if let Some(spline) = splines.get(i).and_then(Clone::clone) {
+            out.extend(expand_spline(&spline.pts, segments));
         }
     }
     out
+}
+
+/// The spline through `pts` faceted into about `segments` facets in all, as a CAD exporter
+/// meshes it: the sampled curve's interior points, the corners come from the caller.
+fn expand_spline(pts: &[P2], segments: usize) -> Vec<P2> {
+    let spans = pts.len().saturating_sub(1);
+    let per_span = (segments / spans).max(1);
+    let poly = crate::plate::spline_polyline(pts, per_span);
+    poly[1..poly.len().saturating_sub(1)].to_vec()
 }
 
 /// A straight prism of height `z` over the counter-clockwise `outline` with counter-clockwise

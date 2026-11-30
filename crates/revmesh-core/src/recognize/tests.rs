@@ -10,7 +10,7 @@ use crate::synth;
 
 /// A straight-sided cut-out from its corners (counter-clockwise).
 fn cutout(corners: &[[f64; 2]]) -> CutoutSpec {
-    CutoutSpec { corners: corners.to_vec(), arcs: Vec::new(), fillet_rs: Vec::new(), ellipse: None }
+    CutoutSpec { corners: corners.to_vec(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None }
 }
 
 /// A closed, outward-facing box from the origin to `(x, y, z)`, offset by `at`.
@@ -199,6 +199,7 @@ fn cut_outs_are_cut_after_the_fillet() {
         bosses: vec![],
         cutouts: vec![cutout(&[[15.8, 15.8], [16.2, 15.8], [16.0, 16.2]])],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![5.0; 6],
 
         ellipse: None,
@@ -225,6 +226,7 @@ fn outline_and_cutout_sides_are_dimensioned() {
         bosses: vec![],
         cutouts: vec![cutout(&[[10.0, 10.0], [20.0, 10.0], [15.0, 20.0]])],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -331,6 +333,7 @@ fn orthogonal_outline_skips_the_dependent_sides() {
         bosses: vec![],
         cutouts: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -381,6 +384,7 @@ fn slanted_side_below_the_x_axis_keeps_its_direction() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None; 3],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -438,6 +442,7 @@ fn right_triangle_releases_a_leg_length_for_the_angle() {
         bosses: vec![],
         cutouts: vec![cutout(&[[10.0, 10.0], [30.0, 10.0], [30.0, 20.0]])],
         arcs: vec![None; 3],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -490,6 +495,7 @@ fn thin_triangle_keeps_slanted_length_precision() {
         bosses: vec![],
         cutouts: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -508,6 +514,7 @@ fn thin_triangle_keeps_slanted_length_precision() {
 fn outline_pockets_get_their_own_sketch_and_cut() {
     let spec = ProfileSpec {
         arcs: vec![],
+        splines: Vec::new(),
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 6.0,
         holes: vec![],
@@ -565,6 +572,7 @@ fn outline_arc_sides_become_sketch_arcs() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -637,6 +645,7 @@ fn stadium_straight_sides_do_not_drive_beside_arc_sides() {
             None,
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -773,6 +782,7 @@ fn describes_profiles() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![2.0; 6],
 
         ellipse: None,
@@ -801,6 +811,7 @@ fn profile_volume_counts_inside_and_outside_corners() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![2.0; 6],
 
         ellipse: None,
@@ -825,6 +836,7 @@ fn profile_fillet_comes_before_the_holes() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![5.0; 6],
 
         ellipse: None,
@@ -943,6 +955,7 @@ fn y_extruded_profile_uses_the_xz_plane() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![2.0; 6],
 
         ellipse: None,
@@ -1031,6 +1044,7 @@ fn mixed_corner_radii_write_one_fillet_per_radius_group() {
         bosses: vec![],
         cutouts: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![2.0, 2.0, 3.0, 4.0, 4.0, 5.0],
 
         ellipse: None,
@@ -1192,6 +1206,7 @@ fn y_extrusion_negates_the_second_profile_coordinate_in_expressions() {
         bosses: vec![],
         slots: vec![SlotSpec { x: 10.0, y: 8.0, len: 16.0, w: 5.0, angle: 30.0 }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1304,6 +1319,7 @@ fn arc_side_extrema_count_towards_the_reported_size() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1325,6 +1341,7 @@ fn arc_side_extrema_count_towards_the_reported_size() {
             None,
             Some(ArcSide { centre: [0.0, 20.0], r: 10.0, cw: false }),
         ],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1352,6 +1369,7 @@ fn chord_arc_junctions_get_no_tangent_constraint() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre: [0.0, 0.0], r, cw: false }), None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1382,6 +1400,7 @@ fn a_round_outline_becomes_two_arcs_about_one_centre() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![Some(ArcSide { centre, r, cw: false }), Some(ArcSide { centre, r, cw: false })],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1430,6 +1449,7 @@ fn concentric_arc_sides_keep_their_own_diameters() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, Some(ArcSide { centre, r: 5.0, cw: false }), None, Some(ArcSide { centre, r: 10.0, cw: false })],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1518,6 +1538,7 @@ fn a_counterbore_opening_on_a_step_level_is_drilled_from_the_level() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1565,6 +1586,7 @@ fn a_headed_hole_beside_a_step_edge_is_drilled_from_the_top_face() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1606,6 +1628,7 @@ fn a_rounded_rim_on_a_step_level_fillets_the_pockets_start_edge() {
         bosses: vec![],
         slots: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1646,11 +1669,13 @@ fn arc_sided_cut_out_gets_its_own_arc_sketch() {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [20.0, 30.0], r: 10.0, cw: false }), None],
+            splines: Vec::new(),
             fillet_rs: Vec::new(),
 
             ellipse: None,
         }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1729,12 +1754,14 @@ fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
             CutoutSpec {
                 corners: vec![[30.0, 10.0], [50.0, 10.0], [50.0, 30.0], [30.0, 30.0]],
                 arcs: vec![None, None, Some(ArcSide { centre: [40.0, 30.0], r: 10.0, cw: false }), None],
+                splines: Vec::new(),
                 fillet_rs: Vec::new(),
 
                 ellipse: None,
             },
         ],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1777,11 +1804,13 @@ fn a_d_shaped_cut_out_becomes_one_arc_and_a_chord() {
         cutouts: vec![CutoutSpec {
             corners: vec![[38.0, 25.0], [42.0, 25.0]],
             arcs: vec![None, Some(ArcSide { centre: [40.0, 25.0], r: 2.0, cw: false })],
+            splines: Vec::new(),
             fillet_rs: Vec::new(),
 
             ellipse: None,
         }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1825,6 +1854,7 @@ fn a_concave_arc_side_is_emitted_with_swapped_endpoints() {
         bosses: vec![],
         cutouts: vec![],
         arcs: vec![None, None, None, Some(ArcSide { centre: [45.0, 40.0], r: 5.0, cw: true }), None, None],
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1868,11 +1898,13 @@ fn a_concave_arc_side_in_a_cut_out_is_emitted_swapped() {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: vec![None, None, Some(ArcSide { centre: [20.0, 40.0], r: (200.0_f64).sqrt(), cw: true }), None],
+            splines: Vec::new(),
             fillet_rs: Vec::new(),
 
             ellipse: None,
         }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -1916,11 +1948,13 @@ fn a_rounded_corner_cut_out_is_cut_sharp_then_filleted() {
         cutouts: vec![CutoutSpec {
             corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
             arcs: Vec::new(),
+            splines: Vec::new(),
             fillet_rs: vec![3.0; 4],
 
             ellipse: None,
         }],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: Vec::new(),
 
         ellipse: None,
@@ -2105,6 +2139,7 @@ fn a_slanted_profile_is_recognised_in_its_own_frame() {
         bosses: vec![],
         cutouts: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         outline_fillet_rs: vec![],
 
         ellipse: None,
@@ -2151,6 +2186,7 @@ fn an_elliptical_outline_becomes_an_ellipse_curve() {
     let spec = ProfileSpec {
         corners: vec![],
         arcs: Vec::new(),
+        splines: Vec::new(),
         ellipse: Some(EllipseSpec { centre: [40.0, 25.0], a: 40.0, b: 25.0, angle: 30.0_f64.to_radians() }),
         z: 6.0,
         holes: vec![],
@@ -2223,6 +2259,7 @@ fn an_elliptical_cut_out_gets_its_own_sketch_and_cut() {
     let spec = ProfileSpec {
         corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
         arcs: Vec::new(),
+        splines: Vec::new(),
         ellipse: None,
         z: 6.0,
         holes: vec![],
@@ -2234,6 +2271,7 @@ fn an_elliptical_cut_out_gets_its_own_sketch_and_cut() {
         cutouts: vec![CutoutSpec {
             corners: vec![],
             arcs: Vec::new(),
+            splines: Vec::new(),
             fillet_rs: Vec::new(),
             ellipse: Some(EllipseSpec { centre: [35.0, 20.0], a: 12.0, b: 6.0, angle: 0.0 }),
         }],
