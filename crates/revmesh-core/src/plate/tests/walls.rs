@@ -1,7 +1,7 @@
 use crate::mesh::{Mesh, cross, sub};
 use crate::plate::P2;
 use crate::plate::geometry::distance;
-use crate::plate::walls::Walls;
+use crate::plate::walls::{Walls, resample};
 use crate::recognize::{ArcSide, Axis, HoleSpec, PlateSpec, Recognition, recognize};
 use crate::synth;
 
@@ -151,7 +151,7 @@ fn a_shifted_bottom_band_is_not_vertical() {
 #[test]
 fn diagonal_walls_fill_few_cells() {
     let diamond = [[50.0, 0.0], [100.0, 50.0], [50.0, 100.0], [0.0, 50.0]];
-    let walls = Walls::new(&diamond, &[], &[], &[], &[], None, &[], &[], &[], &[], 0, 100.0, 1e-3);
+    let walls = Walls::new(&diamond, &[], &[], &[], &[], &[], None, &[], &[], &[], &[], 0, 100.0, 1e-3);
     assert!(walls.cells.len() < 10_000, "{} cells", walls.cells.len());
     assert!(walls.holds([75.0, 25.0]) && walls.holds([25.0, 75.0]));
     assert!(!walls.holds([50.0, 50.0]) && !walls.holds([75.0, 26.0]));
@@ -164,13 +164,13 @@ fn diagonal_walls_fill_few_cells() {
 fn an_arc_sides_chord_is_no_wall() {
     let corners = [[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]];
     let arcs = [None, None, Some(ArcSide { centre: [30.0, 40.0], r: 30.0, cw: false }), None];
-    let walls = Walls::new(&corners, &[], &[], &[], &arcs, None, &[], &[], &[], &[], 0, 100.0, 1e-3);
+    let walls = Walls::new(&corners, &[], &[], &[], &arcs, &[], None, &[], &[], &[], &[], 0, 100.0, 1e-3);
     assert!(walls.holds([30.0, 70.0]), "on the arc");
     assert!(walls.holds([30.0, 0.0]), "on a straight side");
     assert!(!walls.holds([30.0, 40.0]), "the chord's middle (the circle's centre) lies inside");
     assert!(!walls.holds_chord(corners[2], corners[3]), "the arc side's chord");
     // The same side without an arc on it is a straight wall.
-    let walls = Walls::new(&corners, &[], &[], &[], &[None; 4], None, &[], &[], &[], &[], 0, 100.0, 1e-3);
+    let walls = Walls::new(&corners, &[], &[], &[], &[None; 4], &[], None, &[], &[], &[], &[], 0, 100.0, 1e-3);
     assert!(walls.holds([30.0, 40.0]) && walls.holds_chord(corners[2], corners[3]));
 }
 
@@ -214,4 +214,45 @@ fn a_facet_across_a_corner_is_no_wall() {
     assert!(mesh.volume() > 0.0);
     let why = reason(&mesh);
     assert!(why.contains("not vertical"), "{why}");
+}
+
+/// A shallow spline's tolerance-based polyline has few points over a long side; the wall grid's
+/// samples must be interpolated along its segments, so every cell near the curve gets a spline
+/// candidate and `holds` finds the spline mid-side (review finding on #150).
+#[test]
+fn spline_wall_grid_interpolates_shallow_curves() {
+    let spline = crate::recognize::SplineSide { pts: vec![[0.0, 0.0], [50.0, 0.02], [100.0, 0.0]] };
+    let poly = crate::plate::spline_polyline(&spline.pts, 8);
+    let cell = 100.0 / 256.0;
+    let samples = resample(&poly, 2.0 * cell);
+    assert!(samples.len() > poly.len(), "interpolated: {} samples from {} points", samples.len(), poly.len());
+    for w in samples.windows(2) {
+        let gap = distance(w[0], w[1]);
+        assert!(gap <= 2.0 * cell + 1e-9, "gap {gap} beyond the spacing");
+    }
+    // A Walls over a plate whose bottom side is that spline holds a point on the curve mid-side.
+    let corners: Vec<P2> = vec![[0.0, 0.0], [100.0, 0.0], [100.0, 10.0], [0.0, 10.0]];
+    let splines = vec![Some(spline), None, None, None];
+    let walls = Walls::new(&corners, &[], &[], &[], &[], &splines, None, &[], &[], &[], &[], 0, 100.0, 1e-3);
+    let dense = crate::plate::spline_polyline_tol(&splines[0].as_ref().expect("a spline").pts, 1e-3);
+    for p in [dense[dense.len() / 4], dense[dense.len() / 2], dense[3 * dense.len() / 4]] {
+        assert!(walls.holds(p), "the spline is indexed at {p:?}");
+    }
+}
+
+/// The carried remainder in `resample` is not double-counted: resampling a dense straight
+/// polyline at a spacing larger than the segments emits only points inside the input range
+/// (review finding on #150).
+#[test]
+fn resample_carry_is_not_double_counted() {
+    let dense: Vec<P2> = (0..=10).map(|i| [f64::from(i) / 10.0, 0.0]).collect();
+    let samples = resample(&dense, 1.0);
+    assert_eq!(samples.len(), 2, "just the endpoints: {samples:?}");
+    assert!(samples.iter().all(|p| (0.0..=1.0).contains(&p[0])), "no extrapolated points: {samples:?}");
+    // At a spacing within the polyline, samples stay inside and gap-bounded.
+    let samples = resample(&dense, 0.3);
+    assert!(samples.iter().all(|p| (0.0..=1.0).contains(&p[0])), "no extrapolated points: {samples:?}");
+    for w in samples.windows(2) {
+        assert!(distance(w[0], w[1]) <= 0.3 + 1e-9, "gap {}", distance(w[0], w[1]));
+    }
 }
