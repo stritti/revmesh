@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::design::{Design, DesignBuilder, FeatureKind, MeshData};
+use crate::design::{Design, DesignBuilder, FeatureKind, MeshData, Operation};
 use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
@@ -59,6 +59,11 @@ pub enum Units {
 pub struct ImportOptions {
     /// The file's units.
     pub units: Units,
+    /// Keep a part the recognisers refuse whole as a mesh, instead of recognising it with its
+    /// unknown openings cut from the mesh's own facets (partial recognition, roadmap 8.2). Not a
+    /// dialog option: the convert command sets it, as it replays the history feature by feature.
+    #[serde(skip)]
+    pub whole_only: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
     /// built for.
     #[serde(skip)]
@@ -203,14 +208,6 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
     let locale = options.locale;
     let found = recognize(mesh);
     let recognised = match &found {
-        Recognition::Plate { plate, offset } => Ok((plate.to_design_at("", *offset), plate.describe_in(locale), plate.volume())),
-        Recognition::Profile { profile, offset, axis } => {
-            Ok((profile.to_design_on("", *offset, *axis), profile.describe_in(locale), profile.volume()))
-        }
-        Recognition::Combined { spec, offset } => Ok((spec.to_design_at("", *offset), spec.describe_in(locale), spec.volume())),
-        Recognition::Stack { spec, offset, axis } => {
-            Ok((spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), spec.volume()))
-        }
         // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it
         // is — but SolidCraft's origin-plane sketches with translate-only moves cannot place it,
         // so the mesh is kept.
@@ -224,39 +221,119 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
             return result;
         }
         Recognition::Unrecognized { reason } => Err(reason.message(locale)),
+        recognised => Ok(recognised_design(recognised, locale)),
     };
     match recognised {
-        Ok((design, summary, volume)) => {
-            let mut report = LossReport::new(summary);
-            let change = volume / mesh.volume() - 1.0;
-            if change.abs() > SMOOTHING_NOTE {
-                report.push(LossItem::new(
-                    LossKind::Smoothed,
-                    body.clone(),
-                    locale,
-                    &[("change", &locale.decimal(&format!("{:+.2}", change * 100.0)))],
-                ));
-            }
-            // The per-face surface deviation between the mesh and the recognised faces,
-            // computed in the sandbox for every recognised kind (roadmap 5.4).
-            let deviations = crate::recognize::deviations(mesh, &found);
-            if !deviations.is_empty() {
-                let faces = deviations
-                    .iter()
-                    .map(|(label, d)| format!("{label}: {} mm", locale.decimal(&crate::design::fmt_number(*d))))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                report.push(LossItem::new(LossKind::Deviation, body, locale, &[("faces", &faces)]));
-            }
-            ImportResult { design, report }
-        }
+        Ok((design, summary, volume)) => recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale),
         Err(reason) => {
+            if !options.whole_only
+                && let Some(partial) = crate::partial::recognize_partially(mesh)
+                && let Some(result) = partial_result(mesh, partial, &reason, &body, locale)
+            {
+                return result;
+            }
             let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
             result.report.push(LossItem::new(LossKind::Unrecognized, body, locale, &[("reason", &reason)]));
             result
         }
     }
 }
+
+/// The design, summary and volume of a recognised part (not slanted, not unrecognised).
+fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f64) {
+    match found {
+        Recognition::Plate { plate, offset } => (plate.to_design_at("", *offset), plate.describe_in(locale), plate.volume()),
+        Recognition::Profile { profile, offset, axis } => {
+            (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), profile.volume())
+        }
+        Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), spec.volume()),
+        Recognition::Stack { spec, offset, axis } => {
+            (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), spec.volume())
+        }
+        Recognition::Slanted { .. } | Recognition::Unrecognized { .. } => unreachable!("the caller handles slanted and unrecognised parts"),
+    }
+}
+
+/// The import of a recognised part: its design and a report with the smoothing note (`change`,
+/// the design's volume against the source mesh's, as a fraction) and the per-face deviations of
+/// `found` from `mesh` (for a partly recognised part the plugged mesh it was found in).
+fn recognised_result(
+    mesh: &Mesh,
+    found: &Recognition,
+    design: Design,
+    summary: String,
+    change: f64,
+    body: &str,
+    locale: Locale,
+) -> ImportResult {
+    let mut report = LossReport::new(summary);
+    if change.abs() > SMOOTHING_NOTE {
+        report.push(LossItem::new(
+            LossKind::Smoothed,
+            body.to_owned(),
+            locale,
+            &[("change", &locale.decimal(&format!("{:+.2}", change * 100.0)))],
+        ));
+    }
+    // The per-face surface deviation between the mesh and the recognised faces,
+    // computed in the sandbox for every recognised kind (roadmap 5.4).
+    let deviations = crate::recognize::deviations(mesh, found);
+    if !deviations.is_empty() {
+        let faces = deviations
+            .iter()
+            .map(|(label, d)| format!("{label}: {} mm", locale.decimal(&crate::design::fmt_number(*d))))
+            .collect::<Vec<_>>()
+            .join(", ");
+        report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
+    }
+    ImportResult { design, report }
+}
+
+/// The import of a part recognised with its unknown openings plugged (roadmap 8.2): the plugged
+/// part's history, then per opening `Unrecognised<n>Mesh` (the plug as a mesh body),
+/// `Unrecognised<n>Solid` (turned into a solid) and `Unrecognised<n>` (cut from the part). `None`
+/// when the result misses the mesh's volume by more than [`crate::check::MAX_VOLUME_ERROR`].
+fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, body: &str, locale: Locale) -> Option<ImportResult> {
+    let (mut design, summary, volume) = recognised_design(&partial.recognition, locale);
+    let volume = volume - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
+    if !crate::check::volume_matches(volume, mesh.volume()) {
+        return None;
+    }
+    let target = design.features.iter().find_map(|f| f.body_names.first().cloned())?;
+    let mut names = Vec::new();
+    for (i, plug) in partial.plugs.into_iter().enumerate() {
+        let name = format!("Unrecognised{}", i + 1);
+        design.push_feature(
+            format!("{name}Mesh"),
+            vec![name.clone()],
+            FeatureKind::MeshImport { file: name.clone(), meshes: vec![MeshData::new(name.clone(), plug)] },
+        );
+        design.push_feature(
+            format!("{name}Solid"),
+            vec![],
+            FeatureKind::MeshConvert { body: name.clone(), tolerance: PLUG_TOLERANCE.into() },
+        );
+        design.push_feature(
+            name.clone(),
+            vec![],
+            FeatureKind::Combine { target: target.clone(), tools: vec![name.clone()], operation: Operation::Cut, keep_tools: false },
+        );
+        names.push(name);
+    }
+    let mut result = recognised_result(&partial.plugged, &partial.recognition, design, summary, volume / mesh.volume() - 1.0, body, locale);
+    let count = names.len();
+    result.report.push(LossItem::new(
+        LossKind::Partial,
+        body.to_owned(),
+        locale,
+        &[("count", &count), ("features", &names.join(", ")), ("reason", &reason)],
+    ));
+    Some(result)
+}
+
+/// How far `mesh_convert` may move an unrecognised opening's faces from its facets: SolidCraft's
+/// default, which rebuilds a run of facets along an arc as a cylinder.
+const PLUG_TOLERANCE: &str = "0.05 mm";
 
 fn mesh_import(mesh: Mesh, file_name: &str, body: &str, locale: Locale) -> ImportResult {
     let report = LossReport::new(locale.format("report.mesh.summary", &[("triangles", &mesh.triangles.len())]));
@@ -313,6 +390,14 @@ impl SelfCheck {
 #[must_use]
 pub fn design_has_mesh_body(design: &Design) -> bool {
     design.features.iter().any(|f| matches!(f.kind, FeatureKind::MeshImport { .. }))
+}
+
+/// Whether the design is only a mesh body — the import's fallback, with nothing recognised. A
+/// partly recognised design (roadmap 8.2) has a mesh body for each unrecognised opening too, but
+/// is a recognised design: it gets the sandbox self-check.
+#[must_use]
+pub fn design_is_mesh_body(design: &Design) -> bool {
+    design.features.iter().all(|f| matches!(f.kind, FeatureKind::MeshImport { .. }))
 }
 
 /// Chooses the import's result after the app's sandbox self-check (roadmap 7.1): a recognised

@@ -87,11 +87,13 @@ pub enum LossKind {
     Simplified,
     /// A newer revmesh release is out.
     UpdateAvailable,
+    /// Recognised with openings the recognisers do not know cut from the mesh's own facets.
+    Partial,
 }
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
@@ -101,6 +103,7 @@ impl LossKind {
         Self::TooLarge,
         Self::Simplified,
         Self::UpdateAvailable,
+        Self::Partial,
     ];
 
     /// The stable code SolidCraft sees (`revmesh.<kind>`).
@@ -116,14 +119,16 @@ impl LossKind {
             Self::TooLarge => "revmesh.too_large",
             Self::Simplified => "revmesh.simplified",
             Self::UpdateAvailable => "revmesh.update_available",
+            Self::Partial => "revmesh.partial",
         }
     }
 
-    /// How bad this kind of loss is: `Degraded` where the mesh is kept, else `Info`.
+    /// How bad this kind of loss is: `Degraded` where the mesh is kept (all of it, or the openings
+    /// of a partly recognised part), else `Info`.
     #[must_use]
     pub fn severity(self) -> Severity {
         match self {
-            Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge => Severity::Degraded,
+            Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial => Severity::Degraded,
             Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable => Severity::Info,
         }
     }
@@ -140,6 +145,7 @@ impl LossKind {
             Self::TooLarge => "report.too_large",
             Self::Simplified => "report.simplified",
             Self::UpdateAvailable => "report.update",
+            Self::Partial => "report.partial",
         }
     }
 }

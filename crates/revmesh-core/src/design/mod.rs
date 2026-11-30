@@ -44,6 +44,17 @@ pub struct Design {
 }
 
 impl Design {
+    /// Appends a feature to the finished design, as [`DesignBuilder::feature`] does, and returns
+    /// its id: partial recognition (roadmap 8.2) adds the mesh's unrecognised regions after the
+    /// recognised history.
+    pub fn push_feature(&mut self, name: impl Into<String>, body_names: Vec<String>, kind: FeatureKind) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.reserved_body_names.extend(body_names.iter().cloned());
+        self.features.push(Feature { id, name: name.into(), suppressed: false, body_names, kind });
+        id
+    }
+
     /// The design as the JSON SolidCraft opens.
     ///
     /// # Panics
@@ -255,6 +266,27 @@ pub enum FeatureKind {
         /// The translation along X, Y and Z.
         translate: [String; 3],
     },
+    /// A mesh body turned into a solid (SolidCraft's `mesh.convert`): planar facets merged, a run
+    /// of facets within `tolerance` of an arc rebuilt as a cylinder. Not parametric; partial
+    /// recognition (roadmap 8.2) turns the mesh's unrecognised regions into solids with it.
+    MeshConvert {
+        /// The mesh body, by name.
+        body: String,
+        /// How far the rebuilt faces may stray from the facets, as an expression.
+        tolerance: String,
+    },
+    /// A boolean of whole bodies (SolidCraft's `solid.combine`): the `tools` joined to, cut from
+    /// or intersected with the `target`, and used up unless `keep_tools`.
+    Combine {
+        /// The body the tools combine with.
+        target: String,
+        /// The tool bodies.
+        tools: Vec<String>,
+        /// What the tools do to the target.
+        operation: Operation,
+        /// Whether the tools stay as bodies.
+        keep_tools: bool,
+    },
     /// A constant-radius fillet.
     Fillet {
         /// Topological names of the edges, which keep the fillet on the right edges when
@@ -416,8 +448,13 @@ impl FeatureKind {
             | Self::Cylinder { operation, .. }
             | Self::Cone { operation, .. }
             | Self::Box { operation, .. } => *operation != Operation::NewBody,
-            Self::Hole { .. } | Self::Pattern { .. } => true,
-            Self::MeshImport { .. } | Self::Sketch { .. } | Self::Chamfer { .. } | Self::Move { .. } | Self::Fillet { .. } => false,
+            Self::Hole { .. } | Self::Pattern { .. } | Self::Combine { .. } => true,
+            Self::MeshImport { .. }
+            | Self::MeshConvert { .. }
+            | Self::Sketch { .. }
+            | Self::Chamfer { .. }
+            | Self::Move { .. }
+            | Self::Fillet { .. } => false,
         }
     }
 }

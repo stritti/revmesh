@@ -93,7 +93,7 @@ impl Guest for Importer {
         // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
         let import::OwnedImport { mut result, mesh: mesh_back } = import::import_mesh_owned(mesh, &file.name, &options);
-        if !import::design_has_mesh_body(&result.design) {
+        if !import::design_is_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();
             let check = result.design.write_json(&mut staged).ok().map_or(SelfCheck::Unavailable, |()| self_check(&staged));

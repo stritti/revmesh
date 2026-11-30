@@ -16,9 +16,10 @@ weiteren Kurvenarten und größeren Dateien.
    Ausschnitte weiterhin in absolute Weltkoordinaten, deshalb sitzt eine mittige Bohrung nach
    einer Änderung einer Seite nicht mehr mittig — die größte Lücke beim Weiterkonstruieren eines
    importierten Teils.
-2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): ein einziges unbekanntes Merkmal macht
-   das ganze Teil zum Netz (die Printables-Verbindungsplatten); ein parametrischer Grundkörper mit
-   gemeldetem Rest hält die meisten echten Teile bearbeitbar.
+2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): unbekannte durchgehende Durchbrüche
+   werden aus den Netzfacetten aus einem parametrischen Teil geschnitten (**unveröffentlicht**);
+   unbekannte Zapfen, Taschen und Kantenverrundungen (die flache Verbindungsplatte) machen das
+   ganze Teil weiterhin zum Netz.
 3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): heute sieben echte
    Printables-Teile, fünf davon erkannt; ein größerer Korpus mit der Quote im CI ordnet die
    Erkenner-Arbeit unten nach Daten statt nach Vermutungen.
@@ -281,7 +282,12 @@ weiteren Kurvenarten und größeren Dateien.
       `hole_3_x` = `base_cx + base_x / 2 - 10`), sodass er bei einer Änderung des Grundkörpers
       bleibt, wo der Konstrukteur ihn wollte; heute sind es absolute Weltkoordinaten
       (`hole_<n>_x/_y` in `recognize/to_design.rs`)
-   2. Teilerkennung: wird der Grundkörper erkannt, ein Merkmal aber nicht, bleibt der
+   2. (erster Schritt erledigt, **unveröffentlicht**: `partial.rs` verschließt die Durchbrüche
+      entlang Z, die kein Erkenner kennt, erkennt das verschlossene Teil und schneidet jeden
+      Durchbruch aus seinen eigenen Facetten wieder heraus — `mesh_import`, `mesh_convert`,
+      `combine` cut — exakt, innerhalb des Volumen-Gates, gemeldet als `revmesh.partial`; Zapfen,
+      Taschen und andere nicht durchgehende Bereiche, andere Achsen und der Convert-Befehl
+      fehlen noch) Teilerkennung: wird der Grundkörper erkannt, ein Merkmal aber nicht, bleibt der
       parametrische Grundkörper und der Bericht nennt, was fehlt, statt das ganze Teil als Netz
       zu importieren — das Volumen-Gate muss dann das fehlende Merkmal berücksichtigen (ein
       Spike klärt, ob der Rest als Netz-Body zusammen mit dem Grundkörper bleiben kann)
