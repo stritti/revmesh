@@ -116,7 +116,10 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
                     && last.cutouts.len() == cutouts.len()
                     && last.cutouts.iter().zip(&cutouts).all(|(a, b)| same_ring(a, b))
                     && last.holes.len() == holes.len()
-                    && last.holes.iter().zip(&holes).all(|(a, b)| same_hole(a, b, tol)) =>
+                    // The meshed rings must match too: two openings that fit the same circle
+                    // but are tessellated differently are different sections, and merging
+                    // them would discard one ring (its walls would then fail `on_stack`).
+                    && last.holes.iter().zip(&holes).all(|(a, b)| same_ring(&a.ring, &b.ring)) =>
             {
                 last.to = to;
             }
@@ -140,11 +143,14 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
         return Err(Reason::new("reason.stack.stray_face"));
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
-    // The gate compares the mesh's own (polygon) volume, so a coarsely tessellated hole cannot
-    // fail it through the difference between its polygon and its fitted circle (roadmap 8.4).
-    let (found, measured) = (spec.volume_meshed(), mesh.volume());
-    if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
-        return Err(Reason::new("reason.stack.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
+    // The tight gate compares the meshed (polygon) volume, so a coarsely tessellated hole cannot
+    // fail it through the difference between its polygon and its fitted circle; the 1% gate
+    // still applies to the rebuilt design's volume (roadmap 8.4).
+    let measured = mesh.volume();
+    if (spec.volume_meshed() - measured).abs() > tol * area || !crate::check::volume_matches(spec.volume(), measured) {
+        return Err(Reason::new("reason.stack.volume")
+            .with("found", format!("{:.1}", spec.volume_meshed()))
+            .with("measured", format!("{measured:.1}")));
     }
     Ok((spec, bounds.min.map(snap_mm)))
 }
@@ -335,11 +341,6 @@ fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64
     }
     top.chamfer = chamfer;
     Ok(())
-}
-
-/// Whether two fitted holes are the same: centres and radii within `tol`.
-fn same_hole(a: &HoleGeom, b: &HoleGeom, tol: f64) -> bool {
-    (a.centre[0] - b.centre[0]).abs() <= tol && (a.centre[1] - b.centre[1]).abs() <= tol && (a.r - b.r).abs() <= tol
 }
 
 /// Whether two rings (of corners rounded to micrometres) have the same corners, whichever corner

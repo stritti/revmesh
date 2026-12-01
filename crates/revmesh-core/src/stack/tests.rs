@@ -669,6 +669,78 @@ fn a_coarsely_tessellated_hole_through_a_stack_is_recognised() {
     assert!((spec.holes[0].d - 5.0).abs() < 0.01, "{spec:?}");
 }
 
+/// A stack whose two upper bands have the same outline but the same round opening tessellated
+/// differently (8- vs 16-gon, same circumradius at (20, 14)): the bands must not merge — each
+/// keeps its own meshed ring, and the opening (absent from the base band) stays a polygonal
+/// cut-out of both. Merging on the fitted circle alone would discard the second ring and
+/// `on_stack` would then reject its walls.
+#[test]
+fn bands_with_differently_tessellated_openings_do_not_merge() {
+    use crate::mesh::Triangle;
+    let o1 = [[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]];
+    let o2 = [[5.0, 5.0], [45.0, 5.0], [45.0, 20.0], [25.0, 20.0], [25.0, 35.0], [5.0, 35.0]];
+    let ring = |n: usize, off: f64| -> Vec<[f64; 2]> {
+        (0..n)
+            .map(|i| {
+                let a = off + 2.0 * std::f64::consts::PI * i as f64 / n as f64;
+                [20.0 + 2.5 * a.cos(), 14.0 + 2.5 * a.sin()]
+            })
+            .collect()
+    };
+    let g8 = ring(8, std::f64::consts::PI / 16.0);
+    let g16 = ring(16, 0.0);
+    let at = |p: [f64; 2], z: f64| [p[0], p[1], z];
+    let cap = |outline: &[[f64; 2]], holes: &[Vec<[f64; 2]>], z: f64, up: bool| -> Vec<Triangle> {
+        crate::synth::triangulate(outline, holes)
+            .into_iter()
+            .map(|[a, b, c]| if up { [at(a, z), at(b, z), at(c, z)] } else { [at(a, z), at(c, z), at(b, z)] })
+            .collect()
+    };
+    let mut tris: Vec<Triangle> = Vec::new();
+    tris.extend(cap(&o1, &[], 0.0, false));
+    tris.extend(cap(&o1, &[o2.to_vec()], 10.0, true));
+    // The 8-gon opening's floor disk at z = 10, where the base band's material closes it.
+    tris.extend(cap(&g8, &[], 10.0, true));
+    // The ledge between the two openings at z = 20: the annulus 16-gon minus 8-gon, facing up,
+    // triangulated by walking both rings in angle order (a zipper: 16 + 8 triangles).
+    let (n_out, n_in) = (16usize, 8usize);
+    let (mut i, mut k) = (0usize, 0usize);
+    while i < n_out || k < n_in {
+        let next_o = if i < n_out { 2.0 * std::f64::consts::PI * (i + 1) as f64 / n_out as f64 } else { f64::INFINITY };
+        let next_i =
+            if k < n_in { std::f64::consts::PI / 16.0 + 2.0 * std::f64::consts::PI * (k + 1) as f64 / n_in as f64 } else { f64::INFINITY };
+        if next_o <= next_i {
+            tris.push([at(g16[i], 20.0), at(g16[(i + 1) % n_out], 20.0), at(g8[k % n_in], 20.0)]);
+            i += 1;
+        } else {
+            tris.push([at(g8[(k + 1) % n_in], 20.0), at(g8[k], 20.0), at(g16[i % n_out], 20.0)]);
+            k += 1;
+        }
+    }
+    tris.extend(cap(&o2, std::slice::from_ref(&g16), 30.0, true));
+    let wall = |ring: &[[f64; 2]], lo: f64, hi: f64, outer: bool, tris: &mut Vec<Triangle>| {
+        let n = ring.len();
+        let r: Vec<[f64; 2]> = if outer { ring.to_vec() } else { ring.iter().rev().copied().collect() };
+        for i in 0..n {
+            let (a, b, c, d) = (at(r[i], lo), at(r[(i + 1) % n], lo), at(r[(i + 1) % n], hi), at(r[i], hi));
+            tris.extend([[a, b, c], [a, c, d]]);
+        }
+    };
+    wall(&o1, 0.0, 10.0, true, &mut tris);
+    wall(&o2, 10.0, 20.0, true, &mut tris);
+    wall(&o2, 20.0, 30.0, true, &mut tris);
+    wall(&g8, 10.0, 20.0, false, &mut tris);
+    wall(&g16, 20.0, 30.0, false, &mut tris);
+    let mesh = Mesh::new(tris);
+    let Recognition::Stack { spec, .. } = recognize(&mesh) else { panic!("not a stack: {:?}", recognize(&mesh)) };
+    assert!(spec.holes.is_empty(), "{spec:?}");
+    assert_eq!(spec.bands.len(), 3, "{spec:?}");
+    assert_eq!(spec.bands[1].cutouts.len(), 1, "{spec:?}");
+    assert_eq!(spec.bands[2].cutouts.len(), 1, "{spec:?}");
+    assert_eq!(spec.bands[1].cutouts[0].len(), 8, "{spec:?}");
+    assert_eq!(spec.bands[2].cutouts[0].len(), 16, "{spec:?}");
+}
+
 /// A round opening in only the top band is no hole through the stack: it stays a polygonal
 /// cut-out of that band.
 #[test]
