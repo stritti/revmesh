@@ -828,6 +828,25 @@ fn recognises_a_chamfer_on_some_top_edges() {
     assert_eq!(found(&synth::plate(&expected, 24, [0.0; 3])).0, expected);
 }
 
+/// A 45° chamfer on all four top edges of a sharp-cornered plate (roadmap 8.4).
+#[test]
+fn recognises_a_chamfer_on_all_four_top_edges() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: true });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A coarsely tessellated 3 mm round on all four top edges of a thin plate (80×50×5, 32
+/// segments): the chord deficit is systematic (about 0.14%) but within the final 1% rebuild
+/// gate, and `check_walls` checks every strip facet against the cylinder within its sagitta,
+/// so the plate still recognises (review finding).
+#[test]
+fn recognises_a_coarsely_tessellated_top_round() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 3.0, edges: [true; 4], chamfer: false });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
 /// A 2 mm round on all four top edges of a plate whose corners are rounded with the same radius:
 /// the corners blend as sphere octants (roadmap 8.4).
 #[test]
@@ -837,15 +856,18 @@ fn recognises_top_rounds_with_matching_corner_rounds() {
     assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
 }
 
-/// A round on all four top edges whose radius differs from the corner rounds is refused: the
-/// corner blend is no sphere octant (roadmap 8.4).
+/// A round on all four top edges whose radius differs from the corner rounds is refused with
+/// the dedicated top-edge reason, not a generic one: the corner blend is no sphere octant
+/// (roadmap 8.4, review finding).
 #[test]
 fn refuses_top_rounds_with_mismatched_corner_rounds() {
     let mut s = spec(&[], Some(2.0));
     s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false });
     let mesh = synth::plate(&s, 32, [0.0; 3]);
-    if let Recognition::Plate { .. } = recognize(&mesh) {
-        panic!("recognised a top round with mismatched corner rounds");
+    match recognize(&mesh) {
+        Recognition::Plate { .. } => panic!("recognised a top round with mismatched corner rounds"),
+        Recognition::Unrecognized { reason } => assert!(reason.to_string().contains("top edges"), "{reason}"),
+        _ => {}
     }
 }
 
@@ -938,4 +960,22 @@ fn top_fillet_kind_ignores_uncarried_end_wall_facets() {
     let end_wall = [[0.0, 0.2, 4.05], [0.0, 0.3, 4.05], [0.0, 0.2, 4.15]];
     let mesh = Mesh::new(vec![strip, strip2, end_wall]);
     assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[], &f, tol), Ok(false), "the end-wall facet must not spoil the round");
+}
+
+/// `top_fillet_fit` takes the top outline as the bottom's eroded rectangle: extra collinear
+/// points are fine, but a notch that happens to inset whole sides is refused with the dedicated
+/// top-edge reason instead of passing the bounding boxes (review finding).
+#[test]
+fn top_fillet_fit_requires_the_eroded_rectangle() {
+    use super::super::prism::top_fillet_fit;
+    let tol = crate::plate::tolerance(80.0);
+    let bottom = vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    // The eroded rectangle, with an extra collinear point on the bottom side.
+    let top = vec![[2.0, 2.0], [40.0, 2.0], [78.0, 2.0], [78.0, 48.0], [2.0, 48.0]];
+    assert_eq!(top_fillet_fit(&top, &bottom, tol).ok().flatten(), Some((2.0, [true; 4])), "an eroded rectangle with collinear points fits");
+    // A notch on the top side: the boxes inset by 2 on that side, but the outline is no eroded
+    // rectangle.
+    let notched = vec![[0.0, 2.0], [30.0, 2.0], [30.0, 8.0], [50.0, 8.0], [50.0, 2.0], [80.0, 2.0], [80.0, 50.0], [0.0, 50.0]];
+    let why = top_fillet_fit(&notched, &bottom, tol).unwrap_err();
+    assert!(why.to_string().contains("top edges"), "{why}");
 }
