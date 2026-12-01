@@ -111,6 +111,16 @@ jobs:
         with:
           command: check all
 
+  audit:
+    name: cargo-audit (RustSec advisories)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+
   component:
     name: wasm component and package
     runs-on: ubuntu-latest
@@ -214,7 +224,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [fmt, clippy, test, msrv, docs, deny, component, plugin-test, example-cli, coverage]
+    needs: [fmt, clippy, test, msrv, docs, deny, audit, component, plugin-test, example-cli, coverage]
     runs-on: ubuntu-latest
     steps:
       - name: A gate failed
