@@ -139,7 +139,15 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
 /// slanted plane — or a round, whose facets' corners lie at distance `v` from the edge's quarter
 /// cylinder (roadmap 8.4). `Err` when neither holds. `corners` and `corner_rs` are in the
 /// box-corner order, relative to the mesh's lowest corner; `top_z` is absolute.
-fn top_fillet_kind(mesh: &Mesh, min: Vec3, top_z: f64, corners: &[P2], corner_rs: &[f64], f: &TopFillet, tol: f64) -> Result<bool, Reason> {
+pub(super) fn top_fillet_kind(
+    mesh: &Mesh,
+    min: Vec3,
+    top_z: f64,
+    corners: &[P2],
+    corner_rs: &[f64],
+    f: &TopFillet,
+    tol: f64,
+) -> Result<bool, Reason> {
     // A corner where two carried edges meet, rounded with radius `rc`: the blend's sphere octant
     // is centred at the corner fillet's centre, `top_z - v` high.
     let blend_centre = |c: usize| -> Option<[f64; 2]> {
@@ -176,6 +184,11 @@ fn top_fillet_kind(mesh: &Mesh, min: Vec3, top_z: f64, corners: &[P2], corner_rs
             let plan = t.map(|p| [p[0] - min[0], p[1] - min[1]]);
             if !plan.iter().all(|&q| f.in_strip(q, i, corners, tol)) {
                 continue; // not this edge's strip
+            }
+            // A facet of an uncarried edge's vertical end wall (its plan on that wall's line)
+            // can lie inside this strip's footprint near the corner; it is no treatment surface.
+            if (0..4).any(|j| !f.edges[j] && plan.iter().all(|&q| segment_distance(q, corners[j], corners[(j + 1) % 4]) <= tol)) {
+                continue;
             }
             // A corner blend (both adjacent edges carried, corner rounded) is a sphere octant,
             // not part of this edge's strip: a facet wholly inside the corner's blend disk.
@@ -1870,6 +1883,11 @@ pub(super) fn recognition(
         && (matches(&box_corners) || rim.is_some());
     if rim.is_some() && !rectangle {
         return Err(Reason::new("reason.box.rounded_with_cutouts"));
+    }
+    // A top-edge round or chamfer has no profile representation either: refuse rather than
+    // silently filling the treatment in when the volume gate happens to pass (roadmap 8.4).
+    if top_fillet.is_some() && !rectangle {
+        return Err(Reason::new("reason.plate.top_edge_with_cutouts"));
     }
     let (found, volume) = if rectangle {
         // The plate's corners are the box's in the fixed order, so its radii are the outline's

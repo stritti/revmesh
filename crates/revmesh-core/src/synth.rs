@@ -56,13 +56,8 @@ fn top_edge_plate(
     offset: Vec3,
 ) -> Mesh {
     assert!(
-        spec.cutouts.is_empty()
-            && spec.slots.is_empty()
-            && spec.pads.is_empty()
-            && spec.pockets.is_empty()
-            && spec.bosses.is_empty()
-            && spec.side_bosses.is_empty(),
-        "top-edge fillets synthesise on a plain plate with holes only"
+        spec.slots.is_empty() && spec.pads.is_empty() && spec.pockets.is_empty() && spec.bosses.is_empty() && spec.side_bosses.is_empty(),
+        "top-edge fillets synthesise on a plain plate with holes and cut-outs only"
     );
     assert!(
         spec.outline_fillet_rs.iter().all(|&r| r <= 0.0) || t.edges.iter().all(|&e| e),
@@ -117,7 +112,23 @@ fn top_edge_plate(
     for [a, b, c] in triangulate(&top, openings) {
         triangles.push([at(a, h), at(b, h), at(c, h)]);
     }
-    // Holes must stay clear of the strips, or their full-height walls would poke through the band.
+    // Holes and cut-outs must stay clear of the strips, or their full-height walls would poke
+    // through the band.
+    for c in &spec.cutouts {
+        for &p in &c.corners {
+            for i in 0..4 {
+                if !t.edges[i] {
+                    continue;
+                }
+                let (a, b) = (corners[i], corners[(i + 1) % 4]);
+                let ab = [b[0] - a[0], b[1] - a[1]];
+                let len2 = ab[0] * ab[0] + ab[1] * ab[1];
+                let s = (((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / len2).clamp(0.0, 1.0);
+                let d = ((p[0] - (a[0] + s * ab[0])).powi(2) + (p[1] - (a[1] + s * ab[1])).powi(2)).sqrt();
+                assert!(d > v, "a cut-out corner comes within the top-edge strip of side {}", i + 1);
+            }
+        }
+    }
     for hspec in &spec.holes {
         let r = hspec.d / 2.0;
         for i in 0..4 {

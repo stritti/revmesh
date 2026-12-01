@@ -893,3 +893,46 @@ fn a_top_rounded_plate_along_x_is_not_converted_to_a_profile() {
         _ => {}
     }
 }
+
+/// A top-edge round on a plate with a polygonal cut-out must not take the profile branch (which
+/// would silently drop the treatment and pass the volume gate on a small cut-out): refused,
+/// exact-or-nothing (review finding).
+#[test]
+fn a_top_fillet_plate_with_a_cutout_is_refused() {
+    let mut s = spec(&[], None);
+    s.cutouts = vec![crate::recognize::CutoutSpec {
+        corners: vec![[35.0, 20.0], [45.0, 20.0], [45.0, 30.0], [35.0, 30.0]],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        fillet_rs: Vec::new(),
+        ellipse: None,
+    }];
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false });
+    let mesh = synth::plate(&s, 24, [0.0; 3]);
+    match recognize(&mesh) {
+        Recognition::Profile { .. } => panic!("a top-rounded plate with a cut-out became a profile, filling the round in"),
+        Recognition::Unrecognized { reason } => assert!(reason.to_string().contains("top edges"), "{reason}"),
+        _ => {}
+    }
+}
+
+/// Finely tessellated facets of an uncarried edge's vertical end wall can lie inside a carried
+/// edge's strip footprint near the corner; `top_fillet_kind` must skip them, or their horizontal
+/// normals and off-cylinder corners would fail the classification (review finding).
+#[test]
+fn top_fillet_kind_ignores_uncarried_end_wall_facets() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 1.0, edges: [true, false, true, false], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    // Two strip facets on carried edge 0 (the bottom) at different arc angles, so neither the
+    // 45° plane nor a single plane fits: their corners on the quarter cylinder (axis y = 1,
+    // z = 4, radius 1).
+    let strip = [[10.0, 0.0, 4.0], [20.0, 0.0, 4.0], [15.0, 1.0, 5.0]];
+    let strip2 = [[30.0, 0.0, 4.0], [40.0, 0.0, 4.0], [35.0, 0.293, 4.707]];
+    // A rogue facet of the uncarried left end wall (plan on x = 0) above the band's bottom:
+    // inside edge 0's strip footprint, but on the vertical wall, not the round.
+    let end_wall = [[0.0, 0.2, 4.05], [0.0, 0.3, 4.05], [0.0, 0.2, 4.15]];
+    let mesh = Mesh::new(vec![strip, strip2, end_wall]);
+    assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[], &f, tol), Ok(false), "the end-wall facet must not spoil the round");
+}
