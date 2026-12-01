@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.6.0](https://github.com/stritti/revmesh/compare/v0.5.0...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* **ci:** track the recognition rate on the printables corpus (roadmap 8.3) ([#157](https://github.com/stritti/revmesh/issues/157)) ([c8ff21e](https://github.com/stritti/revmesh/commit/c8ff21e28f18152222afbc2db01572cd83ca6a5c))
+* **combined:** recognise 45° chamfers on hole mouths, measure the Prusa MK3S parts (roadmap 8.3, 8.4) ([#163](https://github.com/stritti/revmesh/issues/163)) ([f707652](https://github.com/stritti/revmesh/commit/f7076522a59bc1432685b2cce317fe3aab0412fb))
+* **convert:** offer the conversion in a Mesh bodies panel (roadmap 8.7) ([#154](https://github.com/stritti/revmesh/issues/154)) ([b067ecc](https://github.com/stritti/revmesh/commit/b067ecc6136989addaece860e76de2b9f999701d))
+* **design:** anchor a plate's positions on its base (roadmap 8.1) ([#152](https://github.com/stritti/revmesh/issues/152)) ([00555f9](https://github.com/stritti/revmesh/commit/00555f917cf2f87af4f2bd5cad4b9590c4fd43a7))
+* **design:** anchor outlines', stacks' and combined parts' positions on their base (roadmap 8.1) ([#155](https://github.com/stritti/revmesh/issues/155)) ([960bd88](https://github.com/stritti/revmesh/commit/960bd88c80793df9940ab3b161cf437f74f761e9))
+* **i18n:** translate recognition reasons; shared geom2d and LossKind ([#146](https://github.com/stritti/revmesh/issues/146)) ([5eecc0e](https://github.com/stritti/revmesh/commit/5eecc0e1d24d1ac3365e1e65731ba1a907a18e7c))
+* **import:** cut an unknown top-edge round from the mesh on a recognised part (roadmap 8.2) ([#156](https://github.com/stritti/revmesh/issues/156)) ([5199732](https://github.com/stritti/revmesh/commit/5199732799b784e64bd0a18a9169223b03a09833))
+* **import:** cut unknown through-openings from the mesh on a recognised part (roadmap 8.2) ([#153](https://github.com/stritti/revmesh/issues/153)) ([167a097](https://github.com/stritti/revmesh/commit/167a0975c86ff0aa03c26fae75ae332d51f91fbf))
+* **plate:** recognise countersinks whose cone runs through the whole plate (roadmap 8.4) ([#160](https://github.com/stritti/revmesh/issues/160)) ([86e3e42](https://github.com/stritti/revmesh/commit/86e3e42491b23503432c730366985094c17438dc))
+* **plate:** recognise holes running right through a top boss (roadmap 8.4) ([#161](https://github.com/stritti/revmesh/issues/161)) ([fe173a6](https://github.com/stritti/revmesh/commit/fe173a603bf10180b1584ff9f0cd37ec5029d39f))
+* **plate:** recognise outlines with only some corners rounded (roadmap 8.4) ([#158](https://github.com/stritti/revmesh/issues/158)) ([65a5b0b](https://github.com/stritti/revmesh/commit/65a5b0b79800e9ceecfca42a254168d0205454f5))
+* **plate:** recognise round bosses on the bottom face (roadmap 8.4) ([#162](https://github.com/stritti/revmesh/issues/162)) ([b70d438](https://github.com/stritti/revmesh/commit/b70d438279e2194a21735683293bb669c397ff59))
+* **plate:** spline sides in outlines and cut-outs (roadmap 5.2, open point 1) ([#150](https://github.com/stritti/revmesh/issues/150)) ([33b93c1](https://github.com/stritti/revmesh/commit/33b93c175a7dfb6be614bf66e46f9e4f15ac9526))
+* **stack:** recognise round holes through a stack (roadmap 8.4) ([#164](https://github.com/stritti/revmesh/issues/164)) ([6db45b7](https://github.com/stritti/revmesh/commit/6db45b797263dadae4bfd0ebcece61dd34bbb4ae))
+
+
+### Bug Fixes
+
+* refuse unmeasured conversion volumes and resolve code-review findings ([#144](https://github.com/stritti/revmesh/issues/144)) ([65c6e70](https://github.com/stritti/revmesh/commit/65c6e70e2e0eaa76a41f5c92b17f611d3107a1d3))
+
+
+### Documentation
+
+* link the importer and convert packages and install both together ([#149](https://github.com/stritti/revmesh/issues/149)) ([921ea28](https://github.com/stritti/revmesh/commit/921ea28527232d099ad1fef011f85d88b88581d2))
+* **roadmap:** add item 8 "usable in practice" and reprioritise the open points ([#151](https://github.com/stritti/revmesh/issues/151)) ([9e3f3c3](https://github.com/stritti/revmesh/commit/9e3f3c3e86e855a6e9a4334ebf902d48184e9d59))
+
 ## [0.5.0](https://github.com/stritti/revmesh/compare/v0.4.2...v0.5.0) (2026-11-29)
 
 
