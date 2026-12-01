@@ -27,7 +27,7 @@ weiteren Kurvenarten und größeren Dateien.
    ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
    Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
    (GPL-2.0, nicht im Repo): heute eins von sechs erkannt, die anderen fünf abgelehnt wegen
-   45°-Fasen an Lochkanten (vier Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei), eines schrägen
+   45°-Fasen an Lochkanten (vier Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei; Kreisbogenseiten kombinierter Teile seit Punkt 4 erkannt, diese drei tragen aber zusätzlich Verrundungen oder Fasen entlang der Bögen), eines schrägen
    Eckschnitts (eins) und einer segmentierten Extrusion mit geprägter Schrift (eins), kein Teil
    an nur einer Lücke (**unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
@@ -35,9 +35,9 @@ weiteren Kurvenarten und größeren Dateien.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
    Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
    45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
-   Prusa-Teile, Punkt 3) und Bohrungen durch einen Stapel sind erledigt
-   (**unveröffentlicht**); gekrümmte Umrissseiten in kombinierten Teilen, Fasen an Mündern im
-   Inneren des Teils sowie Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
+   Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel und Kreisbogenseiten in den Konturen
+   kombinierter Teile sind erledigt (**unveröffentlicht**); Fasen an Mündern im Inneren des
+   Teils sowie Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
    bei Druckteilen vermutlich häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
@@ -330,8 +330,10 @@ weiteren Kurvenarten und größeren Dateien.
       `plate/prism.rs` akzeptiert den geraden Kegel bis zur Gegenseite; runde Zapfen auf der
       Unterseite (mesh2cads `boss_N_side = -1`), gerade, mit Formschräge, gefast oder mit
       Fußverrundung, werden am umgedrehten Teil abgenommen und von `base_z0` nach unten zeigend
-      geschrieben — `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; Verrundungen
-      oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
+      geschrieben — `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; Kreisbogenseiten in den
+      Konturen eines kombinierten Teils (ohne Öffnungen) sind `outline_<a>_arc_<i>_d` — die
+      gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
+      geprüft, `combined/curves.rs`; Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
       bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
       häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
       verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen

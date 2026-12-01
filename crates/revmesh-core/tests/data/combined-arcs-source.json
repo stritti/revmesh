@@ -1,0 +1,501 @@
+{
+ "format": "solidcraft/63",
+ "name": "",
+ "units": "mm",
+ "params": [
+  {
+   "name": "extrude_z_len",
+   "expr": "30 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "extrude_z_0",
+   "expr": "0 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "extrude_y_len",
+   "expr": "20 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "extrude_y_0",
+   "expr": "0 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "base_x",
+   "expr": "60 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "base_cx",
+   "expr": "30 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "outline_z_1_len",
+   "expr": "20 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "d1",
+   "expr": "outline_z_1_len",
+   "unit": "mm",
+   "model": true
+  },
+  {
+   "name": "outline_z_2_len",
+   "expr": "20 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "d2",
+   "expr": "outline_z_2_len",
+   "unit": "mm",
+   "model": true
+  },
+  {
+   "name": "outline_y_2_len",
+   "expr": "20 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "d3",
+   "expr": "outline_y_2_len",
+   "unit": "mm",
+   "model": true
+  },
+  {
+   "name": "outline_y_4_len",
+   "expr": "10 mm",
+   "unit": "mm",
+   "model": false
+  },
+  {
+   "name": "d4",
+   "expr": "outline_y_4_len",
+   "unit": "mm",
+   "model": true
+  },
+  {
+   "name": "outline_y_3_angle",
+   "expr": "26.56505117707799 deg",
+   "unit": "deg",
+   "model": false
+  },
+  {
+   "name": "d5",
+   "expr": "outline_y_3_angle",
+   "unit": "deg",
+   "model": true
+  }
+ ],
+ "features": [
+  {
+   "id": 1,
+   "name": "Sketch1",
+   "suppressed": false,
+   "type": "sketch",
+   "plane": {
+    "type": "origin",
+    "name": "XY"
+   },
+   "sketch": {
+    "points": [
+     {
+      "id": "origin",
+      "pos": [
+       0.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p1",
+      "pos": [
+       10.0,
+       0.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p2",
+      "pos": [
+       50.0,
+       0.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p3",
+      "pos": [
+       50.0,
+       20.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p4",
+      "pos": [
+       10.0,
+       20.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p5",
+      "pos": [
+       50.0,
+       10.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p6",
+      "pos": [
+       10.0,
+       10.0
+      ],
+      "fixed": false
+     }
+    ],
+    "curves": [
+     {
+      "type": "line",
+      "id": "l1",
+      "a": 1,
+      "b": 2,
+      "construction": false
+     },
+     {
+      "type": "arc",
+      "id": "a1",
+      "c": 5,
+      "a": 2,
+      "b": 3,
+      "construction": false
+     },
+     {
+      "type": "line",
+      "id": "l2",
+      "a": 3,
+      "b": 4,
+      "construction": false
+     },
+     {
+      "type": "arc",
+      "id": "a2",
+      "c": 6,
+      "a": 4,
+      "b": 1,
+      "construction": false
+     }
+    ],
+    "constraints": [
+     {
+      "type": "horizontal",
+      "id": "k1",
+      "l": 0
+     },
+     {
+      "type": "horizontal",
+      "id": "k2",
+      "l": 2
+     },
+     {
+      "type": "diameter",
+      "id": "k3",
+      "c": 3,
+      "value": 20.0,
+      "param": "d1"
+     },
+     {
+      "type": "tangent",
+      "id": "k4",
+      "a": 0,
+      "b": 1
+     },
+     {
+      "type": "tangent",
+      "id": "k5",
+      "a": 1,
+      "b": 2
+     },
+     {
+      "type": "tangent",
+      "id": "k6",
+      "a": 2,
+      "b": 3
+     },
+     {
+      "type": "tangent",
+      "id": "k7",
+      "a": 3,
+      "b": 0
+     },
+     {
+      "type": "equal",
+      "id": "k8",
+      "a": 3,
+      "b": 1
+     }
+    ],
+    "counters": {
+     "a": 2,
+     "k": 8,
+     "l": 2,
+     "p": 6
+    }
+   }
+  },
+  {
+   "id": 2,
+   "name": "Extrude1",
+   "suppressed": false,
+   "body_names": [
+    "Body1"
+   ],
+   "type": "extrude",
+   "sketch": 1,
+   "profiles": {
+    "type": "all"
+   },
+   "extent": {
+    "distance": "extrude_z_len",
+    "convention": "total_distance",
+    "direction": "positive"
+   },
+   "operation": "new_body"
+  },
+  {
+   "id": 3,
+   "name": "Sketch2",
+   "suppressed": false,
+   "type": "sketch",
+   "plane": {
+    "type": "origin",
+    "name": "XZ"
+   },
+   "sketch": {
+    "points": [
+     {
+      "id": "origin",
+      "pos": [
+       0.0,
+       0.0
+      ],
+      "fixed": true
+     },
+     {
+      "id": "p6",
+      "pos": [
+       -100.0,
+       0.0
+      ],
+      "fixed": true,
+      "link": "j1"
+     },
+     {
+      "id": "p7",
+      "pos": [
+       100.0,
+       0.0
+      ],
+      "fixed": true,
+      "link": "j1"
+     },
+     {
+      "id": "p1",
+      "pos": [
+       0.0,
+       0.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p2",
+      "pos": [
+       0.0,
+       -30.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p3",
+      "pos": [
+       20.0,
+       -30.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p4",
+      "pos": [
+       60.0,
+       -10.0
+      ],
+      "fixed": false
+     },
+     {
+      "id": "p5",
+      "pos": [
+       60.0,
+       0.0
+      ],
+      "fixed": false
+     }
+    ],
+    "curves": [
+     {
+      "type": "line",
+      "id": "l6",
+      "a": 1,
+      "b": 2,
+      "construction": true,
+      "link": "j1"
+     },
+     {
+      "type": "line",
+      "id": "l1",
+      "a": 3,
+      "b": 4,
+      "construction": false
+     },
+     {
+      "type": "line",
+      "id": "l2",
+      "a": 4,
+      "b": 5,
+      "construction": false
+     },
+     {
+      "type": "line",
+      "id": "l3",
+      "a": 5,
+      "b": 6,
+      "construction": false
+     },
+     {
+      "type": "line",
+      "id": "l4",
+      "a": 6,
+      "b": 7,
+      "construction": false
+     },
+     {
+      "type": "line",
+      "id": "l5",
+      "a": 7,
+      "b": 3,
+      "construction": false
+     }
+    ],
+    "constraints": [
+     {
+      "type": "vertical",
+      "id": "k1",
+      "l": 1
+     },
+     {
+      "type": "horizontal",
+      "id": "k2",
+      "l": 2
+     },
+     {
+      "type": "length",
+      "id": "k3",
+      "l": 2,
+      "value": 20.0,
+      "param": "d3"
+     },
+     {
+      "type": "vertical",
+      "id": "k4",
+      "l": 4
+     },
+     {
+      "type": "length",
+      "id": "k5",
+      "l": 4,
+      "value": 10.0,
+      "param": "d4"
+     },
+     {
+      "type": "horizontal",
+      "id": "k6",
+      "l": 5
+     },
+     {
+      "type": "angle",
+      "id": "k7",
+      "a": 0,
+      "b": 3,
+      "value": 0.4636476090008061,
+      "param": "d5"
+     }
+    ],
+    "links": [
+     {
+      "id": "j1",
+      "kind": "project",
+      "source": {
+       "type": "sketch_axis",
+       "name": "x"
+      }
+     }
+    ],
+    "counters": {
+     "j": 1,
+     "k": 7,
+     "l": 6,
+     "p": 7
+    }
+   }
+  },
+  {
+   "id": 4,
+   "name": "Extrude2",
+   "suppressed": false,
+   "type": "extrude",
+   "sketch": 3,
+   "profiles": {
+    "type": "all"
+   },
+   "extent": {
+    "distance": "extrude_y_len",
+    "convention": "total_distance",
+    "direction": "positive"
+   },
+   "operation": "intersect"
+  },
+  {
+   "id": 5,
+   "name": "Move1",
+   "suppressed": false,
+   "type": "move",
+   "bodies": [
+    "Body1"
+   ],
+   "translate": [
+    "base_cx - base_x / 2",
+    "extrude_y_0",
+    "extrude_z_0"
+   ]
+  }
+ ],
+ "next_id": 6,
+ "reserved_body_names": [
+  "Body1"
+ ],
+ "next_component_color_index": 0
+}

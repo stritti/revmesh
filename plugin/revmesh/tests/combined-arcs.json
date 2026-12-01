@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "combined-arcs.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 5, "loss_report": {"summary": "A 60 x 20 x 30 mm part of outlines extruded along Y and Z"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 26235.250137}},
+    "tolerance": 1e-6
+  }
+}
