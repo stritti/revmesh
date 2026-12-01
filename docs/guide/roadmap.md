@@ -23,13 +23,13 @@ kinds and larger files.
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
    prints it per file and per refusal reason; today seven parts, six fully recognised and one
    partial, **unreleased**); the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
-   real-parts set, downloaded by `scripts/fetch-prusa-parts.sh` (GPL-2.0, not vendored): today
+   real-parts set, downloaded by `scripts/corpus.py` (GPL-2.0, not vendored): today
    two of six recognised (the belt idler since item 4: tapers, nut traps, engraved text), the
    other four stopped first by faces along no axis: 45° bed-side chamfers along outline edges
    (three parts: an arc notch, a hexagon trap open to the side, all round the outline), then a
    slanted corner clip (one) and a segmented extrusion with embossed text (one), no part on a
    single gap (**unreleased**). A third set, 45 typical printed parts chosen by search on
-   Printables (CC0 / CC BY, downloaded by `scripts/fetch-printables-corpus.sh`, see
+   Printables (CC0 / CC BY, downloaded by `scripts/corpus.py`, see
    `research/printables-corpus.md`), gives the order of the recogniser work below: 2 of 45
    recognised; on 38 of the other 43 the combined recogniser stops at rounded or chamfered edges
    and corners (surface curved both ways, 3.7 % of the median part), so rounds and chamfers on

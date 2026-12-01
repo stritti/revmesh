@@ -1,5 +1,5 @@
-//! Real STL files from Printables (`plugin/revmesh/tests/printables/`, licences and sources in
-//! its README; the `printables-*.json` cases beside it run them in SolidCraft):
+//! Real STL files from Printables (`plugin/revmesh/tests/printables/`, authors and licences in
+//! `corpus/printables-checked.json`; the `printables-*.json` cases beside it run them in SolidCraft):
 //! parts other people designed and exported, not generated here. Where the author published the
 //! source (a DXF or an OpenSCAD file), the expected parameters are that source's numbers, so the
 //! test checks revmesh against the design, not against itself.
@@ -165,28 +165,38 @@ fn flat_mending_plate_is_recognised_with_its_top_edge_round() {
     assert!(!items.iter().any(|m| m.contains("Unrecognised")), "{items:?}");
 }
 
-/// Roadmap 8.3: the corpus' recognition rate, tracked here and by the `recognition_rate` example
-/// (CI's `recognition rate` job prints it over the same directory). When a file is added per the
-/// printables README, update these counts.
+/// Roadmap 8.3: every vendored part gives the result `corpus/results.json` records for it, the
+/// file the docs' compatibility page is generated from (`scripts/corpus.py results` rewrites it,
+/// and CI's `recognition rate` job checks the downloaded sets the same way). When a recogniser
+/// changes a part's result, regenerate that file in the same change.
 #[test]
-fn the_corpus_recognition_rate() {
-    let dir = format!("{}/../../plugin/revmesh/tests/printables", env!("CARGO_MANIFEST_DIR"));
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
+fn the_compatibility_page_matches_the_vendored_parts() {
+    let root = format!("{}/../..", env!("CARGO_MANIFEST_DIR"));
+    let manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{root}/corpus/printables-checked.json")).expect("manifest")).expect("JSON");
+    let results: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{root}/corpus/results.json")).expect("results")).expect("JSON");
+    let dir = manifest["dir"].as_str().expect("dir");
+    let mut on_disk: Vec<String> = std::fs::read_dir(format!("{root}/{dir}"))
         .expect("dir")
         .map(|e| e.expect("entry").path())
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("stl"))
+        .filter(|p| p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("stl")))
+        .map(|p| p.file_name().expect("name").to_string_lossy().into_owned())
         .collect();
-    files.sort();
-    let (mut full, mut partial, mut mesh) = (0, 0, 0);
-    for path in files {
-        let name = path.file_name().expect("name").to_string_lossy().into_owned();
-        let bytes = std::fs::read(&path).expect("reads");
+    on_disk.sort();
+    let mut listed: Vec<String> =
+        manifest["parts"].as_array().expect("parts").iter().map(|p| p["file"].as_str().expect("file").to_owned()).collect();
+    listed.sort();
+    assert_eq!(on_disk, listed, "every vendored file has an entry (author, licence) in corpus/printables-checked.json");
+    for name in listed {
+        let bytes = std::fs::read(format!("{root}/{dir}/{name}")).expect("reads");
         let parsed = revmesh_core::format::parse(&bytes, &name).expect("parses");
-        match revmesh_core::recognize::classify(&parsed) {
-            ("partial", _) => partial += 1,
-            ("mesh" | "slanted", _) => mesh += 1,
-            _ => full += 1,
-        }
+        let (result, reason) = revmesh_core::recognize::classify(&parsed);
+        let recorded = &results["printables-checked"][&name];
+        assert_eq!(
+            (Some(result), reason),
+            (recorded["result"].as_str(), recorded["reason"].as_str()),
+            "{name}: run `python3 scripts/corpus.py results` and commit corpus/results.json"
+        );
     }
-    assert_eq!((full, partial, mesh), (7, 0, 0), "update with the printables README when the corpus grows");
 }

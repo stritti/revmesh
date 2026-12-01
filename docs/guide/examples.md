@@ -225,8 +225,9 @@ a blind cut and a pocket, each `Cut<n>Sketch` and `Cut<n>` (`cut_<n>_len`, `cut_
 Parts other people designed and shared on [Printables](https://www.printables.com), exported by
 their tools (OpenSCAD, FreeCAD, SketchUp, …) rather than generated here. They are test files in
 [`plugin/revmesh/tests/printables/`](https://github.com/stritti/revmesh/tree/main/plugin/revmesh/tests/printables),
-each under its author's licence (CC0 or CC BY 4.0, listed there). Where the author published
-the design's source, the test checks revmesh's parameters against it.
+each under its author's licence (CC0 or CC BY 4.0). Where the author published the design's
+source, the test checks revmesh's parameters against it. How revmesh does on many more real
+printed parts, with every part's licence: [Compatibility](/guide/compatibility).
 
 ### NEMA 17 plate for aluminium extrusion
 

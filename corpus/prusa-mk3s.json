@@ -1,0 +1,65 @@
+{
+  "dir": "target/corpus/prusa",
+  "parts": [
+    {
+      "file": "plug-aligner.stl",
+      "title": "Plug aligner",
+      "url": "https://github.com/prusa3d/Original-Prusa-i3/blob/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/plug-aligner.stl",
+      "author": "Prusa Research",
+      "author_url": "https://github.com/prusa3d",
+      "licence": "GPL-2.0",
+      "sha256": "3413d8bf6a0567ce7f14b488b4e723bced0ad87fd91f2544bbc85f5174984bd7",
+      "download": "https://raw.githubusercontent.com/prusa3d/Original-Prusa-i3/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/plug-aligner.stl"
+    },
+    {
+      "file": "endstop-block.stl",
+      "title": "Endstop block",
+      "url": "https://github.com/prusa3d/Original-Prusa-i3/blob/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/endstop-block.stl",
+      "author": "Prusa Research",
+      "author_url": "https://github.com/prusa3d",
+      "licence": "GPL-2.0",
+      "sha256": "00c7980847ffa2f65af66a98584d3b423ef64c08c572407ec96eba03580abe12",
+      "download": "https://raw.githubusercontent.com/prusa3d/Original-Prusa-i3/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/endstop-block.stl"
+    },
+    {
+      "file": "y-belt-idler.stl",
+      "title": "Y belt idler",
+      "url": "https://github.com/prusa3d/Original-Prusa-i3/blob/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-belt-idler.stl",
+      "author": "Prusa Research",
+      "author_url": "https://github.com/prusa3d",
+      "licence": "GPL-2.0",
+      "sha256": "b082fd2569a27b8378c0562370064b94083af780bc8fadf9f7b322564e900cf3",
+      "download": "https://raw.githubusercontent.com/prusa3d/Original-Prusa-i3/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-belt-idler.stl"
+    },
+    {
+      "file": "y-belt-holder.stl",
+      "title": "Y belt holder",
+      "url": "https://github.com/prusa3d/Original-Prusa-i3/blob/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-belt-holder.stl",
+      "author": "Prusa Research",
+      "author_url": "https://github.com/prusa3d",
+      "licence": "GPL-2.0",
+      "sha256": "f91571828fa201e822fafe0ee5c05b368939fe6ea922839cd77f7e5639b4ce2f",
+      "download": "https://raw.githubusercontent.com/prusa3d/Original-Prusa-i3/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-belt-holder.stl"
+    },
+    {
+      "file": "y-motor-holder.stl",
+      "title": "Y motor holder",
+      "url": "https://github.com/prusa3d/Original-Prusa-i3/blob/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-motor-holder.stl",
+      "author": "Prusa Research",
+      "author_url": "https://github.com/prusa3d",
+      "licence": "GPL-2.0",
+      "sha256": "546636853162250bd9e1dc715e51cfbcbb3dac75a3b92c62f794a47036c11395",
+      "download": "https://raw.githubusercontent.com/prusa3d/Original-Prusa-i3/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-motor-holder.stl"
+    },
+    {
+      "file": "y-rod-holder.stl",
+      "title": "Y rod holder",
+      "url": "https://github.com/prusa3d/Original-Prusa-i3/blob/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-rod-holder.stl",
+      "author": "Prusa Research",
+      "author_url": "https://github.com/prusa3d",
+      "licence": "GPL-2.0",
+      "sha256": "27599d399b3beaabf24e52546f1dd46b9306d8159e0331f1a29e87c8c416a8b5",
+      "download": "https://raw.githubusercontent.com/prusa3d/Original-Prusa-i3/529e5ad6892ce3b25015b7cca7f0481b8335a76c/Printed-Parts/STL/y-rod-holder.stl"
+    }
+  ]
+}

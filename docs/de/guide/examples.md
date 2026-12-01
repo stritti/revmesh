@@ -225,8 +225,9 @@ ein Sackloch-Schnitt und eine Tasche, jeder `Cut<n>Sketch` und `Cut<n>` (`cut_<n
 Teile, die andere entworfen und auf [Printables](https://www.printables.com) geteilt haben, exportiert
 mit ihren Werkzeugen (OpenSCAD, FreeCAD, SketchUp, …) statt hier erzeugt. Sie sind Testdateien in
 [`plugin/revmesh/tests/printables/`](https://github.com/stritti/revmesh/tree/main/plugin/revmesh/tests/printables),
-je unter der Lizenz ihres Autors (CC0 oder CC BY 4.0, dort gelistet). Wo der Autor den Quellcode des
-Teils veröffentlicht hat, prüft der Test revmeshs Parameter dagegen.
+je unter der Lizenz ihres Autors (CC0 oder CC BY 4.0). Wo der Autor den Quellcode des Teils
+veröffentlicht hat, prüft der Test revmeshs Parameter dagegen. Wie revmesh mit vielen weiteren echten
+Druckteilen zurechtkommt, mit der Lizenz jedes Teils: [Kompatibilität](/de/guide/compatibility).
 
 ### NEMA-17-Platte für Aluminiumprofil
 

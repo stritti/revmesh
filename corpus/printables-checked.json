@@ -1,0 +1,75 @@
+{
+  "dir": "plugin/revmesh/tests/printables",
+  "parts": [
+    {
+      "file": "nema17-extrusion-plate.stl",
+      "original": "nema17_mount_plate.stl",
+      "title": "NEMA 17 aluminium extrusion mounting plate",
+      "url": "https://www.printables.com/model/509515-nema-17-aluminium-extrusion-mounting-plate",
+      "author": "diegotrap",
+      "author_url": "https://www.printables.com/@diegotrap",
+      "licence": "CC-BY-4.0",
+      "checked_against": "the author's DXF"
+    },
+    {
+      "file": "nema17-spacer-plate.stl",
+      "original": "motorplate_20180506-67-stga7e.stl",
+      "title": "2mm NEMA17 Spacer Plate",
+      "url": "https://www.printables.com/model/149549-2mm-nema17-spacer-plate",
+      "author": "derfley",
+      "author_url": "https://www.printables.com/@derfley_230933",
+      "licence": "CC-BY-4.0",
+      "checked_against": "the NEMA 17 sizes (31 mm hole square)"
+    },
+    {
+      "file": "tiny-calibration-block.stl",
+      "original": "simple-tiny-calibration-block.stl",
+      "title": "Simple Tiny Calibration Block",
+      "url": "https://www.printables.com/model/182018-simple-tiny-calibration-block",
+      "author": "Andy",
+      "author_url": "https://www.printables.com/@Andy_259057",
+      "licence": "CC0-1.0",
+      "checked_against": "the author's OpenSCAD file"
+    },
+    {
+      "file": "calibration-cube.stl",
+      "original": "Calibration_Cube.stl",
+      "title": "Calibration Block with Countersunk Hole and Slot",
+      "url": "https://www.printables.com/model/254589-calibration-block-with-countersunk-hole-and-slot",
+      "author": "TechnoSwiss",
+      "author_url": "https://www.printables.com/@TechnoSwiss",
+      "licence": "CC-BY-4.0",
+      "checked_against": "the mesh's own vertices"
+    },
+    {
+      "file": "angle-bracket.stl",
+      "original": "angle bracket v1.stl",
+      "title": "90 degree angle bracket",
+      "url": "https://www.printables.com/model/276330-90-degree-angle-bracket",
+      "author": "Ken S",
+      "author_url": "https://www.printables.com/@KenS",
+      "licence": "CC0-1.0",
+      "checked_against": "the author's OpenSCAD file"
+    },
+    {
+      "file": "mending-plate.stl",
+      "original": "Mending-Plate.stl",
+      "title": "Mending Plate",
+      "url": "https://www.printables.com/model/1840620-mending-plate",
+      "author": "Gwilherm Kerherve",
+      "author_url": "https://www.printables.com/@GwilhermKerhe_474511",
+      "licence": "CC0-1.0",
+      "checked_against": "the 90 x 16 x 3 mm plate with four countersinks whose cones run right through it (recognised as countersunk through holes, roadmap 8.4)"
+    },
+    {
+      "file": "flat-mending-plate-4x20x60.stl",
+      "original": "4x20x60 3.stl",
+      "title": "Heavy Duty Flat Mending Plates, 20x4mm (M4)",
+      "url": "https://www.printables.com/model/1549159-heavy-duty-flat-mending-plates-20x4mm-m4",
+      "author": "Mateusz Tokarz",
+      "author_url": "https://www.printables.com/@MateuszTokarz",
+      "licence": "CC-BY-4.0",
+      "checked_against": "the 60 x 20 x 4 plate with 2 mm corner rounds, three M4 holes and the 2 mm round on all four top edges (roadmap 8.4)"
+    }
+  ]
+}
