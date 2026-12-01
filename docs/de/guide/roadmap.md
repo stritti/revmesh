@@ -28,9 +28,9 @@ weiteren Kurvenarten und größeren Dateien.
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
    Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
-   Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen und Bohrungen durch einen Stapel
-   sind erledigt (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer
-   Box und Zapfen auf der Unterseite bleiben — bei Druckteilen vermutlich häufiger als Splines;
+   Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
+   Bohrungen durch einen Stapel sind erledigt (**unveröffentlicht**); Verrundungen oder Fasen
+   an nur einigen Kanten einer Box bleiben — bei Druckteilen vermutlich häufiger als Splines;
    neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
@@ -318,14 +318,16 @@ weiteren Kurvenarten und größeren Dateien.
       `radius_groups` in `recognize/to_design.rs`; ein glattes Durchgangsloch durch einen Zapfen
       auf der Oberseite (mesh2cad 0.33s `through_boss`) ist ein `Hole<n>`, von der
       Zapfen-Oberseite gebohrt, das dem Zapfen folgt, wenn es auf seiner Achse liegt —
-      `plate/bosses.rs::plug_bores`, `BossSpec::bores`; und eine Kegelsenkung, deren Kegel sich
+      `plate/bosses.rs::plug_bores`, `BossSpec::bores`; eine Kegelsenkung, deren Kegel sich
       durch die ganze Platte zieht, ist eine durchgehende Senkbohrung — `stepped_hole` in
-      `plate/prism.rs` akzeptiert den geraden Kegel bis zur Gegenseite; Verrundungen oder Fasen
-      an nur einigen Kanten einer Box, Zapfen auf der Unterseite, Bohrungen in Stapeln und
-      kombinierten Teilen bleiben, siehe
-      [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die häufigen Lücken bei
-      Druckteilen: Verrundungen oder Fasen an nur einigen Kanten, verrundete Oberkanten,
-      Bohrungen in Stapeln und kombinierten Teilen
+      `plate/prism.rs` akzeptiert den geraden Kegel bis zur Gegenseite; runde Zapfen auf der
+      Unterseite (mesh2cads `boss_N_side = -1`), gerade, mit Formschräge, gefast oder mit
+      Fußverrundung, werden am umgedrehten Teil abgenommen und von `base_z0` nach unten zeigend
+      geschrieben — `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; Verrundungen
+      oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
+      bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
+      häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
+      verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen
    5. schräge Teile (seit 6.1 erkannt, als Netz behalten): eine Import-Option, die sie an den
       Achsen ausgerichtet als parametrisches Teil schreibt, oder Konstruktionsebenen, sobald die
       angepinnte SolidCraft-Version sie bietet

@@ -33,6 +33,8 @@
 //! - `stack-hole`: `plugin/revmesh/tests/stack-hole.stl`, a 60 x 40 base 10 high, an L on it
 //!   10 high and a diamond 8 high on top (no intersection of outlines fits it), with an Ø5
 //!   hole at (20, 14) right through all three bands;
+//! - `boss-bottom`: `plugin/revmesh/tests/boss-bottom.stl`, the same plate with the bored boss
+//!   on its bottom face, protruding down.
 //! - `block-obj`, `block-ply`, `block-ply-bin`: `plugin/revmesh/tests/block-60x40x6.obj`,
 //!   `block-60x40x6.ply` (ASCII) and `block-60x40x6-bin.ply` (binary) — the block of
 //!   `block-60x40x6.stl` written as OBJ and PLY, so the format cases import the same geometry.
@@ -53,6 +55,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- side-boss > plugin/revmesh/tests/side-boss.stl
 //! cargo run -p revmesh-core --example plate_stl -- boss-hole > plugin/revmesh/tests/boss-hole.stl
 //! cargo run -p revmesh-core --example plate_stl -- stack-hole > plugin/revmesh/tests/stack-hole.stl
+//! cargo run -p revmesh-core --example plate_stl -- boss-bottom > plugin/revmesh/tests/boss-bottom.stl
 //! cargo run -p revmesh-core --example plate_stl -- block-obj > plugin/revmesh/tests/block-60x40x6.obj
 //! cargo run -p revmesh-core --example plate_stl -- block-ply > plugin/revmesh/tests/block-60x40x6.ply
 //! cargo run -p revmesh-core --example plate_stl -- block-ply-bin > plugin/revmesh/tests/block-60x40x6-bin.ply
@@ -343,7 +346,7 @@ fn side_boss() -> PlateSpec {
 /// right through boss and plate (mesh2cad's `through_boss`), an Ø10 x 5 mm boss without one,
 /// and an Ø4 through hole beside them.
 fn boss_hole() -> PlateSpec {
-    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     PlateSpec {
         x: 60.0,
         y: 40.0,
@@ -375,6 +378,14 @@ fn stack_hole() -> (revmesh_core::mesh::Mesh, String, f64) {
     let mesh = synth::stack(&bands, &[([20.0, 14.0], 5.0)], 48, [0.0; 3]);
     let volume = 60.0 * 40.0 * 10.0 + 900.0 * 10.0 + 32.0 * 8.0 - std::f64::consts::PI * 2.5 * 2.5 * 28.0;
     (mesh, String::from("A 60 x 40 x 28 mm part of 3 outlines stacked along Z with 1 hole"), volume)
+}
+
+/// The plate in `boss-bottom.stl`: 60 x 40 x 6 mm with an Ø12 x 8 mm boss on its bottom face
+/// whose Ø5 hole runs up through boss and plate, an Ø10 x 5 mm boss on its top face and an Ø4
+/// through hole (mesh2cad's `boss_N_side`).
+fn boss_bottom() -> PlateSpec {
+    let boss = |x: f64, y: f64, d: f64, h: f64, bottom: bool| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom };
+    PlateSpec { bosses: vec![boss(40.0, 28.0, 10.0, 5.0, false), boss(15.0, 20.0, 12.0, 8.0, true)], ..boss_hole() }
 }
 
 /// The box in `rounded-box.stl`: 60 x 40 x 30 mm with all twelve edges rounded with 5 mm.
@@ -496,6 +507,7 @@ fn main() -> std::io::Result<()> {
             Some("mixed-corners") => mixed_corners(),
             Some("side-boss") => side_boss(),
             Some("boss-hole") => boss_hole(),
+            Some("boss-bottom") => boss_bottom(),
             _ => plate(),
         };
         (synth::plate(&spec, 48, [0.0; 3]), spec.describe(), spec.volume())

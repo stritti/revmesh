@@ -13,7 +13,7 @@ use crate::geom2d::P2;
 
 /// The plate `spec` as a closed mesh, moved by `offset`. Each hole is a polygon of `segments`
 /// corners and each rounded corner a quarter of one (at least one facet). A side boss is a
-/// cylinder on its wall, the wall pierced by the boss's footprint. Top bosses synthesise as
+/// cylinder on its wall, the wall pierced by the boss's footprint. Top and bottom bosses synthesise as
 /// straight cylinders; a plain through hole inside one's top runs on through it.
 ///
 /// # Panics
@@ -40,7 +40,7 @@ fn plate_with_side_bosses(spec: &PlateSpec, openings: &[Vec<P2>], segments: usiz
     let (x, y, z) = (spec.x, spec.y, spec.z);
     let mut t: Vec<Triangle> = Vec::new();
     let at = |p: P2, h: f64| [p[0] + offset[0], p[1] + offset[1], h + offset[2]];
-    // Straight top bosses stand on the top face, their footprints holes in it.
+    // Straight bosses stand on the top face (or the bottom), their footprints holes in it.
     let feet: Vec<Vec<P2>> = spec
         .bosses
         .iter()
@@ -53,39 +53,41 @@ fn plate_with_side_bosses(spec: &PlateSpec, openings: &[Vec<P2>], segments: usiz
                 .collect()
         })
         .collect();
-    // A hole that comes out of a top boss's top runs on through the boss: it is no hole in the
-    // plate's top face but one in the boss's top, and its bore is the boss's height longer.
+    // A hole that comes out of a boss's free end runs on through the boss: it is no hole in the
+    // face the boss stands on but one in the boss's end, and its bore is the boss's height longer.
     let bored: Vec<Option<usize>> =
         (0..openings.len()).map(|i| spec.holes.get(i).and_then(|h| crate::recognize::boss_bored_by(h, &spec.bosses))).collect();
-    let mut holes: Vec<Vec<P2>> = openings.iter().zip(&bored).filter(|(_, b)| b.is_none()).map(|(o, _)| o.clone()).collect();
-    holes.extend(feet.iter().cloned());
-    // The top face carries the top bosses' footprints as holes; the bottom face does not.
-    for [a, b, c] in triangulate(&[[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]], &holes) {
+    // A face's holes: the openings not bored into a boss on it, and its bosses' footprints. A
+    // bored hole comes out of its boss's free end instead.
+    let face_holes = |on_bottom: bool| -> Vec<Vec<P2>> {
+        let mut holes: Vec<Vec<P2>> = openings
+            .iter()
+            .zip(&bored)
+            .filter(|(_, b)| b.is_none_or(|k| spec.bosses[k].bottom != on_bottom))
+            .map(|(o, _)| o.clone())
+            .collect();
+        holes.extend(spec.bosses.iter().zip(&feet).filter(|(b, _)| b.bottom == on_bottom).map(|(_, f)| f.clone()));
+        holes
+    };
+    for [a, b, c] in triangulate(&[[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]], &face_holes(false)) {
         t.push([at(a, z), at(b, z), at(c, z)]);
     }
-    for [a, b, c] in triangulate(&[[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]], openings) {
+    for [a, b, c] in triangulate(&[[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]], &face_holes(true)) {
         t.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
     }
-    for (k, (b, foot)) in spec.bosses.iter().zip(&feet).enumerate() {
-        let n = foot.len();
-        for i in 0..n {
-            let (a, c) = (foot[i], foot[(i + 1) % n]);
-            t.push([at(a, z), at(c, z), at(c, z + b.h)]);
-            t.push([at(a, z), at(c, z + b.h), at(a, z + b.h)]);
-        }
-        let in_boss: Vec<Vec<P2>> = openings.iter().zip(&bored).filter(|(_, b)| **b == Some(k)).map(|(o, _)| o.clone()).collect();
-        for [a, b2, c] in triangulate(foot, &in_boss) {
-            t.push([at(a, z + b.h), at(b2, z + b.h), at(c, z + b.h)]);
-        }
-    }
+    top_and_bottom_bosses(&mut t, spec, &feet, openings, &bored, &at);
     // The openings' bores, as [`prism`] builds them (each hole, seen as the top face's boundary,
-    // clockwise, gives outward walls), up to the top of the boss a bore comes out of.
+    // clockwise, gives outward walls), through the boss a bore comes out of.
     for (ring, bore) in openings.iter().map(|ring| ring.iter().rev().copied().collect::<Vec<P2>>()).zip(&bored) {
-        let top = z + bore.map_or(0.0, |k| spec.bosses[k].h);
+        let (bottom, top) = match bore.map(|k| &spec.bosses[k]) {
+            Some(b) if b.bottom => (-b.h, z),
+            Some(b) => (0.0, z + b.h),
+            None => (0.0, z),
+        };
         for i in 0..ring.len() {
             let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
-            t.push([at(a, 0.0), at(b, 0.0), at(b, top)]);
-            t.push([at(a, 0.0), at(b, top), at(a, top)]);
+            t.push([at(a, bottom), at(b, bottom), at(b, top)]);
+            t.push([at(a, bottom), at(b, top), at(a, top)]);
         }
     }
     // Per wall: the local (u, v, w) to spec-coordinates map (a proper rotation, w out along the
@@ -144,6 +146,43 @@ fn plate_with_side_bosses(spec: &PlateSpec, openings: &[Vec<P2>], segments: usiz
         }
     }
     Mesh::new(t)
+}
+
+/// The walls and free ends of the plate `spec`'s top and bottom bosses (on `feet`), each free end
+/// pierced by the openings `bored` into that boss; `at` places a point at a height.
+fn top_and_bottom_bosses(
+    t: &mut Vec<Triangle>,
+    spec: &PlateSpec,
+    feet: &[Vec<P2>],
+    openings: &[Vec<P2>],
+    bored: &[Option<usize>],
+    at: &dyn Fn(P2, f64) -> Vec3,
+) {
+    let z = spec.z;
+    for (k, (b, foot)) in spec.bosses.iter().zip(feet).enumerate() {
+        // A top boss from the top face up to `z + h`, a bottom one from the bottom face down to
+        // `-h`; its free end faces away from the plate.
+        let (from, to) = if b.bottom { (0.0, -b.h) } else { (z, z + b.h) };
+        let n = foot.len();
+        for i in 0..n {
+            let (a, c) = (foot[i], foot[(i + 1) % n]);
+            if b.bottom {
+                t.push([at(a, to), at(c, to), at(c, from)]);
+                t.push([at(a, to), at(c, from), at(a, from)]);
+            } else {
+                t.push([at(a, from), at(c, from), at(c, to)]);
+                t.push([at(a, from), at(c, to), at(a, to)]);
+            }
+        }
+        let in_boss: Vec<Vec<P2>> = openings.iter().zip(bored).filter(|(_, b)| **b == Some(k)).map(|(o, _)| o.clone()).collect();
+        for [a, b2, c] in triangulate(foot, &in_boss) {
+            if b.bottom {
+                t.push([at(a, to), at(c, to), at(b2, to)]);
+            } else {
+                t.push([at(a, to), at(b2, to), at(c, to)]);
+            }
+        }
+    }
 }
 
 /// The plate `spec` with any outline as a closed mesh, moved by `offset`, faceted as [`plate`].
