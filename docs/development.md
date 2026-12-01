@@ -107,6 +107,10 @@ file, `cargo run -q -p revmesh-core --example params -- part.obj` ends with the 
 volume a plugin test case expects. The recognition rate over the whole printables corpus
 (roadmap 8.3, tracked by CI's `recognition rate` job) prints with
 `cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables`.
+The same job also measures six CAD-exported printed parts of the Original Prusa i3 MK3S, the set
+mesh2cad's `benchmarks/real_parts.py` uses: they are GPL-2.0, so `scripts/fetch-prusa-parts.sh
+target/corpus/prusa` downloads them from a pinned commit (checked by SHA-256) instead of
+committing them, and the same example prints their rate.
 Measure any STL file directly with
 `python3 scripts/measure-stl.py part.stl` (triangles, volume, surface, bounding box; `--json` for
 scripts, `--gate 0.01 a.stl b.stl` to compare two volumes, the import's own gate).

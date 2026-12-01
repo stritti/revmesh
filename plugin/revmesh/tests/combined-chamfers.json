@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "combined-chamfers.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 11, "loss_report": {"summary": "A 60 x 40 x 30 mm part of outlines extruded along X and Z with 3 holes"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 35255.392965}},
+    "tolerance": 1e-6
+  }
+}

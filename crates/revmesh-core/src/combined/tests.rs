@@ -326,7 +326,7 @@ fn blind_holes_from_the_far_face() {
             cutouts: vec![],
         }],
         cuts: vec![],
-        holes: vec![crate::recognize::CombinedHole { axis: Axis::Z, centre: [5.0, 5.0], d: 2.0, from: 6.0, to: 10.0 }],
+        holes: vec![crate::recognize::CombinedHole { axis: Axis::Z, centre: [5.0, 5.0], d: 2.0, from: 6.0, to: 10.0, chamfer: [0.0; 2] }],
     };
     // 2000 less π 1² 4, exactly: the part is as deep all over the hole.
     assert!((spec.volume() - (2000.0 - std::f64::consts::PI * 4.0)).abs() < 1e-9, "{}", spec.volume());
@@ -376,8 +376,8 @@ fn crossing_holes_take_the_crossing_once() {
         extrusions: vec![Extrusion { axis: Axis::Z, outline: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]], cutouts: vec![] }],
         cuts: vec![],
         holes: vec![
-            CombinedHole { axis: Axis::X, centre: [15.0, 10.0], d: 8.0, from: 0.0, to: 40.0 },
-            CombinedHole { axis: Axis::Z, centre: [20.0, 15.0], d: 8.0, from: 0.0, to: 20.0 },
+            CombinedHole { axis: Axis::X, centre: [15.0, 10.0], d: 8.0, from: 0.0, to: 40.0, chamfer: [0.0; 2] },
+            CombinedHole { axis: Axis::Z, centre: [20.0, 15.0], d: 8.0, from: 0.0, to: 20.0, chamfer: [0.0; 2] },
         ],
     };
     let pi = std::f64::consts::PI;
@@ -689,7 +689,7 @@ fn positions_follow_the_base() {
             Extrusion { axis: Axis::X, outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]], cutouts: vec![] },
         ],
         cuts: vec![Cut { axis: Axis::Y, outline: vec![[10.0, -20.0], [30.0, -20.0], [30.0, -10.0], [10.0, -10.0]], from: 0.0, to: 8.0 }],
-        holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0 }],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2] }],
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
     let params = json["params"].as_array().expect("params");
@@ -721,4 +721,108 @@ fn positions_follow_the_base() {
             }
         }
     }
+}
+
+/// A 30 x 20 x 10 box with a radius-3 bore along Z at (8, 10), a 45° chamfer `cz` deep on its
+/// mouth in the bottom face, and a radius-1.5 bore along X at y = 4, z = 5, a 45° chamfer `cx`
+/// deep on its mouth in the +X face: each bore of `sides` facets.
+fn box_with_chamfered_bores(sides: u32, cz: f64, cx: f64) -> Mesh {
+    use std::f64::consts::TAU;
+    let ring = |c: [f64; 2], r: f64| -> Vec<[f64; 2]> {
+        (0..sides).map(|i| f64::from(i) * TAU / f64::from(sides)).map(|t| [c[0] + r * t.cos(), c[1] + r * t.sin()]).collect()
+    };
+    let (zc, xc) = ([8.0, 10.0], [4.0, 5.0]);
+    let mut t: Vec<[crate::mesh::Vec3; 3]> = Vec::new();
+    // A face from 2D triangles, flipped where its 2D frame faces inward.
+    let mut face = |tris: Vec<[[f64; 2]; 3]>, at: &dyn Fn([f64; 2]) -> crate::mesh::Vec3, flip: bool| {
+        for [a, b, c] in tris {
+            t.push(if flip { [at(a), at(c), at(b)] } else { [at(a), at(b), at(c)] });
+        }
+    };
+    let xy = [[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]];
+    let yz = [[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]];
+    let tri = crate::synth::triangulate;
+    face(tri(&xy, &[ring(zc, 3.0)]), &|p| [p[0], p[1], 10.0], false);
+    face(tri(&xy, &[ring(zc, 3.0 + cz)]), &|p| [p[0], p[1], 0.0], true);
+    face(tri(&yz, &[ring(xc, 1.5)]), &|p| [0.0, p[0], p[1]], true);
+    face(tri(&yz, &[ring(xc, 1.5 + cx)]), &|p| [30.0, p[0], p[1]], false);
+    // The faces along Y: y = 0 (outward -Y) and y = 20.
+    let xz = [[0.0, 0.0], [30.0, 0.0], [30.0, 10.0], [0.0, 10.0]];
+    face(tri(&xz, &[]), &|p| [p[0], 0.0, p[1]], false);
+    face(tri(&xz, &[]), &|p| [p[0], 20.0, p[1]], true);
+    // The walls: each band from ring `lo` at `a` to ring `hi` at `b` along the bore's axis, facing it.
+    let mut band = |lo: &[[f64; 2]], hi: &[[f64; 2]], a: f64, b: f64, at: &dyn Fn([f64; 2], f64) -> crate::mesh::Vec3| {
+        let n = lo.len();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            t.push([at(lo[j], a), at(lo[i], a), at(hi[i], b)]);
+            t.push([at(lo[j], a), at(hi[i], b), at(hi[j], b)]);
+        }
+    };
+    let along_z = |p: [f64; 2], z: f64| [p[0], p[1], z];
+    band(&ring(zc, 3.0 + cz), &ring(zc, 3.0), 0.0, cz, &along_z);
+    band(&ring(zc, 3.0), &ring(zc, 3.0), cz, 10.0, &along_z);
+    // Along X the ring is in (y, z), counter-clockwise seen from +X as from +Z.
+    let along_x = |p: [f64; 2], x: f64| [x, p[0], p[1]];
+    band(&ring(xc, 1.5), &ring(xc, 1.5), 0.0, 30.0 - cx, &along_x);
+    band(&ring(xc, 1.5), &ring(xc, 1.5 + cx), 30.0 - cx, 30.0, &along_x);
+    Mesh::new(t)
+}
+
+/// mesh2cad's `hole_<n>_chamfer`: a 45° chamfer on a hole's mouth, where it opens on the box's
+/// face, is a cone cut from that face — at the low end (the bed side, as on Prusa's printed parts)
+/// and at the high end.
+#[test]
+fn chamfered_hole_mouths() {
+    let mesh = box_with_chamfered_bores(64, 1.0, 0.5);
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let holes: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.centre, h.d, h.from, h.to, h.chamfer)).collect();
+    assert_eq!(holes, [(Axis::X, [4.0, 5.0], 3.0, 0.0, 30.0, [0.0, 0.5]), (Axis::Z, [8.0, 10.0], 6.0, 0.0, 10.0, [1.0, 0.0])]);
+    // 6000 less the bores and the cones round their mouths, true circles.
+    let pi = std::f64::consts::PI;
+    let expected = 6000.0 - pi * 9.0 * 10.0 - pi * 2.25 * 30.0 - pi * (3.0 + 1.0 / 3.0) - pi * 0.25 * (1.5 + 0.5 / 3.0);
+    assert!((spec.volume() - expected).abs() < 1e-6, "{} vs {expected}", spec.volume());
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let cones: Vec<&serde_json::Value> = json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "cone").collect();
+    assert_eq!(cones.len(), 2);
+    // From 1 mm outside the +X face, inward, 1 mm wider there.
+    // (A box: along X the bounding box's length.)
+    assert_eq!(cones[0]["base"][0], "base_x + 1");
+    assert_eq!(cones[0]["axis"], serde_json::json!([-1.0, 0.0, 0.0]));
+    assert_eq!(cones[0]["radius"], "hole_1_d / 2 + hole_1_chamfer + 1");
+    assert_eq!(cones[0]["top_radius"], "hole_1_d / 2");
+    assert_eq!(cones[0]["height"], "hole_1_chamfer + 1");
+    assert_eq!(cones[1]["base"][2], "-1");
+    assert_eq!(cones[1]["axis"], serde_json::json!([0.0, 0.0, 1.0]));
+    assert!(cones.iter().all(|c| c["operation"] == "cut"));
+    let value = |name: &str| json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+    assert_eq!(value("hole_1_chamfer"), Some("0.5 mm".into()));
+    assert_eq!(value("hole_2_chamfer"), Some("1 mm".into()));
+}
+
+/// A cone round a bore that does not reach the box's face is no chamfer of it: the part stays
+/// refused for its tilted faces.
+#[test]
+fn a_chamfer_short_of_the_face_is_refused() {
+    let mut mesh = box_with_chamfered_bores(64, 1.0, 0.5);
+    // Lift the bottom face's ring and the cone off the face: the bottom is no longer flat there.
+    for p in mesh.triangles.iter_mut().flatten() {
+        if p[2] == 0.0 && (p[0] - 8.0).hypot(p[1] - 10.0) <= 4.0 + 1e-9 {
+            p[2] = 0.2;
+        }
+    }
+    assert!(recognize_combined(&mesh).is_err());
+}
+
+/// The chamfers on SolidCraft's own export of a combined part (see docs/design-format.md): the
+/// holes of `combined-holes.stl`, chamfered 0.5, 0.8 and 1 mm where they open on the box.
+#[test]
+fn chamfers_on_solidcrafts_export() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/combined-chamfers.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let chamfers: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.chamfer)).collect();
+    assert_eq!(chamfers, [(Axis::X, [0.5, 0.0]), (Axis::Y, [0.8, 0.0]), (Axis::Z, [1.0, 0.0])]);
+    // As SolidCraft measures the source design.
+    assert!((spec.volume() - 35_255.392_965).abs() < 1e-5, "{}", spec.volume());
 }

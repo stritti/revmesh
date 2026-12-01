@@ -101,6 +101,17 @@ rebuilds to 35,272.124 mm³ as SolidCraft measures the source, and `hole_3_d = 8
 `hole_2_depth = 5` to 34,675.221 mm³, as computed; mesh2cad writes the same 14 parameters and
 values for the file exported `fine`.
 
+A 45° chamfer on a hole's mouth, where it opens on the box's face (mesh2cad's
+`hole_<n>_chamfer`; Prusa's printed parts carry one on the bed side of most holes), is a `cone`
+after the hole's cylinder: from 1 mm outside that face, where it is 1 mm wider, `radius:
+"hole_<n>_d / 2 + hole_<n>_chamfer + 1"` in to `top_radius: "hole_<n>_d / 2"`, `height:
+"hole_<n>_chamfer + 1"`, `operation: "cut"` (`hole_<n>_chamfer_lo` and `_hi` when both ends carry
+different ones). `plugin/revmesh/tests/combined-chamfers.stl` is that design built by SolidCraft
+from `crates/revmesh-core/tests/data/combined-chamfers-source.json` (`solidcraft-cli run --in
+combined-chamfers-source.json --out combined-chamfers.stl --chord 0.02`): chamfers of 0.5, 0.8
+and 1 mm on the three holes of `combined-holes.stl`; it rebuilds to 35,255.393 mm³, as
+SolidCraft measures the source.
+
 ## Stacked extrusions
 
 A stack of outlines along one axis is one `Sketch<k>` and one `Extrude<k>` per band: the first

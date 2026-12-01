@@ -103,6 +103,17 @@ auf 35.272.124 mm³ neu, wie SolidCraft die Quelle vermisst, und `hole_3_d = 8`,
 34.675.221 mm³, wie gerechnet; mesh2cad schreibt dieselben 14 Parameter und Werte für die als `fine`
 exportierte Datei.
 
+Eine 45°-Fase an der Mündung einer Bohrung, wo sie auf einer Fläche der Box öffnet (mesh2cads
+`hole_<n>_chamfer`; Prusas Druckteile tragen eine an der Druckbett-Seite der meisten Bohrungen), ist
+ein `cone` nach dem Zylinder der Bohrung: von 1 mm außerhalb dieser Fläche, wo er 1 mm breiter ist,
+`radius: "hole_<n>_d / 2 + hole_<n>_chamfer + 1"` bis `top_radius: "hole_<n>_d / 2"`, `height:
+"hole_<n>_chamfer + 1"`, `operation: "cut"` (`hole_<n>_chamfer_lo` und `_hi`, wenn beide Enden
+verschiedene tragen). `plugin/revmesh/tests/combined-chamfers.stl` ist diese Konstruktion, von
+SolidCraft gebaut aus `crates/revmesh-core/tests/data/combined-chamfers-source.json`
+(`solidcraft-cli run --in combined-chamfers-source.json --out combined-chamfers.stl --chord 0.02`):
+Fasen von 0,5, 0,8 und 1 mm an den drei Bohrungen von `combined-holes.stl`; sie baut auf
+35.255.393 mm³ neu, wie SolidCraft die Quelle vermisst.
+
 ## Gestapelte Extrusionen
 
 Ein Stapel von Konturen entlang einer Achse ist pro Band eine `Sketch<k>` und eine `Extrude<k>`: die erste
