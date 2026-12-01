@@ -25,18 +25,23 @@ kinds and larger files.
    partial, **unreleased**); the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
    real-parts set, downloaded by `scripts/fetch-prusa-parts.sh` (GPL-2.0, not vendored): today
    two of six recognised (the belt idler since item 4: tapers, nut traps, engraved text), the
-   other four refused for 45° chamfers on hole rims (three parts;
-   recognised on combined parts since item 4), curved outline sides (three; circular arc sides of combined parts recognised since item 4, but these three also carry rounds or chamfers along them), a slanted corner clip (one) and a segmented extrusion with
-   embossed text (one), no part on a single gap (**unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
-   README) decides the order of the recogniser work below on data instead of guesses.
+   other four stopped first by faces along no axis: 45° bed-side chamfers along outline edges
+   (three parts: an arc notch, a hexagon trap open to the side, all round the outline), then a
+   slanted corner clip (one) and a segmented extrusion with embossed text (one), no part on a
+   single gap (**unreleased**). A third set, 45 typical printed parts chosen by search on
+   Printables (CC0 / CC BY, downloaded by `scripts/fetch-printables-corpus.sh`, see
+   `research/printables-corpus.md`), gives the order of the recogniser work below: 2 of 45
+   recognised; on 38 of the other 43 the combined recogniser stops at rounded or chamfered edges
+   and corners (surface curved both ways, 3.7 % of the median part), so rounds and chamfers on
+   some edges (item 4) come first; six near misses without such surface follow (**unreleased**).
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
    right through a boss, countersinks through the whole plate, bosses on the bottom face, 45°
    chamfers on the mouths of a combined part's holes (the most common gap in the Prusa parts,
    item 3), holes right through a stack, circular arc sides in combined parts' outlines and 45°
    tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`), nut traps
    (a pocket over a hole), cuts with islands (engraved text) and holes broken by pockets are
-   done (**unreleased**); rounds or chamfers on only some of a box's edges remain — likely more common in printed parts than splines; re-ordered once 8.3
-   has numbers.
+   done (**unreleased**); rounds or chamfers on only some of a box's edges remain — the most
+   common gap in typical printed parts by 8.3's numbers (item 3), well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
 6. **A whole closed curve that is no circle or ellipse in one run** (a coarse squircle read as
