@@ -1,0 +1,23 @@
+# Corpora of real printed parts
+
+What revmesh makes of real parts (roadmap 8.3), measured on three sets. Each `<set>.json` is the
+single list of its parts; the docs' [compatibility page](https://stritti.github.io/revmesh/guide/compatibility)
+and the test and CI checks are generated from or checked against these files.
+
+| Manifest | Parts | Files |
+|---|---|---|
+| `printables-checked.json` | Printables parts checked against their authors' sources (CC0 / CC BY) | vendored in `plugin/revmesh/tests/printables/` |
+| `prusa-mk3s.json` | Original Prusa i3 MK3S printed parts, mesh2cad's benchmark (GPL-2.0) | downloaded, never committed |
+| `printables-typical.json` | 45 typical printed parts chosen by search (CC0 / CC BY), see `research/printables-corpus.md` | downloaded, never committed |
+
+A manifest is `{"dir": …, "parts": [...]}`; each part has `file`, `title`, `url` (the model's
+page), `author`, `author_url` and `licence` (SPDX), and optionally `original` (the file's name at
+the source), `search` (the Printables search it came from), `checked_against`, and `download` with
+`sha256` for files that are not committed.
+
+`results.json` is generated, never edited: `python3 scripts/corpus.py results` downloads the
+missing files, imports every part (`recognition_rate --json`) and records per part its `result`,
+the `reason` the import reports, and `curved_pct` (`scripts/surface-classes.py`). Run it and commit
+the file whenever a change alters a result; `crates/revmesh-core/tests/printables.rs` and CI's
+`recognition rate` job fail otherwise. The parts are not covered by revmesh's MIT licence: each
+stays its author's, under the licence named in its manifest.

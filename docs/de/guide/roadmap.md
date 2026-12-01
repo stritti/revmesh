@@ -25,14 +25,14 @@ weiteren Kurvenarten und größeren Dateien.
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
    und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
    ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
-   Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
+   Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/corpus.py`
    (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4:
    Verjüngungen, Mutterfallen, gravierter Text), die anderen vier scheitern zuerst an Flächen
    entlang keiner Achse: 45°-Fasen am Druckbett entlang von Umrisskanten (drei Teile: eine
    Bogenaussparung, eine seitlich offene Sechskantfalle, rundum am Umriss), dann ein schräger
    Eckschnitt (eins) und eine segmentierte Extrusion mit geprägter Schrift (eins), kein Teil an
    nur einer Lücke (**unveröffentlicht**). Ein dritter Satz, 45 typische Druckteile, per Suche
-   auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/fetch-printables-corpus.sh`,
+   auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/corpus.py`,
    siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
    2 von 45 erkannt; bei 38 der übrigen 43 stoppt der Kombi-Erkenner an verrundeten oder
    gefasten Kanten und Ecken (in beide Richtungen gekrümmte Fläche, 3,7 % beim mittleren Teil),

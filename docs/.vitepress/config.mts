@@ -26,6 +26,7 @@ export default defineConfig({
         nav: [
           { text: 'Guide', link: '/guide/install' },
           { text: 'Examples', link: '/guide/examples' },
+          { text: 'Compatibility', link: '/guide/compatibility' },
           { text: 'Development', link: '/architecture' },
           { text: 'Releases', link: `${repo}/releases` },
         ],
@@ -37,6 +38,7 @@ export default defineConfig({
               { text: 'Use', link: '/guide/use' },
               { text: 'What auto recognises', link: '/guide/recognition' },
               { text: 'Examples', link: '/guide/examples' },
+              { text: 'Compatibility', link: '/guide/compatibility' },
               { text: 'Roadmap', link: '/guide/roadmap' },
               { text: 'Origin and license', link: '/guide/about' },
               { text: 'Comparable tools', link: '/guide/comparison' },
@@ -82,9 +84,11 @@ export default defineConfig({
         nav: [
           { text: 'Anleitung', link: '/de/guide/install' },
           { text: 'Beispiele', link: '/de/guide/examples' },
+          { text: 'Kompatibilität', link: '/de/guide/compatibility' },
           { text: 'Entwicklung', link: '/de/architecture' },
           { text: 'Releases', link: `${repo}/releases` },
         ],
+        outline: { label: 'Auf dieser Seite' },
         sidebar: [
           {
             text: 'Anleitung',
@@ -93,6 +97,7 @@ export default defineConfig({
               { text: 'Anwendung', link: '/de/guide/use' },
               { text: 'Was auto erkennt', link: '/de/guide/recognition' },
               { text: 'Beispiele', link: '/de/guide/examples' },
+              { text: 'Kompatibilität', link: '/de/guide/compatibility' },
               { text: 'Roadmap', link: '/de/guide/roadmap' },
               { text: 'Herkunft und Lizenz', link: '/de/guide/about' },
               { text: 'Vergleichbare Werkzeuge', link: '/de/guide/comparison' },

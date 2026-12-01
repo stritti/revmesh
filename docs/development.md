@@ -100,20 +100,23 @@ cases expect an error — `{"error": "invalid_input", "message": "…"}` with a 
 localised reason, as `broken.json` shows.
 
 Real STL files from Printables, under CC0 or CC BY and used unchanged, are in
-`plugin/revmesh/tests/printables/` (authors and licences in its README);
-`crates/revmesh-core/tests/printables.rs` checks them against the authors' published sources
-where there are any, and the `printables-*.json` cases import each in SolidCraft. For any mesh
-file, `cargo run -q -p revmesh-core --example params -- part.obj` ends with the feature count and the
-volume a plugin test case expects. The recognition rate over the whole printables corpus
-(roadmap 8.3, tracked by CI's `recognition rate` job) prints with
-`cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables`.
-The same job also measures six CAD-exported printed parts of the Original Prusa i3 MK3S, the set
-mesh2cad's `benchmarks/real_parts.py` uses: they are GPL-2.0, so `scripts/fetch-prusa-parts.sh
-target/corpus/prusa` downloads them from a pinned commit (checked by SHA-256) instead of
-committing them, and the same example prints their rate. A third set, 45 typical printed parts
-from Printables chosen by search rather than by hand (CC0 or CC BY), is downloaded by
-`scripts/fetch-printables-corpus.sh target/corpus/printables` and measured the same way; how they
-were chosen and what their rate says is in `research/printables-corpus.md`, and
+`plugin/revmesh/tests/printables/`; `crates/revmesh-core/tests/printables.rs` checks them against
+the authors' published sources where there are any, and the `printables-*.json` cases import each
+in SolidCraft. For any mesh file, `cargo run -q -p revmesh-core --example params -- part.obj` ends
+with the feature count and the volume a plugin test case expects.
+
+They are one of three corpora of real printed parts (roadmap 8.3), each a manifest in `corpus/`
+with every part's source, author and licence: `printables-checked` (those seven, vendored),
+`prusa-mk3s` (six CAD-exported Original Prusa i3 MK3S parts, mesh2cad's `benchmarks/real_parts.py`
+set, GPL-2.0) and `printables-typical` (45 typical printed parts chosen by search, CC0 or CC BY;
+how and what their rate says: `research/printables-corpus.md`). The last two are downloaded, not
+committed: `python3 scripts/corpus.py fetch` puts them under `target/corpus/` (each checked by
+SHA-256). `python3 scripts/corpus.py results` imports every part and rewrites
+`corpus/results.json`, which the docs' [compatibility](/guide/compatibility) page is built from;
+when a change alters a part's result, run it and commit the file. The `printables` test checks the
+vendored set against it and CI's `recognition rate` job the downloaded ones (it also prints each
+set per file and per refusal reason:
+`cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`).
 `python3 scripts/surface-classes.py part.stl` shows what kind of surface a part is made of.
 Measure any STL file directly with
 `python3 scripts/measure-stl.py part.stl` (triangles, volume, surface, bounding box; `--json` for

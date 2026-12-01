@@ -1,15 +1,16 @@
 name: Docs site
 
-# Builds the VitePress site in docs/ and publishes it to GitHub Pages:
+# Builds the VitePress site in docs/ (the compatibility page also reads corpus/ and the
+# reason catalogs in crates/revmesh-core/locales/) and publishes it to GitHub Pages:
 # https://stritti.github.io/revmesh/
 # Pull requests only build it, so a broken page or dead link shows up before merging.
 # Not part of "CI ok": the site never blocks a code change.
 on:
   push:
     branches: [main]
-    paths: [docs/**, .github/workflows/docs-site.yml]
+    paths: [docs/**, corpus/**, crates/revmesh-core/locales/**, .github/workflows/docs-site.yml]
   pull_request:
-    paths: [docs/**, .github/workflows/docs-site.yml]
+    paths: [docs/**, corpus/**, crates/revmesh-core/locales/**, .github/workflows/docs-site.yml]
   workflow_dispatch:
 
 permissions:
