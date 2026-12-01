@@ -612,3 +612,85 @@ fn a_stepped_side_boss_is_refused() {
     let plate_with_side_boss = matches!(&found, Recognition::Plate { plate, .. } if !plate.side_bosses.is_empty());
     assert!(!plate_with_side_boss, "{found:?}");
 }
+
+/// A plate with a hole coming out of a boss's top (mesh2cad's `through_boss`): the bore runs
+/// from the bottom face up through the boss. Recognised with the hole a plain through hole
+/// (`hole_<n>_d`) inside the boss, its bore the boss's height longer; a hole beside it stays a
+/// plain hole. Off-centre bores, several bored bosses and a hole in a boss next to an unbored
+/// one all come back as they were made.
+#[test]
+fn recognises_holes_through_bosses() {
+    use crate::recognize::HoleSpec;
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
+    let cases = [
+        (vec![boss(15.0, 20.0, 12.0, 8.0)], vec![hole(15.0, 20.0, 5.0)]),
+        (vec![boss(15.0, 20.0, 12.0, 8.0)], vec![hole(15.0, 20.0, 5.0), hole(45.0, 20.0, 4.0)]),
+        (vec![boss(15.0, 20.0, 12.0, 8.0)], vec![hole(16.5, 20.0, 4.0)]),
+        (vec![boss(15.0, 12.0, 12.0, 8.0), boss(45.0, 28.0, 10.0, 5.0)], vec![hole(15.0, 12.0, 5.0), hole(45.0, 28.0, 4.0)]),
+        (vec![boss(15.0, 12.0, 12.0, 8.0), boss(45.0, 28.0, 10.0, 5.0)], vec![hole(15.0, 12.0, 5.0)]),
+    ];
+    for (bosses, holes) in cases {
+        let expected = crate::recognize::PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes,
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses,
+            side_bosses: vec![],
+            slots: vec![],
+            outline_fillet_rs: vec![],
+            edge_fillet_r: None,
+        };
+        let mesh = synth::plate(&expected, 32, [3.0, -2.0, 1.0]);
+        assert!((expected.volume() - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{} vs {}", expected.volume(), mesh.volume());
+        let (plate, offset) = found(&mesh);
+        assert_eq!(offset, [3.0, -2.0, 1.0]);
+        assert_eq!((plate.bosses, plate.holes), (expected.bosses, expected.holes));
+    }
+}
+
+/// The design of a hole through a boss: the bosses stand first, the hole is drilled from the
+/// boss's top (`… + boss_1_h`) through boss and plate, and a hole on the boss's axis follows the
+/// boss (`hole_<n>_x = boss_1_x`); an off-axis hole keeps its own position, and a plain hole
+/// beside the bosses is drilled from the plate's top face as before.
+#[test]
+fn designs_holes_through_bosses() {
+    use crate::recognize::{HoleSpec, PlateSpec};
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
+    let spec = PlateSpec {
+        x: 60.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![hole(15.0, 20.0, 5.0), hole(41.0, 28.0, 4.0), hole(50.0, 10.0, 4.0)],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![boss(15.0, 20.0, 12.0, 8.0), boss(40.0, 28.0, 10.0, 5.0)],
+        side_bosses: vec![],
+        slots: vec![],
+        outline_fillet_rs: vec![],
+        edge_fillet_r: None,
+    };
+    let design = spec.to_design("boss-hole");
+    let param = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| p.expr.clone());
+    // Numbered: the plain hole first, then the bored ones.
+    assert_eq!(param("hole_1_d").as_deref(), Some("4 mm"));
+    assert_eq!((param("hole_2_x").as_deref(), param("hole_2_y").as_deref()), (Some("boss_1_x"), Some("boss_1_y")));
+    assert!(param("hole_3_x").is_some_and(|e| !e.contains("boss")), "{:?}", param("hole_3_x"));
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid json");
+    let features = json["features"].as_array().expect("features");
+    let index = |name: &str| features.iter().position(|f| f["name"] == name).unwrap_or_else(|| panic!("no {name}"));
+    assert!(index("Boss1") < index("Hole2") && index("Boss2") < index("Hole3"), "bosses before the holes through them");
+    let drilled_from = |name: &str| features[index(name)].to_string();
+    assert!(drilled_from("Hole2").contains("base_z0 + base_t + boss_1_h"), "{}", drilled_from("Hole2"));
+    assert!(drilled_from("Hole3").contains("base_z0 + base_t + boss_2_h"), "{}", drilled_from("Hole3"));
+    assert!(!drilled_from("Hole1").contains("boss_"), "{}", drilled_from("Hole1"));
+    // The volume counts the bores through the bosses.
+    let mesh = synth::plate(&spec, 64, [0.0; 3]);
+    assert!((spec.volume() - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{} vs {}", spec.volume(), mesh.volume());
+}

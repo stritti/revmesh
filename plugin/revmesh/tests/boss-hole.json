@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "boss-hole.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 7, "loss_report": {"summary": "A 60 x 40 x 6 mm plate with 2 holes and 2 bosses"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 15347.190185}},
+    "tolerance": 1e-4
+  }
+}
