@@ -110,7 +110,11 @@ volume a plugin test case expects. The recognition rate over the whole printable
 The same job also measures six CAD-exported printed parts of the Original Prusa i3 MK3S, the set
 mesh2cad's `benchmarks/real_parts.py` uses: they are GPL-2.0, so `scripts/fetch-prusa-parts.sh
 target/corpus/prusa` downloads them from a pinned commit (checked by SHA-256) instead of
-committing them, and the same example prints their rate.
+committing them, and the same example prints their rate. A third set, 45 typical printed parts
+from Printables chosen by search rather than by hand (CC0 or CC BY), is downloaded by
+`scripts/fetch-printables-corpus.sh target/corpus/printables` and measured the same way; how they
+were chosen and what their rate says is in `research/printables-corpus.md`, and
+`python3 scripts/surface-classes.py part.stl` shows what kind of surface a part is made of.
 Measure any STL file directly with
 `python3 scripts/measure-stl.py part.stl` (triangles, volume, surface, bounding box; `--json` for
 scripts, `--gate 0.01 a.stl b.stl` to compare two volumes, the import's own gate).

@@ -26,12 +26,18 @@ weiteren Kurvenarten und größeren Dateien.
    und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
    ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
    Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
-   (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4: Verjüngungen, Mutterfallen, gravierter Text), die anderen vier abgelehnt wegen
-   45°-Fasen an Lochkanten (drei Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei; Kreisbogenseiten kombinierter Teile seit Punkt 4 erkannt, diese drei tragen aber zusätzlich Verrundungen oder Fasen entlang der Bögen), eines schrägen
-   Eckschnitts (eins) und einer segmentierten Extrusion mit geprägter Schrift (eins), kein Teil
-   an nur einer Lücke (**unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
-   der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
-   Vermutungen.
+   (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4:
+   Verjüngungen, Mutterfallen, gravierter Text), die anderen vier scheitern zuerst an Flächen
+   entlang keiner Achse: 45°-Fasen am Druckbett entlang von Umrisskanten (drei Teile: eine
+   Bogenaussparung, eine seitlich offene Sechskantfalle, rundum am Umriss), dann ein schräger
+   Eckschnitt (eins) und eine segmentierte Extrusion mit geprägter Schrift (eins), kein Teil an
+   nur einer Lücke (**unveröffentlicht**). Ein dritter Satz, 45 typische Druckteile, per Suche
+   auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/fetch-printables-corpus.sh`,
+   siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
+   2 von 45 erkannt; bei 38 der übrigen 43 stoppt der Kombi-Erkenner an verrundeten oder
+   gefasten Kanten und Ecken (in beide Richtungen gekrümmte Fläche, 3,7 % beim mittleren Teil),
+   also kommen Verrundungen und Fasen an einzelnen Kanten (Punkt 4) zuerst; danach sechs knappe
+   Fehlschläge ohne solche Flächen (**unveröffentlicht**).
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
    Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
    45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
@@ -40,7 +46,7 @@ weiteren Kurvenarten und größeren Dateien.
    Teile (mesh2cads `chamfer_in`), Mutterfallen (eine Tasche über einer Bohrung), Schnitte mit
    Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sind erledigt
    (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
-   bei Druckteilen vermutlich häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
+   nach den Zahlen aus 8.3 die häufigste Lücke typischer Druckteile (Punkt 3), weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
    bearbeitbar.
