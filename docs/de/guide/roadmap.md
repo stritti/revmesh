@@ -34,11 +34,11 @@ weiteren Kurvenarten und größeren Dateien.
    Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
    Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
-   45°-Fasen an den Mündungen der Bohrungen kombinierter Teile (die häufigste Lücke der
-   Prusa-Teile, Punkt 3) sind erledigt (**unveröffentlicht**); gekrümmte Umrissseiten in
-   kombinierten Teilen, Fasen an Mündungen im Inneren des Teils, Verrundungen oder Fasen an nur einigen Kanten einer Box,
-   Bohrungen in Stapeln — bei Druckteilen vermutlich
-   häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
+   45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
+   Prusa-Teile, Punkt 3) und Bohrungen durch einen Stapel sind erledigt
+   (**unveröffentlicht**); gekrümmte Umrissseiten in kombinierten Teilen, Fasen an Mündern im
+   Inneren des Teils sowie Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
+   bei Druckteilen vermutlich häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
    bearbeitbar.

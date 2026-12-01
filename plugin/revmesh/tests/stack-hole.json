@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "stack-hole.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 8, "loss_report": {"summary": "A 60 x 40 x 28 mm part of 3 outlines stacked along Z with 1 hole"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 32706.165252}},
+    "tolerance": 1e-4
+  }
+}

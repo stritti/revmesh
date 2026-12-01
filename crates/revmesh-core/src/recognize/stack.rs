@@ -1,11 +1,12 @@
 //! A stack of outlines, each extruded over its own span along one axis, and its design.
 
 use super::axis::Axis;
-use super::to_design::{base_translate, bbox_base, dimensioned_polygon_params};
+use super::spec::HoleSpec;
+use super::to_design::{Base, Placement, base_translate, bbox_base, dimensioned_polygon_params, pos_params, world_exprs};
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, fmt_number, polygons_sketch_dimensioned,
+    Design, DesignBuilder, Extent, FeatureKind, HoleKind, Operation, Param, Plane, Profiles, fmt_number, polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
 
@@ -46,16 +47,33 @@ impl Chamfer {
     }
 }
 
-/// One band of a stack: `outline` (with `cutouts` through it) extruded from `from` to `to` along
-/// the stack's axis, its top edges chamfered when it is the top band and has a `chamfer`.
+/// A round opening through a band (roadmap 8.4): its fitted centre and radius, and its meshed
+/// ring counter-clockwise, kept for the wall checks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HoleGeom {
+    /// The fitted centre, in the axis's profile coordinates.
+    pub centre: [f64; 2],
+    /// The fitted radius.
+    pub r: f64,
+    /// The ring as meshed, counter-clockwise.
+    pub ring: Vec<[f64; 2]>,
+}
+
+/// One band of a stack: `outline` (with `cutouts` and round `holes` through it) extruded from
+/// `from` to `to` along the stack's axis, its top edges chamfered when it is the top band and has
+/// a `chamfer`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Band {
     /// Its corners, counter-clockwise, in the axis's profile coordinates (see [`Axis::rotate`])
     /// with the part's bounding box's lowest corner (in that frame) at the origin: the sketch
     /// coordinates on the axis's plane.
     pub outline: Vec<[f64; 2]>,
-    /// Openings right through the band, each its corners counter-clockwise.
+    /// Openings right through the band that are no round holes, each its corners
+    /// counter-clockwise.
     pub cutouts: Vec<Vec<[f64; 2]>>,
+    /// The round openings through the band (a hole through the whole stack when every band has
+    /// it), each its fitted circle and its meshed ring.
+    pub holes: Vec<HoleGeom>,
     /// Where it starts along the axis.
     pub from: f64,
     /// Where it ends along the axis.
@@ -71,16 +89,30 @@ impl Band {
     pub fn rings(&self) -> Vec<Vec<[f64; 2]>> {
         let mut rings = vec![self.outline.clone()];
         rings.extend(self.cutouts.iter().map(|c| c.iter().rev().copied().collect()));
+        rings.extend(self.holes.iter().map(|h| h.ring.iter().rev().copied().collect()));
         rings
     }
 
-    /// The section's area.
+    /// The section's area as meshed: the outline less the openings' polygons.
     fn area(&self) -> f64 {
-        self.rings()
-            .iter()
-            .map(|r| (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>() / 2.0)
-            .sum()
+        self.rings().iter().map(|r| ring_area(r)).sum()
     }
+
+    /// The section's area as the design rebuilds it: each hole is the circle it fits, not its
+    /// meshed polygon (`rings` already subtracted the polygon, so put it back and take the
+    /// circle instead).
+    fn area_rebuilt(&self) -> f64 {
+        let mut a = self.area();
+        for h in &self.holes {
+            a += ring_area(&h.ring) - std::f64::consts::PI * h.r * h.r;
+        }
+        a
+    }
+}
+
+/// The signed area of a ring of corners (counter-clockwise positive).
+fn ring_area(r: &[[f64; 2]]) -> f64 {
+    (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>() / 2.0
 }
 
 /// A union of bands stacked along one axis, the lowest from 0, each the next's foot.
@@ -90,12 +122,22 @@ pub struct StackSpec {
     pub size: [f64; 3],
     /// The bands, from the lowest up; two in a row never have the same section.
     pub bands: Vec<Band>,
+    /// The round holes running right through the stack (present in every band's section),
+    /// sorted by X then Y, in the axis's profile coordinates (roadmap 8.4).
+    pub holes: Vec<HoleSpec>,
 }
 
 impl StackSpec {
     /// The volume of the part, in mm³: what SolidCraft measures once it has rebuilt the design.
     #[must_use]
     pub fn volume(&self) -> f64 {
+        self.bands.iter().map(|b| b.area_rebuilt() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum()
+    }
+
+    /// The volume as meshed — each opening its polygon, not its fitted circle — which the
+    /// recognition's volume gate compares the mesh's own volume against, so a coarsely
+    /// tessellated hole cannot fail the gate (roadmap 8.4).
+    pub(crate) fn volume_meshed(&self) -> f64 {
         self.bands.iter().map(|b| b.area() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum()
     }
 
@@ -113,11 +155,24 @@ impl StackSpec {
         let [x, y, z] = world.map(|v| locale.decimal(&fmt_number(v)));
         let n = self.bands.len();
         let part = locale.format("summary.stack", &[("x", &x), ("y", &y), ("z", &z), ("n", &n), ("axis", &axis.letter())]);
-        let Some(c) = self.bands.last().and_then(|b| b.chamfer) else { return part };
-        let w = locale.decimal(&fmt_number(c.w));
-        let h = locale.decimal(&fmt_number(c.h));
-        let chamfer = locale.format("summary.chamfer", &[("w", &w), ("h", &h)]);
-        locale.format("summary.with", &[("plate", &part), ("parts", &chamfer)])
+        let count = |n: usize, kind: &str| match n {
+            0 => None,
+            1 => Some(locale.text(&format!("summary.{kind}.one")).to_owned()),
+            n => Some(locale.format(&format!("summary.{kind}.other"), &[("n", &n)])),
+        };
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(holes) = count(self.holes.len(), "hole") {
+            parts.push(holes);
+        }
+        if let Some(c) = self.bands.last().and_then(|b| b.chamfer) {
+            let w = locale.decimal(&fmt_number(c.w));
+            let h = locale.decimal(&fmt_number(c.h));
+            parts.push(locale.format("summary.chamfer", &[("w", &w), ("h", &h)]));
+        }
+        let Some((last, rest)) = parts.split_last() else { return part };
+        let parts =
+            if rest.is_empty() { last.clone() } else { locale.format("summary.list", &[("rest", &rest.join(", ")), ("last", last)]) };
+        locale.format("summary.with", &[("plate", &part), ("parts", &parts)])
     }
 
     /// The stack as a parametric history with its frame's origin at the world point `at`, along
@@ -149,7 +204,7 @@ impl StackSpec {
         // the axis the bands' own extrude parameters anchor.
         let spans = (1..=self.bands.len()).map(|k| format!("extrude_{a}{k}_len")).collect::<Vec<_>>().join(" + ");
         let tol = crate::plate::tolerance(self.size.into_iter().fold(0.0, f64::max));
-        bbox_base(
+        let base = bbox_base(
             &mut b,
             axis,
             at,
@@ -222,7 +277,41 @@ impl StackSpec {
         if let Some(top) = self.bands.last().filter(|band| band.chamfer.is_some()) {
             chamfer_features(&mut b, axis, at, top, top_extrude, &w_expr, &h_expr);
         }
+        // The holes through all bands, drilled from the +axis face right through the stack
+        // (roadmap 8.4), their positions anchored on the base (roadmap 8.1): `hole_<n>_<l>`,
+        // `hole_<n>_d`.
+        if !self.holes.is_empty() {
+            stack_hole_features(&mut b, axis, at, base, &format!("extrude_{a}1_0 + {spans}"), self.size[2], &self.holes);
+        }
         b.build()
+    }
+}
+
+/// The holes right through the stack (roadmap 8.4) as `Hole<n>` features, drilled from the +axis
+/// face right through it — `top` the expression of the stack's top along the axis, `along` its
+/// extent along the axis in the recognition frame — their positions anchored on the base
+/// (roadmap 8.1): `hole_<n>_<l>`, `hole_<n>_d`. The pick point is `axis.world(at, …, along)`:
+/// `world` adds `at` itself, so the frame-relative `along` must not carry it again.
+fn stack_hole_features(b: &mut DesignBuilder, axis: Axis, at: Vec3, base: Base, top: &str, along: f64, holes: &[HoleSpec]) {
+    let mut down = [0.0; 3];
+    down[axis.index()] = -1.0;
+    let pl = Placement::on(axis, at, base);
+    for (k, h) in holes.iter().enumerate() {
+        let p = format!("hole_{}", k + 1);
+        b.param(Param::user(format!("{p}_d"), snap_mm(h.d)));
+        pos_params(b, &p, &pl, [h.x, h.y]);
+        b.feature(
+            format!("Hole{}", k + 1),
+            vec![],
+            FeatureKind::Hole {
+                position: axis.world(at, h.x, h.y, along),
+                at: world_exprs(&p, axis, top),
+                direction: down,
+                diameter: format!("{p}_d"),
+                depth: None,
+                hole: HoleKind::Simple,
+            },
+        );
     }
 }
 

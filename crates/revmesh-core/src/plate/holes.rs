@@ -452,20 +452,29 @@ fn excluded_within_facet_sagitta(ring: &[P2], inliers: &[usize], centre: P2, r: 
 }
 
 pub(super) fn round_ring(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)), Reason> {
-    if ring.len() < MIN_HOLE_SEGMENTS {
-        return Err(Reason::new("reason.cutout.polygon").with("corners", ring.len()));
-    }
     let not_round = || Reason::new("reason.cutout.not_round");
-    let ([cx, cy], r) = fit_circle(ring).ok_or_else(not_round)?;
-    if ring.iter().any(|p| ((p[0] - cx).hypot(p[1] - cy) - r).abs() > tol) {
-        return Err(not_round());
-    }
-    // Corners on a circle are not enough: a D-shaped cut-out has them too. Its facets must go
-    // once round the circle in small, even steps; a flat side is one long step.
-    if !steps_even(ring, cx, cy, MAX_HOLE_STEP) {
-        return Err(not_round());
-    }
+    let Some(([cx, cy], r)) = round_opening(ring, tol) else {
+        return Err(if ring.len() < MIN_HOLE_SEGMENTS {
+            Reason::new("reason.cutout.polygon").with("corners", ring.len())
+        } else {
+            not_round()
+        });
+    };
     Ok((HoleSpec { x: snap_mm(cx), y: snap_mm(cy), d: snap_mm(2.0 * r), head: None, blind: None }, ([cx, cy], r)))
+}
+
+/// Whether `ring` is a round opening — a hole's rim: enough corners, all on one fitted circle
+/// within `tol`, going once round it in small, even steps (a D-shape's flat side is one long
+/// step). Returns the circle's centre and radius.
+pub(crate) fn round_opening(ring: &[P2], tol: f64) -> Option<(P2, f64)> {
+    if ring.len() < MIN_HOLE_SEGMENTS {
+        return None;
+    }
+    let ([cx, cy], r) = fit_circle(ring)?;
+    if ring.iter().any(|p| ((p[0] - cx).hypot(p[1] - cy) - r).abs() > tol) {
+        return None;
+    }
+    steps_even(ring, cx, cy, MAX_HOLE_STEP).then_some(([cx, cy], r))
 }
 
 /// Whether a loop's corners go once round (`cx`, `cy`), in steps of at most `max_step` and none

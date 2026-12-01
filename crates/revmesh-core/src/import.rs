@@ -1134,9 +1134,10 @@ mod tests {
     /// Keeps the stacks' plugin fixtures and their expectations in step.
     #[test]
     fn plugin_test_stack_fixtures() {
-        let cases: [(&str, &[u8]); 2] = [
+        let cases: [(&str, &[u8]); 3] = [
             (include_str!("../../../plugin/revmesh/tests/stack.json"), include_bytes!("../../../plugin/revmesh/tests/stack.stl")),
             (include_str!("../../../plugin/revmesh/tests/stack-y.json"), include_bytes!("../../../plugin/revmesh/tests/stack-y.stl")),
+            (include_str!("../../../plugin/revmesh/tests/stack-hole.json"), include_bytes!("../../../plugin/revmesh/tests/stack-hole.stl")),
         ];
         for (case, bytes) in cases {
             let case: serde_json::Value = serde_json::from_str(case).expect("valid case");

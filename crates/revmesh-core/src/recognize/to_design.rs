@@ -17,7 +17,7 @@ use crate::patterns::{HoleGroup, group_holes_with_members, row_is_axis_aligned};
 
 /// The expressions for a point's world coordinates: along the extrusion axis the face's
 /// expression, along the profile axes the parameters named after their world axis letters.
-fn world_exprs(prefix: &str, axis: Axis, face: &str) -> [String; 3] {
+pub(crate) fn world_exprs(prefix: &str, axis: Axis, face: &str) -> [String; 3] {
     let mut out = [const { String::new() }; 3];
     for (i, slot) in out.iter_mut().enumerate() {
         *slot = match axis.profile_axes().iter().position(|&a| a == i) {
