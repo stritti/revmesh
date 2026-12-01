@@ -168,6 +168,7 @@
   "reason.outline.rounded_and_arcs": "verrundete Ecken zusammen mit Bogenseiten werden noch nicht erkannt",
   "reason.plate.not_closed": "das Netz ist nicht geschlossen, oder Ober- und Unterseite unterscheiden sich",
   "reason.plate.not_flat": "es ist keine ebene Platte: einige Ecken liegen zwischen Ober- und Unterseite und gehören zu keiner Stufe, Tasche oder Bohrung (wird noch nicht erkannt)",
+  "reason.plate.top_edge_other_axis": "eine Verrundung oder Fase an den Oberkanten einer Platte entlang einer anderen Achse",
   "reason.plate.volume": "die neu aufgebaute Platte würde im Volumen um {percent}% vom Netz abweichen",
   "reason.slot.not_through": "ein Langloch geht nicht gerade durch (Sack- und schräge Langlöcher werden noch nicht erkannt)",
   "reason.stack.chamfer_no_edge": "es ist kein Stapel von Extrusionen: eine schräge Fläche liegt an keiner oberen Kante",

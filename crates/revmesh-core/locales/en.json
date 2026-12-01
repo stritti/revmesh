@@ -168,6 +168,7 @@
   "reason.outline.rounded_and_arcs": "rounded corners mixed with arc sides are not recognised yet",
   "reason.plate.not_closed": "the mesh is not closed, or its top and bottom faces differ",
   "reason.plate.not_flat": "it is not a flat plate: some corners lie between its top and bottom faces and belong to no step, pocket or hole (not recognised yet)",
+  "reason.plate.top_edge_other_axis": "a round or chamfer on the top edges of a plate lying along another axis",
   "reason.plate.volume": "the rebuilt plate would differ from the mesh by {percent}% in volume",
   "reason.slot.not_through": "a slot does not go straight through (blind and slanted slots are not recognised yet)",
   "reason.stack.chamfer_no_edge": "it is no stack of extrusions: a slanted face lies on no top edge",

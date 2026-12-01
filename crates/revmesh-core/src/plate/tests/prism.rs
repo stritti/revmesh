@@ -848,3 +848,48 @@ fn refuses_top_rounds_with_mismatched_corner_rounds() {
         panic!("recognised a top round with mismatched corner rounds");
     }
 }
+
+/// A top-edge round on a plate far above the origin: the classification must measure in one Z
+/// frame, not mix absolute and relative heights (review finding).
+#[test]
+fn recognises_top_rounds_on_an_offset_plate() {
+    let mut expected = spec(&[(40.0, 25.0, 8.0)], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    let (plate, offset) = found(&synth::plate(&expected, 32, [10.0, 20.0, 50.0]));
+    assert_eq!(plate, expected);
+    assert_eq!(offset, [10.0, 20.0, 50.0]);
+}
+
+/// A top chamfer's deviation report must label the carried edges as chamfers and measure them
+/// against the 45° plane anchored at the lowered outer edge, not against the round's cylinder
+/// (review finding).
+#[test]
+fn chamfer_top_edges_are_labelled_and_measured_as_chamfers() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [false, true, false, true], chamfer: true });
+    let mesh = synth::plate(&expected, 24, [0.0; 3]);
+    let found = recognize(&mesh);
+    let dev = crate::recognize::deviations(&mesh, &found);
+    let top: Vec<_> = dev.iter().filter(|(l, _)| l.starts_with("top edge")).collect();
+    assert_eq!(top.len(), 2, "{dev:?}");
+    for (label, d) in top {
+        assert!(label.contains("chamfer"), "{label}");
+        assert!(*d < 0.05, "{label}: {d}");
+    }
+}
+
+/// A plate with a top-edge round lying along X must not be converted to a profile (which would
+/// silently fill the rounds in): the conversion is refused, exact-or-nothing (review finding).
+#[test]
+fn a_top_rounded_plate_along_x_is_not_converted_to_a_profile() {
+    let mut s = spec(&[], None);
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    let mesh = Axis::X.unrotate_mesh(&synth::plate(&s, 24, [0.0; 3]));
+    match recognize(&mesh) {
+        // The conversion to a profile would fill the rounds in silently.
+        Recognition::Profile { .. } => panic!("a top-rounded plate along X was converted to a profile, filling the rounds in"),
+        Recognition::Unrecognized { reason } => assert!(reason.to_string().contains("top edges"), "{reason}"),
+        // Another gated reading (a combined part) is fine: it has its own volume check.
+        _ => {}
+    }
+}

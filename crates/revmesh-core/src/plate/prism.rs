@@ -200,9 +200,9 @@ fn top_fillet_kind(mesh: &Mesh, min: Vec3, top_z: f64, corners: &[P2], corner_rs
             let l = [length(sub(t[0], t[1])), length(sub(t[1], t[2])), length(sub(t[2], t[0]))].into_iter().fold(0.0, f64::max);
             let sag = if f.v > 0.0 { CHORD_FACET_SPAN * l * l / (8.0 * f.v) } else { 0.0 };
             for p in t {
-                let rel = [p[0] - min[0], p[1] - min[1], p[2]];
-                let (_, o) = TopFillet::plan_offsets([rel[0], rel[1]], i, corners);
-                let dz = rel[2] - (top_z - min[2] - f.v);
+                let (_, o) = TopFillet::plan_offsets([p[0] - min[0], p[1] - min[1]], i, corners);
+                // `p` and `top_z` are absolute, so measure the depth against the absolute axis.
+                let dz = p[2] - (top_z - f.v);
                 let r2 = (o + f.v) * (o + f.v) + dz * dz;
                 if (r2.sqrt() - f.v).abs() > tol + sag {
                     all_round = false;
@@ -437,7 +437,9 @@ impl TopFillet {
                     n_out[1] * std::f64::consts::FRAC_1_SQRT_2,
                     std::f64::consts::FRAC_1_SQRT_2,
                 ];
-                let q = [a[0], a[1], top_z];
+                // The plane runs from the edge's line at `top_z - v` up-inwards to the top
+                // face's inset edge, so anchor it at the lowered outer edge.
+                let q = [a[0], a[1], top_z - self.v];
                 (n[0] * (p[0] - q[0]) + n[1] * (p[1] - q[1]) + n[2] * (p[2] - q[2])).abs() <= tol + slack
             } else {
                 // The quarter cylinder: its axis lies `v` inwards from the edge's line and `v`
@@ -1255,7 +1257,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         // A top-edge round's or chamfer's surface (roadmap 8.4) is measured against its own
         // cylinder or plane, labelled per carried edge; the flags are in the box-edge order, so
         // the corners rotate to start at the box's lowest, leftmost corner, as in the recogniser.
-        let top_fillet = face_loops.top_fillet;
+        let mut top_fillet = face_loops.top_fillet;
         if top_fillet.is_some() {
             let first = (0..corners.len())
                 .min_by(|&a, &b| corners[a][1].total_cmp(&corners[b][1]).then(corners[a][0].total_cmp(&corners[b][0])))
@@ -1263,6 +1265,14 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
             corners.rotate_left(first);
             if !radii.is_empty() {
                 radii.rotate_left(first);
+            }
+            // The deviation pipeline never runs the recogniser's kind classification, so tell
+            // round from chamfer here too, or chamfers would be measured against the cylinder.
+            if let Some(f) = &top_fillet {
+                let chamfer = top_fillet_kind(mesh, bounds.min, bounds.max[2], &corners, &radii, f, tol).unwrap_or(false);
+                if let Some(f) = top_fillet.as_mut() {
+                    f.chamfer = chamfer;
+                }
             }
         }
         let top_rel = size[2];
@@ -1300,7 +1310,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
                             n_out[1] * std::f64::consts::FRAC_1_SQRT_2,
                             std::f64::consts::FRAC_1_SQRT_2,
                         ];
-                        let q = [a[0], a[1], top_rel];
+                        let q = [a[0], a[1], top_rel - f.v];
                         (n[0] * (p[0] - q[0]) + n[1] * (p[1] - q[1]) + n[2] * (p[2] - q[2])).abs()
                     } else {
                         let dz = p[2] - (top_rel - f.v);
