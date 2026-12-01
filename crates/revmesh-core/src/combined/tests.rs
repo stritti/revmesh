@@ -328,7 +328,15 @@ fn blind_holes_from_the_far_face() {
             arcs: vec![],
         }],
         cuts: vec![],
-        holes: vec![crate::recognize::CombinedHole { axis: Axis::Z, centre: [5.0, 5.0], d: 2.0, from: 6.0, to: 10.0, chamfer: [0.0; 2] }],
+        holes: vec![crate::recognize::CombinedHole {
+            axis: Axis::Z,
+            centre: [5.0, 5.0],
+            d: 2.0,
+            from: 6.0,
+            to: 10.0,
+            chamfer: [0.0; 2],
+            taper: 0.0,
+        }],
     };
     // 2000 less π 1² 4, exactly: the part is as deep all over the hole.
     assert!((spec.volume() - (2000.0 - std::f64::consts::PI * 4.0)).abs() < 1e-9, "{}", spec.volume());
@@ -383,8 +391,8 @@ fn crossing_holes_take_the_crossing_once() {
         }],
         cuts: vec![],
         holes: vec![
-            CombinedHole { axis: Axis::X, centre: [15.0, 10.0], d: 8.0, from: 0.0, to: 40.0, chamfer: [0.0; 2] },
-            CombinedHole { axis: Axis::Z, centre: [20.0, 15.0], d: 8.0, from: 0.0, to: 20.0, chamfer: [0.0; 2] },
+            CombinedHole { axis: Axis::X, centre: [15.0, 10.0], d: 8.0, from: 0.0, to: 40.0, chamfer: [0.0; 2], taper: 0.0 },
+            CombinedHole { axis: Axis::Z, centre: [20.0, 15.0], d: 8.0, from: 0.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 },
         ],
     };
     let pi = std::f64::consts::PI;
@@ -696,7 +704,7 @@ fn positions_follow_the_base() {
             Extrusion { axis: Axis::X, outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]], cutouts: vec![], arcs: vec![] },
         ],
         cuts: vec![Cut { axis: Axis::Y, outline: vec![[10.0, -20.0], [30.0, -20.0], [30.0, -10.0], [10.0, -10.0]], from: 0.0, to: 8.0 }],
-        holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2] }],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2], taper: 0.0 }],
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
     let params = json["params"].as_array().expect("params");
@@ -905,4 +913,46 @@ fn unfrays_a_ragged_side() {
     let ring = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.004], [30.0, -0.003], [40.0, 0.0], [40.0, 10.0], [0.0, 10.0]];
     assert_eq!(super::curves::unfrayed(&ring, 0.01), [[0.0, 0.0], [40.0, 0.0], [40.0, 10.0], [0.0, 10.0]]);
     assert_eq!(super::curves::unfrayed(&ring, 0.0), ring);
+}
+
+/// SolidCraft's export of `combined-chamfers.stl`'s part with a 1 mm 45° taper under the floor of
+/// its blind Y hole (mesh2cad's `chamfer_in`, see docs/design-format.md).
+#[test]
+fn tapers_under_blind_floors_on_solidcrafts_export() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/combined-tapers.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let tapers: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.chamfer, h.taper)).collect();
+    assert_eq!(tapers, [(Axis::X, [0.5, 0.0], 0.0), (Axis::Y, [0.8, 0.0], 1.0), (Axis::Z, [1.0, 0.0], 0.0)]);
+    // As SolidCraft measures the source design.
+    assert!((spec.volume() - 35_248.062_582).abs() < 1e-5, "{}", spec.volume());
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("json");
+    let taper = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole2Taper").expect("the taper");
+    assert_eq!(taper["base"][1], "hole_2_depth");
+    assert_eq!(taper["top_radius"], "hole_2_d / 2 - hole_2_chamfer_in");
+}
+
+/// A taper under a blind hole opening on the high face starts `hole_<n>_depth` below it and
+/// points back down the axis.
+#[test]
+fn a_taper_from_the_high_face_points_down() {
+    use crate::recognize::{CombinedHole, Extrusion};
+    let spec = CombinedSpec {
+        size: [30.0, 20.0, 10.0],
+        extrusions: vec![Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+        }],
+        cuts: vec![],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [8.0, 10.0], d: 6.0, from: 4.0, to: 10.0, chamfer: [0.0; 2], taper: 1.0 }],
+    };
+    let whole = 30.0 * 20.0 * 10.0;
+    let hole = std::f64::consts::PI * 9.0 * 6.0;
+    let taper = std::f64::consts::PI / 3.0 * (9.0 + 6.0 + 4.0);
+    assert!((spec.volume() - (whole - hole - taper)).abs() < 1e-2, "{}", spec.volume());
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("json");
+    let taper = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1Taper").expect("the taper");
+    assert_eq!(taper["base"][2], "extrude_z_len - hole_1_depth");
+    assert_eq!(taper["axis"], serde_json::json!([0.0, 0.0, -1.0]));
 }

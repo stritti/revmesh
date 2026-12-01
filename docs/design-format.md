@@ -112,6 +112,15 @@ combined-chamfers-source.json --out combined-chamfers.stl --chord 0.02`): chamfe
 and 1 mm on the three holes of `combined-holes.stl`; it rebuilds to 35,255.393 mm³, as
 SolidCraft measures the source.
 
+A 45° taper under a blind hole's floor (mesh2cad's `chamfer_in`) is a `cone` after the hole's
+cylinder, from its circle where the wall ends, `hole_<n>_depth` in from the face it opens on,
+in to `top_radius: "hole_<n>_d / 2 - hole_<n>_chamfer_in"`, `height: "hole_<n>_chamfer_in"`,
+`operation: "cut"`. `plugin/revmesh/tests/combined-tapers.stl` is `combined-chamfers.stl`'s
+part with a 1 mm taper under the blind Y hole, built from
+`crates/revmesh-core/tests/data/combined-tapers-source.json`; it rebuilds to 35,248.063 mm³ as
+SolidCraft measures the source, and `hole_2_chamfer_in = 1.5` to 35,247.146 mm³, as the source
+with the same change.
+
 An outline without openings may have circular arc sides (a stadium's round end, a bulge, a
 rounded corner as the arc between its tangent points): each is an `arc` curve about a free
 centre point with a `Diameter` dimension driven by `outline_<a>_arc_<i>_d`, as a plate's

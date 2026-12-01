@@ -35,9 +35,10 @@ weiteren Kurvenarten und größeren Dateien.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
    Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
    45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
-   Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel und Kreisbogenseiten in den Konturen
-   kombinierter Teile sind erledigt (**unveröffentlicht**); Fasen an Mündern im Inneren des
-   Teils sowie Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
+   Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel, Kreisbogenseiten in den Konturen
+   kombinierter Teile und 45°-Verjüngungen unter den Böden von Sacklochbohrungen kombinierter
+   Teile (mesh2cads `chamfer_in`) sind erledigt (**unveröffentlicht**); eine runde Bohrung aus
+   dem Boden einer Tasche (die Mutterfalle des Prusa-Idlers) sowie Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
    bei Druckteilen vermutlich häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
@@ -333,7 +334,9 @@ weiteren Kurvenarten und größeren Dateien.
       geschrieben — `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; Kreisbogenseiten in den
       Konturen eines kombinierten Teils (ohne Öffnungen) sind `outline_<a>_arc_<i>_d` — die
       gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
-      geprüft, `combined/curves.rs`; Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
+      geprüft, `combined/curves.rs`; eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung ist
+      `hole_<n>_chamfer_in` — `combined/holes.rs::find_tapers`, ein `Hole<n>Taper`-Kegelschnitt;
+      Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
       bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
       häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
       verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen

@@ -106,12 +106,21 @@ pub struct CombinedHole {
     /// The depth of a 45° chamfer on its mouth at its low and at its high end along the axis, where
     /// it opens on the box's face (mesh2cad's `hole_<n>_chamfer`); 0 for none.
     pub chamfer: [f64; 2],
+    /// The depth of a 45° taper under a blind hole's floor, narrowing it to a flat floor
+    /// `taper` less in radius (mesh2cad's `chamfer_in`); 0 for none.
+    pub taper: f64,
 }
 
 /// The volume a 45° chamfer `c` deep takes from the mouth of a round hole of radius `r`: the cone
 /// from radius `r + c` down to `r`, less the hole's own cylinder there.
 pub(crate) fn chamfer_volume(r: f64, c: f64) -> f64 {
     std::f64::consts::PI * c * c * (r + c / 3.0)
+}
+
+/// The volume a 45° taper `c` deep takes under the floor of a blind round hole of radius `r`: the
+/// cone from radius `r` in to `r - c`.
+pub(crate) fn taper_volume(r: f64, c: f64) -> f64 {
+    std::f64::consts::PI * c / 3.0 * (r * r + r * (r - c) + (r - c) * (r - c))
 }
 
 /// Corners of the polygon a circle's volume is taken with: as large as the circle, so where the
@@ -199,7 +208,8 @@ impl CombinedSpec {
             })
             .sum();
         let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
-        whole - cuts - chamfers
+        let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();
+        whole - cuts - chamfers - tapers
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -448,6 +458,9 @@ impl CombinedSpec {
                 FeatureKind::Cylinder { base, axis: dir, radius: format!("hole_{n}_d / 2"), height, operation: Operation::Cut },
             );
             self.chamfer_features(b, n, h, &across, &length);
+            if h.taper > 0.0 {
+                taper_feature(b, n, h, &across, &length);
+            }
         }
     }
 
@@ -489,6 +502,34 @@ impl CombinedSpec {
             );
         }
     }
+}
+
+/// A blind hole's taper as a cone cut under its floor (mesh2cad's `chamfer_in`): from the hole's
+/// circle where its wall ends, `hole_<n>_depth` in from the face it opens on, in to
+/// `hole_<n>_chamfer_in` less in radius, as deep.
+fn taper_feature(b: &mut DesignBuilder, n: usize, h: &CombinedHole, across: &[String; 3], length: &str) {
+    let a = h.axis.index();
+    b.param(Param::user(format!("hole_{n}_chamfer_in"), h.taper));
+    let mut base = across.clone();
+    let mut dir = h.axis.dir();
+    if h.from <= 0.0 {
+        base[a] = format!("hole_{n}_depth");
+    } else {
+        base[a] = format!("{length} - hole_{n}_depth");
+        dir = dir.map(|v| -v);
+    }
+    b.feature(
+        format!("Hole{n}Taper"),
+        vec![],
+        FeatureKind::Cone {
+            base,
+            axis: dir,
+            radius: format!("hole_{n}_d / 2"),
+            top_radius: format!("hole_{n}_d / 2 - hole_{n}_chamfer_in"),
+            height: format!("hole_{n}_chamfer_in"),
+            operation: Operation::Cut,
+        },
+    );
 }
 
 /// An outline with arc sides (and no openings) as a plate's curved outline is sketched: each
