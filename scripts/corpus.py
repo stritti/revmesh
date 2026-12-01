@@ -4,6 +4,7 @@
     python3 scripts/corpus.py fetch            # downloads the sets that are not vendored
     python3 scripts/corpus.py results          # fetches, measures and rewrites corpus/results.json
     python3 scripts/corpus.py results --check  # the same, but fails if corpus/results.json is stale
+    python3 scripts/corpus.py comment BASE.json HEAD.json [SHA]  # a PR comment: HEAD against BASE
 
 Each set is a manifest `corpus/<set>.json`: the directory its files live in, and per part its
 source, author and licence. Parts with a `download` URL and a `sha256` are not committed (licence
@@ -14,7 +15,12 @@ of doubly curved surface (scripts/surface-classes.py's `curved`), then writes
 `corpus/results.json`. The docs' compatibility page is generated from the manifests and that
 file, and `crates/revmesh-core/tests/printables.rs` checks the vendored set against it, so a
 recogniser change that changes a part's result updates it in the same pull request:
-run `results` and commit the file. Stdlib only.
+run `results` and commit the file.
+
+`comment` writes the Markdown of the pull request comment CI's `recognition rate` job leaves for
+the `pr-comments` workflow: per set how many parts are recognised at the PR's head, with the
+change against the base branch's `corpus/results.json`, and every part whose result changed.
+Stdlib only.
 """
 
 from __future__ import annotations
@@ -96,23 +102,118 @@ def measure(manifest: dict) -> dict[str, dict]:
     return results
 
 
+FULL = {"plate", "profile", "combined", "stack"}
+LABELS = {
+    "printables-checked": "Printables, checked against the source",
+    "prusa-mk3s": "Prusa MK3S printed parts",
+    "printables-typical": "Typical printed parts",
+}
+PAGE = "https://stritti.github.io/revmesh/guide/compatibility"
+
+
+def kind(result: str) -> str:
+    return "full" if result in FULL else "partial" if result == "partial" else "mesh"
+
+
+def delta(n: int) -> str:
+    return f" ({n:+d})" if n else ""
+
+
+def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
+    """The PR comment's Markdown: counts per set at `head` with their change against `base`."""
+    lines = ["<!-- revmesh-corpus -->", "## Real printed parts", ""]
+    changed = []
+    rows = []
+    totals = {"parts": 0, "full": 0, "partial": 0, "dfull": 0, "dpartial": 0}
+    for name in sorted(set(base) | set(head), key=lambda n: list(LABELS).index(n) if n in LABELS else 99):
+        now, before = head.get(name, {}), base.get(name, {})
+        count = {k: sum(kind(r["result"]) == k for r in now.values()) for k in ("full", "partial", "mesh")}
+        was = {k: sum(kind(r["result"]) == k for r in before.values()) for k in ("full", "partial", "mesh")}
+        rows.append(
+            f"| [{LABELS.get(name, name)}]({PAGE}#{name}) | {len(now)}{delta(len(now) - len(before))} "
+            f"| {count['full']}{delta(count['full'] - was['full'])} "
+            f"| {count['partial']}{delta(count['partial'] - was['partial'])} "
+            f"| {count['mesh']}{delta(count['mesh'] - was['mesh'])} |"
+        )
+        totals["parts"] += len(now)
+        totals["full"] += count["full"]
+        totals["partial"] += count["partial"]
+        totals["dfull"] += count["full"] - was["full"]
+        totals["dpartial"] += count["partial"] - was["partial"]
+        for file in sorted(set(now) | set(before)):
+            old, new = before.get(file), now.get(file)
+            if old and new and (old["result"], old["reason"]) == (new["result"], new["reason"]):
+                continue
+            better = old and new and ["mesh", "partial", "full"].index(kind(new["result"])) - ["mesh", "partial", "full"].index(kind(old["result"]))
+            mark = "⬆️" if better and better > 0 else "⬇️" if better and better < 0 else "↔️"
+            show = lambda r: "—" if r is None else f"{r['result']}" + (f" (`{r['reason']}`)" if r["reason"] else "")
+            changed.append(f"| {mark} | {LABELS.get(name, name)} | `{file}` | {show(old)} | {show(new)} |")
+    parametric = totals["full"] + totals["partial"]
+    dpar = totals["dfull"] + totals["dpartial"]
+    icon = "⬆️" if dpar > 0 else "⬇️" if dpar < 0 else "➖"
+    at = f" at {sha[:7]}" if sha else ""
+    lines += [
+        f"{icon} **{parametric} of {totals['parts']}** parts open as an editable design{at} "
+        f"({totals['full']} fully, {totals['partial']} partly): "
+        + (f"**{dpar:+d}** against main." if dpar else "no net change against main." if changed else "no change against main."),
+        "",
+        "| Set | Parts | Recognised | Partly | Mesh |",
+        "|---|---|---|---|---|",
+        *rows,
+        "",
+    ]
+    if changed:
+        lines += [
+            f"<details{' open' if len(changed) <= 10 else ''}><summary>{len(changed)} part(s) changed</summary>",
+            "",
+            "| | Set | File | main | this PR |",
+            "|---|---|---|---|---|",
+            *changed,
+            "",
+            "</details>",
+            "",
+        ]
+    else:
+        lines += ["No part's result changed.", ""]
+    if committed is not None and committed != head:
+        lines += [
+            "❌ `corpus/results.json` in this PR does not match what the recognisers give: run "
+            "`python3 scripts/corpus.py results` and commit it (the docs' compatibility page is built from it).",
+            "",
+        ]
+    return "\n".join(lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["fetch", "results"])
+    parser.add_argument("command", choices=["fetch", "results", "comment"])
+    parser.add_argument("args", nargs="*", help="comment: BASE.json HEAD.json [SHA]")
     parser.add_argument("--check", action="store_true", help="results: fail instead of writing when corpus/results.json differs")
+    parser.add_argument("--out", type=Path, help="results: write the measurement here instead of corpus/results.json")
     args = parser.parse_args()
+    if args.command == "comment":
+        if len(args.args) not in (2, 3):
+            parser.error("comment takes BASE.json HEAD.json [SHA]")
+        base, head = (json.loads(Path(p).read_text(encoding="utf-8")) for p in args.args[:2])
+        committed = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.is_file() else None
+        print(comment(base, head, committed, args.args[2] if len(args.args) == 3 else ""))
+        return
     sets = manifests()
     for name, manifest in sets.items():
         fetch(name, manifest)
     if args.command == "fetch":
         return
     text = json.dumps({name: measure(m) for name, m in sets.items()}, indent=2, ensure_ascii=False) + "\n"
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
     if args.check:
         if not RESULTS.is_file() or RESULTS.read_text(encoding="utf-8") != text:
-            sys.stderr.write(text)
+            if not args.out:
+                sys.stderr.write(text)
             sys.exit("corpus/results.json is out of date: run `python3 scripts/corpus.py results` and commit it")
         return
-    RESULTS.write_text(text, encoding="utf-8")
+    if not args.out:
+        RESULTS.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

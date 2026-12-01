@@ -108,9 +108,11 @@ letzten beiden werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fet
 Teil und schreibt `corpus/results.json` neu, aus der die Doku-Seite
 [Kompatibilität](/de/guide/compatibility) gebaut wird; ändert eine Änderung das Ergebnis eines Teils,
 das Skript laufen lassen und die Datei mit committen. Der Test `printables` prüft den eingecheckten
-Satz dagegen, der CI-Job `recognition rate` die geladenen (er druckt außerdem jeden Satz pro Datei
+Satz dagegen, der CI-Job `recognition rate` die geladenen; in einem Pull Request hinterlässt dieser
+Job außerdem einen Kommentar, wie viele Teile erkannt werden und was sich gegenüber main ändert
+(`python3 scripts/corpus.py comment base.json head.json`). Er druckt außerdem jeden Satz pro Datei
 und pro Ablehnungsgrund:
-`cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`).
+`cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`.
 `python3 scripts/surface-classes.py part.stl` zeigt, aus welcher Art Fläche ein Teil besteht.
 Jede STL-Datei direkt messen:
 `python3 scripts/measure-stl.py part.stl` (Dreiecke, Volumen, Oberfläche, Bounding Box; `--json` für

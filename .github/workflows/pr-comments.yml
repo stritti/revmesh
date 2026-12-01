@@ -1,8 +1,10 @@
-name: Coverage comment
+name: PR comments
 
-# Posts the coverage report of a pull request's CI run as one comment on the PR, updated in
-# place on every push. CI's `coverage` job leaves the Markdown and the PR number as the artifact
-# `coverage-comment`; this workflow runs from the default branch with a write token after CI has
+# Posts the reports of a pull request's CI run as comments on the PR, each one comment updated in
+# place on every push: the coverage report (CI job `coverage`, artifact `coverage-comment`) and
+# how many real printed parts are recognised with the change against main (CI job
+# `recognition rate`, artifact `corpus-comment`). Each job leaves the Markdown and the PR number
+# as its artifact; this workflow runs from the default branch with a write token after CI has
 # finished, so it also works for pull requests from forks, whose CI runs get only a read token.
 #
 # It never checks out or runs the PR's code: it only reads the artifact, checks that the PR it
@@ -19,20 +21,30 @@ permissions:
 
 jobs:
   comment:
-    name: Post coverage comment
+    name: Post ${{ matrix.artifact }}
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: coverage-comment
+            marker: '<!-- revmesh-coverage -->'
+          - artifact: corpus-comment
+            marker: '<!-- revmesh-corpus -->'
     env:
+      ARTIFACT: ${{ matrix.artifact }}
+      MARKER: ${{ matrix.marker }}
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      - name: Download the coverage comment
+      - name: Download the comment
         id: download
         run: |
-          if ! gh run download "$RUN_ID" -R "$REPO" -n coverage-comment -D "$RUNNER_TEMP/coverage-comment"; then
-            echo "The run left no coverage comment (the coverage job did not get that far)."
+          if ! gh run download "$RUN_ID" -R "$REPO" -n "$ARTIFACT" -D "$RUNNER_TEMP/$ARTIFACT"; then
+            echo "The run left no $ARTIFACT (its job did not get that far)."
             echo "found=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -40,7 +52,7 @@ jobs:
       - name: Post or update the comment
         if: steps.download.outputs.found == 'true'
         run: |
-          dir="$RUNNER_TEMP/coverage-comment"
+          dir="$RUNNER_TEMP/$ARTIFACT"
           pr=$(head -c 16 "$dir/pr-number" | tr -d '[:space:]')
           if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
             echo "::error::the artifact names no pull request number"
@@ -53,7 +65,7 @@ jobs:
             echo "PR #$pr is now at $pr_head, not $HEAD_SHA; a newer run will comment."
             exit 0
           fi
-          marker='<!-- revmesh-coverage -->'
+          marker="$MARKER"
           body=$(head -c 60000 "$dir/body.md")
           case "$body" in
             "$marker"*) ;;
@@ -63,8 +75,8 @@ jobs:
             --jq "map(select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))) | .[].id" | head -n 1)
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$existing" -f body="$body" > /dev/null
-            echo "Updated the coverage comment on PR #$pr."
+            echo "Updated the $ARTIFACT on PR #$pr."
           else
             gh api -X POST "repos/$REPO/issues/$pr/comments" -f body="$body" > /dev/null
-            echo "Posted the coverage comment on PR #$pr."
+            echo "Posted the $ARTIFACT on PR #$pr."
           fi

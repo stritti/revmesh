@@ -114,9 +114,11 @@ committed: `python3 scripts/corpus.py fetch` puts them under `target/corpus/` (e
 SHA-256). `python3 scripts/corpus.py results` imports every part and rewrites
 `corpus/results.json`, which the docs' [compatibility](/guide/compatibility) page is built from;
 when a change alters a part's result, run it and commit the file. The `printables` test checks the
-vendored set against it and CI's `recognition rate` job the downloaded ones (it also prints each
+vendored set against it and CI's `recognition rate` job the downloaded ones; on a pull request that
+job also leaves a comment with how many parts are recognised and the change against main
+(`python3 scripts/corpus.py comment base.json head.json`). It also prints each
 set per file and per refusal reason:
-`cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`).
+`cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`.
 `python3 scripts/surface-classes.py part.stl` shows what kind of surface a part is made of.
 Measure any STL file directly with
 `python3 scripts/measure-stl.py part.stl` (triangles, volume, surface, bounding box; `--json` for

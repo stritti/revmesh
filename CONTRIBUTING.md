@@ -57,9 +57,10 @@ cargo audit                 # cargo install cargo-audit
 cargo xtask plugin-test     # if you have SolidCraft
 ```
 
-On every pull request the `Coverage comment` workflow posts the coverage report as a comment and
-updates that one comment on each push, for pull requests from forks too. To see the same table
-locally:
+On every pull request the `PR comments` workflow posts two comments and updates each on every
+push, for pull requests from forks too: the coverage report, and how many real printed parts
+(the corpora in `corpus/`) open as an editable design, with the change against main and every
+part whose result changed. To see the coverage table locally:
 
 ```sh
 cargo llvm-cov report --workspace --json --summary-only --output-path coverage.json
