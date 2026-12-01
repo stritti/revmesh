@@ -1002,3 +1002,19 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
     let cut = (256.0 - 4.0) * 2.0 - std::f64::consts::PI * 2.0;
     assert!((spec.volume() - (4000.0 - hole - cut)).abs() < 1e-2, "{}", spec.volume());
 }
+
+/// A through hole in an island the cut leaves standing is no part of the cut.
+#[test]
+fn a_through_hole_in_an_island_is_not_taken_twice() {
+    use crate::recognize::{CombinedHole, Cut, Extrusion};
+    let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
+        cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(8.0, 12.0)] }],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [10.0, 10.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+    };
+    let hole = std::f64::consts::PI * 10.0;
+    let cut = (256.0 - 16.0) * 2.0;
+    assert!((spec.volume() - (4000.0 - hole - cut)).abs() < 1e-2, "{}", spec.volume());
+}

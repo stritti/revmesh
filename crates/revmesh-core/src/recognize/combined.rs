@@ -214,11 +214,16 @@ impl CombinedSpec {
             let rings = |axis: Axis| match cut {
                 // Along the cut's axis its own outline (it lies within the part's there).
                 // Along the cut's axis its own outline (it lies within the part's there), less the
-                // openings right through the part inside it, which the part has lost already.
+                // openings right through the part inside it (not in an island it leaves), which
+                // the part has lost already.
                 Some(c) if c.axis == axis => {
                     let mut rings = c.rings();
                     if let Some(part) = through(axis) {
-                        rings.extend(part.into_iter().skip(1).filter(|r| r.iter().all(|&p| inside(&c.outline, p))));
+                        rings.extend(
+                            part.into_iter()
+                                .skip(1)
+                                .filter(|r| r.iter().all(|&p| inside(&c.outline, p) && !c.islands.iter().any(|i| inside(i, p)))),
+                        );
                     }
                     Some(rings)
                 }
