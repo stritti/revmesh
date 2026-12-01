@@ -178,10 +178,7 @@ pub(super) fn top_fillet_kind(
             }
             // A corner blend (both adjacent edges carried, corner rounded) is a sphere octant,
             // not part of this edge's strip: a facet wholly inside the corner's blend disk.
-            if (0..2).any(|k| {
-                f.blend_centre((i + k) % 4, corners, corner_rs, tol)
-                    .is_some_and(|centre| plan.iter().all(|&q| distance(q, centre) <= corner_rs[(i + k) % 4] + tol))
-            }) {
+            if (0..2).any(|k| plan.iter().all(|&q| f.in_blend(q, (i + k) % 4, corners, corner_rs, tol))) {
                 continue;
             }
             any_strip = true;
@@ -213,7 +210,6 @@ pub(super) fn top_fillet_kind(
     // sphere octant.
     for c in 0..4 {
         let Some(centre) = f.blend_centre(c, corners, corner_rs, tol) else { continue };
-        let Some(&rc) = corner_rs.get(c) else { continue };
         let centre3 = [centre[0], centre[1], top_z - min[2] - f.v];
         for t in &mesh.triangles {
             let info = facet_info(t, min[2], top_z, tol);
@@ -224,8 +220,8 @@ pub(super) fn top_fillet_kind(
                 continue; // the vertical corner wall below the blend
             }
             let plan = t.map(|p| [p[0] - min[0], p[1] - min[1]]);
-            if !plan.iter().all(|&q| distance(q, centre) <= rc + tol) {
-                continue;
+            if !plan.iter().all(|&q| f.in_blend(q, c, corners, corner_rs, tol)) {
+                continue; // a straight strip's facet inside the disk, short of the corner quadrant
             }
             any_strip = true;
             let l = [length(sub(t[0], t[1])), length(sub(t[1], t[2])), length(sub(t[2], t[0]))].into_iter().fold(0.0, f64::max);
@@ -403,6 +399,19 @@ impl TopFillet {
         let (_, _, n0, _) = Self::edge_frame((c + 3) % 4, corners);
         let (_, _, n1, _) = Self::edge_frame(c, corners);
         Some([corners[c][0] - rc * (n0[0] + n1[0]), corners[c][1] - rc * (n0[1] + n1[1])])
+    }
+
+    /// Whether the plan point `q` lies in corner `c`'s blend region, within `pad`: the blend
+    /// disk's exterior quadrant, beyond both edges' tangent lines through the corner fillet's
+    /// centre. The rest of the disk is the two edges' straight strips (or the flat top face).
+    pub(super) fn in_blend(&self, q: [f64; 2], c: usize, corners: &[P2], corner_rs: &[f64], pad: f64) -> bool {
+        let Some(centre) = self.blend_centre(c, corners, corner_rs, pad) else {
+            return false;
+        };
+        let (_, _, n0, _) = Self::edge_frame((c + 3) % 4, corners);
+        let (_, _, n1, _) = Self::edge_frame(c, corners);
+        let d = [q[0] - centre[0], q[1] - centre[1]];
+        distance(q, centre) <= corner_rs[c] + pad && d[0] * n0[0] + d[1] * n0[1] >= -pad && d[0] * n1[0] + d[1] * n1[1] >= -pad
     }
 
     /// Edge `i`'s 45° chamfer plane: its unit normal (the outward horizontal side normal and
@@ -1353,8 +1362,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
                 if p[2] < top_rel - f.v - tol {
                     return None;
                 }
-                let rc = radii[c];
-                if distance(plan, centre) > rc + tol {
+                if !f.in_blend(plan, c, &corners, &radii, tol) {
                     return None;
                 }
                 let d = [p[0] - centre[0], p[1] - centre[1], p[2] - (top_rel - f.v)];

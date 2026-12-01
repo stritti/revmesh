@@ -1027,3 +1027,25 @@ fn recognises_finely_tessellated_top_rounds() {
         assert_eq!(found(&synth::plate(&expected, seg, [0.0; 3])).0, expected, "r={r} corner={corner:?} seg={seg}");
     }
 }
+
+/// With the vertical corners rounded like the top edges, the corner's blend disk also covers the
+/// straight strips short of the corner quadrant: a refined facet of the bottom edge's cylinder
+/// there (x > 2) is no sphere facet (review finding).
+#[test]
+fn top_fillet_kind_restricts_the_blend_to_the_corner_quadrant() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 2.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    let bottom = [[10.0, 0.0, 3.0], [20.0, 0.0, 3.0], [15.0, 2.0, 5.0]];
+    let bottom2 = [[30.0, 0.0, 3.0], [40.0, 0.0, 3.0], [35.0, 0.586, 4.414]];
+    // On the bottom cylinder (axis y = 2, z = 3, radius 2), inside the disk about (2, 2).
+    let y = |z: f64| 2.0 - (4.0 - (z - 3.0) * (z - 3.0)).sqrt();
+    let near_corner = [[2.5, y(3.8), 3.8], [2.6, y(3.8), 3.8], [2.5, y(3.9), 3.9]];
+    let mesh = Mesh::new(vec![bottom, bottom2, near_corner]);
+    assert_eq!(
+        top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[2.0; 4], &f, tol),
+        Ok(false),
+        "a strip facet short of the corner quadrant"
+    );
+}
