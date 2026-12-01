@@ -53,6 +53,7 @@ cargo clippy -p revmesh-plugin --target wasm32-unknown-unknown -- -D warnings
 cargo test --workspace
 cargo llvm-cov --workspace --fail-under-lines 80   # coverage gate >= 80% lines, whole workspace (llvm-tools-preview + cargo-llvm-cov)
 cargo deny check            # cargo install cargo-deny
+cargo audit                 # cargo install cargo-audit
 cargo xtask plugin-test     # if you have SolidCraft
 ```
 
