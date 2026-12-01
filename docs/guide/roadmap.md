@@ -25,11 +25,10 @@ kinds and larger files.
    partial, **unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
-   right through a boss and countersinks through the whole plate are done (**unreleased**);
-   rounds or chamfers on only some of a box's edges, bosses on the bottom face, holes in
-   stacks — likely more common in printed parts
-   than splines; re-ordered once 8.3 has numbers.
-   than splines; re-ordered once 8.3 has numbers.
+   right through a boss, countersinks through the whole plate and holes right through a stack
+   are done (**unreleased**); rounds or chamfers on only some of a box's edges and bosses on
+   the bottom face remain — likely more common in printed parts than splines; re-ordered once
+   8.3 has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
 6. **A whole closed curve that is no circle or ellipse in one run** (a coarse squircle read as

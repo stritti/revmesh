@@ -35,7 +35,7 @@ pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
     ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall,
 };
-pub use stack::{Band, Chamfer, StackSpec};
+pub use stack::{Band, Chamfer, HoleGeom, StackSpec};
 
 use std::borrow::Cow;
 use std::collections::HashMap;

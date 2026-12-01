@@ -55,6 +55,7 @@ use std::f64::consts::PI;
 pub(crate) use bosses::strip_side_bosses;
 use bosses::{Shape, strip_bosses};
 use holes::Footprint;
+pub(crate) use holes::round_opening;
 use prism::recognize_prism;
 pub(crate) use prism::{face_deviations, walls_deviations};
 

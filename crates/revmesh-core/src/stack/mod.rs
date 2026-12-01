@@ -10,7 +10,8 @@
 //! top when the roof has no face there); each band's section is where its walls cross it. The
 //! mesh is that stack when every facet lies on a band's wall (with the band's outward normal), on
 //! a step between two bands (where one band's section reaches past the other's), or on the top
-//! chamfer's plane, and the volumes agree. Holes are not recognised yet.
+//! chamfer's plane, and the volumes agree. Round openings in every band's section are holes
+//! right through the stack (roadmap 8.4), written as `Hole<n>` drilled along the axis.
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
@@ -20,7 +21,7 @@ mod tests;
 use crate::combined::silhouette::{P2, area2, chain, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
 use crate::reason::Reason;
-use crate::recognize::{Band, Chamfer, StackSpec};
+use crate::recognize::{Band, Chamfer, HoleGeom, HoleSpec, StackSpec};
 
 /// The fit tolerance, as for plates.
 const REL_TOLERANCE: f64 = 1e-5;
@@ -62,42 +63,15 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
             (len > tol * tol).then(|| (t, n.map(|c| c / len)))
         })
         .collect();
-    let level = |n: &Vec3| n[2].abs() >= 1.0 - PARALLEL;
     // Slanted faces are allowed only as the top band's chamfer (checked once the bands are
     // built). Facets of one plane count as one face, however finely an exporter tessellated it,
     // so a chamfer split into rows of triangles still reaches the top as a whole.
-    let slanted: Vec<Facet> = facets.iter().filter(|(_, n)| !level(n) && n[2].abs() > PARALLEL).copied().collect();
+    let slanted: Vec<Facet> = facets.iter().filter(|(_, n)| !square_to_axis(n) && n[2].abs() > PARALLEL).copied().collect();
     let slanted = plane_groups(&slanted, tol)?;
     if slanted.iter().any(|g| g.zmax < size[2] - tol) {
         return Err(Reason::new("reason.stack.slanted_below_top"));
     }
-    // The levels: the heights of the faces square to the axis.
-    let mut levels: Vec<f64> = Vec::new();
-    for (t, n) in &facets {
-        if level(n) {
-            let z = t[0][2];
-            if t.iter().any(|p| (p[2] - z).abs() > tol) {
-                return Err(Reason::new("reason.stack.face_not_flat"));
-            }
-            levels.push(z);
-        }
-    }
-    levels.sort_by(f64::total_cmp);
-    levels.dedup_by(|a, b| *a - *b <= tol);
-    let mut levels: Vec<f64> = levels.into_iter().map(snap_mm).collect();
-    if levels.is_empty() || levels[0] > tol {
-        return Err(Reason::new("reason.stack.no_steps"));
-    }
-    // A roofed top has no face at the box's top; the slanted faces reach it there instead.
-    if levels[levels.len() - 1] < size[2] - tol {
-        if slanted.is_empty() {
-            return Err(Reason::new("reason.stack.no_steps"));
-        }
-        levels.push(snap_mm(size[2]));
-    }
-    if levels.len() < 3 {
-        return Err(Reason::new("reason.stack.no_steps"));
-    }
+    let levels = stack_levels(&facets, &slanted, size, tol)?;
     // Each band's section, bands of one section merged. A chamfered top band's walls end below
     // its top, so the section is cut where the walls of the window are.
     let mut bands: Vec<Band> = Vec::new();
@@ -121,34 +95,47 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
         }
         let snap = |ring: Vec<P2>| -> Vec<P2> { ring.into_iter().map(|p| p.map(snap_mm)).collect() };
         let outline = snap(outer.remove(0));
-        let cutouts: Vec<Vec<P2>> = openings
-            .into_iter()
-            .map(|mut r| {
-                r.reverse();
-                snap(r)
-            })
-            .collect();
+        // A round opening is a hole through the band (roadmap 8.4), not a polygonal cut-out; its
+        // meshed ring stays on the band for the wall checks.
+        let mut holes: Vec<HoleGeom> = Vec::new();
+        let mut cutouts: Vec<Vec<P2>> = Vec::new();
+        for r in openings {
+            let mut ccw = r;
+            ccw.reverse();
+            let ccw = snap(ccw);
+            if let Some((centre, rad)) = crate::plate::round_opening(&ccw, tol) {
+                holes.push(HoleGeom { centre, r: rad, ring: ccw });
+            } else {
+                cutouts.push(ccw);
+            }
+        }
+        holes.sort_by(|a, b| a.centre[0].total_cmp(&b.centre[0]).then(a.centre[1].total_cmp(&b.centre[1])));
         match bands.last_mut() {
             Some(last)
                 if same_ring(&last.outline, &outline)
                     && last.cutouts.len() == cutouts.len()
-                    && last.cutouts.iter().zip(&cutouts).all(|(a, b)| same_ring(a, b)) =>
+                    && last.cutouts.iter().zip(&cutouts).all(|(a, b)| same_ring(a, b))
+                    && last.holes.len() == holes.len()
+                    && last.holes.iter().zip(&holes).all(|(a, b)| same_hole(a, b, tol)) =>
             {
                 last.to = to;
             }
-            _ => bands.push(Band { outline, cutouts, from, to, chamfer: None }),
+            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None }),
         }
     }
     if bands.len() < 2 {
         return Err(Reason::new("reason.stack.one_extrusion"));
     }
+    // The holes right through the stack (roadmap 8.4): present in every band's section. A round
+    // opening in only some bands stays a polygonal cut-out there.
+    let holes = through_holes(&mut bands);
     // Roadmap 3.12: the top band's top edges may all carry one chamfer — a bevel, or a roof when
     // the chamfers meet. Every slanted face must lie in one edge's chamfer plane.
     if !slanted.is_empty() {
         recognize_chamfer(&slanted, bands.last_mut().expect("at least two bands"), size[2], tol)?;
     }
 
-    let spec = StackSpec { size, bands };
+    let spec = StackSpec { size, bands, holes };
     if !facets.iter().all(|(t, n)| on_stack(&spec, t, *n, tol)) {
         return Err(Reason::new("reason.stack.stray_face"));
     }
@@ -158,6 +145,71 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
         return Err(Reason::new("reason.stack.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
     }
     Ok((spec, bounds.min.map(snap_mm)))
+}
+
+/// Whether the facet's unit normal is square to the axis.
+fn square_to_axis(n: &Vec3) -> bool {
+    n[2].abs() >= 1.0 - PARALLEL
+}
+
+/// The levels: the heights of the faces square to the axis, snapped and deduplicated, with the
+/// box's top added when a roofed top has no face there (the slanted faces reach it instead).
+fn stack_levels(facets: &[Facet], slanted: &[SlantedPlane], size: [f64; 3], tol: f64) -> Result<Vec<f64>, Reason> {
+    let mut levels: Vec<f64> = Vec::new();
+    for (t, n) in facets {
+        if square_to_axis(n) {
+            let z = t[0][2];
+            if t.iter().any(|p| (p[2] - z).abs() > tol) {
+                return Err(Reason::new("reason.stack.face_not_flat"));
+            }
+            levels.push(z);
+        }
+    }
+    levels.sort_by(f64::total_cmp);
+    levels.dedup_by(|a, b| *a - *b <= tol);
+    let mut levels: Vec<f64> = levels.into_iter().map(snap_mm).collect();
+    if levels.is_empty() || levels[0] > tol {
+        return Err(Reason::new("reason.stack.no_steps"));
+    }
+    // A roofed top has no face at the box's top; the slanted faces reach it there instead.
+    if levels[levels.len() - 1] < size[2] - tol {
+        if slanted.is_empty() {
+            return Err(Reason::new("reason.stack.no_steps"));
+        }
+        levels.push(snap_mm(size[2]));
+    }
+    if levels.len() < 3 {
+        return Err(Reason::new("reason.stack.no_steps"));
+    }
+    Ok(levels)
+}
+
+/// The holes right through the stack (roadmap 8.4): the round openings present in every band's
+/// section, as [`HoleSpec`]s sorted by X then Y. A round opening in only some bands stays a
+/// polygonal cut-out there: its ring moves back into that band's `cutouts`.
+fn through_holes(bands: &mut [Band]) -> Vec<HoleSpec> {
+    let key = |h: &HoleGeom| (snap_mm(h.centre[0]), snap_mm(h.centre[1]), snap_mm(2.0 * h.r));
+    let mut through: Vec<HoleGeom> = bands.first().map(|b| b.holes.clone()).unwrap_or_default();
+    for band in bands.iter() {
+        through.retain(|h| band.holes.iter().any(|g| key(g) == key(h)));
+    }
+    let mut holes: Vec<HoleSpec> = through
+        .iter()
+        .map(|h| HoleSpec { x: snap_mm(h.centre[0]), y: snap_mm(h.centre[1]), d: snap_mm(2.0 * h.r), head: None, blind: None })
+        .collect();
+    holes.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    for band in bands.iter_mut() {
+        let mut kept = Vec::new();
+        for h in std::mem::take(&mut band.holes) {
+            if through.iter().any(|g| key(g) == key(&h)) {
+                kept.push(h);
+            } else {
+                band.cutouts.push(h.ring);
+            }
+        }
+        band.holes = kept;
+    }
+    holes
 }
 
 /// The chamfer plane of the top edge from `a` to `b` at height `to`, for the chamfer `c`: it runs
@@ -281,6 +333,11 @@ fn recognize_chamfer(slanted: &[SlantedPlane], top: &mut Band, to: f64, tol: f64
     }
     top.chamfer = chamfer;
     Ok(())
+}
+
+/// Whether two fitted holes are the same: centres and radii within `tol`.
+fn same_hole(a: &HoleGeom, b: &HoleGeom, tol: f64) -> bool {
+    (a.centre[0] - b.centre[0]).abs() <= tol && (a.centre[1] - b.centre[1]).abs() <= tol && (a.r - b.r).abs() <= tol
 }
 
 /// Whether two rings (of corners rounded to micrometres) have the same corners, whichever corner

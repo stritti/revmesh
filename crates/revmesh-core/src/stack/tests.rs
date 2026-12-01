@@ -526,11 +526,20 @@ fn writes_the_base_and_moves_with_it() {
     use super::super::stack::{Band, StackSpec};
     let spec = StackSpec {
         size: [60.0, 40.0, 18.0],
+        holes: vec![],
         bands: vec![
-            Band { outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], cutouts: vec![], from: 0.0, to: 10.0, chamfer: None },
+            Band {
+                outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+                cutouts: vec![],
+                holes: vec![],
+                from: 0.0,
+                to: 10.0,
+                chamfer: None,
+            },
             Band {
                 outline: vec![[20.0, 10.0], [40.0, 10.0], [40.0, 30.0], [20.0, 30.0]],
                 cutouts: vec![],
+                holes: vec![],
                 from: 10.0,
                 to: 18.0,
                 chamfer: None,
@@ -560,4 +569,93 @@ fn writes_the_base_and_moves_with_it() {
             }
         }
     }
+}
+
+/// A stack that no intersection of extrusions fits (a diamond on an L on a base), with a round
+/// hole of diameter `hole.2` at (20, 14): through all three bands when `through`, only through
+/// the top band else (closed by a floor disk at z = 20).
+fn stack_with_hole(hole: (f64, f64, f64), through: bool, segments: usize) -> Mesh {
+    use crate::mesh::Triangle;
+    let o1 = [[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]];
+    let o2 = [[5.0, 5.0], [45.0, 5.0], [45.0, 20.0], [25.0, 20.0], [25.0, 35.0], [5.0, 35.0]];
+    let o3 = [[20.0, 10.0], [24.0, 14.0], [20.0, 18.0], [16.0, 14.0]];
+    let (x, y, d) = hole;
+    if through {
+        let bands = [(o1.to_vec(), 0.0, 10.0), (o2.to_vec(), 10.0, 20.0), (o3.to_vec(), 20.0, 28.0)];
+        return crate::synth::stack(&bands, &[([x, y], d)], segments, [0.0; 3]);
+    }
+    let ring = |c: [f64; 2], r: f64| -> Vec<[f64; 2]> {
+        (0..segments)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * i as f64 / segments as f64;
+                [c[0] + r * a.cos(), c[1] + r * a.sin()]
+            })
+            .collect()
+    };
+    let hole_ring = ring([x, y], d / 2.0);
+    let at = |p: [f64; 2], z: f64| [p[0], p[1], z];
+    let cap = |outline: &[[f64; 2]], holes: &[Vec<[f64; 2]>], z: f64, up: bool| -> Vec<Triangle> {
+        crate::synth::triangulate(outline, holes)
+            .into_iter()
+            .map(|[a, b, c]| if up { [at(a, z), at(b, z), at(c, z)] } else { [at(a, z), at(c, z), at(b, z)] })
+            .collect()
+    };
+    let mut tris: Vec<Triangle> = Vec::new();
+    let hr = &hole_ring;
+    tris.extend(cap(&o1, &[], 0.0, false));
+    tris.extend(cap(&o1, &[o2.to_vec()], 10.0, true));
+    // The top band's bottom: the shelf, plus the hole's floor disk where it opens through.
+    tris.extend(cap(&o2, &[o3.to_vec()], 20.0, true));
+    tris.extend(cap(hr, &[], 20.0, true));
+    tris.extend(cap(&o3, std::slice::from_ref(hr), 28.0, true));
+    let wall = |ring: &[[f64; 2]], lo: f64, hi: f64, outer: bool, tris: &mut Vec<Triangle>| {
+        let n = ring.len();
+        let r: Vec<[f64; 2]> = if outer { ring.to_vec() } else { ring.iter().rev().copied().collect() };
+        for i in 0..n {
+            let (a, b, c, d) = (at(r[i], lo), at(r[(i + 1) % n], lo), at(r[(i + 1) % n], hi), at(r[i], hi));
+            tris.extend([[a, b, c], [a, c, d]]);
+        }
+    };
+    wall(&o1, 0.0, 10.0, true, &mut tris);
+    wall(&o2, 10.0, 20.0, true, &mut tris);
+    wall(&o3, 20.0, 28.0, true, &mut tris);
+    wall(&hole_ring, 20.0, 28.0, false, &mut tris);
+    Mesh::new(tris)
+}
+
+/// Roadmap 8.4: a round hole right through all bands of a stack (which no intersection of
+/// extrusions fits) is recognised as a hole, not a polygonal cut-out: `hole_1_d` 5 at (20, 14),
+/// and the design drills it from the top face along Z.
+#[test]
+fn recognises_a_hole_through_a_stack() {
+    let mesh = stack_with_hole((20.0, 14.0, 5.0), true, 32);
+    let Recognition::Stack { spec, axis, .. } = recognize(&mesh) else { panic!("not a stack: {:?}", recognize(&mesh)) };
+    assert_eq!(axis, Axis::Z);
+    assert_eq!(spec.holes, vec![crate::recognize::HoleSpec { x: 20.0, y: 14.0, d: 5.0, head: None, blind: None }]);
+    assert!(spec.bands.iter().all(|b| b.cutouts.is_empty() && b.holes.len() == 1), "{spec:?}");
+    assert!((spec.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", spec.volume(), mesh.volume());
+    assert!(spec.describe(axis).contains("1 hole"), "{}", spec.describe(axis));
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], axis).to_json()).expect("json");
+    let params = json["params"].as_array().expect("params");
+    let value = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
+    assert_eq!(value("hole_1_d"), Some("5 mm"));
+    assert_eq!(value("hole_1_x"), Some("base_cx - base_x / 2 + 20 mm"));
+    assert_eq!(value("hole_1_y"), Some("base_cy - base_y / 2 + 14 mm"));
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("Hole1");
+    assert_eq!(hole["type"], "hole");
+    assert_eq!(hole["diameter"], "hole_1_d");
+    assert_eq!(hole["depth"], serde_json::Value::Null);
+    assert_eq!(hole["at"], serde_json::json!(["hole_1_x", "hole_1_y", "extrude_z1_0 + extrude_z1_len + extrude_z2_len + extrude_z3_len"]));
+    assert_eq!(hole["position"], serde_json::json!([20.0, 14.0, 28.0]));
+}
+
+/// A round opening in only the top band is no hole through the stack: it stays a polygonal
+/// cut-out of that band.
+#[test]
+fn a_round_opening_in_only_the_top_band_stays_a_cutout() {
+    let mesh = stack_with_hole((20.0, 14.0, 5.0), false, 32);
+    let Recognition::Stack { spec, .. } = recognize(&mesh) else { panic!("not a stack: {:?}", recognize(&mesh)) };
+    assert!(spec.holes.is_empty(), "{spec:?}");
+    assert!(spec.bands[2].cutouts.len() == 1 && spec.bands[2].holes.is_empty(), "{spec:?}");
+    assert!(spec.bands[..2].iter().all(|b| b.cutouts.is_empty() && b.holes.is_empty()));
 }

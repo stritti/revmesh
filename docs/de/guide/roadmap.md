@@ -28,11 +28,10 @@ weiteren Kurvenarten und größeren Dateien.
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
    Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
-   Bohrungen durch einen Zapfen und durchgehende Kegelsenkungen sind erledigt
-   (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer Box, Zapfen auf
-   der Unterseite, Bohrungen in Stapeln — bei Druckteilen vermutlich
-   häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
-   häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
+   Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen und Bohrungen durch einen Stapel
+   sind erledigt (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer
+   Box und Zapfen auf der Unterseite bleiben — bei Druckteilen vermutlich häufiger als Splines;
+   neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
    bearbeitbar.

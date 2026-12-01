@@ -259,6 +259,59 @@ pub fn prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Mesh {
     Mesh::new(triangles)
 }
 
+/// A stack of bands — each its counter-clockwise `outline` extruded from `from` to `to` — with
+/// the round `holes` (centre and diameter) right through every band, moved by `offset`. Meshed
+/// as a CAD exporter would: a bottom face and a cap at each band boundary (each shelf the lower
+/// band's section with the band above's footprint and the holes as openings), vertical walls,
+/// each hole's ring faceted into `segments` corners.
+///
+/// # Panics
+///
+/// If there is no band, or an outline with its openings does not form a simple polygon with
+/// holes (the triangulation finds no ear or no bridge to a hole).
+#[must_use]
+pub fn stack(bands: &[(Vec<P2>, f64, f64)], holes: &[(P2, f64)], segments: usize, offset: Vec3) -> Mesh {
+    let at = |p: P2, h: f64| [p[0] + offset[0], p[1] + offset[1], h + offset[2]];
+    let rings: Vec<Vec<P2>> = holes
+        .iter()
+        .map(|&([x, y], d)| {
+            (0..segments)
+                .map(|i| {
+                    let a = 2.0 * PI * i as f64 / segments as f64;
+                    [x + d / 2.0 * a.cos(), y + d / 2.0 * a.sin()]
+                })
+                .collect()
+        })
+        .collect();
+    let mut triangles: Vec<Triangle> = Vec::new();
+    let first = bands.first().expect("at least one band");
+    for [a, b, c] in triangulate(&first.0, &rings) {
+        triangles.push([at(a, first.1), at(c, first.1), at(b, first.1)]);
+    }
+    for (k, (outline, _, to)) in bands.iter().enumerate() {
+        // An internal shelf carries only the band above's footprint as its opening: every hole
+        // runs through that band too, so its ring lies inside the footprint already. The top
+        // face carries the holes themselves.
+        let openings = if k + 1 < bands.len() { vec![bands[k + 1].0.clone()] } else { rings.clone() };
+        for [a, b, c] in triangulate(outline, &openings) {
+            triangles.push([at(a, *to), at(b, *to), at(c, *to)]);
+        }
+    }
+    // Walls per band: the outline counter-clockwise and each hole's ring clockwise both give
+    // outward walls with the same winding, as in `prism`.
+    let reversed: Vec<Vec<P2>> = rings.iter().map(|ring| ring.iter().rev().copied().collect()).collect();
+    for (outline, from, to) in bands {
+        for ring in std::iter::once(outline.as_slice()).chain(reversed.iter().map(Vec::as_slice)) {
+            for i in 0..ring.len() {
+                let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                triangles.push([at(a, *from), at(b, *from), at(b, *to)]);
+                triangles.push([at(a, *from), at(b, *to), at(a, *to)]);
+            }
+        }
+    }
+    Mesh::new(triangles)
+}
+
 /// A rectangular box `x` by `y` by `z` with all twelve edges rounded with radius `r` (the
 /// Minkowski sum of the inner box and a ball of radius `r`), moved by `offset`, tessellated the
 /// way CAD exporters do it: six inset rectangular faces, twelve quarter cylinders and eight

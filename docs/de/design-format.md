@@ -117,6 +117,10 @@ nummeriert). SolidCraft fusioniert Bänder, die sich Fläche an Fläche treffen,
 (`solidcraft-cli 0.53.0`); mesh2cad überlappt sie um 0.02 mm für OpenCascades Fuse, was SolidCraft nicht
 braucht. `plugin/revmesh/tests/stack.stl` (eine Basis, ein L und ein Rhombus) baut auf 34.296 mm³ entlang Z
 und, gedreht, entlang Y neu; `extrude_z1_len = 15` baut auf 46.296 mm³, die Bänder darüber um 5 mm angehoben.
+Runde Öffnungen im Schnitt jedes Bands sind Bohrungen durch den ganzen Stapel: ein `Hole<n>` pro Bohrung,
+entlang der Achse von der Oberseite hindurch gebohrt, getrieben von `hole_<n>_d` und positioniert durch
+`hole_<n>_<l>`, an der Grundfläche verankert (Roadmap 8.1). `plugin/revmesh/tests/stack-hole.stl` (eine Basis,
+ein L und ein Rhombus mit einer Ø5-Bohrung bei (20, 14) durch alle drei Bänder) baut auf 32.706,2237 mm³ neu.
 
 Trägt die Oberkante des obersten Bandes an allen seinen Kanten eine Fase (eine Fase, oder ein Dach, wenn
 die Fasen sich treffen), schreibt die Konstruktion nach dem `move` ein `chamfer`-Feature: seine

@@ -30,6 +30,9 @@
 //!   through hole and a Ø5 x 5 mm round boss on its +X side wall.
 //! - `boss-hole`: `plugin/revmesh/tests/boss-hole.stl`, a 60 x 40 x 6 mm plate with an Ø5 hole
 //!   running right through an Ø12 x 8 mm boss, a second boss without one and an Ø4 hole.
+//! - `stack-hole`: `plugin/revmesh/tests/stack-hole.stl`, a 60 x 40 base 10 high, an L on it
+//!   10 high and a diamond 8 high on top (no intersection of outlines fits it), with an Ø5
+//!   hole at (20, 14) right through all three bands;
 //! - `block-obj`, `block-ply`, `block-ply-bin`: `plugin/revmesh/tests/block-60x40x6.obj`,
 //!   `block-60x40x6.ply` (ASCII) and `block-60x40x6-bin.ply` (binary) — the block of
 //!   `block-60x40x6.stl` written as OBJ and PLY, so the format cases import the same geometry.
@@ -49,6 +52,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- mixed-corners > plugin/revmesh/tests/mixed-corners.stl
 //! cargo run -p revmesh-core --example plate_stl -- side-boss > plugin/revmesh/tests/side-boss.stl
 //! cargo run -p revmesh-core --example plate_stl -- boss-hole > plugin/revmesh/tests/boss-hole.stl
+//! cargo run -p revmesh-core --example plate_stl -- stack-hole > plugin/revmesh/tests/stack-hole.stl
 //! cargo run -p revmesh-core --example plate_stl -- block-obj > plugin/revmesh/tests/block-60x40x6.obj
 //! cargo run -p revmesh-core --example plate_stl -- block-ply > plugin/revmesh/tests/block-60x40x6.ply
 //! cargo run -p revmesh-core --example plate_stl -- block-ply-bin > plugin/revmesh/tests/block-60x40x6-bin.ply
@@ -359,6 +363,20 @@ fn boss_hole() -> PlateSpec {
     }
 }
 
+/// The part in `stack-hole.stl`: a 60 x 40 base 10 high, an L on it 10 high and a diamond 8
+/// high on top (no intersection of outlines fits it), with an Ø5 hole at (20, 14) right through
+/// all three bands.
+fn stack_hole() -> (revmesh_core::mesh::Mesh, String, f64) {
+    let bands = [
+        (vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], 0.0, 10.0),
+        (vec![[5.0, 5.0], [45.0, 5.0], [45.0, 20.0], [25.0, 20.0], [25.0, 35.0], [5.0, 35.0]], 10.0, 20.0),
+        (vec![[20.0, 10.0], [24.0, 14.0], [20.0, 18.0], [16.0, 14.0]], 20.0, 28.0),
+    ];
+    let mesh = synth::stack(&bands, &[([20.0, 14.0], 5.0)], 48, [0.0; 3]);
+    let volume = 60.0 * 40.0 * 10.0 + 900.0 * 10.0 + 32.0 * 8.0 - std::f64::consts::PI * 2.5 * 2.5 * 28.0;
+    (mesh, String::from("A 60 x 40 x 28 mm part of 3 outlines stacked along Z with 1 hole"), volume)
+}
+
 /// The box in `rounded-box.stl`: 60 x 40 x 30 mm with all twelve edges rounded with 5 mm.
 fn rounded_box() -> (PlateSpec, revmesh_core::mesh::Vec3) {
     (
@@ -452,6 +470,8 @@ fn main() -> std::io::Result<()> {
     }
     let (mesh, describe, volume) = if which.as_deref() == Some("x-plate") {
         x_plate()
+    } else if which.as_deref() == Some("stack-hole") {
+        stack_hole()
     } else if which.as_deref() == Some("rounded-box") {
         let (spec, offset) = rounded_box();
         (
