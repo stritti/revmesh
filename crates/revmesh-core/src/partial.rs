@@ -736,21 +736,37 @@ mod tests {
         assert!(o.cap(&[4, 3, 2, 1, 0]).is_none());
     }
 
-    /// The flat mending plate's top edges are rounded all round (r = 2 mm): the outer wall run's
-    /// top and bottom border loops differ, so it is a cap. Plugged, the mesh is a plain plate (with
-    /// rounded corners in plan and its three M4 holes), and the plug is exactly the rounded-off
-    /// volume between the ideal prism and the band.
+    /// A top-edge round the recogniser refuses (its radius differs from the corner rounds, so the
+    /// corner blend is no sphere octant, roadmap 8.4) still falls back to partial: the outer wall
+    /// run's top and bottom border loops differ, so it is a cap. Plugged, the mesh is a plain
+    /// plate (with rounded corners in plan and its hole), and the plug is the rounded-off volume
+    /// between the ideal prism and the band.
     #[test]
-    fn a_rounded_top_edge_is_plugged_as_a_cap() {
-        let mesh = printables("flat-mending-plate-4x20x60");
+    fn a_refused_top_edge_round_is_plugged_as_a_cap() {
+        let spec = crate::recognize::PlateSpec {
+            x: 80.0,
+            y: 50.0,
+            z: 5.0,
+            holes: vec![crate::recognize::HoleSpec { x: 40.0, y: 25.0, d: 5.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: Vec::new(),
+            slots: vec![],
+            outline_fillet_rs: vec![2.0; 4],
+            edge_fillet_r: None,
+            top_edge_fillet: Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false }),
+        };
+        let mesh = crate::synth::plate(&spec, 32, [0.0; 3]);
+        assert!(!matches!(recognize(&mesh), Recognition::Plate { .. }), "the recogniser refuses the mismatched round");
         let found = openings(&mesh).expect("features");
-        assert_eq!(found.openings.len(), 3, "the three M4 holes");
-        let cap = found.cap.as_ref().expect("the outer run is a cap");
-        assert!(!cap.band.is_empty() && cap.crease.len() == 40 && cap.top.len() == 4, "{cap:?}");
+        assert_eq!(found.openings.len(), 1, "the hole");
+        assert!(found.cap.is_some(), "the outer run is a cap");
         let partial = recognize_partially(&mesh).expect("recognised once capped");
         let Recognition::Plate { plate, .. } = &partial.recognition else { panic!("a plate") };
-        assert_eq!((plate.x, plate.y, plate.z, plate.holes.len()), (60.0, 20.0, 4.0, 3));
-        assert_eq!(partial.plugs.len(), 1, "only the cap is plugged; the holes stay parametric");
+        assert_eq!((plate.x, plate.y, plate.z, plate.holes.len(), plate.outline_fillet_rs.clone()), (80.0, 50.0, 5.0, 1, vec![2.0; 4]));
+        assert_eq!(partial.plugs.len(), 1, "only the cap is plugged; the hole stays parametric");
         assert!(closed(&partial.plugged), "the plugged mesh is closed");
         let plug = &partial.plugs[0];
         assert!(closed(plug) && plug.volume() > 0.0, "a closed plug facing outwards");
@@ -768,19 +784,19 @@ mod tests {
         assert!(crate::check::volume_matches(plate.volume() - plugs, mesh.volume()));
     }
 
-    /// The import of the flat mending plate: the plate's history with its holes parametric, then one
-    /// cut of the top-edge round's own facets.
+    /// The flat mending plate's top-edge round (r = 2 mm, matching the corner rounds) is recognised
+    /// whole since roadmap 8.4: the import is a parametric plate with a `FilletTop1`, no cut of the
+    /// mesh's own facets.
     #[test]
-    fn the_import_cuts_the_cap_and_keeps_the_holes_parametric() {
+    fn the_flat_mending_plate_imports_whole_with_its_top_edge_round() {
         let mesh = printables("flat-mending-plate-4x20x60");
         let result = crate::import::import_mesh(&mesh, "flat-mending-plate-4x20x60.stl", &crate::ImportOptions::default());
         assert!(!crate::import::design_is_mesh_body(&result.design));
         let json: serde_json::Value = serde_json::from_str(&result.design.to_json()).expect("valid");
         let names: Vec<&str> = json["features"].as_array().expect("features").iter().filter_map(|f| f["name"].as_str()).collect();
-        for n in ["Unrecognised1Mesh", "Unrecognised1Solid", "Unrecognised1"] {
-            assert!(names.contains(&n), "{n} in {names:?}");
-        }
+        assert!(names.contains(&"FilletTop1"), "FilletTop1 in {names:?}");
         assert!(names.iter().any(|n| n.starts_with("HoleRow")), "the holes are parametric: {names:?}");
-        assert!(result.report.items.iter().any(|i| i.code == "revmesh.partial"), "{:?}", result.report);
+        assert!(!names.iter().any(|n| n.starts_with("Unrecognised")), "no mesh cut: {names:?}");
+        assert!(!result.report.items.iter().any(|i| i.code == "revmesh.partial"), "{:?}", result.report);
     }
 }

@@ -33,6 +33,25 @@ pub struct PlateSpec {
     /// and bottom faces), if the box is rounded all over; mesh2cad's `edge_fillet_r`. Never set
     /// together with `outline_fillet_rs`.
     pub edge_fillet_r: Option<f64>,
+    /// A round or a 45° chamfer on some of the four top edges, if any (roadmap 8.4). Never set
+    /// together with `edge_fillet_r`.
+    pub top_edge_fillet: Option<TopEdgeFillet>,
+}
+
+/// A round (fillet) or a 45° chamfer on some of a rectangular plate's four top edges (roadmap
+/// 8.4): `r` is the radius (or the chamfer's leg), the same on every carried edge; `edges[i]`
+/// tells whether the edge from corner `i` to corner `i + 1` (in the corners' order `[0, 0]`,
+/// `[x, 0]`, `[x, y]`, `[0, y]`) carries it. Carried edges never share a corner, and a corner
+/// beside a carried edge has its vertical round of the same radius (or none; a chamfer only
+/// sharp corners), so a round's corner blend is a sphere octant.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopEdgeFillet {
+    /// The radius (a round) or the leg (a 45° chamfer).
+    pub r: f64,
+    /// Per edge, from corner `i` to corner `i + 1`.
+    pub edges: [bool; 4],
+    /// Whether it is a 45° chamfer (else a round).
+    pub chamfer: bool,
 }
 
 /// A rectangular block standing on the top face, its sides along X and Y: `w` along X, `l`
@@ -400,6 +419,7 @@ impl PlateSpec {
             ],
             &self.outline_fillet_rs,
             self.edge_fillet_r,
+            self.top_edge_fillet,
             false,
         )
     }
@@ -408,7 +428,7 @@ impl PlateSpec {
     /// rebuilt the design.
     #[must_use]
     pub fn volume(&self) -> f64 {
-        let base = if let Some(r) = self.edge_fillet_r {
+        let mut base = if let Some(r) = self.edge_fillet_r {
             self.x * self.y * self.z - crate::plate::edge_fillet_removed(self.x, self.y, self.z, r)
         } else {
             // Each rounded corner loses its own `fillet_loss` (a 90° corner's square minus its
@@ -425,6 +445,12 @@ impl PlateSpec {
                 .sum();
             (self.x * self.y - loss) * self.z
         };
+        // A round or 45° chamfer on some top edges (roadmap 8.4) removes the quarter-cylinder or
+        // triangular strip over each carried edge's length; with all four edges carried the
+        // level-set integral also removes the corner sphere octants (rounded corners).
+        if let Some(t) = self.top_edge_fillet {
+            base -= crate::plate::top_edge_removed(t.r, t.chamfer, t.edges, [self.x, self.y], &self.outline_fillet_rs);
+        }
         let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum::<f64>() + bored_volume(&self.holes, &self.bosses);
         let slots: f64 = self.slots.iter().map(SlotSpec::area).sum();
         let bosses: f64 =
@@ -705,6 +731,7 @@ impl ProfileSpec {
             ],
             &self.outline_fillet_rs,
             None,
+            None,
             self.ellipse.is_some(),
         )
     }
@@ -816,6 +843,7 @@ fn describe(
     counts: [usize; 6],
     fillet_rs: &[f64],
     edge_r: Option<f64>,
+    top_edge: Option<TopEdgeFillet>,
     ellipse: bool,
 ) -> String {
     let number = |v: f64| locale.decimal(&fmt_number(v));
@@ -852,6 +880,15 @@ fn describe(
     }
     if let Some(r) = edge_r {
         parts.push(locale.format("summary.rounded_edges", &[("r", &number(r))]));
+    }
+    if let Some(t) = top_edge {
+        let n = t.edges.iter().filter(|&&e| e).count();
+        let kind = if t.chamfer { "top_chamfer" } else { "top_round" };
+        parts.push(if n == 1 {
+            locale.format(&format!("summary.{kind}.one"), &[("r", &number(t.r))])
+        } else {
+            locale.format(&format!("summary.{kind}.other"), &[("r", &number(t.r)), ("n", &n.to_string())])
+        });
     }
     let plate = locale.format("summary.plate", &[("x", &x), ("y", &y), ("z", &z)]);
     let Some((last, rest)) = parts.split_last() else {

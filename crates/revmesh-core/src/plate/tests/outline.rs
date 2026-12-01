@@ -89,6 +89,7 @@ fn recognises_a_plate_with_different_corner_radii() {
         slots: vec![],
         outline_fillet_rs: vec![2.0, 3.0, 5.0, 4.0],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let mesh = synth::plate(&expected, 48, [0.0; 3]);
     let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
@@ -357,6 +358,7 @@ fn small_fine_rounds() {
         slots: vec![],
         outline_fillet_rs: vec![0.5; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let mesh = crate::stl::parse(&crate::stl::write_binary(&synth::plate(&expected, 96, [0.0; 3]))).expect("round trip");
     assert_eq!(found(&mesh).0, expected);
@@ -397,6 +399,7 @@ fn subdivided_outline_facets() {
         slots: vec![],
         outline_fillet_rs: vec![3.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let outline = synth::rounded(&[[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]], &[3.0; 4], 32);
     let mut split = Vec::new();
@@ -454,6 +457,7 @@ fn short_sides_between_large_rounds() {
         slots: vec![],
         outline_fillet_rs: vec![24.95; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
 }

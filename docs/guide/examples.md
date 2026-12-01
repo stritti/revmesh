@@ -283,15 +283,15 @@ recognised as countersunk through holes — their cones run right through the wh
 (roadmap 8.4): `Hole1` to `Hole4`, each `hole_<n>_d` 5.498, `hole_<n>_csk_d` 8.49,
 `hole_<n>_csk_angle` 53.
 
-### Partly recognised
+### Flat mending plate with rounded top edges
 
 ![Heavy Duty Flat Mending Plate by Mateusz Tokarz](/examples/printables/flat-mending-plate-4x20x60.png)
 
 [Heavy Duty Flat Mending Plates](https://www.printables.com/model/1549159-heavy-duty-flat-mending-plates-20x4mm-m4)
-by Mateusz Tokarz, CC BY 4.0: its top edges are rounded all round. The plate is recognised
-(60 x 20 x 4 mm with 2 mm rounded corners and its three M4 holes parametric, `fillet_r` 2,
-`hole_row_1_d` 4.5) and the top-edge round is cut from the mesh's own facets (`Unrecognised1`,
-see [Partly recognised parts](/guide/recognition#partly-recognised-parts)).
+by Mateusz Tokarz, CC BY 4.0: its top edges are rounded all round with the same 2 mm as the
+corners, so the corners blend as sphere octants. The whole plate is recognised (roadmap 8.4):
+60 x 20 x 4 mm with 2 mm rounded corners and its three M4 holes parametric (`fillet_r` 2,
+`hole_row_1_d` 4.5), the top-edge round as `FilletTop1` (`top_fillet_r` 2).
 
 ## Making your own
 

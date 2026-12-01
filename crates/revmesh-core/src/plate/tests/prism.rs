@@ -103,6 +103,7 @@ fn rounded_box_is_recognised_with_all_edges_filleted() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let (plate, offset) = found(&synth::rounded_box(60.0, 40.0, 30.0, 5.0, 32, [0.0; 3]));
     assert_eq!(plate, expected);
@@ -180,6 +181,7 @@ fn rounded_box_with_a_hole_is_recognised() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let (plate, offset) = found(&rounded_box_with_openings(60.0, 40.0, 30.0, 5.0, &[circle_loop(30.0, 20.0, 8.0, 32)], 32));
     assert_eq!(plate, expected);
@@ -250,6 +252,7 @@ fn synthetic_volumes_match_the_specs() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let mesh = synth::rounded_box(60.0, 40.0, 30.0, 5.0, 128, [0.0; 3]);
     assert!((mesh.volume() - b.volume()).abs() / b.volume() < 1e-3, "{} vs {}", mesh.volume(), b.volume());
@@ -289,6 +292,7 @@ fn deviation_of_a_coarse_hole_is_its_sagitta() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let deviations = crate::plate::face_deviations(&synth::plate(&s, 8, [0.0; 3]));
     let sagitta = 16.0 * (1.0 - (PI / 8.0).cos());
@@ -480,6 +484,7 @@ fn deviation_of_a_chord_stays_with_its_owning_wall() {
         slots: vec![],
         outline_fillet_rs: vec![16.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let deviations = crate::plate::face_deviations(&synth::plate(&s, 8, [0.0; 3]));
     let corner = deviations.iter().find(|(l, _)| l.contains("round")).unwrap_or_else(|| panic!("no corner round in {deviations:?}"));
@@ -640,6 +645,7 @@ fn deviation_of_a_clockwise_chord_stays_with_its_own_wall() {
         slots: vec![],
         outline_fillet_rs: vec![16.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let deviations = crate::plate::face_deviations(&synth::plate(&s, 8, [0.0; 3]));
     let hole = deviations.iter().find(|(l, _)| l == "hole 1").unwrap_or_else(|| panic!("no hole 1 in {deviations:?}"));
@@ -793,4 +799,407 @@ fn a_sheared_wall_is_refused_as_not_vertical() {
     }
     let why = reason(&mesh);
     assert!(why.contains("not vertical"), "{why}");
+}
+
+/// A 2 mm round on all four top edges of a sharp-cornered plate (roadmap 8.4).
+#[test]
+fn recognises_a_round_on_all_four_top_edges() {
+    let mut expected = spec(&[(40.0, 25.0, 8.0)], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    let (plate, offset) = found(&synth::plate(&expected, 32, [0.0; 3]));
+    assert_eq!(plate, expected);
+    assert_eq!(offset, [0.0; 3]);
+}
+
+/// A 1.5 mm round on two opposite top edges only: the strips run flush into the sharp corner
+/// planes (roadmap 8.4).
+#[test]
+fn recognises_a_round_on_two_opposite_top_edges() {
+    let mut expected = spec(&[(40.0, 25.0, 8.0)], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.5, edges: [true, false, true, false], chamfer: false });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A 45° chamfer on two opposite top edges (roadmap 8.4).
+#[test]
+fn recognises_a_chamfer_on_some_top_edges() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [false, true, false, true], chamfer: true });
+    assert_eq!(found(&synth::plate(&expected, 24, [0.0; 3])).0, expected);
+}
+
+/// A 45° chamfer on all four top edges of a sharp-cornered plate (roadmap 8.4).
+#[test]
+fn recognises_a_chamfer_on_all_four_top_edges() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: true });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A coarsely tessellated 3 mm round on all four top edges of a thin plate (80×50×5, 32
+/// segments): the chord deficit is systematic (about 0.14%) but within the final 1% rebuild
+/// gate, and `check_walls` checks every strip facet against the cylinder within its sagitta,
+/// so the plate still recognises (review finding).
+#[test]
+fn recognises_a_coarsely_tessellated_top_round() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 3.0, edges: [true; 4], chamfer: false });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A 2 mm round on all four top edges of a plate whose corners are rounded with the same radius:
+/// the corners blend as sphere octants (roadmap 8.4).
+#[test]
+fn recognises_top_rounds_with_matching_corner_rounds() {
+    let mut expected = spec(&[(40.0, 25.0, 6.0)], Some(2.0));
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A round on all four top edges whose radius differs from the corner rounds is refused with
+/// the dedicated top-edge reason, not a generic one: the corner blend is no sphere octant
+/// (roadmap 8.4, review finding).
+#[test]
+fn refuses_top_rounds_with_mismatched_corner_rounds() {
+    let mut s = spec(&[], Some(2.0));
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false });
+    let mesh = synth::plate(&s, 32, [0.0; 3]);
+    match recognize(&mesh) {
+        Recognition::Plate { .. } => panic!("recognised a top round with mismatched corner rounds"),
+        Recognition::Unrecognized { reason } => assert!(reason.to_string().contains("top edges"), "{reason}"),
+        _ => {}
+    }
+}
+
+/// A top-edge round on a plate far above the origin: the classification must measure in one Z
+/// frame, not mix absolute and relative heights (review finding).
+#[test]
+fn recognises_top_rounds_on_an_offset_plate() {
+    let mut expected = spec(&[(40.0, 25.0, 8.0)], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    let (plate, offset) = found(&synth::plate(&expected, 32, [10.0, 20.0, 50.0]));
+    assert_eq!(plate, expected);
+    assert_eq!(offset, [10.0, 20.0, 50.0]);
+}
+
+/// A top chamfer's deviation report must label the carried edges as chamfers and measure them
+/// against the 45° plane anchored at the lowered outer edge, not against the round's cylinder
+/// (review finding).
+#[test]
+fn chamfer_top_edges_are_labelled_and_measured_as_chamfers() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [false, true, false, true], chamfer: true });
+    let mesh = synth::plate(&expected, 24, [0.0; 3]);
+    let found = recognize(&mesh);
+    let dev = crate::recognize::deviations(&mesh, &found);
+    let top: Vec<_> = dev.iter().filter(|(l, _)| l.starts_with("top edge")).collect();
+    assert_eq!(top.len(), 2, "{dev:?}");
+    for (label, d) in top {
+        assert!(label.contains("chamfer"), "{label}");
+        assert!(*d < 0.05, "{label}: {d}");
+    }
+    // No spurious errors anywhere, including the uncarried end walls near the corners (their
+    // samples must be measured against the wall, not the chamfer).
+    assert!(dev.iter().all(|(_, d)| *d < 0.05), "{dev:?}");
+}
+
+/// A plate with a top-edge round lying along X must not be converted to a profile (which would
+/// silently fill the rounds in): the conversion is refused, exact-or-nothing (review finding).
+#[test]
+fn a_top_rounded_plate_along_x_is_not_converted_to_a_profile() {
+    let mut s = spec(&[], None);
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    let mesh = Axis::X.unrotate_mesh(&synth::plate(&s, 24, [0.0; 3]));
+    match recognize(&mesh) {
+        // The conversion to a profile would fill the rounds in silently.
+        Recognition::Profile { .. } => panic!("a top-rounded plate along X was converted to a profile, filling the rounds in"),
+        Recognition::Unrecognized { reason } => assert!(reason.to_string().contains("top edges"), "{reason}"),
+        // Another gated reading (a combined part) is fine: it has its own volume check.
+        _ => {}
+    }
+}
+
+/// A top-edge round on a plate with a polygonal cut-out must not take the profile branch (which
+/// would silently drop the treatment and pass the volume gate on a small cut-out): refused,
+/// exact-or-nothing (review finding).
+#[test]
+fn a_top_fillet_plate_with_a_cutout_is_refused() {
+    let mut s = spec(&[], None);
+    s.cutouts = vec![crate::recognize::CutoutSpec {
+        corners: vec![[35.0, 20.0], [45.0, 20.0], [45.0, 30.0], [35.0, 30.0]],
+        arcs: Vec::new(),
+        splines: Vec::new(),
+        fillet_rs: Vec::new(),
+        ellipse: None,
+    }];
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false });
+    let mesh = synth::plate(&s, 24, [0.0; 3]);
+    match recognize(&mesh) {
+        Recognition::Profile { .. } => panic!("a top-rounded plate with a cut-out became a profile, filling the round in"),
+        Recognition::Unrecognized { reason } => assert!(reason.to_string().contains("top edges"), "{reason}"),
+        _ => {}
+    }
+}
+
+/// Finely tessellated facets of an uncarried edge's vertical end wall can lie inside a carried
+/// edge's strip footprint near the corner; `top_fillet_kind` must skip them, or their horizontal
+/// normals and off-cylinder corners would fail the classification (review finding).
+#[test]
+fn top_fillet_kind_ignores_uncarried_end_wall_facets() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 1.0, edges: [true, false, true, false], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    // Two strip facets on carried edge 0 (the bottom) at different arc angles, so neither the
+    // 45° plane nor a single plane fits: their corners on the quarter cylinder (axis y = 1,
+    // z = 4, radius 1).
+    let strip = [[10.0, 0.0, 4.0], [20.0, 0.0, 4.0], [15.0, 1.0, 5.0]];
+    let strip2 = [[30.0, 0.0, 4.0], [40.0, 0.0, 4.0], [35.0, 0.293, 4.707]];
+    // A rogue facet of the uncarried left end wall (plan on x = 0) above the band's bottom:
+    // inside edge 0's strip footprint, but on the vertical wall, not the round.
+    let end_wall = [[0.0, 0.2, 4.05], [0.0, 0.3, 4.05], [0.0, 0.2, 4.15]];
+    let mesh = Mesh::new(vec![strip, strip2, end_wall]);
+    assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[], &f, tol), Ok(false), "the end-wall facet must not spoil the round");
+}
+
+/// `top_fillet_fit` takes the top outline as the bottom's eroded rectangle: extra collinear
+/// points are fine, but a notch that happens to inset whole sides is refused with the dedicated
+/// top-edge reason instead of passing the bounding boxes (review finding).
+#[test]
+fn top_fillet_fit_requires_the_eroded_rectangle() {
+    use super::super::prism::top_fillet_fit;
+    let tol = crate::plate::tolerance(80.0);
+    let bottom = vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    // The eroded rectangle, with an extra collinear point on the bottom side.
+    let top = vec![[2.0, 2.0], [40.0, 2.0], [78.0, 2.0], [78.0, 48.0], [2.0, 48.0]];
+    assert_eq!(top_fillet_fit(&top, &bottom, tol).ok().flatten(), Some((2.0, [true; 4])), "an eroded rectangle with collinear points fits");
+    // A notch on the top side: the boxes inset by 2 on that side, but the outline is no eroded
+    // rectangle.
+    let notched = vec![[0.0, 2.0], [30.0, 2.0], [30.0, 8.0], [50.0, 8.0], [50.0, 2.0], [80.0, 2.0], [80.0, 50.0], [0.0, 50.0]];
+    let why = top_fillet_fit(&notched, &bottom, tol).expect_err("a notch is no eroded rectangle");
+    assert!(why.to_string().contains("top edges"), "{why}");
+}
+
+/// At a sharp corner with all four top edges rounded, the neighbouring strips' footprints
+/// overlap: a refined facet of the right edge's cylinder near the corner lies in the bottom
+/// edge's footprint too, but beyond the mitre, so it belongs to the right edge and must not be
+/// measured against the bottom edge's cylinder (review finding).
+#[test]
+fn top_fillet_kind_assigns_corner_facets_to_their_own_edge() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 1.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    // Strip facets on the bottom (y axis 1, z 4) and right (x axis 79, z 4) cylinders.
+    let bottom = [[10.0, 0.0, 4.0], [20.0, 0.0, 4.0], [15.0, 1.0, 5.0]];
+    let bottom2 = [[30.0, 0.0, 4.0], [40.0, 0.0, 4.0], [35.0, 0.293, 4.707]];
+    // A small facet on the right edge's cylinder close to the corner (80, 0): inside the bottom
+    // edge's footprint, its corners 0.18 mm off the bottom cylinder.
+    let x = |z: f64| 79.0 + (1.0 - (z - 4.0) * (z - 4.0)).sqrt();
+    let right = [[x(4.05), 0.2, 4.05], [x(4.05), 0.3, 4.05], [x(4.15), 0.2, 4.15]];
+    let mesh = Mesh::new(vec![bottom, bottom2, right]);
+    assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[], &f, tol), Ok(false), "the right edge's facet is no bottom-strip facet");
+}
+
+/// With the vertical corners rounded like the top edges, the corner blend's disk also covers part
+/// of the flat top face: a refined top-face facet there is no blend facet (review finding).
+#[test]
+fn top_fillet_kind_skips_top_face_facets_in_the_blend_disk() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 2.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    let bottom = [[10.0, 0.0, 3.0], [20.0, 0.0, 3.0], [15.0, 2.0, 5.0]];
+    let bottom2 = [[30.0, 0.0, 3.0], [40.0, 0.0, 3.0], [35.0, 0.586, 4.414]];
+    // The bottom face, so the facet below sits on the top face of a closed height range.
+    let floor = [[0.0, 0.0, 0.0], [80.0, 50.0, 0.0], [80.0, 0.0, 0.0]];
+    let top_face = [[2.5, 2.5, 5.0], [2.6, 2.5, 5.0], [2.5, 2.6, 5.0]];
+    let mesh = Mesh::new(vec![bottom, bottom2, floor, top_face]);
+    assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[2.0; 4], &f, tol), Ok(false), "the top face is no blend surface");
+}
+
+/// A whole plate whose corner strips are refined: every all-four round still recognised.
+#[test]
+fn recognises_finely_tessellated_top_rounds() {
+    for (r, corner, seg) in [(1.0, None, 96), (2.0, Some(2.0), 96), (1.0, None, 128)] {
+        let mut expected = spec(&[], corner);
+        expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r, edges: [true; 4], chamfer: false });
+        assert_eq!(found(&synth::plate(&expected, seg, [0.0; 3])).0, expected, "r={r} corner={corner:?} seg={seg}");
+    }
+}
+
+/// With the vertical corners rounded like the top edges, the corner's blend disk also covers the
+/// straight strips short of the corner quadrant: a refined facet of the bottom edge's cylinder
+/// there (x > 2) is no sphere facet (review finding).
+#[test]
+fn top_fillet_kind_restricts_the_blend_to_the_corner_quadrant() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 2.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    let bottom = [[10.0, 0.0, 3.0], [20.0, 0.0, 3.0], [15.0, 2.0, 5.0]];
+    let bottom2 = [[30.0, 0.0, 3.0], [40.0, 0.0, 3.0], [35.0, 0.586, 4.414]];
+    // On the bottom cylinder (axis y = 2, z = 3, radius 2), inside the disk about (2, 2).
+    let y = |z: f64| 2.0 - (4.0 - (z - 3.0) * (z - 3.0)).sqrt();
+    let near_corner = [[2.5, y(3.8), 3.8], [2.6, y(3.8), 3.8], [2.5, y(3.9), 3.9]];
+    let mesh = Mesh::new(vec![bottom, bottom2, near_corner]);
+    assert_eq!(
+        top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[2.0; 4], &f, tol),
+        Ok(false),
+        "a strip facet short of the corner quadrant"
+    );
+}
+
+/// A bevel that is no 45° chamfer (1 mm in, 0.5 mm down) along one top edge, meshed as two long
+/// triangles: the round's vertex check must not take the facet's 80 mm length as sagitta slack
+/// and call it a 1 mm round (review finding).
+#[test]
+fn a_non_45_degree_bevel_is_no_top_round() {
+    // The profile across the plate (Y, Z), extruded 80 mm along X: a prism along Z, its axes
+    // turned (x, y, z) -> (z, x, y).
+    let profile = [[0.0, 0.0], [50.0, 0.0], [50.0, 5.0], [1.0, 5.0], [0.0, 4.5]];
+    let along_z = synth::prism(&profile, &[], 80.0, [0.0; 3]);
+    let mesh = Mesh::new(along_z.triangles.iter().map(|t| t.map(|p| [p[2], p[0], p[1]])).collect());
+    if let Recognition::Plate { plate, .. } = recognize(&mesh) {
+        assert!(plate.top_edge_fillet.is_none(), "a 1 x 0.5 mm bevel recognised as {:?}", plate.top_edge_fillet);
+    }
+}
+
+/// A plate with 2 mm rounds on all four top edges, its vertical corners sharp (`rc` 0) or
+/// rounded with `rc`, its band sampled every `deg` degrees around the round: the rings nearest
+/// the top lie within the tolerance of the top face and are sorted into it.
+fn angle_sampled_round_plate(deg: f64, rc: f64) -> Mesh {
+    let (x, y, h, v) = (80.0, 50.0, 5.0, 2.0);
+    // The outline eroded by `g`: a rectangle whose corners are arcs of radius `rc - g` about the
+    // corner fillets' centres (12 points per arc), or sharp.
+    let ring = |g: f64| -> Vec<P2> {
+        let centres = [[rc, rc], [x - rc, rc], [x - rc, y - rc], [rc, y - rc]];
+        let mut out = Vec::new();
+        for (c, centre) in centres.iter().enumerate() {
+            if rc > 0.0 {
+                let r = (rc - g).max(0.0);
+                for k in 0..=12 {
+                    let a = (c as f64 - 2.0) * PI / 2.0 + PI / 2.0 * f64::from(k) / 12.0;
+                    out.push([centre[0] + r * a.cos(), centre[1] + r * a.sin()]);
+                }
+            } else {
+                let s = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]][c];
+                out.push([centre[0] + s[0] * g, centre[1] + s[1] * g]);
+            }
+        }
+        out
+    };
+    let bottom = ring(0.0);
+    let n_pts = bottom.len();
+    let mut triangles: Vec<[[f64; 3]; 3]> =
+        synth::triangulate(&bottom, &[]).into_iter().map(|[a, b, c]| [[a[0], a[1], 0.0], [c[0], c[1], 0.0], [b[0], b[1], 0.0]]).collect();
+    let ring_quads = |tris: &mut Vec<[[f64; 3]; 3]>, a: &[P2], za: f64, b: &[P2], zb: f64| {
+        for i in 0..n_pts {
+            let (p, q, r, s) = (a[i], a[(i + 1) % n_pts], b[i], b[(i + 1) % n_pts]);
+            tris.push([[p[0], p[1], za], [q[0], q[1], za], [r[0], r[1], zb]]);
+            tris.push([[q[0], q[1], za], [s[0], s[1], zb], [r[0], r[1], zb]]);
+        }
+    };
+    ring_quads(&mut triangles, &bottom, 0.0, &bottom, h - v);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a whole number of degrees
+    let n = (90.0 / deg).round() as usize;
+    let (mut prev, mut prev_z) = (bottom, h - v);
+    for k in 1..=n {
+        let a = (k as f64 * deg).to_radians();
+        let (g, z) = (v - v * a.cos(), h - v + v * a.sin());
+        let next = ring(g);
+        ring_quads(&mut triangles, &prev, prev_z, &next, z);
+        (prev, prev_z) = (next, z);
+    }
+    // The top face, fanned from its centre over the last ring (a collapsed arc's coincident
+    // points give no facet).
+    let mid = [x / 2.0, y / 2.0];
+    for i in 0..n_pts {
+        let (a, b) = (prev[i], prev[(i + 1) % n_pts]);
+        if (a[0] - b[0]).abs() > 1e-9 || (a[1] - b[1]).abs() > 1e-9 {
+            triangles.push([[mid[0], mid[1], h], [a[0], a[1], h], [b[0], b[1], h]]);
+        }
+    }
+    Mesh::new(triangles)
+}
+
+/// Finely sampled rounds (1° steps): the near-tangent ring 0.0003 mm below the top joins the top
+/// face, so the top outline's inset is 1.965 mm, not the 2 mm radius; the radius must come from
+/// the curved surface, or finer export resolution would refuse the plate (review finding).
+#[test]
+fn recognises_finely_sampled_top_rounds_with_near_tangent_top_facets() {
+    for (deg, rc) in [(1.0, 0.0), (5.0, 0.0), (15.0, 0.0), (1.0, 2.0), (15.0, 2.0)] {
+        let mesh = angle_sampled_round_plate(deg, rc);
+        let Recognition::Plate { plate, .. } = recognize(&mesh) else { panic!("{deg}° rc {rc}: {}", reason(&mesh)) };
+        assert_eq!(
+            plate.top_edge_fillet,
+            Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false }),
+            "{deg}° rc {rc}"
+        );
+    }
+}
+
+/// A round on one top edge only, the uncarried end walls refined: an end-wall vertex inside the
+/// strip's footprint (here `(0, 0.6, 4.4)`, `a = d = 0.6`) must not be taken for the radius fit's
+/// best round vertex (review finding).
+#[test]
+fn the_round_radius_ignores_uncarried_end_wall_vertices() {
+    let mut s = spec(&[], None);
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true, false, false, false], chamfer: false });
+    let mut mesh = synth::plate(&s, 32, [0.0; 3]);
+    // Split the left end wall's facets at an extra vertex on that wall, inside the strip's
+    // footprint: the wall stays the same, refined.
+    let extra = [0.0, 0.6, 4.4];
+    let count = mesh.triangles.len();
+    let mut refined = Vec::new();
+    for t in mesh.triangles {
+        let on_left = t.iter().all(|p| p[0].abs() < 1e-9);
+        let contains = on_left && {
+            // `extra` inside the facet's (y, z) triangle.
+            let [a, b, c] = t.map(|p| [p[1], p[2]]);
+            let q = [extra[1], extra[2]];
+            let side = |u: [f64; 2], v: [f64; 2]| (v[0] - u[0]) * (q[1] - u[1]) - (v[1] - u[1]) * (q[0] - u[0]);
+            let (s1, s2, s3) = (side(a, b), side(b, c), side(c, a));
+            (s1 > 1e-9 && s2 > 1e-9 && s3 > 1e-9) || (s1 < -1e-9 && s2 < -1e-9 && s3 < -1e-9)
+        };
+        if contains {
+            refined.push([t[0], t[1], extra]);
+            refined.push([t[1], t[2], extra]);
+            refined.push([t[2], t[0], extra]);
+        } else {
+            refined.push(t);
+        }
+    }
+    assert!(refined.len() == count + 2, "the extra vertex lies in one end-wall facet");
+    mesh = Mesh::new(refined);
+    assert_eq!(found(&mesh).0, s);
+}
+
+/// A 45° chamfer on all four top edges of a plate whose corners are rounded: the corners are
+/// cones, not the sphere octants of a round, and SolidCraft's chamfer of the straight edges is
+/// not checked for them, so the recogniser refuses it with the top-edge reason instead of
+/// passing it through a sphere test (review finding).
+#[test]
+fn a_chamfer_with_rounded_corners_is_refused_as_unsupported() {
+    let mut s = spec(&[], Some(2.0));
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: true });
+    let why = reason(&synth::plate(&s, 32, [0.0; 3]));
+    assert!(why.contains("top edges"), "{why}");
+}
+
+/// The radius fit takes a corner-blend sample only inside the corner's quadrant: a straight
+/// cylinder vertex just beyond the tangent line (`x = 2.2` at a corner rounded with 2 mm) is the
+/// strip's, and fitted to the sphere it would give 2.034 mm (review finding).
+#[test]
+fn the_round_radius_takes_blend_samples_only_in_the_corner_quadrant() {
+    use super::super::prism::{TopFillet, round_radius};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 2.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let (a, z) = (2.0 - 2.0 * s, 3.0 + 2.0 * s);
+    // The strip's only sampled vertex at 45° lies near the corner, just beyond its tangent line.
+    let between = [[2.2, a, z]];
+    let r = round_radius(&f, &between, &corners, &[2.0; 4], 5.0, tol);
+    assert!((r - 2.0).abs() < 1e-9, "{r}");
 }

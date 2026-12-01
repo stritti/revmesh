@@ -338,9 +338,11 @@ impl PlateSpec {
     /// parameters `base_x`, `base_y`, `base_t`, the centre `base_cx`, `base_cy` and the bottom
     /// `base_z0`, `hole_<n>_x/_y/_d` (positions anchored on the base's centre or nearer edge, see
     /// roadmap 8.1) and `fillet_r` (or `fillet_r_<g>` per
-    /// radius group when the corners are rounded with different radii); a sketch and an
-    /// extrusion at the origin, a move to where the plate is, a hole per hole and a fillet of the
-    /// four vertical corners (one `Fillet<g>` per radius group). A plate is always a Z extrusion.
+    /// radius group when the corners are rounded with different radii), plus `top_fillet_r` (or
+    /// `top_chamfer`) when some top edges are rounded (or 45° chamfered, roadmap 8.4); a sketch
+    /// and an extrusion at the origin, a move to where the plate is, a hole per hole, a fillet of
+    /// the four vertical corners (one `Fillet<g>` per radius group) and a fillet or chamfer of
+    /// the carried top edges. A plate is always a Z extrusion.
     #[must_use]
     #[allow(clippy::too_many_lines)] // the timeline in the order SolidCraft builds it, read best in one piece
     pub fn to_design_at(&self, name: &str, at: Vec3) -> Design {
@@ -454,6 +456,28 @@ impl PlateSpec {
                 let edge_names = idxs.iter().map(|&i| corner_side(i)).collect();
                 let edges = idxs.iter().map(|&i| [plate_corners[i][0], plate_corners[i][1], mid]).collect();
                 b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
+            }
+        }
+        if let Some(t) = &self.top_edge_fillet {
+            // A round or 45° chamfer on some of the four top edges (roadmap 8.4), after the
+            // holes and the corner fillets: the edge from box corner `i` to `i + 1` is side
+            // l<i+1> meeting the top cap (see `rectangle_sketch`).
+            let (param, feature) = if t.chamfer { ("top_chamfer", "ChamferTop1") } else { ("top_fillet_r", "FilletTop1") };
+            b.param(Param::user(param, t.r));
+            let mids = [
+                [f64::midpoint(at[0], at[0] + self.x), at[1]],
+                [at[0] + self.x, f64::midpoint(at[1], at[1] + self.y)],
+                [f64::midpoint(at[0], at[0] + self.x), at[1] + self.y],
+                [at[0], f64::midpoint(at[1], at[1] + self.y)],
+            ];
+            let top = at[2] + self.z;
+            let edge_names: Vec<String> =
+                (0..4).filter(|&i| t.edges[i]).map(|i| format!("F{extrude}:side:l{}|F{extrude}:top", i + 1)).collect();
+            let edges: Vec<Vec3> = (0..4).filter(|&i| t.edges[i]).map(|i| [mids[i][0], mids[i][1], top]).collect();
+            if t.chamfer {
+                b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None });
+            } else {
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into() });
             }
         }
         b.build()

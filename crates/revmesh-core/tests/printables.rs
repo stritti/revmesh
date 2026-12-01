@@ -151,31 +151,18 @@ fn mending_plate_is_recognised_with_its_countersinks_through() {
 }
 
 /// Mateusz Tokarz's flat mending plate 4 x 20 x 60 (CC BY 4.0): its top edges are rounded all
-/// round (r = 2 mm), so the top and bottom faces differ. The plate itself is recognised — 60 x
-/// 20 x 4 with 2 mm rounded corners in plan and its three M4 holes parametric — and the top-edge
-/// round comes back as one cut of the mesh's own facets (partial recognition, roadmap 8.2).
+/// round (r = 2 mm, the same as the corner rounds, so the corners blend as sphere octants), so the
+/// top and bottom faces differ. The whole plate is recognised — 60 x 20 x 4 with 2 mm rounded
+/// corners, three M4 holes and the 2 mm top-edge round all parametric (roadmap 8.4).
 #[test]
-fn flat_mending_plate_is_recognised_with_its_top_edge_round_cut_from_the_mesh() {
+fn flat_mending_plate_is_recognised_with_its_top_edge_round() {
     let (summary, features, params, items) = imported("flat-mending-plate-4x20x60");
-    assert_eq!(summary, "A 60 x 20 x 4 mm plate with 3 holes and 2 mm rounded corners");
-    assert_eq!(
-        features,
-        [
-            "Sketch1",
-            "Extrude1",
-            "Move1",
-            "HoleRow1",
-            "HoleRow1Pattern",
-            "Fillet1",
-            "Unrecognised1Mesh",
-            "Unrecognised1Solid",
-            "Unrecognised1"
-        ]
-    );
-    for param in ["base_x 60 mm", "base_y 20 mm", "base_t 4 mm", "fillet_r 2 mm", "hole_row_1_d 4.5 mm"] {
+    assert_eq!(summary, "A 60 x 20 x 4 mm plate with 3 holes, 2 mm rounded corners and a 2 mm round on 4 top edges");
+    assert_eq!(features, ["Sketch1", "Extrude1", "Move1", "HoleRow1", "HoleRow1Pattern", "Fillet1", "FilletTop1"]);
+    for param in ["base_x 60 mm", "base_y 20 mm", "base_t 4 mm", "fillet_r 2 mm", "top_fillet_r 2 mm", "hole_row_1_d 4.5 mm"] {
         assert!(params.iter().any(|p| p == param), "{param} in {params:?}");
     }
-    assert!(items.iter().any(|m| m.contains("top and bottom faces differ") && m.contains("Unrecognised1")), "{items:?}");
+    assert!(!items.iter().any(|m| m.contains("Unrecognised")), "{items:?}");
 }
 
 /// Roadmap 8.3: every vendored part gives the result `corpus/results.json` records for it, the

@@ -44,9 +44,14 @@ weiteren Kurvenarten und größeren Dateien.
    Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel, Kreisbogenseiten in den Konturen
    kombinierter Teile und 45°-Verjüngungen unter den Böden von Sacklochbohrungen kombinierter
    Teile (mesh2cads `chamfer_in`), Mutterfallen (eine Tasche über einer Bohrung), Schnitte mit
-   Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sind erledigt
-   (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
-   nach den Zahlen aus 8.3 die häufigste Lücke typischer Druckteile (Punkt 3), weit vor Splines.
+   Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sowie Verrundungen oder
+   45°-Fasen an den Oberkanten einer rechteckigen Platte (alle vier, oder eine nicht
+   benachbarte Teilmenge an scharfen Ecken) sind erledigt (**unveröffentlicht**) — 8.4 ist
+   für Platten erledigt; kombinierte Teile mit solchen Oberkanten-Behandlungen sind der
+   nächste Schritt (der Korpus-Hebel aus Punkt 3: 38 der 43 nicht erkannten Korpus-Teile
+   stoppen an verrundeten oder gefasten Kanten kombinierter Teile); Verrundungen oder Fasen an
+   nur einigen Kanten einer Box bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
+   typischer Druckteile (Punkt 3), weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
    bearbeitbar.
@@ -338,7 +343,13 @@ weiteren Kurvenarten und größeren Dateien.
       `plate/prism.rs` akzeptiert den geraden Kegel bis zur Gegenseite; runde Zapfen auf der
       Unterseite (mesh2cads `boss_N_side = -1`), gerade, mit Formschräge, gefast oder mit
       Fußverrundung, werden am umgedrehten Teil abgenommen und von `base_z0` nach unten zeigend
-      geschrieben — `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; Kreisbogenseiten in den
+      geschrieben — `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; eine Verrundung
+      oder 45°-Fase an einigen der vier Oberkanten einer rechteckigen Platte ist erkannt —
+      `face_outlines`/`top_fillet_fit` in `plate/prism.rs` passen die Einziehung der oberen Kontur an
+      die untere an, `top_fillet_kind` unterscheidet Verrundung von Fase, `check_prism`/`check_walls`
+      prüfen Volumen (Level-Set-Integral, `plate::top_edge_removed`) und Oberfläche, und das Design
+      schreibt `FilletTop1`/`ChamferTop1` (`recognize/to_design.rs`) — alle vier Kanten benötigen
+      dieselbe Eckenverrundung (Kugelachtel-Überblendung, nur bei Verrundungen) oder scharfe Ecken; Kreisbogenseiten in den
       Konturen eines kombinierten Teils (ohne Öffnungen) sind `outline_<a>_arc_<i>_d` — die
       gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
       geprüft, `combined/curves.rs`; eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung ist

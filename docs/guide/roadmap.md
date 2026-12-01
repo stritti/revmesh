@@ -40,8 +40,12 @@ kinds and larger files.
    item 3), holes right through a stack, circular arc sides in combined parts' outlines and 45°
    tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`), nut traps
    (a pocket over a hole), cuts with islands (engraved text) and holes broken by pockets are
-   done (**unreleased**); rounds or chamfers on only some of a box's edges remain — the most
-   common gap in typical printed parts by 8.3's numbers (item 3), well ahead of splines.
+   done (**unreleased**); a round or 45° chamfer on some of a rectangular plate's four top edges
+   is recognised as well — roadmap 8.4 is done for plates, and combined parts with top-edge
+   treatments are the next step (the corpus lever of item 3: 38 of the 43 unrecognised corpus
+   parts stop at rounded or chamfered edges of combined parts); rounds or chamfers on only some
+   of a box's edges remain — the most common gap in typical printed parts by 8.3's numbers
+   (item 3), well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
 6. **A whole closed curve that is no circle or ellipse in one run** (a coarse squircle read as
@@ -313,7 +317,13 @@ kinds and larger files.
       accepts the straight cone down to the far face; round bosses on the bottom face
       (mesh2cad's `boss_N_side = -1`), straight, drafted, chamfered or with a foot round, are
       stripped with the part turned over and written pointing down from `base_z0` —
-      `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; circular arc sides in a
+      `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; a round or 45° chamfer on
+      some of a rectangular plate's four top edges is recognised — `face_outlines`/`top_fillet_fit`
+      in `plate/prism.rs` fit the top outline's inset against the bottom's, `top_fillet_kind` tells
+      round from chamfer, `check_prism`/`check_walls` gate the volume (level-set integral,
+      `plate::top_edge_removed`) and the surface, and the design writes `FilletTop1`/`ChamferTop1`
+      (`recognize/to_design.rs`) — all four carried edges need the corners rounded with the same
+      radius (sphere-octant blends, rounds only) or sharp; circular arc sides in a
       combined part's outlines (without openings) are `outline_<a>_arc_<i>_d` — the curved
       walls set aside as bores are and checked against the outline's arc sides,
       `combined/curves.rs`; a 45° taper under a blind hole's floor is `hole_<n>_chamfer_in` —
@@ -322,8 +332,8 @@ kinds and larger files.
       going on down, and a through hole broken by pockets and slots is one hole —
       `combined/cuts.rs::cut_along`, `with_holes`; rounds or chamfers on only some of a box's edges, holes in stacks and combined parts remain, see
       [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
-      parts: rounds or chamfers on only some edges, rounded top edges, holes in stacks and
-      combined parts
+      parts: rounds or chamfers on only some vertical edges, top edges of non-rectangular
+      outlines, holes in stacks and combined parts
    5. slanted parts (recognised since 6.1, kept a mesh): an import option that writes them
       aligned to the axes as a parametric part, or construction planes once the SolidCraft pin
       offers them

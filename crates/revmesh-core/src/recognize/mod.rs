@@ -34,7 +34,7 @@ pub(crate) use combined::{chamfer_volume, taper_volume};
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
-    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall,
+    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, TopEdgeFillet, Wall,
 };
 pub use stack::{Band, Chamfer, HoleGeom, StackSpec};
 
@@ -639,11 +639,18 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
                 if axis == Axis::Z {
                     return Recognition::Plate { plate, offset };
                 }
-                if plate.edge_fillet_r.is_some() {
+                if plate.edge_fillet_r.is_some() || plate.top_edge_fillet.is_some() {
                     // A box rounded all over is written as a Z plate (mesh2cad's box vocabulary
-                    // is a Z extrusion's); Z was tried first and would have found it.
+                    // is a Z extrusion's), and a top-edge round or chamfer has no profile
+                    // representation either (the top face is the extrusion's far end only along
+                    // Z); Z was tried first and would have found it. Refuse the conversion, so
+                    // the feature is not silently filled in (exact-or-nothing recognition).
                     if reason.is_none() {
-                        reason = Some(Reason::new("reason.box.rounded_other_axis"));
+                        reason = Some(Reason::new(if plate.edge_fillet_r.is_some() {
+                            "reason.box.rounded_other_axis"
+                        } else {
+                            "reason.plate.top_edge_other_axis"
+                        }));
                     }
                     continue;
                 }

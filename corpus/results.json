@@ -31,8 +31,8 @@
       "curved_pct": 8.4
     },
     "flat-mending-plate-4x20x60.stl": {
-      "result": "partial",
-      "reason": "reason.plate.not_closed",
+      "result": "plate",
+      "reason": null,
       "curved_pct": 0.8
     }
   },
