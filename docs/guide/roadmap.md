@@ -24,7 +24,8 @@ kinds and larger files.
    prints it per file and per refusal reason; today seven parts, six fully recognised and one
    partial, **unreleased**); the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
    real-parts set, downloaded by `scripts/fetch-prusa-parts.sh` (GPL-2.0, not vendored): today
-   one of six recognised, the other five refused for 45° chamfers on hole rims (four parts;
+   two of six recognised (the belt idler since item 4: tapers, nut traps, engraved text), the
+   other four refused for 45° chamfers on hole rims (three parts;
    recognised on combined parts since item 4), curved outline sides (three; circular arc sides of combined parts recognised since item 4, but these three also carry rounds or chamfers along them), a slanted corner clip (one) and a segmented extrusion with
    embossed text (one), no part on a single gap (**unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
@@ -32,9 +33,9 @@ kinds and larger files.
    right through a boss, countersinks through the whole plate, bosses on the bottom face, 45°
    chamfers on the mouths of a combined part's holes (the most common gap in the Prusa parts,
    item 3), holes right through a stack, circular arc sides in combined parts' outlines and 45°
-   tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`) are done
-   (**unreleased**); a round hole from a pocket's floor (the Prusa idler's nut trap) and rounds
-   or chamfers on only some of a box's edges remain — likely more common in printed parts than splines; re-ordered once 8.3
+   tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`), nut traps
+   (a pocket over a hole), cuts with islands (engraved text) and holes broken by pockets are
+   done (**unreleased**); rounds or chamfers on only some of a box's edges remain — likely more common in printed parts than splines; re-ordered once 8.3
    has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
@@ -311,8 +312,10 @@ kinds and larger files.
       combined part's outlines (without openings) are `outline_<a>_arc_<i>_d` — the curved
       walls set aside as bores are and checked against the outline's arc sides,
       `combined/curves.rs`; a 45° taper under a blind hole's floor is `hole_<n>_chamfer_in` —
-      `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; rounds or chamfers on only
-      some of a box's edges, holes in stacks and combined parts remain, see
+      `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; a cut may leave islands
+      standing (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) and its floor may open on a hole
+      going on down, and a through hole broken by pockets and slots is one hole —
+      `combined/cuts.rs::cut_along`, `with_holes`; rounds or chamfers on only some of a box's edges, holes in stacks and combined parts remain, see
       [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
       parts: rounds or chamfers on only some edges, rounded top edges, holes in stacks and
       combined parts

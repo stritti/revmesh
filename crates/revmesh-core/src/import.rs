@@ -277,15 +277,38 @@ fn recognised_result(
     // computed in the sandbox for every recognised kind (roadmap 5.4).
     let deviations = crate::recognize::deviations(mesh, found);
     if !deviations.is_empty() {
-        let faces = deviations
-            .iter()
-            .map(|(label, d)| format!("{label}: {} mm", locale.decimal(&crate::design::fmt_number(*d))))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let faces = deviation_list(&deviations, locale);
         report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
     }
     ImportResult { design, report }
 }
+
+/// The faces' deviations as the report lists them: in the order found while the list stays
+/// within [`DEVIATION_LIST`] characters, so the message stays within the host's limit; the faces
+/// left out are counted, and the largest of their deviations given.
+fn deviation_list(deviations: &[(String, f64)], locale: Locale) -> String {
+    let mm = |d: f64| locale.decimal(&crate::design::fmt_number(d));
+    let mut shown = Vec::new();
+    let mut len = 0;
+    for (label, d) in deviations {
+        let entry = format!("{label}: {} mm", mm(*d));
+        if len + entry.len() + 2 > DEVIATION_LIST {
+            break;
+        }
+        len += entry.len() + 2;
+        shown.push(entry);
+    }
+    let rest = &deviations[shown.len()..];
+    if !rest.is_empty() {
+        let max = rest.iter().map(|(_, d)| *d).fold(0.0, f64::max);
+        shown.push(locale.format("report.deviation.more", &[("count", &rest.len()), ("max", &mm(max))]));
+    }
+    shown.join(", ")
+}
+
+/// The longest list of faces' deviations a report message holds (the host takes 1024 characters
+/// a message, the sentence round the list included).
+const DEVIATION_LIST: usize = 800;
 
 /// The import of a part recognised with its unknown openings plugged (roadmap 8.2): the plugged
 /// part's history, then per opening `Unrecognised<n>Mesh` (the plug as a mesh body),
@@ -1092,10 +1115,23 @@ mod tests {
         assert!((profile.volume() - volume).abs() < 1e-6 * volume, "{} vs {volume}", profile.volume());
     }
 
+    /// A long list of faces' deviations is cut short, the rest counted, so the report message
+    /// stays within the host's limit.
+    #[test]
+    fn long_deviation_lists_are_cut_short() {
+        let deviations: Vec<(String, f64)> = (0..100).map(|i| (format!("cut {i} side {i}"), f64::from(i) / 1000.0)).collect();
+        let list = deviation_list(&deviations, Locale::En);
+        assert!(list.len() <= DEVIATION_LIST + 40, "{}", list.len());
+        assert!(list.starts_with("cut 0 side 0: 0 mm, cut 1 side 1: 0.001 mm"), "{list}");
+        assert!(list.ends_with("more faces at most 0.099 mm"), "{list}");
+        let short = deviation_list(&deviations[..2], Locale::En);
+        assert_eq!(short, "cut 0 side 0: 0 mm, cut 1 side 1: 0.001 mm");
+    }
+
     /// Keeps the combined extrusions' plugin fixtures and their expectations in step.
     #[test]
     fn plugin_test_combined_fixtures() {
-        let cases: [(&str, &[u8]); 9] = [
+        let cases: [(&str, &[u8]); 10] = [
             (include_str!("../../../plugin/revmesh/tests/combined.json"), include_bytes!("../../../plugin/revmesh/tests/combined.stl")),
             (include_str!("../../../plugin/revmesh/tests/combined-3.json"), include_bytes!("../../../plugin/revmesh/tests/combined-3.stl")),
             (
@@ -1125,6 +1161,10 @@ mod tests {
             (
                 include_str!("../../../plugin/revmesh/tests/combined-tapers.json"),
                 include_bytes!("../../../plugin/revmesh/tests/combined-tapers.stl"),
+            ),
+            (
+                include_str!("../../../plugin/revmesh/tests/combined-traps.json"),
+                include_bytes!("../../../plugin/revmesh/tests/combined-traps.stl"),
             ),
         ];
         for (case, bytes) in cases {

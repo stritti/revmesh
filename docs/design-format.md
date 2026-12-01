@@ -132,6 +132,18 @@ side of the outline along its axis. `plugin/revmesh/tests/combined-arcs.stl` is 
 26,235.250 mm³ as SolidCraft measures the source, and `outline_z_arc_1_d = 16` to
 19,953.227 mm³, as the source with the same change.
 
+A cut may leave islands standing (a letter's counter in engraved text): they are drawn in its
+sketch after its outline, each side by `cut_<n>_island_<k>_<i>_len` (and `_angle`), and the
+cut's extrude takes the outline's loop as its profile (`profiles: {"loops": [["l1", …]]}`), so
+the islands are the profile's holes. A pocket's floor may open on a hole going on down from it
+(a nut trap over a screw hole): the hole is one of the part's holes, through the floor. A
+through hole broken along its axis by pockets and slots is one `Hole<n>`.
+`plugin/revmesh/tests/combined-traps.stl` is a 40 x 30 x 20 part with a hexagonal nut trap from
+z = 6 over a Z hole, a ring engraved 0.8 deep in its bottom face around an island, and a slot
+across an X hole, built from `crates/revmesh-core/tests/data/combined-traps-source.json`; it
+rebuilds to 20,051.164 mm³ as SolidCraft measures the source, `hole_2_d = 4` to
+20,018.177 mm³ and `cut_2_len = 10` to 20,150.191 mm³, as computed.
+
 ## Stacked extrusions
 
 A stack of outlines along one axis is one `Sketch<k>` and one `Extrude<k>` per band: the first

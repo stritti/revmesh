@@ -119,6 +119,7 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
             outline: vec![[2.0, -10.0], [6.0, -10.0], [6.0, -6.0], [2.0, -6.0]],
             from: 0.0,
             to: 3.0,
+            islands: vec![],
         }],
         holes: vec![],
     };
@@ -703,7 +704,13 @@ fn positions_follow_the_base() {
             Extrusion { axis: Axis::Z, outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], cutouts: vec![], arcs: vec![] },
             Extrusion { axis: Axis::X, outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]], cutouts: vec![], arcs: vec![] },
         ],
-        cuts: vec![Cut { axis: Axis::Y, outline: vec![[10.0, -20.0], [30.0, -20.0], [30.0, -10.0], [10.0, -10.0]], from: 0.0, to: 8.0 }],
+        cuts: vec![Cut {
+            axis: Axis::Y,
+            outline: vec![[10.0, -20.0], [30.0, -20.0], [30.0, -10.0], [10.0, -10.0]],
+            from: 0.0,
+            to: 8.0,
+            islands: vec![],
+        }],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2], taper: 0.0 }],
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
@@ -955,4 +962,59 @@ fn a_taper_from_the_high_face_points_down() {
     let taper = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1Taper").expect("the taper");
     assert_eq!(taper["base"][2], "extrude_z_len - hole_1_depth");
     assert_eq!(taper["axis"], serde_json::json!([0.0, 0.0, -1.0]));
+}
+
+/// SolidCraft's export of a part with a hexagonal nut trap from z = 6 up over a Z hole, a ring
+/// engraved 0.8 deep in its bottom face around an island, and a slot across an X hole (see
+/// docs/design-format.md).
+#[test]
+fn nut_traps_islands_and_broken_holes_on_solidcrafts_export() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/combined-traps.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    // The X hole broken by the slot is one hole right through the part.
+    let holes: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.d, h.through(spec.size))).collect();
+    assert_eq!(holes, [(Axis::X, 3.0, true), (Axis::Z, 3.0, true)]);
+    let cuts: Vec<_> = spec.cuts.iter().map(|c| (c.axis, c.from, c.to, c.outline.len(), c.islands.len())).collect();
+    assert_eq!(cuts, [(Axis::Z, 0.0, 0.8, 4, 1), (Axis::Z, 6.0, 20.0, 6, 0)]);
+    assert_eq!(from_lowest(&spec.cuts[0].islands[0]), [[30.0, 6.0], [34.0, 6.0], [34.0, 10.0], [30.0, 10.0]]);
+    // As SolidCraft measures the source design.
+    assert!((spec.volume() - 20_051.163_470).abs() < 1e-2, "{}", spec.volume());
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("json");
+    let params = json["params"].as_array().expect("params");
+    assert!(params.iter().any(|p| p["name"] == "cut_1_island_1_1_len"), "the island is dimensioned");
+    let cut = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1").expect("the engraving");
+    assert_eq!(cut["profiles"]["loops"][0].as_array().expect("loop").len(), 4, "the outline's loop is the profile");
+}
+
+/// A cut's volume leaves its islands and the openings right through the part inside it, which
+/// the part has lost already.
+#[test]
+fn volume_of_a_cut_with_an_island_over_a_through_hole() {
+    use crate::recognize::{CombinedHole, Cut, Extrusion};
+    let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
+        cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(4.0, 6.0)] }],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [12.0, 12.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+    };
+    let hole = std::f64::consts::PI * 10.0;
+    let cut = (256.0 - 4.0) * 2.0 - std::f64::consts::PI * 2.0;
+    assert!((spec.volume() - (4000.0 - hole - cut)).abs() < 1e-2, "{}", spec.volume());
+}
+
+/// A through hole in an island the cut leaves standing is no part of the cut.
+#[test]
+fn a_through_hole_in_an_island_is_not_taken_twice() {
+    use crate::recognize::{CombinedHole, Cut, Extrusion};
+    let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
+        cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(8.0, 12.0)] }],
+        holes: vec![CombinedHole { axis: Axis::Z, centre: [10.0, 10.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+    };
+    let hole = std::f64::consts::PI * 10.0;
+    let cut = (256.0 - 16.0) * 2.0;
+    assert!((spec.volume() - (4000.0 - hole - cut)).abs() < 1e-2, "{}", spec.volume());
 }

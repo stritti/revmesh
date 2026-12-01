@@ -27,6 +27,7 @@
   "report.smoothed.message": "Bohrungen und verrundete Ecken werden als echte Kreise neu aufgebaut, daher ändert sich das Volumen gegenüber den Facetten des Netzes um {change} %.",
   "report.deviation.title": "Oberflächenabweichung pro Fläche",
   "report.deviation.message": "Die Flächen des Netzes liegen höchstens so weit von den erkannten Flächen entfernt: {faces}.",
+  "report.deviation.more": "{count} weitere Flächen höchstens {max} mm",
   "report.unrecognized.title": "Als Netz behalten",
   "report.unrecognized.message": "Es wurden keine parametrischen Features erkannt: {reason}.",
   "report.slanted.title": "Als Netz behalten — im File schräg ausgerichtet",

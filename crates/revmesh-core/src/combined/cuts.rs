@@ -137,13 +137,33 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut>
             })
         })
         .collect();
+    // One outline; openings through its floor (where a hole goes on down from it, as under a nut
+    // trap) are another feature's, which the volume then holds.
     let rings = silhouette::loops(&projected, tol).ok()?;
-    let [outline] = <[Vec<P2>; 1]>::try_from(rings).ok()?;
-    if area2(&outline) <= 0.0 {
+    let (mut outer, inner): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
+    if outer.len() != 1 {
         return None;
     }
-    let outline = outline.into_iter().map(|p| p.map(snap_mm)).collect();
-    (to - from > tol).then_some(Cut { axis, outline, from, to })
+    let outline = outer.remove(0);
+    // An inner loop with walls along it is an island the cut leaves standing.
+    let snap = |r: Vec<P2>| -> Vec<P2> { r.into_iter().map(|p| p.map(snap_mm)).collect() };
+    let islands: Vec<Vec<P2>> = inner
+        .into_iter()
+        .map(|mut r| {
+            r.reverse();
+            r
+        })
+        .filter(|r| walls.iter().any(|(t, _)| on_ring(r, &t.map(|p| axis.rotate(p)), tol)))
+        .map(snap)
+        .collect();
+    let outline = snap(outline);
+    (to - from > tol).then_some(Cut { axis, outline, from, to, islands })
+}
+
+/// Whether every corner of `q` (in an axis's frame) lies on a side of `ring`.
+fn on_ring(ring: &[P2], q: &[Vec3; 3], tol: f64) -> bool {
+    let k = ring.len();
+    q.iter().all(|p| (0..k).any(|i| segment_distance([p[0], p[1]], ring[i], ring[(i + 1) % k]) <= tol))
 }
 
 /// Whether the facet's `points` (its normal `n`) lie on the cut's boundary: on an end facing into
@@ -161,15 +181,21 @@ pub(super) fn on_cut(cut: &Cut, points: &[Vec3], n: Vec3, tol: f64) -> bool {
     if m[2].abs() > PARALLEL || q.iter().any(|p| p[2] < cut.from - tol || p[2] > cut.to + tol) {
         return false;
     }
-    let k = cut.outline.len();
-    (0..k).any(|i| {
-        let (a, c) = (cut.outline[i], cut.outline[(i + 1) % k]);
-        let d = [c[0] - a[0], c[1] - a[1]];
-        let len = d[0].hypot(d[1]);
-        // The material lies outside the cut: the facet faces into it, to the side's left.
-        let into = [-d[1] / len, d[0] / len];
-        into[0] * m[0] + into[1] * m[1] >= SIDE_COS && q.iter().all(|p| segment_distance([p[0], p[1]], a, c) <= tol)
-    })
+    // The material lies outside the cut and inside its islands: the facet faces into the cut, to
+    // the left of the outline's sides and the right of an island's.
+    let on_side = |ring: &[P2], left: f64| {
+        let k = ring.len();
+        (0..k).any(|i| {
+            let (a, c) = (ring[i], ring[(i + 1) % k]);
+            let d = [c[0] - a[0], c[1] - a[1]];
+            let len = d[0].hypot(d[1]);
+            let into = [-left * d[1] / len, left * d[0] / len];
+            // Within twice the tolerance: the loop dropped the corners within it of its sides one
+            // by one, so a run of them may stray a little further.
+            into[0] * m[0] + into[1] * m[1] >= SIDE_COS && q.iter().all(|p| segment_distance([p[0], p[1]], a, c) <= 2.0 * tol)
+        })
+    };
+    on_side(&cut.outline, 1.0) || cut.islands.iter().any(|r| on_side(r, -1.0))
 }
 
 /// Whether `p` lies inside the ring or within `tol` of its sides.

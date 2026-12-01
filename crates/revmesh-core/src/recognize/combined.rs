@@ -9,7 +9,7 @@ use super::to_design::{
 use crate::Locale;
 use crate::design::{
     Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, polygon_sketch_arcs,
-    polygon_sketch_dimensioned, polygons_sketch_dimensioned,
+    polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
 
@@ -86,6 +86,18 @@ pub struct Cut {
     pub from: f64,
     /// Where it ends along the axis.
     pub to: f64,
+    /// Islands it leaves standing (a letter's counter in engraved text): their corners,
+    /// counter-clockwise, each right across its span.
+    pub islands: Vec<Vec<[f64; 2]>>,
+}
+
+impl Cut {
+    /// The outline and its islands as rings with the cut on their left.
+    fn rings(&self) -> Vec<Vec<[f64; 2]>> {
+        let mut rings = vec![self.outline.clone()];
+        rings.extend(self.islands.iter().map(|c| c.iter().rev().copied().collect()));
+        rings
+    }
 }
 
 /// A round hole along `axis`: a circle of diameter `d` round `centre` (in the axis's profile
@@ -121,6 +133,19 @@ pub(crate) fn chamfer_volume(r: f64, c: f64) -> f64 {
 /// cone from radius `r` in to `r - c`.
 pub(crate) fn taper_volume(r: f64, c: f64) -> f64 {
     std::f64::consts::PI * c / 3.0 * (r * r + r * (r - c) + (r - c) * (r - c))
+}
+
+/// Whether `p` lies inside the ring (even-odd).
+fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let n = ring.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 /// Corners of the polygon a circle's volume is taken with: as large as the circle, so where the
@@ -174,20 +199,35 @@ impl CombinedSpec {
             .holes
             .iter()
             .filter(|h| !h.through(self.size))
-            .map(|h| Cut { axis: h.axis, outline: h.ring(), from: h.from, to: h.to })
+            .map(|h| Cut { axis: h.axis, outline: h.ring(), from: h.from, to: h.to, islands: Vec::new() })
             .collect();
+        // The outline along `axis` and the openings right through the part there.
+        let through = |axis: Axis| {
+            let mut rings = self.extrusions.iter().find(|e| e.axis == axis).map(Extrusion::rings);
+            for h in self.holes.iter().filter(|h| h.axis == axis && h.through(self.size)) {
+                let rings = rings.get_or_insert_with(|| vec![self.box_side(axis)]);
+                rings.push(h.ring().into_iter().rev().collect());
+            }
+            rings
+        };
         let outlines = |cut: Option<&Cut>| {
             let rings = |axis: Axis| match cut {
                 // Along the cut's axis its own outline (it lies within the part's there).
-                Some(c) if c.axis == axis => Some(vec![c.outline.clone()]),
-                _ => {
-                    let mut rings = self.extrusions.iter().find(|e| e.axis == axis).map(Extrusion::rings);
-                    for h in self.holes.iter().filter(|h| h.axis == axis && h.through(self.size)) {
-                        let rings = rings.get_or_insert_with(|| vec![self.box_side(axis)]);
-                        rings.push(h.ring().into_iter().rev().collect());
+                // Along the cut's axis its own outline (it lies within the part's there), less the
+                // openings right through the part inside it (not in an island it leaves), which
+                // the part has lost already.
+                Some(c) if c.axis == axis => {
+                    let mut rings = c.rings();
+                    if let Some(part) = through(axis) {
+                        rings.extend(
+                            part.into_iter()
+                                .skip(1)
+                                .filter(|r| r.iter().all(|&p| inside(&c.outline, p) && !c.islands.iter().any(|i| inside(i, p)))),
+                        );
                     }
-                    rings
+                    Some(rings)
                 }
+                _ => through(axis),
             };
             // Along Y the profile's second coordinate is −Z; the volume takes the outline in (x, z).
             let front: Option<Vec<Vec<[f64; 2]>>> =
@@ -387,13 +427,21 @@ impl CombinedSpec {
             let start_expr = anchored(&anchors[i], c.from, self.size[i], self.tol());
             b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from))).param(Param::user_expr(format!("cut_{n}_0"), start_expr));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
-            let (lens, angle) = dimensioned_polygon_params(b, &format!("cut_{n}"), &c.outline);
+            // Its islands' by `cut_<n>_island_<k>_<i>_len` / `_angle`, after the outline's lines.
+            let polygons = [vec![c.outline.clone()], c.islands.clone()].concat();
+            let (mut lens, mut angles) = (Vec::new(), Vec::new());
+            for (k, poly) in polygons.iter().enumerate() {
+                let prefix = if k == 0 { format!("cut_{n}") } else { format!("cut_{n}_island_{k}") };
+                let (l, angle) = dimensioned_polygon_params(b, &prefix, poly);
+                lens.push(l);
+                angles.push(angle);
+            }
             let sketch = b.feature(
                 format!("Cut{n}Sketch"),
                 vec![],
                 FeatureKind::Sketch {
                     plane: Plane::Origin { name: c.axis.plane() },
-                    sketch: polygon_sketch_dimensioned(&c.outline, &lens, angle.as_ref()),
+                    sketch: polygons_sketch_dimensioned(&polygons, &lens, &angles),
                 },
             );
             b.feature(
@@ -401,7 +449,12 @@ impl CombinedSpec {
                 vec![],
                 FeatureKind::Extrude {
                     sketch,
-                    profiles: Profiles::All,
+                    // The outline's loop is the profile, the islands its holes.
+                    profiles: if c.islands.is_empty() {
+                        Profiles::All
+                    } else {
+                        Profiles::Curves { loops: vec![(1..=c.outline.len()).map(|i| format!("l{i}")).collect()] }
+                    },
                     // The start stays driven by `cut_<n>_0` less the move's start, even where the
                     // two are equal now: after an edit they need not stay equal.
                     extent: Extent::positive(format!("cut_{n}_len")).starting_at(less(format!("cut_{n}_0"), &self.origin(c.axis))),

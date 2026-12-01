@@ -57,6 +57,11 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
   `Hole<n>Taper` cone cut; a hole may carry both, where mesh2cad keeps one). On
   `combined-tapers.stl` mesh2cad refuses the part as on `combined-chamfers.stl`. On `combined-chamfers.stl` (SolidCraft's export) mesh2cad
   refuses the part ("unfitted (faceted) regions"), so there is no value table to compare.
+- **Nut traps, engraved text and broken holes on combined parts** (the Prusa belt idler):
+  cuts with islands (`Cut::islands`), a pocket's floor opening on a hole, and a through hole
+  broken by pockets as one hole (`combined/cuts.rs`, `with_holes`); with them the idler is
+  recognised exactly (mesh2cad: approximately). On `combined-traps.stl` mesh2cad refuses the
+  part ("combined extrusion deviates by 0.900 mm").
 - **Circular arc sides in a combined part's outlines**: mesh2cad's combined path writes point
   lists only (`outline_<a>`), so a round end stays a run of chords there; revmesh writes each arc
   side as an `arc` with `outline_<a>_arc_<i>_d` (`combined/curves.rs`, outlines without openings).

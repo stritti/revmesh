@@ -27,6 +27,7 @@
   "report.smoothed.message": "Holes and rounded corners are rebuilt as true circles, so the volume changes by {change}% from the mesh's facets.",
   "report.deviation.title": "Surface deviation per face",
   "report.deviation.message": "The mesh's faces lie at most this far from the recognised faces: {faces}.",
+  "report.deviation.more": "{count} more faces at most {max} mm",
   "report.unrecognized.title": "Kept as a mesh",
   "report.unrecognized.message": "No parametric features were recognised: {reason}.",
   "report.slanted.title": "Kept as a mesh — slanted in the file",
