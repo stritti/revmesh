@@ -335,6 +335,12 @@ fn recognize_bottom_bosses(mesh: &Mesh, allow_steps: bool) -> Option<Result<Pris
     let stripped = Mesh::new(stripped.triangles.iter().map(|t| t.map(flip)).collect());
     let mut recognised = recognize_solid_plate(&stripped, allow_steps).ok()?;
     let offset = recognised.offset();
+    // The bosses must stand on the part's own bottom face: a boss stripped from another one's
+    // free end (a stepped boss) cannot be written, one cylinder from the bottom face at a time.
+    let size = mesh.bounds().map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
+    if (-face - offset[2]).abs() > tolerance(size) {
+        return Some(Err(bosses::NO_BOSS));
+    }
     let mut bottom = Vec::new();
     for b in &found {
         // In the turned-over frame: y and the heights run the other way.

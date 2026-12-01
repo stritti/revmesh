@@ -824,3 +824,44 @@ fn designs_bottom_bosses() {
     assert!(chamfer.find("boss_2_chamfer_h") < chamfer.find("boss_2_chamfer_w"), "{chamfer}");
     assert!(feature("Boss3Fillet").contains(":start|"), "{}", feature("Boss3Fillet"));
 }
+
+/// A stepped boss on the bottom face (a narrow cylinder standing on the free end of a wider
+/// one) is not two bottom bosses: each would be written from the bottom face, the tip inside the
+/// wider one. The part is not recognised as a plate.
+#[test]
+fn refuses_stepped_bottom_bosses() {
+    use crate::recognize::PlateSpec;
+    let boss = |d: f64, h: f64| BossSpec { x: 20.0, y: 20.0, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: true };
+    let plate = |bosses| PlateSpec {
+        x: 60.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses,
+        side_bosses: vec![],
+        slots: vec![],
+        outline_fillet_rs: vec![],
+        edge_fillet_r: None,
+    };
+    // The wide boss alone, then a narrow tip below its free end: the tip's footprint is a hole in
+    // the wide boss's end, its wall from there down.
+    let mut mesh = synth::plate(&plate(vec![boss(16.0, 4.0)]), 32, [0.0; 3]);
+    let end: Vec<P2> = circle([20.0, 20.0], 8.0, 32);
+    let tip: Vec<P2> = circle([20.0, 20.0], 3.0, 32);
+    mesh.triangles.retain(|t| !t.iter().all(|p| (p[2] + 4.0).abs() < 1e-9));
+    for [a, b, c] in synth::triangulate(&end, std::slice::from_ref(&tip)) {
+        mesh.triangles.push([[a[0], a[1], -4.0], [c[0], c[1], -4.0], [b[0], b[1], -4.0]]);
+    }
+    for i in 0..tip.len() {
+        let (a, b) = (tip[i], tip[(i + 1) % tip.len()]);
+        mesh.triangles.push([[a[0], a[1], -7.0], [b[0], b[1], -7.0], [b[0], b[1], -4.0]]);
+        mesh.triangles.push([[a[0], a[1], -7.0], [b[0], b[1], -4.0], [a[0], a[1], -4.0]]);
+    }
+    for [a, b, c] in synth::triangulate(&tip, &[]) {
+        mesh.triangles.push([[a[0], a[1], -7.0], [c[0], c[1], -7.0], [b[0], b[1], -7.0]]);
+    }
+    assert!(!matches!(crate::recognize::recognize(&mesh), Recognition::Plate { .. }), "{:?}", crate::recognize::recognize(&mesh));
+}
