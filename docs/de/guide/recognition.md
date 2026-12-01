@@ -9,7 +9,7 @@
 | Eine elliptische Kontur (eine Ellipse ganz herum) | `Sketch1` (die Ellipse auf XY als eine `ellipse`-Kurve um ihren freien Mittelpunkt durch das Ende der Hauptachse, eine Konstruktions-Mittellinie mit einer `Length`-Bemaßung, eine `Radius`-Bemaßung an der Kurve, ein `Angle` von der verknüpften X-Achse), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `ellipse_a`, `ellipse_b` (die Halbachsen), `ellipse_angle` (die Hauptachse von +X) |
 | Runde vertikale Durchgangsbohrungen (8 oder mehr Facetten, die gleichmäßig um den Kreis laufen; ein Rand mit wenigen Ecken neben dem Kreis wird auf dem Rest per fixed-seed RANSAC-Kreis eingepasst) | `Hole1`, `Hole2`, … von links nach rechts nummeriert | `hole_<n>_x`, `hole_<n>_y` (an der Basis des Teils verankert — ihre Mitte oder die nähere Kante, siehe unten), `hole_<n>_d` |
 | Eine Durchgangsbohrung mit Senkung (Counterbore), deren Senkung auf der Ober- oder Unterseite sitzt | `Hole<n>` vom Typ Counterbore (von dieser Fläche gebohrt) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (von dieser Fläche) |
-| Eine Durchgangsbohrung mit Kegelsenkung (Countersink) auf der Ober- oder Unterseite | `Hole<n>` vom Typ Countersink | `hole_<n>_d`, `hole_<n>_csk_d` (an der Fläche), `hole_<n>_csk_angle` (der volle Kegelwinkel) |
+| Eine Durchgangsbohrung mit Kegelsenkung (Countersink) auf der Ober- oder Unterseite — der Kegel darf sich durch die ganze Platte ziehen (Roadmap 8.4) | `Hole<n>` vom Typ Countersink | `hole_<n>_d`, `hole_<n>_csk_d` (an der Fläche), `hole_<n>_csk_angle` (der volle Kegelwinkel) |
 | Eine Durchgangsbohrung mit verrundetem Rand auf der Ober- oder Unterseite | `Hole<n>` und `Hole<n>Rim` (eine Verrundung der Kante zwischen Fläche und Bohrung) | `hole_<n>_d`, `hole_<n>_rim_r` (oben) bzw. `hole_<n>_bot_rim_r` (unten) |
 | Drei oder mehr Bohrungen eines Durchmessers auf einer Geraden mit gleichem Abstand entlang X oder Y | `HoleRow<n>` und `HoleRow<n>Pattern` (ein rechteckiges Muster entlang der Reihe) | `hole_row_<n>_n`, `_pitch`, `_d` sowie die erste Bohrung `_x`, `_y` |
 | Dieselbe Reihe in einem beliebigen anderen Winkel (die Richtung eines Musters ist in SolidCraft kein Ausdruck) | eine `Hole<n>` pro Bohrung | `hole_<n>_x`, `hole_<n>_y`, `hole_<n>_d` |
@@ -69,8 +69,8 @@ Grund im Bericht.
 ## Teilweise erkannte Teile {#partly-recognised-parts}
 
 Wird ein Teil nur wegen Merkmalen abgelehnt, die noch kein Erkenner kennt — ein Durchbruch durch
-das ganze Teil (eine Bohrung, die sich ganz durch verjüngt, eine Kegelsenkung durch die ganze
-Platte) oder eine Verrundung entlang seiner Oberkante — behält der Import es nicht als Ganzes als
+das ganze Teil (eine Bohrung, die sich ganz durch in einer Kurve verjüngt, die kein Kegel einer
+Kegelsenkung ist) oder eine Verrundung entlang seiner Oberkante — behält der Import es nicht als Ganzes als
 Netz (Roadmap 8.2). Er verschließt diese Merkmale, erkennt das verschlossene Teil wie üblich und
 schneidet jedes Merkmal aus den Facetten des Netzes selbst wieder heraus: `Unrecognised<n>Mesh` (das
 Merkmal als Netz-Body), `Unrecognised<n>Solid` (mit SolidCrafts Netzkonvertierung in einen

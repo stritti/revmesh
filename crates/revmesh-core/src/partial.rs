@@ -1,6 +1,7 @@
 //! Partial recognition (roadmap 8.2): a part the recognisers refuse because of one feature they
-//! do not know yet — a tapered hole, a countersink running right through, a round along the top
-//! edge — is not kept whole as a mesh. The feature is plugged in a copy of the mesh, the plugged
+//! do not know yet — a hole tapering in a curve that is no straight cone, a round along the top
+//! edge — is not kept whole as a mesh. (A straight cone right through is a countersink and is
+//! recognised, roadmap 8.4.) The feature is plugged in a copy of the mesh, the plugged
 //! part is recognised as usual, and the feature comes back as a cut of its own facets: a
 //! `mesh_import` of the plug, turned into a solid (`mesh_convert`) and cut from the recognised
 //! body (`combine`).
@@ -645,12 +646,50 @@ mod tests {
         }
     }
 
+    /// A 60 x 60 x 6 plate with one hole at (30, 30) whose wall tapers in a curve, no straight cone
+    /// (its middle ring at z = 3 lies 0.2 mm outside the cone from the Ø12 mouth to the Ø8 bore) —
+    /// a tapered opening, still plugged on the partial path (a straight cone through would be a
+    /// countersink, roadmap 8.4).
+    #[allow(clippy::many_single_char_names)] // n and the corners a, b, c, d, as in the geometry
+    fn tapered_hole_plate() -> Mesh {
+        let outline = [[0.0, 0.0], [60.0, 0.0], [60.0, 60.0], [0.0, 60.0]];
+        let ring = |r: f64| -> Vec<P2> {
+            (0..32usize)
+                .map(|i| {
+                    let a = 2.0 * std::f64::consts::PI * i as f64 / 32.0;
+                    [30.0 + r * a.cos(), 30.0 + r * a.sin()]
+                })
+                .collect()
+        };
+        let (mouth, mid, bore) = (ring(6.0), ring(5.2), ring(4.0));
+        let at = |p: P2, z: f64| [p[0], p[1], z];
+        let mut triangles: Vec<Triangle> = Vec::new();
+        for [a, b, c] in crate::synth::triangulate(&outline, std::slice::from_ref(&mouth)) {
+            triangles.push([at(a, 6.0), at(b, 6.0), at(c, 6.0)]);
+        }
+        for [a, b, c] in crate::synth::triangulate(&outline, std::slice::from_ref(&bore)) {
+            triangles.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
+        }
+        let mut wall = |lower: &[P2], upper: &[P2], lo: f64, hi: f64| {
+            let n = lower.len();
+            for i in 0..n {
+                let (a, b, c, d) = (at(lower[i], lo), at(lower[(i + 1) % n], lo), at(upper[(i + 1) % n], hi), at(upper[i], hi));
+                triangles.extend([[a, b, c], [a, c, d]]);
+            }
+        };
+        wall(&outline, &outline, 0.0, 6.0);
+        let reversed = |r: &[P2]| r.iter().rev().copied().collect::<Vec<P2>>();
+        wall(&reversed(&bore), &reversed(&mid), 0.0, 3.0);
+        wall(&reversed(&mid), &reversed(&mouth), 3.0, 6.0);
+        Mesh::new(triangles)
+    }
+
     /// The import writes the partial part as the plate's history and one cut per plug, and the
     /// convert command's `whole_only` keeps the part a mesh as before.
     #[test]
     fn the_import_cuts_each_plug_and_whole_only_keeps_the_mesh() {
-        let mesh = printables("mending-plate");
-        let result = crate::import::import_mesh(&mesh, "mending-plate.stl", &crate::ImportOptions::default());
+        let mesh = tapered_hole_plate();
+        let result = crate::import::import_mesh(&mesh, "tapered-hole-plate.stl", &crate::ImportOptions::default());
         assert!(!crate::import::design_is_mesh_body(&result.design));
         let json: serde_json::Value = serde_json::from_str(&result.design.to_json()).expect("valid");
         let cut = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Unrecognised1").expect("the cut");
@@ -662,7 +701,7 @@ mod tests {
         // The cuts give the mesh's volume back exactly: no smoothing note for the plugs' volume.
         assert!(!result.report.items.iter().any(|i| i.code == "revmesh.smoothed"), "{:?}", result.report);
         let whole = crate::ImportOptions { whole_only: true, ..crate::ImportOptions::default() };
-        let kept = crate::import::import_mesh(&mesh, "mending-plate.stl", &whole);
+        let kept = crate::import::import_mesh(&mesh, "tapered-hole-plate.stl", &whole);
         assert!(crate::import::design_is_mesh_body(&kept.design));
     }
 

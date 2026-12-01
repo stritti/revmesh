@@ -771,6 +771,13 @@ pub(super) fn stepped_hole(
         faces.between.iter().chain(faces.caps.iter().flatten()).copied().filter(|p| inside(p) && s.reaches([p[0], p[1]], tol)).collect();
     let depth = |p: &Vec3| (p[2] - face_z) * inward;
     let r = |p: &Vec3| distance([p[0], p[1]], centre);
+    let extent = if on_top { face_z } else { height };
+    // A countersink running right through the plate (roadmap 8.4): the wall between the faces
+    // is one straight cone from the mouth down to the far face — with no corner between the
+    // faces the wall runs from one face's ring straight to the other's, and with corners they
+    // all lie on that cone, within their chords' sagitta as for the walls. (A turned ring's
+    // facets cut inside the cone; the wall checks refuse them.)
+    let cone_through = mine.iter().all(|p| (r(p) - (head_r - (head_r - bore_r) * depth(p) / extent)).abs() <= tol + s.sagitta());
     if let Some(floor) = mine.iter().filter(|p| (r(p) - head_r).abs() <= tol).map(depth).reduce(f64::max) {
         s.counterbore = true;
         s.depth = floor;
@@ -782,12 +789,13 @@ pub(super) fn stepped_hole(
         s.round_slack = slack;
         s.head_r = bore_r + f;
         s.depth = f;
+    } else if cone_through {
+        s.depth = extent;
     } else {
         s.depth =
             mine.iter().filter(|p| (r(p) - bore_r).abs() <= tol).map(depth).reduce(f64::min).ok_or(Reason::new("reason.hole.tapered"))?;
     }
-    let extent = if on_top { face_z } else { height };
-    if s.depth <= tol || s.depth >= extent - tol {
+    if s.depth <= tol || s.depth > extent + tol || (!cone_through && s.depth >= extent - tol) {
         return Err(Reason::new("reason.hole.head_too_deep"));
     }
     let spec = HoleSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), d: snap_mm(2.0 * bore_r), head: Some(s.head()), blind: None };

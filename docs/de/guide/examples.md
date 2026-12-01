@@ -272,15 +272,17 @@ Ken S, CC0. Wie in der OpenSCAD-Datei des Autors: die Seitenansicht (Basis, Stü
 Kontur, 30 mm entlang X extrudiert (`extrude_x_len` 30), und die zwei Ø10-Bohrungen sind `Hole1` in der
 Stütze, 25 mm hoch (`hole_1_z` = `base_cz + base_z / 2 - 15 mm`), und `Hole2` in der Basis (`hole_2_x` = `extrude_x_0 + extrude_x_len / 2`, `hole_2_y` = `base_cy - base_y / 2 + 15 mm`).
 
-### Teilweise erkannt
+### Mending-Platte
 
 ![Mending Plate von Gwilherm Kerherve](/examples/printables/mending-plate.png)
 
 [Mending Plate](https://www.printables.com/model/1840620-mending-plate) von Gwilherm Kerherve,
-CC0: Kegelsenkungen, die sich durch die ganze Platte ziehen. Die Platte wird erkannt (`base_x` 90,
-`base_y` 16, `base_t` 3), und die vier Senkungen werden aus den Facetten des Netzes selbst
-ausgeschnitten (`Unrecognised1` bis `Unrecognised4`, siehe
-[Teilweise erkannte Teile](/de/guide/recognition#partly-recognised-parts)).
+CC0: die 90 x 16 x 3 mm große Platte (`base_x` 90, `base_y` 16, `base_t` 3) mit ihren vier
+Kegelsenkungen als durchgehende Senkbohrungen erkannt — ihre Kegel ziehen sich durch die ganze
+3 mm Platte (Roadmap 8.4): `Hole1` bis `Hole4`, jeweils `hole_<n>_d` 5.498, `hole_<n>_csk_d` 8.49,
+`hole_<n>_csk_angle` 53.
+
+### Teilweise erkannt
 
 ![Heavy Duty Flat Mending Plate von Mateusz Tokarz](/examples/printables/flat-mending-plate-4x20x60.png)
 
