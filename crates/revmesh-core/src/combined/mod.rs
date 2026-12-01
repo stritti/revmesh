@@ -373,6 +373,17 @@ fn with_holes(
         let (chamfer, taper) = (chamfer.map(snap_mm), snap_mm(taper));
         let a = bore.axis.index();
         let (centre, d) = (bore.centre.map(snap_mm), snap_mm(2.0 * bore.r));
+        // A run of a through hole broken by pockets and slots along it is the one hole.
+        if spec.holes.iter().any(|h| {
+            h.axis == bore.axis
+                && h.through(size)
+                && (h.d - d).abs() <= tol
+                && (h.centre[0] - centre[0]).hypot(h.centre[1] - centre[1]) <= 2.0 * tol
+                && chamfer.iter().all(|&c| c <= 0.0)
+                && taper <= 0.0
+        }) {
+            continue;
+        }
         let opening = spec.extrusions.iter_mut().filter(|e| e.axis == bore.axis).find_map(|e| {
             let k = e.cutouts.iter().position(|c| bore.matches(c, 2.0 * tol))?;
             Some(e.cutouts.remove(k))

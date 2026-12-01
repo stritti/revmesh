@@ -135,6 +135,20 @@ gebaut aus `crates/revmesh-core/tests/data/combined-arcs-source.json` (`--chord 
 auf 26.235,250 mm³ neu, wie SolidCraft die Quelle vermisst, und mit `outline_z_arc_1_d = 16` auf
 19.953,227 mm³, wie die Quelle mit derselben Änderung.
 
+Ein Schnitt darf Inseln stehen lassen (die Innenfläche eines Buchstabens in eingraviertem
+Text): sie werden in seiner Skizze nach seiner Kontur gezeichnet, jede Seite über
+`cut_<n>_island_<k>_<i>_len` (und `_angle`), und die Extrusion des Schnitts nimmt die Schleife
+der Kontur als Profil (`profiles: {"loops": [["l1", …]]}`), sodass die Inseln die Löcher des
+Profils sind. Der Boden einer Tasche darf auf eine weiterführende Bohrung öffnen (eine
+Mutterfalle über einer Schraubenbohrung): die Bohrung ist eine der Bohrungen des Teils, durch den
+Boden. Eine Durchgangsbohrung, die entlang ihrer Achse von Taschen und Schlitzen unterbrochen
+wird, ist ein `Hole<n>`. `plugin/revmesh/tests/combined-traps.stl` ist ein Teil 40 x 30 x 20 mit
+einer sechseckigen Mutterfalle ab z = 6 über einer Z-Bohrung, einem 0,8 tief in die Unterseite
+gravierten Ring um eine Insel und einem Schlitz quer über eine X-Bohrung, gebaut aus
+`crates/revmesh-core/tests/data/combined-traps-source.json`; es baut auf 20.051,164 mm³ neu, wie
+SolidCraft die Quelle vermisst, mit `hole_2_d = 4` auf 20.018,177 mm³ und mit `cut_2_len = 10`
+auf 20.150,191 mm³, wie berechnet.
+
 ## Gestapelte Extrusionen
 
 Ein Stapel von Konturen entlang einer Achse ist pro Band eine `Sketch<k>` und eine `Extrude<k>`: die erste

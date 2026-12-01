@@ -1,0 +1,1134 @@
+{
+    "format": "solidcraft/63",
+    "name": "",
+    "units": "mm",
+    "params": [
+        {
+            "name": "extrude_x_len",
+            "expr": "40 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "extrude_x_0",
+            "expr": "0 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "base_z",
+            "expr": "20 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "base_cz",
+            "expr": "10 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "base_y",
+            "expr": "30 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "base_cy",
+            "expr": "15 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "outline_x_2_len",
+            "expr": "12 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d1",
+            "expr": "outline_x_2_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "outline_x_4_len",
+            "expr": "18 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d2",
+            "expr": "outline_x_4_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "outline_x_3_angle",
+            "expr": "146.30993247402023 deg",
+            "unit": "deg",
+            "model": false
+        },
+        {
+            "name": "d3",
+            "expr": "outline_x_3_angle",
+            "unit": "deg",
+            "model": true
+        },
+        {
+            "name": "cut_1_len",
+            "expr": "14 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "cut_1_0",
+            "expr": "base_cz - base_z / 2 + 6 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "cut_1_2_len",
+            "expr": "3.5 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d4",
+            "expr": "cut_1_2_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_1_4_len",
+            "expr": "3.4999 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d5",
+            "expr": "cut_1_4_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_1_6_len",
+            "expr": "3.4999 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d6",
+            "expr": "cut_1_6_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_1_3_angle",
+            "expr": "239.99927221917264 deg",
+            "unit": "deg",
+            "model": false
+        },
+        {
+            "name": "d7",
+            "expr": "cut_1_3_angle",
+            "unit": "deg",
+            "model": true
+        },
+        {
+            "name": "cut_2_len",
+            "expr": "0.8 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "cut_2_0",
+            "expr": "base_cz - base_z / 2",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "cut_2_1_len",
+            "expr": "8 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d8",
+            "expr": "cut_2_1_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_2_2_len",
+            "expr": "8 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d9",
+            "expr": "cut_2_2_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_2_island_1_1_len",
+            "expr": "4 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d10",
+            "expr": "cut_2_island_1_1_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_2_island_1_2_len",
+            "expr": "4 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d11",
+            "expr": "cut_2_island_1_2_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_3_len",
+            "expr": "12 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "cut_3_0",
+            "expr": "base_cz - base_z / 2 + 8 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "cut_3_1_len",
+            "expr": "4 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d12",
+            "expr": "cut_3_1_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "cut_3_2_len",
+            "expr": "30 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "d13",
+            "expr": "cut_3_2_len",
+            "unit": "mm",
+            "model": true
+        },
+        {
+            "name": "hole_1_d",
+            "expr": "3 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "hole_1_y",
+            "expr": "base_cy + base_y / 2 - 14 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "hole_1_z",
+            "expr": "base_cz",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "hole_2_d",
+            "expr": "3 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "hole_2_x",
+            "expr": "extrude_x_0 + 10 mm",
+            "unit": "mm",
+            "model": false
+        },
+        {
+            "name": "hole_2_y",
+            "expr": "base_cy - base_y / 2 + 10 mm",
+            "unit": "mm",
+            "model": false
+        }
+    ],
+    "features": [
+        {
+            "id": 1,
+            "name": "Sketch1",
+            "suppressed": false,
+            "type": "sketch",
+            "plane": {
+                "type": "origin",
+                "name": "YZ"
+            },
+            "sketch": {
+                "points": [
+                    {
+                        "id": "origin",
+                        "pos": [
+                            0.0,
+                            0.0
+                        ],
+                        "fixed": true
+                    },
+                    {
+                        "id": "p6",
+                        "pos": [
+                            -100.0,
+                            0.0
+                        ],
+                        "fixed": true,
+                        "link": "j1"
+                    },
+                    {
+                        "id": "p7",
+                        "pos": [
+                            100.0,
+                            0.0
+                        ],
+                        "fixed": true,
+                        "link": "j1"
+                    },
+                    {
+                        "id": "p1",
+                        "pos": [
+                            0.0,
+                            0.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p2",
+                        "pos": [
+                            30.0,
+                            0.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p3",
+                        "pos": [
+                            30.0,
+                            12.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p4",
+                        "pos": [
+                            18.0,
+                            20.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p5",
+                        "pos": [
+                            0.0,
+                            20.0
+                        ],
+                        "fixed": false
+                    }
+                ],
+                "curves": [
+                    {
+                        "type": "line",
+                        "id": "l6",
+                        "a": 1,
+                        "b": 2,
+                        "construction": true,
+                        "link": "j1"
+                    },
+                    {
+                        "type": "line",
+                        "id": "l1",
+                        "a": 3,
+                        "b": 4,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l2",
+                        "a": 4,
+                        "b": 5,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l3",
+                        "a": 5,
+                        "b": 6,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l4",
+                        "a": 6,
+                        "b": 7,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l5",
+                        "a": 7,
+                        "b": 3,
+                        "construction": false
+                    }
+                ],
+                "constraints": [
+                    {
+                        "type": "horizontal",
+                        "id": "k1",
+                        "l": 1
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k2",
+                        "l": 2
+                    },
+                    {
+                        "type": "length",
+                        "id": "k3",
+                        "l": 2,
+                        "value": 12.0,
+                        "param": "d1"
+                    },
+                    {
+                        "type": "horizontal",
+                        "id": "k4",
+                        "l": 4
+                    },
+                    {
+                        "type": "length",
+                        "id": "k5",
+                        "l": 4,
+                        "value": 18.0,
+                        "param": "d2"
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k6",
+                        "l": 5
+                    },
+                    {
+                        "type": "angle",
+                        "id": "k7",
+                        "a": 0,
+                        "b": 3,
+                        "value": 2.5535900500422257,
+                        "param": "d3"
+                    }
+                ],
+                "links": [
+                    {
+                        "id": "j1",
+                        "kind": "project",
+                        "source": {
+                            "type": "sketch_axis",
+                            "name": "x"
+                        }
+                    }
+                ],
+                "counters": {
+                    "j": 1,
+                    "k": 7,
+                    "l": 6,
+                    "p": 7
+                }
+            }
+        },
+        {
+            "id": 2,
+            "name": "Extrude1",
+            "suppressed": false,
+            "body_names": [
+                "Body1"
+            ],
+            "type": "extrude",
+            "sketch": 1,
+            "profiles": {
+                "type": "all"
+            },
+            "extent": {
+                "distance": "extrude_x_len",
+                "convention": "total_distance",
+                "direction": "positive"
+            },
+            "operation": "new_body"
+        },
+        {
+            "id": 3,
+            "name": "Cut1Sketch",
+            "suppressed": false,
+            "type": "sketch",
+            "plane": {
+                "type": "origin",
+                "name": "XY"
+            },
+            "sketch": {
+                "points": [
+                    {
+                        "id": "origin",
+                        "pos": [
+                            0.0,
+                            0.0
+                        ],
+                        "fixed": true
+                    },
+                    {
+                        "id": "p7",
+                        "pos": [
+                            -100.0,
+                            0.0
+                        ],
+                        "fixed": true,
+                        "link": "j1"
+                    },
+                    {
+                        "id": "p8",
+                        "pos": [
+                            100.0,
+                            0.0
+                        ],
+                        "fixed": true,
+                        "link": "j1"
+                    },
+                    {
+                        "id": "p1",
+                        "pos": [
+                            13.5,
+                            10.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p2",
+                        "pos": [
+                            11.75,
+                            13.031
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p3",
+                        "pos": [
+                            8.25,
+                            13.031
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p4",
+                        "pos": [
+                            6.5,
+                            10.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p5",
+                        "pos": [
+                            8.25,
+                            6.969
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p6",
+                        "pos": [
+                            11.75,
+                            6.969
+                        ],
+                        "fixed": false
+                    }
+                ],
+                "curves": [
+                    {
+                        "type": "line",
+                        "id": "l7",
+                        "a": 1,
+                        "b": 2,
+                        "construction": true,
+                        "link": "j1"
+                    },
+                    {
+                        "type": "line",
+                        "id": "l1",
+                        "a": 3,
+                        "b": 4,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l2",
+                        "a": 4,
+                        "b": 5,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l3",
+                        "a": 5,
+                        "b": 6,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l4",
+                        "a": 6,
+                        "b": 7,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l5",
+                        "a": 7,
+                        "b": 8,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l6",
+                        "a": 8,
+                        "b": 3,
+                        "construction": false
+                    }
+                ],
+                "constraints": [
+                    {
+                        "type": "horizontal",
+                        "id": "k1",
+                        "l": 2
+                    },
+                    {
+                        "type": "length",
+                        "id": "k2",
+                        "l": 2,
+                        "value": 3.5,
+                        "param": "d4"
+                    },
+                    {
+                        "type": "length",
+                        "id": "k3",
+                        "l": 4,
+                        "value": 3.4999,
+                        "param": "d5"
+                    },
+                    {
+                        "type": "horizontal",
+                        "id": "k4",
+                        "l": 5
+                    },
+                    {
+                        "type": "length",
+                        "id": "k5",
+                        "l": 6,
+                        "value": 3.4999,
+                        "param": "d6"
+                    },
+                    {
+                        "type": "angle",
+                        "id": "k6",
+                        "a": 0,
+                        "b": 3,
+                        "value": 4.1887775026147205,
+                        "param": "d7"
+                    }
+                ],
+                "links": [
+                    {
+                        "id": "j1",
+                        "kind": "project",
+                        "source": {
+                            "type": "sketch_axis",
+                            "name": "x"
+                        }
+                    }
+                ],
+                "counters": {
+                    "j": 1,
+                    "k": 6,
+                    "l": 7,
+                    "p": 8
+                }
+            }
+        },
+        {
+            "id": 4,
+            "name": "Cut1",
+            "suppressed": false,
+            "type": "extrude",
+            "sketch": 3,
+            "profiles": {
+                "type": "all"
+            },
+            "extent": {
+                "distance": "cut_1_len",
+                "convention": "total_distance",
+                "direction": "positive",
+                "start_offset": "cut_1_0 - (base_cz - base_z / 2)"
+            },
+            "operation": "cut"
+        },
+        {
+            "id": 5,
+            "name": "Cut2Sketch",
+            "suppressed": false,
+            "type": "sketch",
+            "plane": {
+                "type": "origin",
+                "name": "XY"
+            },
+            "sketch": {
+                "points": [
+                    {
+                        "id": "origin",
+                        "pos": [
+                            0.0,
+                            0.0
+                        ],
+                        "fixed": true
+                    },
+                    {
+                        "id": "p1",
+                        "pos": [
+                            28.0,
+                            4.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p2",
+                        "pos": [
+                            36.0,
+                            4.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p3",
+                        "pos": [
+                            36.0,
+                            12.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p4",
+                        "pos": [
+                            28.0,
+                            12.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p5",
+                        "pos": [
+                            30.0,
+                            6.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p6",
+                        "pos": [
+                            34.0,
+                            6.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p7",
+                        "pos": [
+                            34.0,
+                            10.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p8",
+                        "pos": [
+                            30.0,
+                            10.0
+                        ],
+                        "fixed": false
+                    }
+                ],
+                "curves": [
+                    {
+                        "type": "line",
+                        "id": "l1",
+                        "a": 1,
+                        "b": 2,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l2",
+                        "a": 2,
+                        "b": 3,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l3",
+                        "a": 3,
+                        "b": 4,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l4",
+                        "a": 4,
+                        "b": 1,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l5",
+                        "a": 5,
+                        "b": 6,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l6",
+                        "a": 6,
+                        "b": 7,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l7",
+                        "a": 7,
+                        "b": 8,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l8",
+                        "a": 8,
+                        "b": 5,
+                        "construction": false
+                    }
+                ],
+                "constraints": [
+                    {
+                        "type": "horizontal",
+                        "id": "k1",
+                        "l": 0
+                    },
+                    {
+                        "type": "length",
+                        "id": "k2",
+                        "l": 0,
+                        "value": 8.0,
+                        "param": "d8"
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k3",
+                        "l": 1
+                    },
+                    {
+                        "type": "length",
+                        "id": "k4",
+                        "l": 1,
+                        "value": 8.0,
+                        "param": "d9"
+                    },
+                    {
+                        "type": "horizontal",
+                        "id": "k5",
+                        "l": 2
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k6",
+                        "l": 3
+                    },
+                    {
+                        "type": "horizontal",
+                        "id": "k7",
+                        "l": 4
+                    },
+                    {
+                        "type": "length",
+                        "id": "k8",
+                        "l": 4,
+                        "value": 4.0,
+                        "param": "d10"
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k9",
+                        "l": 5
+                    },
+                    {
+                        "type": "length",
+                        "id": "k10",
+                        "l": 5,
+                        "value": 4.0,
+                        "param": "d11"
+                    },
+                    {
+                        "type": "horizontal",
+                        "id": "k11",
+                        "l": 6
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k12",
+                        "l": 7
+                    }
+                ],
+                "counters": {
+                    "k": 12,
+                    "l": 8,
+                    "p": 8
+                }
+            }
+        },
+        {
+            "id": 6,
+            "name": "Cut2",
+            "suppressed": false,
+            "type": "extrude",
+            "sketch": 5,
+            "profiles": {
+                "type": "curves",
+                "loops": [
+                    [
+                        "l1",
+                        "l2",
+                        "l3",
+                        "l4"
+                    ]
+                ]
+            },
+            "extent": {
+                "distance": "cut_2_len",
+                "convention": "total_distance",
+                "direction": "positive",
+                "start_offset": "cut_2_0 - (base_cz - base_z / 2)"
+            },
+            "operation": "cut"
+        },
+        {
+            "id": 7,
+            "name": "Cut3Sketch",
+            "suppressed": false,
+            "type": "sketch",
+            "plane": {
+                "type": "origin",
+                "name": "XY"
+            },
+            "sketch": {
+                "points": [
+                    {
+                        "id": "origin",
+                        "pos": [
+                            0.0,
+                            0.0
+                        ],
+                        "fixed": true
+                    },
+                    {
+                        "id": "p1",
+                        "pos": [
+                            20.0,
+                            0.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p2",
+                        "pos": [
+                            24.0,
+                            0.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p3",
+                        "pos": [
+                            24.0,
+                            30.0
+                        ],
+                        "fixed": false
+                    },
+                    {
+                        "id": "p4",
+                        "pos": [
+                            20.0,
+                            30.0
+                        ],
+                        "fixed": false
+                    }
+                ],
+                "curves": [
+                    {
+                        "type": "line",
+                        "id": "l1",
+                        "a": 1,
+                        "b": 2,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l2",
+                        "a": 2,
+                        "b": 3,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l3",
+                        "a": 3,
+                        "b": 4,
+                        "construction": false
+                    },
+                    {
+                        "type": "line",
+                        "id": "l4",
+                        "a": 4,
+                        "b": 1,
+                        "construction": false
+                    }
+                ],
+                "constraints": [
+                    {
+                        "type": "horizontal",
+                        "id": "k1",
+                        "l": 0
+                    },
+                    {
+                        "type": "length",
+                        "id": "k2",
+                        "l": 0,
+                        "value": 4.0,
+                        "param": "d12"
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k3",
+                        "l": 1
+                    },
+                    {
+                        "type": "length",
+                        "id": "k4",
+                        "l": 1,
+                        "value": 30.0,
+                        "param": "d13"
+                    },
+                    {
+                        "type": "horizontal",
+                        "id": "k5",
+                        "l": 2
+                    },
+                    {
+                        "type": "vertical",
+                        "id": "k6",
+                        "l": 3
+                    }
+                ],
+                "counters": {
+                    "k": 6,
+                    "l": 4,
+                    "p": 4
+                }
+            }
+        },
+        {
+            "id": 8,
+            "name": "Cut3",
+            "suppressed": false,
+            "type": "extrude",
+            "sketch": 7,
+            "profiles": {
+                "type": "all"
+            },
+            "extent": {
+                "distance": "cut_3_len",
+                "convention": "total_distance",
+                "direction": "positive",
+                "start_offset": "cut_3_0 - (base_cz - base_z / 2)"
+            },
+            "operation": "cut"
+        },
+        {
+            "id": 9,
+            "name": "Hole1",
+            "suppressed": false,
+            "type": "cylinder",
+            "base": [
+                "-1",
+                "hole_1_y - (base_cy - base_y / 2)",
+                "hole_1_z - (base_cz - base_z / 2)"
+            ],
+            "axis": [
+                1.0,
+                0.0,
+                0.0
+            ],
+            "radius": "hole_1_d / 2",
+            "height": "extrude_x_len + 2",
+            "operation": "cut"
+        },
+        {
+            "id": 10,
+            "name": "Hole2",
+            "suppressed": false,
+            "type": "cylinder",
+            "base": [
+                "hole_2_x - extrude_x_0",
+                "hole_2_y - (base_cy - base_y / 2)",
+                "-1"
+            ],
+            "axis": [
+                0.0,
+                0.0,
+                1.0
+            ],
+            "radius": "hole_2_d / 2",
+            "height": "base_z + 2",
+            "operation": "cut"
+        },
+        {
+            "id": 11,
+            "name": "Move1",
+            "suppressed": false,
+            "type": "move",
+            "bodies": [
+                "Body1"
+            ],
+            "translate": [
+                "extrude_x_0",
+                "base_cy - base_y / 2",
+                "base_cz - base_z / 2"
+            ]
+        }
+    ],
+    "next_id": 12,
+    "reserved_body_names": [
+        "Body1"
+    ],
+    "next_component_color_index": 0
+}

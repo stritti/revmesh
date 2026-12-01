@@ -26,8 +26,8 @@ weiteren Kurvenarten und größeren Dateien.
    und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
    ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
    Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
-   (GPL-2.0, nicht im Repo): heute eins von sechs erkannt, die anderen fünf abgelehnt wegen
-   45°-Fasen an Lochkanten (vier Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei; Kreisbogenseiten kombinierter Teile seit Punkt 4 erkannt, diese drei tragen aber zusätzlich Verrundungen oder Fasen entlang der Bögen), eines schrägen
+   (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4: Verjüngungen, Mutterfallen, gravierter Text), die anderen vier abgelehnt wegen
+   45°-Fasen an Lochkanten (drei Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei; Kreisbogenseiten kombinierter Teile seit Punkt 4 erkannt, diese drei tragen aber zusätzlich Verrundungen oder Fasen entlang der Bögen), eines schrägen
    Eckschnitts (eins) und einer segmentierten Extrusion mit geprägter Schrift (eins), kein Teil
    an nur einer Lücke (**unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
@@ -37,8 +37,9 @@ weiteren Kurvenarten und größeren Dateien.
    45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
    Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel, Kreisbogenseiten in den Konturen
    kombinierter Teile und 45°-Verjüngungen unter den Böden von Sacklochbohrungen kombinierter
-   Teile (mesh2cads `chamfer_in`) sind erledigt (**unveröffentlicht**); eine runde Bohrung aus
-   dem Boden einer Tasche (die Mutterfalle des Prusa-Idlers) sowie Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
+   Teile (mesh2cads `chamfer_in`), Mutterfallen (eine Tasche über einer Bohrung), Schnitte mit
+   Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sind erledigt
+   (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer Box bleiben —
    bei Druckteilen vermutlich häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
@@ -336,7 +337,10 @@ weiteren Kurvenarten und größeren Dateien.
       gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
       geprüft, `combined/curves.rs`; eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung ist
       `hole_<n>_chamfer_in` — `combined/holes.rs::find_tapers`, ein `Hole<n>Taper`-Kegelschnitt;
-      Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
+      ein Schnitt darf Inseln stehen lassen (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) und
+      sein Boden auf eine weiterführende Bohrung öffnen, und eine von Taschen und Schlitzen
+      unterbrochene Durchgangsbohrung ist eine Bohrung — `combined/cuts.rs::cut_along`,
+      `with_holes`; Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
       bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
       häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
       verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen
