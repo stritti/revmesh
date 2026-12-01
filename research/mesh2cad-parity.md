@@ -48,7 +48,8 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
   `BossSpec::bores`).
 - **Tapered bosses** (0.33, `boss_N_top_d`): revmesh already had them as `boss_<n>_draft_deg`
   (deviation 10).
-- **Bottom-face bosses** (#42, `boss_N_side`): not ported yet.
+- **Bottom-face bosses** (#42, `boss_N_side`): ported, also drafted, chamfered and with a foot
+  round (mesh2cad: straight only) — `plate/mod.rs::recognize_bottom_bosses` (deviation 12).
 - **Ring plane on noisy meshes** (#41): not needed — revmesh reads exact CAD exports only.
 
 ## Deliberate deviations
@@ -87,8 +88,8 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
    no circle or ellipse, and curved sides too rough for one spline within the tolerance (other
    curved sides are spline sides since roadmap 5.2),
    rounded corners mixed with arc sides, other curved cut-outs, blind or slanted slots, corners rounded almost
-   all the way along their sides, steps along X or Y, pockets with curved sides, bosses on
-   the bottom face, holes that meet a boss without coming out of its top, other shapes on the top face, a counterbore/countersink/rounded rim
+   all the way along their sides, steps along X or Y, pockets with curved sides, pads on
+   the bottom face, holes that meet a boss without coming out of its free end, other shapes on the top face, a counterbore/countersink/rounded rim
    opening on a step's level, blind holes with a drill point or a counterbore, parts rotated off
    X, Y and Z.
 10. **A tapered boss's taper.** mesh2cad (0.33) writes the free end's diameter `boss_N_top_d`;
@@ -98,6 +99,9 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
     is drilled from its own boss's top); a hole on the boss's axis is positioned as
     `boss_<k>_x`, `boss_<k>_y`, so it follows the boss. mesh2cad numbers them with the others and
     lengthens the cutter by `boss_N_h`.
+12. **Bottom bosses.** No `boss_N_side` parameter: a cylinder's direction is not an expression in
+    SolidCraft, so the side is fixed at import (as deviation 4). Numbered after the top bosses;
+    mesh2cad numbers them in its own order.
 
 ## Adding a recogniser
 

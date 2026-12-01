@@ -186,6 +186,10 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
     };
     // A hole may run right through a boss: its bore is plugged, the plate and its bosses are
     // recognised without it, and it comes back as a plain through hole inside the boss's top.
+    // The plugged copy is a second mesh beside the original: only below the rotated-mesh cap.
+    if mesh.triangles.len() > crate::recognize::MAX_ROTATED_TRIANGLES {
+        return Err(why);
+    }
     let Some((plugged, bores)) = bosses::plug_bores(mesh) else { return Err(why) };
     let Ok(mut recognised) = recognize_solid_plate(&plugged, allow_steps) else { return Err(why) };
     let offset = recognised.offset();
@@ -208,7 +212,8 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
         // Out of a boss's top, at that top's height; else out of the plate's top face, clear of
         // every boss.
         match boss_bored_by(&hole, bosses) {
-            Some(i) if (b.top - (plate_top + bosses[i].h)).abs() <= tol => through_boss = true,
+            // A bottom boss's bore comes out of the plate's top face (its free end is the bottom).
+            Some(i) if (b.top - (plate_top + if bosses[i].bottom { 0.0 } else { bosses[i].h })).abs() <= tol => through_boss = true,
             None if (b.top - plate_top).abs() <= tol
                 && bosses.iter().all(|s| (hole.x - s.x).hypot(hole.y - s.y) >= f64::midpoint(s.d, hole.d) - tol) => {}
             _ => return Err(why),
@@ -260,7 +265,10 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
         return Ok(recognised);
     }
     // Something may stand on the top face: the plate is then what lies below it, its top face
-    // closed over the bosses' footprints.
+    // closed over the bosses' footprints. Round bosses may stand on the bottom face instead.
+    if let Some(found) = recognize_bottom_bosses(mesh, allow_steps) {
+        return found;
+    }
     let Some((plate, found, _)) = strip_bosses(mesh)? else { return Err(why) };
     let mut recognised = recognize_prism(&plate, allow_steps)?;
     let (offset, top) = match &recognised {
@@ -272,20 +280,7 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
         let [x, y] = [snap_mm(b.foot.middle()[0] - offset[0]), snap_mm(b.foot.middle()[1] - offset[1])];
         let h = snap_mm(b.top - top);
         match b.foot {
-            Footprint::Round { r, .. } => {
-                let mut boss = BossSpec { x, y, d: snap_mm(2.0 * r), h, fillet: None, draft_deg: None, chamfer: None };
-                match b.shape {
-                    Shape::Straight => {}
-                    // A round foot widens the footprint by its radius beyond the cylinder.
-                    Shape::Fillet => (boss.d, boss.fillet) = (snap_mm(2.0 * b.wall_r), Some(snap_mm(b.fillet))),
-                    // Of the sizes as written: the cone SolidCraft builds from them.
-                    Shape::Draft => {
-                        boss.draft_deg = Some(draft_angle(boss.d / 2.0, b.wall_r, boss.h).ok_or(Reason::new("reason.boss.draft"))?);
-                    }
-                    Shape::Chamfer { w, h: down } => boss.chamfer = Some(BossChamfer { w: snap_mm(w), h: snap_mm(down) }),
-                }
-                bosses.push(boss);
-            }
+            Footprint::Round { .. } => bosses.push(boss_spec(b, [x, y], h)?),
             Footprint::Rect { lo, hi } => pads.push(PadSpec { x, y, w: snap_mm(hi[0] - lo[0]), l: snap_mm(hi[1] - lo[1]), h }),
             // Only round bosses and rectangular pads stand above the top face.
             Footprint::Polygon { .. } => unreachable!("a polygon footprint above the top face is no boss"),
@@ -307,6 +302,78 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
         return Err(volume_differs(volume, mesh.volume()));
     }
     Ok(recognised)
+}
+
+/// The spec of the round boss `b` found standing `h` high at `at` (relative to the part's
+/// corner), its shape as found.
+fn boss_spec(b: &bosses::FoundBoss, at: [f64; 2], h: f64) -> Result<BossSpec, Reason> {
+    let Footprint::Round { r, .. } = b.foot else { return Err(bosses::NO_BOSS) };
+    let [x, y] = at;
+    let mut boss = BossSpec { x, y, d: snap_mm(2.0 * r), h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
+    match b.shape {
+        Shape::Straight => {}
+        // A round foot widens the footprint by its radius beyond the cylinder.
+        Shape::Fillet => (boss.d, boss.fillet) = (snap_mm(2.0 * b.wall_r), Some(snap_mm(b.fillet))),
+        // Of the sizes as written: the cone SolidCraft builds from them.
+        Shape::Draft => {
+            boss.draft_deg = Some(draft_angle(boss.d / 2.0, b.wall_r, boss.h).ok_or(Reason::new("reason.boss.draft"))?);
+        }
+        Shape::Chamfer { w, h: down } => boss.chamfer = Some(BossChamfer { w: snap_mm(w), h: snap_mm(down) }),
+    }
+    Ok(boss)
+}
+
+/// Round bosses standing on the bottom face, protruding down (mesh2cad's `boss_N_side = -1`):
+/// the mesh turned over (a half turn about X, a proper rotation, so the winding survives), its
+/// round bosses stripped there as on the top face ([`strip_bosses`]), and the part behind them
+/// recognised — it may have top bosses of its own. `None` when nothing round stands on the
+/// bottom face (a pad there is not recognised yet) or the part behind it is not recognised.
+fn recognize_bottom_bosses(mesh: &Mesh, allow_steps: bool) -> Option<Result<Prism, Reason>> {
+    // The turned-over copy is a second mesh beside the original, as a rotated axis attempt is:
+    // above the rotated-mesh cap it would not fit the plugin's memory.
+    if mesh.triangles.len() > crate::recognize::MAX_ROTATED_TRIANGLES {
+        return None;
+    }
+    // Its own inverse.
+    let flip = |p: crate::mesh::Vec3| [p[0], -p[1], -p[2]];
+    let flipped = Mesh::new(mesh.triangles.iter().map(|t| t.map(flip)).collect());
+    let stripping = strip_bosses(&flipped);
+    drop(flipped);
+    let (mut stripped, found, face) = stripping.ok().flatten()?;
+    if found.is_empty() || found.iter().any(|b| !matches!(b.foot, Footprint::Round { .. })) {
+        return None;
+    }
+    // Turned back in place, so no third copy is held while the rest is recognised.
+    for t in &mut stripped.triangles {
+        *t = t.map(flip);
+    }
+    let mut recognised = recognize_solid_plate(&stripped, allow_steps).ok()?;
+    let offset = recognised.offset();
+    // The bosses must stand on the part's own bottom face: a boss stripped from another one's
+    // free end (a stepped boss) cannot be written, one cylinder from the bottom face at a time.
+    let size = mesh.bounds().map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
+    if (-face - offset[2]).abs() > tolerance(size) {
+        return Some(Err(bosses::NO_BOSS));
+    }
+    let mut bottom = Vec::new();
+    for b in &found {
+        // In the turned-over frame: y and the heights run the other way.
+        let m = b.foot.middle();
+        let at = [snap_mm(m[0] - offset[0]), snap_mm(-m[1] - offset[1])];
+        match boss_spec(b, at, snap_mm(b.top - face)) {
+            Ok(boss) => bottom.push(BossSpec { bottom: true, ..boss }),
+            Err(why) => return Some(Err(why)),
+        }
+    }
+    bottom.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    match &mut recognised {
+        Prism::Plate { plate, .. } => plate.bosses.extend(bottom),
+        Prism::Profile { profile, .. } => profile.bosses.extend(bottom),
+    }
+    if !volume_matches(recognised.volume(), mesh.volume()) {
+        return Some(Err(volume_differs(recognised.volume(), mesh.volume())));
+    }
+    Some(Ok(recognised))
 }
 
 #[cfg(test)]

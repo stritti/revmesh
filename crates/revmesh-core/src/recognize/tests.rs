@@ -753,7 +753,7 @@ fn bosses_become_cylinders() {
         cutouts: vec![],
         pads: vec![],
         pockets: vec![],
-        bosses: vec![BossSpec { x: 20.0, y: 15.0, d: 10.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None }],
+        bosses: vec![BossSpec { x: 20.0, y: 15.0, d: 10.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None, bottom: false }],
         side_bosses: Vec::new(),
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
@@ -1415,7 +1415,7 @@ fn y_extrusion_negates_the_second_profile_coordinate_in_expressions() {
 #[test]
 fn drafted_and_chamfered_bosses_in_the_design() {
     use super::spec::BossChamfer;
-    let boss = |x: f64| BossSpec { x, y: 20.0, d: 10.0, h: 6.0, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64| BossSpec { x, y: 20.0, d: 10.0, h: 6.0, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     let spec = PlateSpec {
         x: 80.0,
         y: 40.0,
@@ -2146,7 +2146,7 @@ fn side_boss_writes_a_cylinder_on_the_wall() {
         cutouts: vec![],
         pads: vec![],
         pockets: vec![],
-        bosses: vec![BossSpec { x: 15.0, y: 30.0, d: 8.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None }],
+        bosses: vec![BossSpec { x: 15.0, y: 30.0, d: 8.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None, bottom: false }],
         side_bosses: vec![SideBossSpec { wall: Wall::PosX, at: [20.0, 3.0], d: 5.0, h: 5.0 }],
         slots: vec![],
         outline_fillet_rs: vec![],

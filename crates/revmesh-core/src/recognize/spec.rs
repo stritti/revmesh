@@ -109,7 +109,8 @@ impl OutlinePocketSpec {
     }
 }
 
-/// A round boss standing on the top face: a cylinder `d` wide and `h` high about `(x, y)`.
+/// A round boss standing on the top face, or on the bottom face protruding down: a cylinder `d`
+/// wide and `h` high about `(x, y)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BossSpec {
     /// Centre X.
@@ -127,6 +128,9 @@ pub struct BossSpec {
     pub draft_deg: Option<f64>,
     /// A chamfer of the boss's top edge: `w` in from the side, `h` down from the top.
     pub chamfer: Option<BossChamfer>,
+    /// Whether it stands on the bottom face, protruding down (mesh2cad's `boss_N_side = -1`);
+    /// else on the top face. Its "top" is then its free end, below the part.
+    pub bottom: bool,
 }
 
 /// A side wall of a plate standing along Z (the frame the part is recognised in): the wall a

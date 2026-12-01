@@ -30,6 +30,8 @@
 //!   through hole and a Ø5 x 5 mm round boss on its +X side wall.
 //! - `boss-hole`: `plugin/revmesh/tests/boss-hole.stl`, a 60 x 40 x 6 mm plate with an Ø5 hole
 //!   running right through an Ø12 x 8 mm boss, a second boss without one and an Ø4 hole.
+//! - `boss-bottom`: `plugin/revmesh/tests/boss-bottom.stl`, the same plate with the bored boss
+//!   on its bottom face, protruding down.
 //! - `block-obj`, `block-ply`, `block-ply-bin`: `plugin/revmesh/tests/block-60x40x6.obj`,
 //!   `block-60x40x6.ply` (ASCII) and `block-60x40x6-bin.ply` (binary) — the block of
 //!   `block-60x40x6.stl` written as OBJ and PLY, so the format cases import the same geometry.
@@ -49,6 +51,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- mixed-corners > plugin/revmesh/tests/mixed-corners.stl
 //! cargo run -p revmesh-core --example plate_stl -- side-boss > plugin/revmesh/tests/side-boss.stl
 //! cargo run -p revmesh-core --example plate_stl -- boss-hole > plugin/revmesh/tests/boss-hole.stl
+//! cargo run -p revmesh-core --example plate_stl -- boss-bottom > plugin/revmesh/tests/boss-bottom.stl
 //! cargo run -p revmesh-core --example plate_stl -- block-obj > plugin/revmesh/tests/block-60x40x6.obj
 //! cargo run -p revmesh-core --example plate_stl -- block-ply > plugin/revmesh/tests/block-60x40x6.ply
 //! cargo run -p revmesh-core --example plate_stl -- block-ply-bin > plugin/revmesh/tests/block-60x40x6-bin.ply
@@ -339,7 +342,7 @@ fn side_boss() -> PlateSpec {
 /// right through boss and plate (mesh2cad's `through_boss`), an Ø10 x 5 mm boss without one,
 /// and an Ø4 through hole beside them.
 fn boss_hole() -> PlateSpec {
-    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     PlateSpec {
         x: 60.0,
         y: 40.0,
@@ -357,6 +360,14 @@ fn boss_hole() -> PlateSpec {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
     }
+}
+
+/// The plate in `boss-bottom.stl`: 60 x 40 x 6 mm with an Ø12 x 8 mm boss on its bottom face
+/// whose Ø5 hole runs up through boss and plate, an Ø10 x 5 mm boss on its top face and an Ø4
+/// through hole (mesh2cad's `boss_N_side`).
+fn boss_bottom() -> PlateSpec {
+    let boss = |x: f64, y: f64, d: f64, h: f64, bottom: bool| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom };
+    PlateSpec { bosses: vec![boss(40.0, 28.0, 10.0, 5.0, false), boss(15.0, 20.0, 12.0, 8.0, true)], ..boss_hole() }
 }
 
 /// The box in `rounded-box.stl`: 60 x 40 x 30 mm with all twelve edges rounded with 5 mm.
@@ -476,6 +487,7 @@ fn main() -> std::io::Result<()> {
             Some("mixed-corners") => mixed_corners(),
             Some("side-boss") => side_boss(),
             Some("boss-hole") => boss_hole(),
+            Some("boss-bottom") => boss_bottom(),
             _ => plate(),
         };
         (synth::plate(&spec, 48, [0.0; 3]), spec.describe(), spec.volume())
