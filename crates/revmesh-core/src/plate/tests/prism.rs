@@ -1138,3 +1138,51 @@ fn recognises_finely_sampled_top_rounds_with_near_tangent_top_facets() {
         );
     }
 }
+
+/// A round on one top edge only, the uncarried end walls refined: an end-wall vertex inside the
+/// strip's footprint (here `(0, 0.6, 4.4)`, `a = d = 0.6`) must not be taken for the radius fit's
+/// best round vertex (review finding).
+#[test]
+fn the_round_radius_ignores_uncarried_end_wall_vertices() {
+    let mut s = spec(&[], None);
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true, false, false, false], chamfer: false });
+    let mut mesh = synth::plate(&s, 32, [0.0; 3]);
+    // Split the left end wall's facets at an extra vertex on that wall, inside the strip's
+    // footprint: the wall stays the same, refined.
+    let extra = [0.0, 0.6, 4.4];
+    let count = mesh.triangles.len();
+    let mut refined = Vec::new();
+    for t in mesh.triangles {
+        let on_left = t.iter().all(|p| p[0].abs() < 1e-9);
+        let contains = on_left && {
+            // `extra` inside the facet's (y, z) triangle.
+            let [a, b, c] = t.map(|p| [p[1], p[2]]);
+            let q = [extra[1], extra[2]];
+            let side = |u: [f64; 2], v: [f64; 2]| (v[0] - u[0]) * (q[1] - u[1]) - (v[1] - u[1]) * (q[0] - u[0]);
+            let (s1, s2, s3) = (side(a, b), side(b, c), side(c, a));
+            (s1 > 1e-9 && s2 > 1e-9 && s3 > 1e-9) || (s1 < -1e-9 && s2 < -1e-9 && s3 < -1e-9)
+        };
+        if contains {
+            refined.push([t[0], t[1], extra]);
+            refined.push([t[1], t[2], extra]);
+            refined.push([t[2], t[0], extra]);
+        } else {
+            refined.push(t);
+        }
+    }
+    assert!(refined.len() == count + 2, "the extra vertex lies in one end-wall facet");
+    mesh = Mesh::new(refined);
+    assert_eq!(found(&mesh).0, s);
+}
+
+/// A 45° chamfer on all four top edges of a plate whose corners are rounded: the corners are
+/// cones, not the sphere octants of a round, and SolidCraft's chamfer of the straight edges is
+/// not checked for them, so the recogniser refuses it with the top-edge reason instead of
+/// passing it through a sphere test (review finding).
+#[test]
+fn a_chamfer_with_rounded_corners_is_refused_as_unsupported() {
+    let mut s = spec(&[], Some(2.0));
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: true });
+    let why = reason(&synth::plate(&s, 32, [0.0; 3]));
+    assert!(why.contains("top edges"), "{why}");
+}

@@ -69,6 +69,11 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
             return Err(Reason::new("reason.plate.top_edge_unsupported"));
         }
         let chamfer = top_fillet_kind(mesh, bounds.min, bounds.max[2], &corners, &radii, f, tol)?;
+        // A chamfer's rounded corners are cones, not sphere octants; neither the surface checks
+        // nor SolidCraft's chamfer of the straight edges are verified for them.
+        if chamfer && radii.iter().any(|&r| r > tol) {
+            return Err(Reason::new("reason.plate.top_edge_unsupported"));
+        }
         if let Some(t) = top_fillet.as_mut() {
             t.v = f.v;
             t.chamfer = chamfer;
@@ -370,8 +375,8 @@ pub(super) struct FaceLoops {
 /// the radius (or the chamfer's leg), `edges[i]` whether the edge from box corner `i` to corner
 /// `i + 1` (`[0,0]`, `[x,0]`, `[x,y]`, `[0,y]`) carries it, and `chamfer` whether it is a 45°
 /// chamfer rather than a round. Carried edges never share a corner, and a corner beside a
-/// carried edge has its vertical round of the same radius (or none), so the corner's blend is
-/// a sphere octant.
+/// carried edge has its vertical round of the same radius (or none; a chamfer only sharp
+/// corners), so a round's corner blend is a sphere octant.
 #[derive(Clone, Copy)]
 pub(super) struct TopFillet {
     pub(super) v: f64,
@@ -504,17 +509,18 @@ impl TopFillet {
                 let r2 = (o + self.v) * (o + self.v) + dz * dz;
                 (r2.sqrt() - self.v).abs() <= tol + slack
             }
-        }) || (0..4).any(|c| {
-            // A corner where two carried edges meet, rounded with radius ≈ v: the blend is the
-            // sphere octant of radius `v` about the corner fillet's centre at height `top_z - v`.
-            let Some(centre) = self.blend_centre(c, corners, corner_rs, tol) else {
-                return false;
-            };
-            let centre = [centre[0], centre[1], top_z - self.v];
-            let d = [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]];
-            let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            (dist - self.v).abs() <= tol + slack && p[2] >= top_z - self.v - tol - slack
-        })
+        }) || !self.chamfer
+            && (0..4).any(|c| {
+                // A corner where two carried edges meet, rounded with radius ≈ v: a round's blend is the
+                // sphere octant of radius `v` about the corner fillet's centre at height `top_z - v`.
+                let Some(centre) = self.blend_centre(c, corners, corner_rs, tol) else {
+                    return false;
+                };
+                let centre = [centre[0], centre[1], top_z - self.v];
+                let d = [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]];
+                let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                (dist - self.v).abs() <= tol + slack && p[2] >= top_z - self.v - tol - slack
+            })
     }
 }
 
@@ -745,6 +751,11 @@ pub(super) fn round_radius(f: &TopFillet, between: &[Vec3], corners: &[P2], corn
     for p in between {
         let q = [p[0], p[1]];
         let d = top_z - p[2];
+        // An uncarried edge's vertical end wall can be refined inside a carried strip's
+        // footprint; its vertices are no round's (as in `top_fillet_kind`).
+        if (0..4).any(|j| !f.edges[j] && segment_distance(q, corners[j], corners[(j + 1) % 4]) <= tol) {
+            continue;
+        }
         let sample = if let Some(c) = (0..4).find(|&c| f.in_blend(q, c, corners, corner_rs, reach)) {
             let rho = f.blend_centre(c, corners, corner_rs, tol).map_or(0.0, |centre| distance(q, centre));
             Some((corner_rs[c] - rho, Some(rho)))

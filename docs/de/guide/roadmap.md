@@ -349,7 +349,7 @@ weiteren Kurvenarten und größeren Dateien.
       die untere an, `top_fillet_kind` unterscheidet Verrundung von Fase, `check_prism`/`check_walls`
       prüfen Volumen (Level-Set-Integral, `plate::top_edge_removed`) und Oberfläche, und das Design
       schreibt `FilletTop1`/`ChamferTop1` (`recognize/to_design.rs`) — alle vier Kanten benötigen
-      dieselbe Eckenverrundung (Kugelachtel-Überblendung) oder scharfe Ecken; Kreisbogenseiten in den
+      dieselbe Eckenverrundung (Kugelachtel-Überblendung, nur bei Verrundungen) oder scharfe Ecken; Kreisbogenseiten in den
       Konturen eines kombinierten Teils (ohne Öffnungen) sind `outline_<a>_arc_<i>_d` — die
       gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
       geprüft, `combined/curves.rs`; eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung ist

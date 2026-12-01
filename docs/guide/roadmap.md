@@ -323,7 +323,7 @@ kinds and larger files.
       round from chamfer, `check_prism`/`check_walls` gate the volume (level-set integral,
       `plate::top_edge_removed`) and the surface, and the design writes `FilletTop1`/`ChamferTop1`
       (`recognize/to_design.rs`) — all four carried edges need the corners rounded with the same
-      radius (sphere-octant blends) or sharp; circular arc sides in a
+      radius (sphere-octant blends, rounds only) or sharp; circular arc sides in a
       combined part's outlines (without openings) are `outline_<a>_arc_<i>_d` — the curved
       walls set aside as bores are and checked against the outline's arc sides,
       `combined/curves.rs`; a 45° taper under a blind hole's floor is `hole_<n>_chamfer_in` —

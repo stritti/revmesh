@@ -42,8 +42,8 @@ pub struct PlateSpec {
 /// 8.4): `r` is the radius (or the chamfer's leg), the same on every carried edge; `edges[i]`
 /// tells whether the edge from corner `i` to corner `i + 1` (in the corners' order `[0, 0]`,
 /// `[x, 0]`, `[x, y]`, `[0, y]`) carries it. Carried edges never share a corner, and a corner
-/// beside a carried edge has its vertical round of the same radius (or none), so the corner's
-/// blend is a sphere octant.
+/// beside a carried edge has its vertical round of the same radius (or none; a chamfer only
+/// sharp corners), so a round's corner blend is a sphere octant.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TopEdgeFillet {
     /// The radius (a round) or the leg (a 45° chamfer).
