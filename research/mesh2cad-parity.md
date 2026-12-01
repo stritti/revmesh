@@ -21,6 +21,7 @@ changes a recogniser includes that comparison table.
 | `slots.py` straight through slots | `plate/holes.rs`, `design/sketch.rs` | `Slot<n>Sketch` + `Slot<n>` cut |
 | `csg.py` booleans of straight extrusions | `combined/` (`mod.rs`, `silhouette.rs`, `cuts.rs`, `holes.rs`, `volume.rs`) | intersection of outlines along X, Y and Z |
 | `stack.py` outlines stacked along an axis | `stack/`, `recognize/stack.rs` | union of bands extruded over their own span |
+| `sweep.py` segmented extrusions of a section that changes along one axis (a bounding extrusion with a cut per span) | — | not ported yet; stacks (`stack/`) cover the additive case |
 | `refine.py` fallback outline and chamfer cuts on a combined extrusion | `combined/silhouette.rs`, `combined/cuts.rs` | |
 | `parametric.py` shared parametric vocabulary | `recognize/spec.rs` | the `PlateSpec` … types |
 | `cadquery_code.py`, `openscad_code.py`, `freecad_code.py` script emitters | `recognize/to_design.rs`, `design/` | one writer: the SolidCraft design JSON (`docs/design-format.md`) |
@@ -37,6 +38,18 @@ prism along Z), `extrude_len` / `extrude_0` and `outline_<a>` / `outline_<a>_cut
 `cutout_<n>`, `hole_row_<n>_*`, `hole_grid_<n>_*`, `hole_circle_<n>_*`, `fillet_r`,
 `outline_fillet_r`, `edge_fillet_r`. The full table of what maps to which SolidCraft feature is
 the README's [What `auto` recognises](../README.md#what-auto-recognises).
+
+## Upstream since the port
+
+Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unreleased #42):
+
+- **Holes through bosses** (0.33, `through_boss`): ported — a plain hole coming out of a top
+  boss's top is `hole_<n>_d`, drilled from the boss's top (`plate/bosses.rs::plug_bores`,
+  `BossSpec::bores`).
+- **Tapered bosses** (0.33, `boss_N_top_d`): revmesh already had them as `boss_<n>_draft_deg`
+  (deviation 10).
+- **Bottom-face bosses** (#42, `boss_N_side`): not ported yet.
+- **Ring plane on noisy meshes** (#41): not needed — revmesh reads exact CAD exports only.
 
 ## Deliberate deviations
 
@@ -74,10 +87,17 @@ the README's [What `auto` recognises](../README.md#what-auto-recognises).
    no circle or ellipse, and curved sides too rough for one spline within the tolerance (other
    curved sides are spline sides since roadmap 5.2),
    rounded corners mixed with arc sides, other curved cut-outs, blind or slanted slots, corners rounded almost
-   all the way along their sides, steps along X or Y, pockets with curved sides, bosses with a
-   draft, a round or a hole, other shapes on the top face, a counterbore/countersink/rounded rim
+   all the way along their sides, steps along X or Y, pockets with curved sides, bosses on
+   the bottom face, holes that meet a boss without coming out of its top, other shapes on the top face, a counterbore/countersink/rounded rim
    opening on a step's level, blind holes with a drill point or a counterbore, parts rotated off
    X, Y and Z.
+10. **A tapered boss's taper.** mesh2cad (0.33) writes the free end's diameter `boss_N_top_d`;
+    revmesh writes the draft angle `boss_<n>_draft_deg`, which keeps the taper when the height
+    changes, and SolidCraft's cone takes the top radius as an expression of it.
+11. **Holes through bosses.** Numbered after the other holes and never part of a pattern (each
+    is drilled from its own boss's top); a hole on the boss's axis is positioned as
+    `boss_<k>_x`, `boss_<k>_y`, so it follows the boss. mesh2cad numbers them with the others and
+    lengthens the cutter by `boss_N_h`.
 
 ## Adding a recogniser
 
