@@ -412,7 +412,7 @@ impl PlateSpec {
         // A hole coming out of a boss's top is drilled from there, so the bosses stand first.
         let bored = self.holes.iter().any(|h| boss_bored_by(h, &self.bosses).is_some());
         if bored {
-            boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
+            boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", "base_z0", extrude);
         }
         let mut pending_rims = Vec::new();
         hole_features(
@@ -432,7 +432,7 @@ impl PlateSpec {
         );
         slot_features(&mut b, &self.slots, at, axis);
         if !bored {
-            boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
+            boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", "base_z0", extrude);
         }
         side_boss_features(&mut b, &self.side_bosses, self.bosses.len());
         block_features(&mut b, &self.pads, &self.pockets, &[], at, axis, "base_z0 + base_t", "base_z0", &mut pending_rims, &pl);
@@ -580,7 +580,7 @@ impl ProfileSpec {
         // A hole coming out of a boss's top is drilled from there, so the bosses stand first.
         let bored = self.holes.iter().any(|h| boss_bored_by(h, &self.bosses).is_some());
         if bored {
-            boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
+            boss_features(&mut b, &self.bosses, at, self.z, axis, top, "extrude_0", extrude);
         }
         let mut pending_rims = Vec::new();
         hole_features(
@@ -600,7 +600,7 @@ impl ProfileSpec {
         );
         slot_features(&mut b, &self.slots, at, axis);
         if !bored {
-            boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
+            boss_features(&mut b, &self.bosses, at, self.z, axis, top, "extrude_0", extrude);
         }
         block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims, &pl);
         b.build()
@@ -1134,13 +1134,26 @@ fn boss_params(b: &mut DesignBuilder, bosses: &[BossSpec], pl: &Placement) {
 /// expression) along the axis, and a fillet of its foot where it has one: the edge between the
 /// extrusion `extrude`'s top face and the cylinder's side, picked at the boss's +X side on a
 /// part `z` thick whose corner is at `at`.
-fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, axis: Axis, top: &str, extrude: u32) {
+#[allow(clippy::too_many_arguments)] // the part's frame, its two faces and the extrusion
+fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, axis: Axis, top: &str, bottom: &str, extrude: u32) {
     for (i, s) in bosses.iter().enumerate() {
         let p = format!("boss_{}", i + 1);
+        // A bottom boss stands on the extrusion's start face and points against the axis; its
+        // free end lies `h` below it.
+        let (face, dir, foot_w, end_w, foot_face) = if s.bottom {
+            {
+                // Built component-wise, so no -0.0.
+                let mut down = [0.0; 3];
+                down[axis.index()] = -1.0;
+                (bottom, down, 0.0, -s.h, "start")
+            }
+        } else {
+            (top, axis.dir(), z, z + s.h, "top")
+        };
         let kind = if s.draft_deg.is_some() {
             FeatureKind::Cone {
-                base: world_exprs(&p, axis, top),
-                axis: axis.dir(),
+                base: world_exprs(&p, axis, face),
+                axis: dir,
                 radius: format!("{p}_d / 2"),
                 top_radius: format!("{p}_d / 2 - {p}_h * tan({p}_draft_deg)"),
                 height: format!("{p}_h"),
@@ -1148,8 +1161,8 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
             }
         } else {
             FeatureKind::Cylinder {
-                base: world_exprs(&p, axis, top),
-                axis: axis.dir(),
+                base: world_exprs(&p, axis, face),
+                axis: dir,
                 radius: format!("{p}_d / 2"),
                 height: format!("{p}_h"),
                 operation: Operation::Join,
@@ -1157,9 +1170,12 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
         };
         let cylinder = b.feature(format!("Boss{}", i + 1), vec![], kind);
         if let Some(BossChamfer { w, h }) = s.chamfer {
-            // The top face faces up most, so the first distance is along it (in from the side).
+            // SolidCraft measures the first distance along the face that faces up most: a top
+            // boss's free end (in from the side), a bottom boss's side (down from its end).
             let (distance, distance2) = if (w - h).abs() < 1e-9 {
                 (format!("{p}_chamfer"), None)
+            } else if s.bottom {
+                (format!("{p}_chamfer_h"), Some(format!("{p}_chamfer_w")))
             } else {
                 (format!("{p}_chamfer_w"), Some(format!("{p}_chamfer_h")))
             };
@@ -1168,7 +1184,7 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
                 vec![],
                 FeatureKind::Chamfer {
                     edge_names: vec![format!("F{cylinder}:side|F{cylinder}:top")],
-                    edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, z + s.h)],
+                    edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, end_w)],
                     distance,
                     distance2,
                 },
@@ -1179,8 +1195,8 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
                 format!("Boss{}Fillet", i + 1),
                 vec![],
                 FeatureKind::Fillet {
-                    edge_names: vec![format!("F{extrude}:top|F{cylinder}:side")],
-                    edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, z)],
+                    edge_names: vec![format!("F{extrude}:{foot_face}|F{cylinder}:side")],
+                    edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, foot_w)],
                     radius: format!("{p}_fillet"),
                 },
             );
@@ -1599,7 +1615,12 @@ fn single_hole(b: &mut DesignBuilder, ctx: &HoleCtx, p: &str, h: &HoleSpec, n: u
     let (face_w, face, direction) = if let Some(k) = bored {
         // Out of a boss's top (mesh2cad's `through_boss`): drilled from there through the boss
         // and the plate, so the bore follows the boss's height.
-        (ctx.z + ctx.bosses[k].h, format!("{} + boss_{}_h", ctx.top, k + 1), ctx.down)
+        // A bottom boss's hole is drilled from the top face, through the plate and the boss.
+        if ctx.bosses[k].bottom {
+            (ctx.z, ctx.top.to_owned(), ctx.down)
+        } else {
+            (ctx.z + ctx.bosses[k].h, format!("{} + boss_{}_h", ctx.top, k + 1), ctx.down)
+        }
     } else if on_level {
         let (_, depth) = level.expect("a level for a headed hole on it");
         (ctx.z - depth, level_face.clone().expect("a face for the level"), ctx.down)

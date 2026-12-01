@@ -13,7 +13,7 @@ use super::{circle, found, reason};
 fn recognises_bosses() {
     let mesh = crate::stl::parse(include_bytes!("../../../../../plugin/revmesh/tests/bosses.stl")).expect("parses");
     let (plate, _) = found(&mesh);
-    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     assert_eq!(plate.bosses, [boss(20.0, 20.0, 10.0, 5.0), boss(50.0, 25.0, 8.0, 3.0)]);
     assert_eq!((plate.z, plate.holes.len()), (6.0, 1));
     // SolidCraft measured 17,225.686 mm³ for the part it exported.
@@ -56,7 +56,7 @@ fn standing(foot: &[P2], top: &dyn Fn(P2) -> P2, h: f64) -> Mesh {
 fn bosses_must_be_straight_and_round() {
     let foot = circle([20.0, 20.0], 5.0, 32);
     let (plate, _) = found(&standing(&foot, &|p| p, 4.0));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None }]);
+    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None, bottom: false }]);
     let draft = |p: P2| [20.0 + (p[0] - 20.0) * 0.9, 20.0 + (p[1] - 20.0) * 0.9];
     let (sin, cos) = (PI / 4.0).sin_cos();
     let twist = |p: P2| [20.0 + (p[0] - 20.0) * cos - (p[1] - 20.0) * sin, 20.0 + (p[0] - 20.0) * sin + (p[1] - 20.0) * cos];
@@ -104,7 +104,7 @@ fn bosses_larger_than_the_plate_face() {
     }
     mesh = Mesh::new(t);
     let (plate, _) = found(&mesh);
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 34.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None }]);
+    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 34.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None, bottom: false }]);
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn split_boss_footprints() {
         .flat_map(|i| [foot[i], [f64::midpoint(foot[i][0], foot[(i + 1) % n][0]), f64::midpoint(foot[i][1], foot[(i + 1) % n][1])]])
         .collect();
     let (plate, _) = found(&standing(&split, &|p| p, 4.0));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None }]);
+    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None, bottom: false }]);
 }
 
 /// A 70 x 40 x 6 plate exported from SolidCraft 0.53 with an Ø10 x 8 boss whose foot is rounded
@@ -124,7 +124,16 @@ fn split_boss_footprints() {
 fn recognises_rounded_boss_feet() {
     let mesh = crate::stl::parse(include_bytes!("../../../../../plugin/revmesh/tests/boss-fillet.stl")).expect("parses");
     let (plate, _) = found(&mesh);
-    let boss = |x: f64, y: f64, d: f64, h: f64, fillet: Option<f64>| BossSpec { x, y, d, h, fillet, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64, fillet: Option<f64>| BossSpec {
+        x,
+        y,
+        d,
+        h,
+        fillet,
+        draft_deg: None,
+        chamfer: None,
+        bottom: false,
+    };
     assert_eq!(plate.bosses, [boss(20.0, 20.0, 10.0, 8.0, Some(2.0)), boss(50.0, 22.0, 8.0, 5.0, None)]);
     // SolidCraft measured 17,633.625 mm³ for the part it exported.
     assert!((plate.volume() - 17_633.625).abs() < 0.001, "{}", plate.volume());
@@ -174,7 +183,10 @@ fn rounded_feet_and_chamfered_feet() {
     let mut rings: Vec<(f64, f64)> = (0..=6).map(|k| f64::from(k) * PI / 12.0).map(|a| (r + f - f * a.sin(), f - f * a.cos())).collect();
     rings.push((r, 8.0));
     let (plate, _) = found(&layered_boss(&rings, 48));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        plate.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
     reason(&layered_boss(&[(r + f, 0.0), (r, f), (r, 8.0)], 48));
 }
 
@@ -186,7 +198,10 @@ fn rounded_feet_in_two_bands() {
     let mut rings: Vec<(f64, f64)> = [0.0, PI / 4.0, PI / 2.0].iter().map(|a| (r + f - f * a.sin(), f - f * a.cos())).collect();
     rings.push((r, 8.0));
     let (plate, _) = found(&layered_boss(&rings, 48));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 20.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        plate.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 20.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
 }
 
 /// A rounded boss of only 16 facets round, its top a polygon well inside the circle; a cone
@@ -198,7 +213,10 @@ fn rounded_feet_coarse_coned_and_split() {
     let mut rings: Vec<(f64, f64)> = (0..=6).map(|k| f64::from(k) * PI / 12.0).map(|a| (r + f - f * a.sin(), f - f * a.cos())).collect();
     rings.push((r, 8.0));
     let (plate, _) = found(&layered_boss(&rings, 16));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        plate.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
     // A cone from the footprint straight up to a smaller top is a drafted boss, no round.
     let (plate, _) = found(&layered_boss(&[(6.0, 0.0), (2.0, 4.1)], 48));
     assert_eq!((plate.bosses[0].draft_deg, plate.bosses[0].fillet), (Some(44.29), None));
@@ -243,7 +261,10 @@ fn rounded_boss_tops_with_corners_near_the_rim() {
         mesh.triangles.extend([[c, a, q], [a, b, q], [b, c, q]]);
     }
     let (plate, _) = found(&mesh);
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        plate.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
 }
 
 /// A round of 60 bands on an Ø10 boss: its first band rises less than the tolerance and lies in
@@ -255,7 +276,10 @@ fn finely_banded_rounds_and_twisted_walls() {
     let mut rings: Vec<(f64, f64)> = (0..=60).map(|k| f64::from(k) * PI / 120.0).map(|a| (r + f - f * a.sin(), f - f * a.cos())).collect();
     rings.push((r, 8.0));
     let (plate, _) = found(&layered_boss(&rings, 48));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        plate.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
     let mut rings: Vec<(f64, f64)> = (0..=6).map(|k| f64::from(k) * PI / 12.0).map(|a| (r + f - f * a.sin(), f - f * a.cos())).collect();
     rings.push((r, 8.0));
     let mesh = layered_boss(&rings, 48);
@@ -291,7 +315,7 @@ fn rounded_feet_fine_round_and_far_away() {
         rings.push((r, 8.0));
         rings
     };
-    let expected = [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }];
+    let expected = [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }];
     assert_eq!(found(&layered_boss(&rings(6), 192)).0.bosses, expected);
     let mesh = layered_boss(&rings(30), 48);
     #[allow(clippy::cast_possible_truncation)] // single precision, as a binary STL stores it
@@ -313,7 +337,7 @@ fn rounded_feet_tiny_round_and_open_top() {
     rings.push((r, 8.0));
     assert_eq!(
         found(&layered_boss(&rings, 48)).0.bosses,
-        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(0.1), draft_deg: None, chamfer: None }]
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(0.1), draft_deg: None, chamfer: None, bottom: false }]
     );
     let f = 2.0;
     let mut rings: Vec<(f64, f64)> = (0..=6).map(|k| f64::from(k) * PI / 12.0).map(|a| (r + f - f * a.sin(), f - f * a.cos())).collect();
@@ -349,7 +373,10 @@ fn split_round_facets() {
     let [a, b, c] = mesh.triangles.swap_remove(k);
     let m = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
     mesh.triangles.extend([[a, b, m], [b, c, m], [c, a, m]]);
-    assert_eq!(found(&mesh).0.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        found(&mesh).0.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
 }
 
 /// A 70 x 40 x 6 plate exported from SolidCraft 0.53 with an Ø12 x 8 boss drafted by 5°, an
@@ -358,7 +385,7 @@ fn split_round_facets() {
 fn recognises_drafted_and_chamfered_bosses() {
     let mesh = crate::stl::parse(include_bytes!("../../../../../plugin/revmesh/tests/boss-draft-chamfer.stl")).expect("parses");
     let (plate, _) = found(&mesh);
-    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     assert_eq!(
         plate.bosses,
         [
@@ -407,7 +434,10 @@ fn unevenly_banded_rounded_feet() {
         .collect();
     rings.push((r, 8.0));
     let (plate, _) = found(&layered_boss(&rings, 48));
-    assert_eq!(plate.bosses, [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None }]);
+    assert_eq!(
+        plate.bosses,
+        [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
+    );
 }
 
 /// A foot round whose interior rings are shifted 0.05 mm inward still fits a circle, but its
@@ -478,7 +508,7 @@ fn recognises_a_side_boss_next_to_a_top_boss() {
         cutouts: vec![],
         pads: vec![],
         pockets: vec![],
-        bosses: vec![BossSpec { x: 15.0, y: 30.0, d: 8.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None }],
+        bosses: vec![BossSpec { x: 15.0, y: 30.0, d: 8.0, h: 4.0, fillet: None, draft_deg: None, chamfer: None, bottom: false }],
         side_bosses: vec![SideBossSpec { wall: Wall::PosY, at: [40.0, 3.0], d: 5.0, h: 6.0 }],
         slots: vec![],
         outline_fillet_rs: vec![],
@@ -621,7 +651,7 @@ fn a_stepped_side_boss_is_refused() {
 #[test]
 fn recognises_holes_through_bosses() {
     use crate::recognize::HoleSpec;
-    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
     let cases = [
         (vec![boss(15.0, 20.0, 12.0, 8.0)], vec![hole(15.0, 20.0, 5.0)]),
@@ -660,7 +690,7 @@ fn recognises_holes_through_bosses() {
 #[test]
 fn designs_holes_through_bosses() {
     use crate::recognize::{HoleSpec, PlateSpec};
-    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: false };
     let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
     let spec = PlateSpec {
         x: 60.0,
@@ -693,4 +723,104 @@ fn designs_holes_through_bosses() {
     // The volume counts the bores through the bosses.
     let mesh = synth::plate(&spec, 64, [0.0; 3]);
     assert!((spec.volume() - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+/// Round bosses on the bottom face, protruding down (mesh2cad's `boss_N_side = -1`): alone,
+/// beside top bosses, and with a hole running through one from its free end up through the
+/// plate. They come back as bosses with `bottom` set, numbered after the top bosses.
+#[test]
+fn recognises_bottom_bosses() {
+    use crate::recognize::{HoleSpec, PlateSpec};
+    let boss = |x: f64, y: f64, d: f64, h: f64, bottom: bool| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom };
+    let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
+    let cases = [
+        (vec![boss(15.0, 20.0, 12.0, 8.0, true)], vec![]),
+        (vec![boss(15.0, 20.0, 12.0, 8.0, true), boss(45.0, 25.0, 10.0, 4.0, true)], vec![hole(30.0, 10.0, 4.0)]),
+        (vec![boss(45.0, 25.0, 10.0, 5.0, false), boss(15.0, 20.0, 12.0, 8.0, true)], vec![]),
+        (vec![boss(15.0, 20.0, 12.0, 8.0, true)], vec![hole(15.0, 20.0, 5.0)]),
+    ];
+    for (bosses, holes) in cases {
+        let expected = PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes,
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses,
+            side_bosses: vec![],
+            slots: vec![],
+            outline_fillet_rs: vec![],
+            edge_fillet_r: None,
+        };
+        let mesh = synth::plate(&expected, 32, [3.0, -2.0, 1.0]);
+        assert!((expected.volume() - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{} vs {}", expected.volume(), mesh.volume());
+        let (plate, offset) = found(&mesh);
+        // The plate's own corner, not the bosses' lowest point.
+        assert_eq!(offset, [3.0, -2.0, 1.0]);
+        assert_eq!((plate.bosses, plate.holes), (expected.bosses, expected.holes));
+    }
+}
+
+/// SolidCraft's exports of drafted, chamfered and filleted bosses turned upside down (a half
+/// turn about X): the same bosses, now on the bottom face, mirrored across the plate's middle in
+/// Y, with the same volume.
+#[test]
+fn recognises_shaped_bottom_bosses() {
+    let turned = |bytes: &[u8]| {
+        let mesh = crate::stl::parse(bytes).expect("parses");
+        Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0], -p[1], -p[2]])).collect())
+    };
+    let boss = |x: f64, y: f64, d: f64, h: f64| BossSpec { x, y, d, h, fillet: None, draft_deg: None, chamfer: None, bottom: true };
+    let (plate, _) = found(&turned(include_bytes!("../../../../../plugin/revmesh/tests/boss-draft-chamfer.stl")));
+    assert_eq!(
+        plate.bosses,
+        [
+            BossSpec { draft_deg: Some(5.0), ..boss(20.0, 20.0, 12.0, 8.0) },
+            BossSpec { chamfer: Some(BossChamfer { w: 1.0, h: 1.0 }), ..boss(50.0, 18.0, 10.0, 6.0) },
+        ]
+    );
+    assert!((plate.volume() - 17_984.519).abs() < 0.001, "{}", plate.volume());
+    let (plate, _) = found(&turned(include_bytes!("../../../../../plugin/revmesh/tests/boss-fillet.stl")));
+    assert_eq!(plate.bosses, [BossSpec { fillet: Some(2.0), ..boss(20.0, 20.0, 10.0, 8.0) }, boss(50.0, 18.0, 8.0, 5.0)]);
+    assert!((plate.volume() - 17_633.625).abs() < 0.001, "{}", plate.volume());
+}
+
+/// The design of bottom bosses: each stands on the extrusion's start face (`base_z0`) and points
+/// down; a hole through one is drilled from the top face, after the bosses; an asymmetric
+/// chamfer of a bottom boss's free end gives its distances in SolidCraft's order (along the side
+/// first), and a foot round is the edge on the start face.
+#[test]
+fn designs_bottom_bosses() {
+    use crate::recognize::{HoleSpec, PlateSpec};
+    let boss = |x: f64, d: f64, bottom: bool| BossSpec { x, y: 20.0, d, h: 6.0, fillet: None, draft_deg: None, chamfer: None, bottom };
+    let spec = PlateSpec {
+        x: 70.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![HoleSpec { x: 15.0, y: 20.0, d: 5.0, head: None, blind: None }],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![
+            boss(15.0, 12.0, true),
+            BossSpec { chamfer: Some(BossChamfer { w: 1.5, h: 0.5 }), ..boss(35.0, 10.0, true) },
+            BossSpec { fillet: Some(2.0), ..boss(55.0, 8.0, true) },
+        ],
+        side_bosses: vec![],
+        slots: vec![],
+        outline_fillet_rs: vec![],
+        edge_fillet_r: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("bottom").to_json()).expect("valid json");
+    let features = json["features"].as_array().expect("features");
+    let feature = |name: &str| features.iter().find(|f| f["name"] == name).unwrap_or_else(|| panic!("no {name}")).to_string();
+    let index = |name: &str| features.iter().position(|f| f["name"] == name).expect("a feature");
+    assert!(feature("Boss1").contains("\"base_z0\"") && feature("Boss1").contains("-1"), "{}", feature("Boss1"));
+    assert!(index("Boss1") < index("Hole1"), "the boss stands before the hole through it");
+    assert!(feature("Hole1").contains("base_z0 + base_t") && !feature("Hole1").contains("boss_1_h"), "{}", feature("Hole1"));
+    let chamfer = feature("Boss2Chamfer");
+    assert!(chamfer.find("boss_2_chamfer_h") < chamfer.find("boss_2_chamfer_w"), "{chamfer}");
+    assert!(feature("Boss3Fillet").contains(":start|"), "{}", feature("Boss3Fillet"));
 }

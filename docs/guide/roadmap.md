@@ -24,9 +24,9 @@ kinds and larger files.
    prints it per file and per refusal reason; today seven parts, five fully recognised and two
    partial, **unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
-4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded and holes
-   right through a boss are done (**unreleased**); rounds or chamfers on only some of a box's edges,
-   bosses on the bottom face, countersinks through the whole plate, holes in stacks — likely more common in printed parts
+4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
+   right through a boss and bosses on the bottom face are done (**unreleased**); rounds or
+   chamfers on only some of a box's edges, countersinks through the whole plate, holes in stacks — likely more common in printed parts
    than splines; re-ordered once 8.3 has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
@@ -294,7 +294,10 @@ kinds and larger files.
       group — `outline_shape` in `plate/outline.rs`, `radius_groups` in `recognize/to_design.rs`;
       a plain hole right through a top boss (mesh2cad 0.33's `through_boss`) is a `Hole<n>`
       drilled from the boss's top, following the boss when it lies on its axis —
-      `plate/bosses.rs::plug_bores`, `BossSpec::bores`;
+      `plate/bosses.rs::plug_bores`, `BossSpec::bores`; round bosses on the bottom face
+      (mesh2cad's `boss_N_side = -1`), straight, drafted, chamfered or with a foot round, are
+      stripped with the part turned over and written pointing down from `base_z0` —
+      `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`;
       rounds or chamfers on only some of a box's edges, countersinks running through the whole
       plate, holes in stacks and combined parts remain) the common gaps in printed parts:
       rounds or chamfers on only some edges, rounded top edges, countersinks running through
