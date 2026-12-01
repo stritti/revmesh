@@ -109,6 +109,131 @@ pub(crate) fn strip_side_bosses(mesh: &Mesh) -> Option<(Mesh, Vec<SideBossSpec>)
     (!out.is_empty()).then_some((current, out))
 }
 
+/// More flat faces facing up at different heights than this, and a part is not looked at for
+/// bores through bosses (each level is one pass over its facets).
+const MAX_BORE_LEVELS: usize = 64;
+
+/// A round hole right through the part that comes out of a flat face facing up — a boss's top,
+/// or the plate's own top face: its circle and the height of the face it comes out of.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Bore {
+    pub(super) centre: P2,
+    pub(super) r: f64,
+    pub(super) top: f64,
+}
+
+/// The mesh with its round bores plugged, and the bores: each a round hole in the bottom face
+/// whose wall runs straight up (within the facets' sagitta) to a round hole of the same circle
+/// in a flat face facing up, its facets nothing but that wall. The wall's facets are dropped and
+/// both holes closed by a fan from the centre over their corners as meshed, so the faces' loops
+/// are joined edge for edge. `None` when the mesh has no such bore.
+pub(super) fn plug_bores(mesh: &Mesh) -> Option<(Mesh, Vec<Bore>)> {
+    let bounds = mesh.bounds()?;
+    let size = bounds.size();
+    let tol = tolerance(size[0].max(size[1]).max(size[2]));
+    let (lo, flat) = (bounds.min[2], |p: &Vec3| [p[0], p[1]]);
+    // The round holes in a face: its facets seen from above, counter-clockwise.
+    let round_holes = |facets: &[[P2; 3]]| -> Vec<(Vec<P2>, P2, f64)> {
+        boundary_loops(facets, tol)
+            .map(|loops| {
+                loops
+                    .into_iter()
+                    .filter(|l| signed_area(l) < 0.0)
+                    .filter_map(|l| round_hole(&l, tol).ok().map(|(_, (c, r))| (l, c, r)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let at_level = |t: &crate::mesh::Triangle, z: f64| t.iter().all(|p| (p[2] - z).abs() <= tol);
+    let bottom: Vec<[P2; 3]> =
+        mesh.triangles.iter().filter(|t| facing(t).1 < -0.5 && at_level(t, lo)).map(|t| [flat(&t[0]), flat(&t[2]), flat(&t[1])]).collect();
+    let mut below = round_holes(&bottom);
+    if below.is_empty() {
+        return None;
+    }
+    // The flat faces facing up, by height, in one pass over the mesh.
+    let mut levels: Vec<(f64, Vec<[P2; 3]>)> = Vec::new();
+    for t in &mesh.triangles {
+        if facing(t).1 > 0.5
+            && let Some(z) = level(t, tol)
+            && z > lo + tol
+        {
+            let facet = t.map(|p| flat(&p));
+            if let Some(k) = levels.iter().position(|(at, _)| (at - z).abs() <= tol) {
+                levels[k].1.push(facet);
+            } else if levels.len() < MAX_BORE_LEVELS {
+                levels.push((z, vec![facet]));
+            } else {
+                // A part with this many levels is no plate with bosses.
+                return None;
+            }
+        }
+    }
+    levels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut dropped = vec![false; mesh.triangles.len()];
+    let mut caps: Vec<crate::mesh::Triangle> = Vec::new();
+    let mut bores = Vec::new();
+    for (z, top) in levels {
+        for (upper, centre, r) in round_holes(&top) {
+            let Some(k) = below.iter().position(|(_, c, rb)| super::geometry::distance(*c, centre) <= tol && (rb - r).abs() <= tol) else {
+                continue;
+            };
+            let (lower, _, _) = below.swap_remove(k);
+            let ring = drop_collinear(&upper, tol);
+            let on = |p: &Vec3| p[2] >= lo - tol && p[2] <= z + tol && super::walls::on_wall(flat(p), centre, r, &ring, tol);
+            let wall: Vec<usize> = (0..mesh.triangles.len())
+                .filter(|&i| !dropped[i] && facing(&mesh.triangles[i]).1.abs() < 0.5 && mesh.triangles[i].iter().all(on))
+                .collect();
+            if !tube_between(mesh, &wall, z, lo, upper.len() + lower.len(), tol) {
+                continue;
+            }
+            for &i in &wall {
+                dropped[i] = true;
+            }
+            // The top's hole runs clockwise: its fan, seen from above, the other way (facing up);
+            // the bottom's runs clockwise seen from above too, and its fan faces down.
+            let fan = |ring: &[P2], z: f64, up: bool, caps: &mut Vec<crate::mesh::Triangle>| {
+                let n = ring.len();
+                for i in 0..n {
+                    let (p, q) = (ring[i], ring[(i + 1) % n]);
+                    let (p, q) = ([p[0], p[1], z], [q[0], q[1], z]);
+                    caps.push(if up { [[centre[0], centre[1], z], q, p] } else { [[centre[0], centre[1], z], p, q] });
+                }
+            };
+            fan(&upper, z, true, &mut caps);
+            fan(&lower, lo, false, &mut caps);
+            bores.push(Bore { centre, r, top: z });
+        }
+    }
+    if bores.is_empty() {
+        return None;
+    }
+    let mut triangles: Vec<crate::mesh::Triangle> = mesh.triangles.iter().zip(&dropped).filter(|(_, d)| !**d).map(|(t, _)| *t).collect();
+    triangles.extend(caps);
+    Some((Mesh::new(triangles), bores))
+}
+
+/// Whether the facets `wall` of `mesh` form a tube open at both ends: every edge they do not
+/// share among themselves runs along the level `top` or the bottom at `bottom`, `edges` of them.
+fn tube_between(mesh: &Mesh, wall: &[usize], top: f64, bottom: f64, edges: usize, tol: f64) -> bool {
+    use std::collections::HashMap;
+    let grid = tol / super::WELD_GRID_TOL;
+    #[allow(clippy::cast_possible_truncation)] // a part is far fewer grid cells wide than i64
+    let key = |p: Vec3| p.map(|c| (c / grid).round() as i64);
+    let mut open: HashMap<([i64; 3], [i64; 3]), (Vec3, Vec3)> = HashMap::new();
+    for &i in wall {
+        let t = mesh.triangles[i];
+        for k in 0..3 {
+            let (p, q) = (t[k], t[(k + 1) % 3]);
+            if open.remove(&(key(q), key(p))).is_none() {
+                open.insert((key(p), key(q)), (p, q));
+            }
+        }
+    }
+    let along = |p: Vec3, q: Vec3, z: f64| (p[2] - z).abs() <= tol && (q[2] - z).abs() <= tol;
+    !wall.is_empty() && open.len() == edges && open.values().all(|&(p, q)| along(p, q, top) || along(p, q, bottom))
+}
+
 /// A facet's area (twice it) and how far its normal points up.
 pub(super) fn facing(t: &crate::mesh::Triangle) -> (f64, f64) {
     let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));

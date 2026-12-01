@@ -27,8 +27,9 @@ weiteren Kurvenarten und größeren Dateien.
    zwei teilweise erkannt, **unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
    Vermutungen.
-4. **Lücken bei echten Teilen** (Roadmap 8.4): Verrundungen oder Fasen an nur einigen Kanten
-   einer Box, durchgehende Kegelsenkungen, Bohrungen in Stapeln — bei Druckteilen vermutlich
+4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken und
+   Bohrungen durch einen Zapfen sind erledigt (**unveröffentlicht**); Verrundungen oder Fasen an
+   nur einigen Kanten einer Box, Zapfen auf der Unterseite, durchgehende Kegelsenkungen, Bohrungen in Stapeln — bei Druckteilen vermutlich
    häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
@@ -313,7 +314,10 @@ weiteren Kurvenarten und größeren Dateien.
    4. (teilweise erledigt, **unveröffentlicht**: Konturen, bei denen nur einige Ecken verrundet
       sind, werden erkannt, mit einem Radius pro Ecke (`0` für eine scharfe Ecke) und einem
       Verrundungs-Feature pro Radiusgruppe ohne Null — `outline_shape` in `plate/outline.rs`,
-      `radius_groups` in `recognize/to_design.rs`; Verrundungen oder Fasen an nur einigen Kanten
+      `radius_groups` in `recognize/to_design.rs`; ein glattes Durchgangsloch durch einen Zapfen
+      auf der Oberseite (mesh2cad 0.33s `through_boss`) ist ein `Hole<n>`, von der
+      Zapfen-Oberseite gebohrt, das dem Zapfen folgt, wenn es auf seiner Achse liegt —
+      `plate/bosses.rs::plug_bores`, `BossSpec::bores`; Verrundungen oder Fasen an nur einigen Kanten
       einer Box, Kegelsenkungen durch die ganze Platte, Bohrungen in Stapeln und kombinierten
       Teilen bleiben) die häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur
       einigen Kanten, verrundete Oberkanten, Kegelsenkungen durch die ganze Platte, Bohrungen

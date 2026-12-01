@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::axis::Axis;
 use super::spec::{
     ArcSide, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
-    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall,
+    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall, boss_bored_by,
 };
 
 use crate::design::{
@@ -342,6 +342,7 @@ impl PlateSpec {
     /// extrusion at the origin, a move to where the plate is, a hole per hole and a fillet of the
     /// four vertical corners (one `Fillet<g>` per radius group). A plate is always a Z extrusion.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // the timeline in the order SolidCraft builds it, read best in one piece
     pub fn to_design_at(&self, name: &str, at: Vec3) -> Design {
         let axis = Axis::Z;
         let mut b = DesignBuilder::new(name);
@@ -351,7 +352,7 @@ impl PlateSpec {
             .param(Param::user("base_z0", snap_mm(at[2])));
         let tol = crate::plate::tolerance(self.x.max(self.y).max(self.z));
         let pl = Placement { axis, at, base: Some(Base { anchors: plate_anchors(), lo: [0.0, 0.0], size: [self.x, self.y], tol }) };
-        hole_params(&mut b, &self.holes, &pl);
+        hole_params(&mut b, &self.holes, &self.bosses, &pl);
         slot_params(&mut b, &self.slots, &pl);
         boss_params(&mut b, &self.bosses, &pl);
         side_boss_params(&mut b, &self.side_bosses, [self.x, self.y, self.z], &pl, self.bosses.len());
@@ -408,6 +409,11 @@ impl PlateSpec {
             b.feature("Fillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into() });
         }
         cutout_features(&mut b, &self.cutouts, at, axis, self.z, &pl);
+        // A hole coming out of a boss's top is drilled from there, so the bosses stand first.
+        let bored = self.holes.iter().any(|h| boss_bored_by(h, &self.bosses).is_some());
+        if bored {
+            boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
+        }
         let mut pending_rims = Vec::new();
         hole_features(
             &mut b,
@@ -421,10 +427,13 @@ impl PlateSpec {
             &[],
             0,
             crate::plate::tolerance(self.x.max(self.y).max(self.z)),
+            &self.bosses,
             &mut pending_rims,
         );
         slot_features(&mut b, &self.slots, at, axis);
-        boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
+        if !bored {
+            boss_features(&mut b, &self.bosses, at, self.z, axis, "base_z0 + base_t", extrude);
+        }
         side_boss_features(&mut b, &self.side_bosses, self.bosses.len());
         block_features(&mut b, &self.pads, &self.pockets, &[], at, axis, "base_z0 + base_t", "base_z0", &mut pending_rims, &pl);
         if !fillet_groups.is_empty() {
@@ -483,6 +492,7 @@ impl ProfileSpec {
     /// hole per hole. The fillet comes
     /// before the holes: an inside corner's rounding adds material, and a hole may lie in it.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // the timeline in the order SolidCraft builds it, read best in one piece
     pub fn to_design_on(&self, name: &str, at: Vec3, axis: Axis) -> Design {
         let mut b = DesignBuilder::new(name);
         let top = "extrude_0 + extrude_len";
@@ -509,7 +519,7 @@ impl ProfileSpec {
         // The outline's bounding box as the base the positions are anchored on (roadmap 8.1).
         let (base, scale) = outline_base(&mut b, axis, at, self, if self.ellipse.is_some() { None } else { Some(dim.as_slice()) });
         let pl = Placement::on(axis, at, base);
-        hole_params(&mut b, &self.holes, &pl);
+        hole_params(&mut b, &self.holes, &self.bosses, &pl);
         slot_params(&mut b, &self.slots, &pl);
         boss_params(&mut b, &self.bosses, &pl);
         block_params(&mut b, &self.pads, &self.pockets, &pl);
@@ -567,6 +577,11 @@ impl ProfileSpec {
             }
         }
         cutout_features(&mut b, &self.cutouts, at, axis, self.z, &pl);
+        // A hole coming out of a boss's top is drilled from there, so the bosses stand first.
+        let bored = self.holes.iter().any(|h| boss_bored_by(h, &self.bosses).is_some());
+        if bored {
+            boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
+        }
         let mut pending_rims = Vec::new();
         hole_features(
             &mut b,
@@ -580,10 +595,13 @@ impl ProfileSpec {
             &self.outline_pockets,
             self.pockets.len(),
             crate::plate::tolerance(scale),
+            &self.bosses,
             &mut pending_rims,
         );
         slot_features(&mut b, &self.slots, at, axis);
-        boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
+        if !bored {
+            boss_features(&mut b, &self.bosses, at, self.z, axis, top, extrude);
+        }
         block_features(&mut b, &self.pads, &self.pockets, &self.outline_pockets, at, axis, top, "extrude_0", &mut pending_rims, &pl);
         b.build()
     }
@@ -1357,10 +1375,16 @@ fn block_features(
 /// mesh2cad gives it: `hole_<n>`, `hole_row_<n>`, `hole_grid_<n>` or `hole_circle_<n>`, numbered
 /// per kind. A row that is not axis-aligned comes out as its single holes instead: a pattern's
 /// direction is not an expression in SolidCraft (roadmap 6.5).
-fn hole_groups(holes: &[HoleSpec]) -> Vec<(String, HoleGroup)> {
+///
+/// A hole coming out of a boss's top (see [`BossSpec::bores`]) stays a single hole, numbered
+/// after the others: it is drilled from that boss's top, which a pattern's copies do not share.
+fn hole_groups(holes: &[HoleSpec], bosses: &[BossSpec]) -> Vec<(String, HoleGroup)> {
     let mut counts: HashMap<&'static str, usize> = HashMap::new();
     let mut named = Vec::new();
-    for (group, members) in group_holes_with_members(holes) {
+    let (bored, holes): (Vec<HoleSpec>, Vec<HoleSpec>) = holes.iter().cloned().partition(|h| boss_bored_by(h, bosses).is_some());
+    let holes = holes.as_slice();
+    let singles = bored.into_iter().map(|h| (HoleGroup::Single(h), Vec::new()));
+    for (group, members) in group_holes_with_members(holes).into_iter().chain(singles) {
         if let HoleGroup::Row { angle, .. } = &group
             && !row_is_axis_aligned(*angle)
         {
@@ -1387,11 +1411,21 @@ fn hole_groups(holes: &[HoleSpec]) -> Vec<(String, HoleGroup)> {
 /// The holes' parameters, positions in world coordinates for a part whose corner is at `at`,
 /// named after the profile plane's world axis letters.
 #[allow(clippy::many_single_char_names)] // x, y, d, r as in the parameter names
-fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], pl: &Placement) {
-    for (p, group) in hole_groups(holes) {
+fn hole_params(b: &mut DesignBuilder, holes: &[HoleSpec], bosses: &[BossSpec], pl: &Placement) {
+    for (p, group) in hole_groups(holes, bosses) {
         match group {
             HoleGroup::Single(h) => {
-                pos_params(b, &p, pl, [h.x, h.y]);
+                match boss_bored_by(&h, bosses) {
+                    // A hole on a boss's axis follows the boss when it moves (design intent,
+                    // roadmap 8.1).
+                    Some(k) if (h.x - bosses[k].x).abs() < 1e-9 && (h.y - bosses[k].y).abs() < 1e-9 => {
+                        for i in 0..2 {
+                            let l = pl.axis.profile_letter(i);
+                            b.param(Param::user_expr(format!("{p}_{l}"), format!("boss_{}_{l}", k + 1)));
+                        }
+                    }
+                    _ => pos_params(b, &p, pl, [h.x, h.y]),
+                }
                 b.param(Param::user(format!("{p}_d"), h.d));
                 if let Some(blind) = h.blind {
                     b.param(Param::user(format!("{p}_depth"), blind.depth));
@@ -1474,6 +1508,9 @@ struct HoleCtx<'a> {
     /// The recognition tolerance (see `plate::tolerance`), so a hole is matched to a step's
     /// region exactly as the recogniser matched it.
     tol: f64,
+    /// The bosses on the `top` face, `boss_<n>` in order: a hole coming out of one's top is
+    /// drilled from there.
+    bosses: &'a [BossSpec],
 }
 
 /// A rounded rim on a step's level, to be written once the pocket that makes the level exists:
@@ -1511,6 +1548,7 @@ fn hole_features(
     outline_pockets: &[OutlinePocketSpec],
     rect_pockets: usize,
     tol: f64,
+    bosses: &[BossSpec],
     pending_rims: &mut Vec<PendingRim>,
 ) {
     // Drilled from the +axis face: against the axis. (Built component-wise, so no -0.0.)
@@ -1519,9 +1557,9 @@ fn hole_features(
         d[axis.index()] = -1.0;
         d
     };
-    let ctx = HoleCtx { at, axis, top, bottom, z, down, extrude, outline_pockets, rect_pockets, tol };
+    let ctx = HoleCtx { at, axis, top, bottom, z, down, extrude, outline_pockets, rect_pockets, tol, bosses };
     let mut counts = [0, 0, 0, 0]; // singles, rows, grids, circles
-    for (p, group) in hole_groups(holes) {
+    for (p, group) in hole_groups(holes, bosses) {
         match group {
             HoleGroup::Single(h) => {
                 counts[0] += 1;
@@ -1557,7 +1595,12 @@ fn single_hole(b: &mut DesignBuilder, ctx: &HoleCtx, p: &str, h: &HoleSpec, n: u
         ctx.outline_pockets.iter().enumerate().find(|(_, pk)| !pk.bottom && pk.contains([h.x, h.y], ctx.tol)).map(|(i, pk)| (i, pk.depth));
     let on_level = h.head.is_some_and(|head| !head.bottom()) && level.is_some();
     let level_face = level.map(|(i, _)| format!("{} - pocket_{}_depth", ctx.top, ctx.rect_pockets + i + 1));
-    let (face_w, face, direction) = if on_level {
+    let bored = boss_bored_by(h, ctx.bosses);
+    let (face_w, face, direction) = if let Some(k) = bored {
+        // Out of a boss's top (mesh2cad's `through_boss`): drilled from there through the boss
+        // and the plate, so the bore follows the boss's height.
+        (ctx.z + ctx.bosses[k].h, format!("{} + boss_{}_h", ctx.top, k + 1), ctx.down)
+    } else if on_level {
         let (_, depth) = level.expect("a level for a headed hole on it");
         (ctx.z - depth, level_face.clone().expect("a face for the level"), ctx.down)
     } else if from_bottom {

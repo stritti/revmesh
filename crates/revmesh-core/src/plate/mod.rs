@@ -60,7 +60,7 @@ pub(crate) use prism::{face_deviations, walls_deviations};
 
 use crate::check::{volume_error, volume_matches};
 use crate::mesh::{Mesh, snap_mm};
-use crate::recognize::{BossChamfer, BossSpec, PadSpec, Prism, Wall};
+use crate::recognize::{BossChamfer, BossSpec, HoleSpec, PadSpec, Prism, Wall, boss_bored_by};
 
 /// The draft of a boss `h` high (as written) narrowing from radius `foot` (as written) to the
 /// measured `top`, in degrees as a parameter: a whole degree, else a hundredth of one, else the
@@ -177,8 +177,56 @@ const NOT_FLAT: Reason = Reason::new("reason.plate.not_flat");
 const NOT_CLOSED: Reason = Reason::new("reason.plate.not_closed");
 
 /// Looks for a plate in `mesh`, possibly with round bosses on its top face or on a side wall
-/// (roadmap 3.10). `Err` carries the reason in the user's words.
+/// (roadmap 3.10), and holes coming out of a top boss's top (mesh2cad's `through_boss`). `Err`
+/// carries the reason in the user's words.
 pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason> {
+    let why = match recognize_solid_plate(mesh, allow_steps) {
+        Ok(found) => return Ok(found),
+        Err(why) => why,
+    };
+    // A hole may run right through a boss: its bore is plugged, the plate and its bosses are
+    // recognised without it, and it comes back as a plain through hole inside the boss's top.
+    let Some((plugged, bores)) = bosses::plug_bores(mesh) else { return Err(why) };
+    let Ok(mut recognised) = recognize_solid_plate(&plugged, allow_steps) else { return Err(why) };
+    let offset = recognised.offset();
+    let size = mesh.bounds().map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
+    let tol = tolerance(size);
+    let (holes, bosses, z) = match &mut recognised {
+        Prism::Plate { plate, .. } => (&mut plate.holes, &plate.bosses, plate.z),
+        Prism::Profile { profile, .. } => (&mut profile.holes, &profile.bosses, profile.z),
+    };
+    let plate_top = offset[2] + z;
+    let mut through_boss = false;
+    for b in &bores {
+        let hole = HoleSpec {
+            x: snap_mm(b.centre[0] - offset[0]),
+            y: snap_mm(b.centre[1] - offset[1]),
+            d: snap_mm(2.0 * b.r),
+            head: None,
+            blind: None,
+        };
+        // Out of a boss's top, at that top's height; else out of the plate's top face, clear of
+        // every boss.
+        match boss_bored_by(&hole, bosses) {
+            Some(i) if (b.top - (plate_top + bosses[i].h)).abs() <= tol => through_boss = true,
+            None if (b.top - plate_top).abs() <= tol
+                && bosses.iter().all(|s| (hole.x - s.x).hypot(hole.y - s.y) >= f64::midpoint(s.d, hole.d) - tol) => {}
+            _ => return Err(why),
+        }
+        holes.push(hole);
+    }
+    if !through_boss {
+        return Err(why);
+    }
+    holes.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    if !volume_matches(recognised.volume(), mesh.volume()) {
+        return Err(volume_differs(recognised.volume(), mesh.volume()));
+    }
+    Ok(recognised)
+}
+
+/// [`recognize_plate`] without holes through bosses.
+fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason> {
     let why = match recognize_prism(mesh, allow_steps) {
         Ok(found) => return Ok(found),
         Err(why) => why,

@@ -193,6 +193,39 @@ impl BossSpec {
         let chamfer = self.chamfer.map_or(0.0, |c| 2.0 * PI * (r - c.w / 3.0) * c.w * c.h / 2.0);
         PI * r * r * self.h + ring - chamfer
     }
+
+    /// The radius of the boss's flat top: narrower than its foot by a draft's taper or a top
+    /// chamfer's width.
+    #[must_use]
+    pub fn top_radius(&self) -> f64 {
+        let r = self.d / 2.0;
+        if let Some(draft) = self.draft_deg { r - self.h * draft.to_radians().tan() } else { r - self.chamfer.map_or(0.0, |c| c.w) }
+    }
+
+    /// Whether the hole `h` comes out of this boss's top (mesh2cad's `through_boss`): a plain
+    /// hole right through the part whose circle lies inside the boss's top. Its bore then runs
+    /// on through the boss, `h` higher than through the plate alone.
+    #[must_use]
+    pub fn bores(&self, h: &HoleSpec) -> bool {
+        h.head.is_none() && h.blind.is_none() && (h.x - self.x).hypot(h.y - self.y) + h.d / 2.0 < self.top_radius() - BORE_WALL_MIN
+    }
+}
+
+/// The thinnest wall a bored boss keeps round its hole, in mm: a hole that reaches the boss's
+/// side is no hole through the boss.
+const BORE_WALL_MIN: f64 = 1e-3;
+
+/// The index of the boss in `bosses` that the hole `h` comes out of (see [`BossSpec::bores`]).
+#[must_use]
+pub(crate) fn boss_bored_by(h: &HoleSpec, bosses: &[BossSpec]) -> Option<usize> {
+    bosses.iter().position(|b| b.bores(h))
+}
+
+/// The material the holes take out of the bosses they come out of, in mm³: each such bore
+/// runs on through its boss's height.
+#[must_use]
+pub(crate) fn bored_volume(holes: &[HoleSpec], bosses: &[BossSpec]) -> f64 {
+    holes.iter().filter_map(|h| boss_bored_by(h, bosses).map(|i| std::f64::consts::PI * h.d * h.d / 4.0 * bosses[i].h)).sum()
 }
 
 /// A straight obround (stadium) slot through the plate along Z: two round ends `w` wide whose
@@ -388,7 +421,7 @@ impl PlateSpec {
                 .sum();
             (self.x * self.y - loss) * self.z
         };
-        let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum();
+        let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum::<f64>() + bored_volume(&self.holes, &self.bosses);
         let slots: f64 = self.slots.iter().map(SlotSpec::area).sum();
         let bosses: f64 =
             self.bosses.iter().map(BossSpec::volume).sum::<f64>() + self.side_bosses.iter().map(SideBossSpec::volume).sum::<f64>();
@@ -730,7 +763,7 @@ impl ProfileSpec {
                 area -= crate::plate::fillet_loss(a, c, b, r);
             }
         }
-        let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum();
+        let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum::<f64>() + bored_volume(&self.holes, &self.bosses);
         let slots: f64 = self.slots.iter().map(SlotSpec::area).sum();
         let bosses: f64 = self.bosses.iter().map(BossSpec::volume).sum();
         let cutouts: f64 = self.cutouts.iter().map(CutoutSpec::area).sum();
