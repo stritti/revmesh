@@ -57,6 +57,8 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
         // The carried-edge flags are in the box-edge order (edge `i` from box corner `i` to
         // `i + 1`), so rotate the corners to start at the box's lowest, leftmost corner.
         rotate_to_box_order(&mut corners, &mut radii);
+        let refined = round_radius(f, &faces.between, &corners, &radii, size[2], tol);
+        let f = &TopFillet { v: refined, ..*f };
         let all_four = f.edges.iter().all(|&e| e);
         // With only some edges carried the strips run flush into the corner planes: sharp
         // corners. With all four carried, either sharp corners too, or every corner rounded with
@@ -67,8 +69,9 @@ pub(super) fn recognize_prism(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
             return Err(Reason::new("reason.plate.top_edge_unsupported"));
         }
         let chamfer = top_fillet_kind(mesh, bounds.min, bounds.max[2], &corners, &radii, f, tol)?;
-        if let Some(f) = top_fillet.as_mut() {
-            f.chamfer = chamfer;
+        if let Some(t) = top_fillet.as_mut() {
+            t.v = f.v;
+            t.chamfer = chamfer;
         }
     }
     // The corner radii in the box-corner order `[0,0]`, `[x,0]`, `[x,y]`, `[0,y]` (the outline
@@ -192,15 +195,15 @@ pub(super) fn top_fillet_kind(
             if (n[0] - pn[0]).abs() > 1e-2 || (n[1] - pn[1]).abs() > 1e-2 || (n[2] - pn[2]).abs() > 1e-2 {
                 all_chamfer = false; // not the 45° plane through the top edge
             }
-            // Every corner on the round's quarter cylinder (axis offset `v` inwards and down).
-            let l = [length(sub(t[0], t[1])), length(sub(t[1], t[2])), length(sub(t[2], t[0]))].into_iter().fold(0.0, f64::max);
-            let sag = if f.v > 0.0 { CHORD_FACET_SPAN * l * l / (8.0 * f.v) } else { 0.0 };
+            // Every corner on the round's quarter cylinder (axis offset `v` inwards and down). A
+            // facet's own corners lie on the surface: only the points between them bow inwards,
+            // so no sagitta slack here (a long facet's span along the edge would excuse anything).
             for p in t {
                 let (_, o) = TopFillet::plan_offsets([p[0] - min[0], p[1] - min[1]], i, corners);
                 // `p` and `top_z` are absolute, so measure the depth against the absolute axis.
                 let dz = p[2] - (top_z - f.v);
                 let r2 = (o + f.v) * (o + f.v) + dz * dz;
-                if (r2.sqrt() - f.v).abs() > tol + sag {
+                if (r2.sqrt() - f.v).abs() > tol {
                     all_round = false;
                 }
             }
@@ -224,11 +227,10 @@ pub(super) fn top_fillet_kind(
                 continue; // a straight strip's facet inside the disk, short of the corner quadrant
             }
             any_strip = true;
-            let l = [length(sub(t[0], t[1])), length(sub(t[1], t[2])), length(sub(t[2], t[0]))].into_iter().fold(0.0, f64::max);
-            let sag = if f.v > 0.0 { CHORD_FACET_SPAN * l * l / (8.0 * f.v) } else { 0.0 };
+            // The facet's own corners on the sphere, without sagitta slack (see the strips).
             for p in t {
                 let d = [p[0] - min[0] - centre3[0], p[1] - min[1] - centre3[1], p[2] - min[2] - centre3[2]];
-                if ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - f.v).abs() > tol + sag {
+                if ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - f.v).abs() > tol {
                     all_round = false;
                 }
             }
@@ -405,7 +407,8 @@ impl TopFillet {
     /// disk's exterior quadrant, beyond both edges' tangent lines through the corner fillet's
     /// centre. The rest of the disk is the two edges' straight strips (or the flat top face).
     pub(super) fn in_blend(&self, q: [f64; 2], c: usize, corners: &[P2], corner_rs: &[f64], pad: f64) -> bool {
-        let Some(centre) = self.blend_centre(c, corners, corner_rs, pad) else {
+        // `pad` widens the region only; whether the corner is rounded at all is not up to it.
+        let Some(centre) = self.blend_centre(c, corners, corner_rs, 0.0) else {
             return false;
         };
         let (_, _, n0, _) = Self::edge_frame((c + 3) % 4, corners);
@@ -711,12 +714,62 @@ pub(super) fn top_fillet_fit(top: &[P2], bottom: &[P2], tol: f64) -> Result<Opti
     // side's left at the bottom's own.
     let lx = [bx0 + if edges[3] { v } else { 0.0 }, bx1 - if edges[1] { v } else { 0.0 }];
     let ly = [by0 + if edges[0] { v } else { 0.0 }, by1 - if edges[2] { v } else { 0.0 }];
-    let on_side = |p: &P2| lx.iter().any(|&x| (p[0] - x).abs() <= tol) || ly.iter().any(|&y| (p[1] - y).abs() <= tol);
-    let corner_present = |x: f64, y: f64| top.iter().any(|p| (p[0] - x).abs() <= tol && (p[1] - y).abs() <= tol);
+    // Within the near-tangent leak (see [`round_radius`]): a finely sampled round's last ring
+    // joins the top face a little outside the true inset, and with rounded vertical corners
+    // that ring's corners are tiny arcs, not the eroded rectangle's sharp corners.
+    let pad = (2.0 * v * tol).sqrt() + tol;
+    let on_side = |p: &P2| lx.iter().any(|&x| (p[0] - x).abs() <= pad) || ly.iter().any(|&y| (p[1] - y).abs() <= pad);
+    let corner_present = |x: f64, y: f64| top.iter().any(|p| (p[0] - x).abs() <= pad && (p[1] - y).abs() <= pad);
     if !top.iter().all(on_side) || lx.iter().any(|&x| ly.iter().any(|&y| !corner_present(x, y))) {
         return Err(Reason::new("reason.plate.top_edge_unsupported"));
     }
     Ok(Some((v, edges)))
+}
+
+/// The top-edge treatment's true size (roadmap 8.4). `f.v` is the top outline's inset, but a
+/// finely sampled round's near-tangent facets lie within `tol` of the top face and join it, so
+/// the inset falls short of the radius by up to `√(2·r·tol)`. A vertex `a` in from the outline
+/// and `d` down from the top lies on the edge's round of radius `r` where
+/// `(r − a)² + (r − d)² = r²`, so `r = a + d + √(2ad)`; in a corner blend (the corner rounded
+/// with radius `r` too) at plan distance `ρ` from the corner fillet's centre, on the sphere where
+/// `ρ² + (r − d)² = r²`, so `r = (ρ² + d²) / 2d`. The vertex farthest from both ends of the arc
+/// (largest `min(a, d)`) gives it best. A vertex on a 45° chamfer has `a + d = v`, and the inset
+/// stays. `between` is relative to the mesh's lowest corner, `corners` and `corner_rs` in the
+/// box-corner order, `top_z` relative.
+pub(super) fn round_radius(f: &TopFillet, between: &[Vec3], corners: &[P2], corner_rs: &[f64], top_z: f64, tol: f64) -> f64 {
+    let v = f.v;
+    let leak = |r: f64| (2.0 * r * tol).sqrt() + tol;
+    let reach = v + leak(v);
+    // (min(a, d), a, d, the blend's ρ when in a corner blend)
+    let mut best: Option<(f64, f64, f64, Option<f64>)> = None;
+    for p in between {
+        let q = [p[0], p[1]];
+        let d = top_z - p[2];
+        let sample = if let Some(c) = (0..4).find(|&c| f.in_blend(q, c, corners, corner_rs, reach)) {
+            let rho = f.blend_centre(c, corners, corner_rs, tol).map_or(0.0, |centre| distance(q, centre));
+            Some((corner_rs[c] - rho, Some(rho)))
+        } else {
+            (0..4).find(|&i| f.owns(q, i, corners, reach)).map(|i| (-TopFillet::plan_offsets(q, i, corners).1, None))
+        };
+        let Some((a, rho)) = sample else { continue };
+        if a <= 4.0 * tol || d <= 4.0 * tol || a > reach || d > reach {
+            continue;
+        }
+        if best.is_none_or(|(m, ..)| a.min(d) > m) {
+            best = Some((a.min(d), a, d, rho));
+        }
+    }
+    let Some((_, a, d, rho)) = best else { return v };
+    if (a + d - v).abs() <= tol {
+        return v; // on the 45° chamfer plane through the inset
+    }
+    let r = match rho {
+        Some(rho) => (rho * rho + d * d) / (2.0 * d),
+        None => a + d + (2.0 * a * d).sqrt(),
+    };
+    // Only the shortfall the leaked top facets explain; anything else is no round, and the
+    // classification refuses it against the inset.
+    if r >= v - tol && r <= v + leak(r) { r } else { v }
 }
 
 /// The holes, slots, cut-outs and pockets a plate has, from the two faces' boundary loops.
@@ -1337,6 +1390,10 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         let mut top_fillet = face_loops.top_fillet;
         if top_fillet.is_some() {
             rotate_to_box_order(&mut corners, &mut radii);
+            // The radius from the curved surface, as in the recogniser.
+            if let Some(t) = top_fillet.as_mut() {
+                t.v = round_radius(t, &faces.between, &corners, &radii, size[2], tol);
+            }
             // The deviation pipeline never runs the recogniser's kind classification, so tell
             // round from chamfer here too, or chamfers would be measured against the cylinder.
             if let Some(f) = &top_fillet {
@@ -1718,15 +1775,8 @@ pub(super) fn check_walls(
             })
     };
     // A cap between the faces on a carried top edge is the round's near-tangent facets (or the
-    // chamfer's plane): its corners lie on the surface within the chord's sagitta.
-    let cap_on_top_fillet = |cap: &[Vec3; 3]| {
-        let l = [length(sub(cap[0], cap[1])), length(sub(cap[1], cap[2])), length(sub(cap[2], cap[0]))].into_iter().fold(0.0, f64::max);
-        let sag = top_fillet.map_or(0.0, |f| {
-            let half = l / 2.0;
-            if half < f.v { f.v - (f.v * f.v - half * half).sqrt() } else { f.v }
-        });
-        cap.iter().all(|p| on_top_fillet(*p, CHORD_FACET_SPAN * sag))
-    };
+    // chamfer's plane): its corners lie on the surface.
+    let cap_on_top_fillet = |cap: &[Vec3; 3]| cap.iter().all(|p| on_top_fillet(*p, 0.0));
     if !faces.caps.iter().all(|cap| {
         cutouts.stepped.iter().any(|s| s.holds_cap(cap, tol))
             || cutouts.blinds.iter().any(|b| b.holds_cap(cap, tol))
@@ -1820,12 +1870,8 @@ pub(super) fn check_walls(
             continue;
         }
         // A top-edge round's or chamfer's facet leans by design; its corners lie on the strip's
-        // surface within the chord's sagitta.
-        if top_fillet.is_some_and(|f| {
-            let l = [length(sub(t[0], t[1])), length(sub(t[1], t[2])), length(sub(t[2], t[0]))].into_iter().fold(0.0, f64::max);
-            let sag = if f.v > 0.0 { CHORD_FACET_SPAN * l * l / (8.0 * f.v) } else { 0.0 };
-            t.iter().all(|p| f.holds(sub(*p, min), corners, radii, top_rel, tol, CHORD_FACET_SPAN * sag))
-        }) {
+        // surface (no sagitta slack: that is for the points between them).
+        if top_fillet.is_some_and(|f| t.iter().all(|p| f.holds(sub(*p, min), corners, radii, top_rel, tol, 0.0))) {
             continue;
         }
         if t.iter().all(|p| in_step(sub(*p, min))) {

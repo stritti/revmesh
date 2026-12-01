@@ -1049,3 +1049,92 @@ fn top_fillet_kind_restricts_the_blend_to_the_corner_quadrant() {
         "a strip facet short of the corner quadrant"
     );
 }
+
+/// A bevel that is no 45° chamfer (1 mm in, 0.5 mm down) along one top edge, meshed as two long
+/// triangles: the round's vertex check must not take the facet's 80 mm length as sagitta slack
+/// and call it a 1 mm round (review finding).
+#[test]
+fn a_non_45_degree_bevel_is_no_top_round() {
+    // The profile across the plate (Y, Z), extruded 80 mm along X: a prism along Z, its axes
+    // turned (x, y, z) -> (z, x, y).
+    let profile = [[0.0, 0.0], [50.0, 0.0], [50.0, 5.0], [1.0, 5.0], [0.0, 4.5]];
+    let along_z = synth::prism(&profile, &[], 80.0, [0.0; 3]);
+    let mesh = Mesh::new(along_z.triangles.iter().map(|t| t.map(|p| [p[2], p[0], p[1]])).collect());
+    if let Recognition::Plate { plate, .. } = recognize(&mesh) {
+        assert!(plate.top_edge_fillet.is_none(), "a 1 x 0.5 mm bevel recognised as {:?}", plate.top_edge_fillet);
+    }
+}
+
+/// A plate with 2 mm rounds on all four top edges, its vertical corners sharp (`rc` 0) or
+/// rounded with `rc`, its band sampled every `deg` degrees around the round: the rings nearest
+/// the top lie within the tolerance of the top face and are sorted into it.
+fn angle_sampled_round_plate(deg: f64, rc: f64) -> Mesh {
+    let (x, y, h, v) = (80.0, 50.0, 5.0, 2.0);
+    // The outline eroded by `g`: a rectangle whose corners are arcs of radius `rc - g` about the
+    // corner fillets' centres (12 points per arc), or sharp.
+    let ring = |g: f64| -> Vec<P2> {
+        let centres = [[rc, rc], [x - rc, rc], [x - rc, y - rc], [rc, y - rc]];
+        let mut out = Vec::new();
+        for (c, centre) in centres.iter().enumerate() {
+            if rc > 0.0 {
+                let r = (rc - g).max(0.0);
+                for k in 0..=12 {
+                    let a = (c as f64 - 2.0) * PI / 2.0 + PI / 2.0 * f64::from(k) / 12.0;
+                    out.push([centre[0] + r * a.cos(), centre[1] + r * a.sin()]);
+                }
+            } else {
+                let s = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]][c];
+                out.push([centre[0] + s[0] * g, centre[1] + s[1] * g]);
+            }
+        }
+        out
+    };
+    let bottom = ring(0.0);
+    let n_pts = bottom.len();
+    let mut triangles: Vec<[[f64; 3]; 3]> =
+        synth::triangulate(&bottom, &[]).into_iter().map(|[a, b, c]| [[a[0], a[1], 0.0], [c[0], c[1], 0.0], [b[0], b[1], 0.0]]).collect();
+    let ring_quads = |tris: &mut Vec<[[f64; 3]; 3]>, a: &[P2], za: f64, b: &[P2], zb: f64| {
+        for i in 0..n_pts {
+            let (p, q, r, s) = (a[i], a[(i + 1) % n_pts], b[i], b[(i + 1) % n_pts]);
+            tris.push([[p[0], p[1], za], [q[0], q[1], za], [r[0], r[1], zb]]);
+            tris.push([[q[0], q[1], za], [s[0], s[1], zb], [r[0], r[1], zb]]);
+        }
+    };
+    ring_quads(&mut triangles, &bottom, 0.0, &bottom, h - v);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a whole number of degrees
+    let n = (90.0 / deg).round() as usize;
+    let (mut prev, mut prev_z) = (bottom, h - v);
+    for k in 1..=n {
+        let a = (k as f64 * deg).to_radians();
+        let (g, z) = (v - v * a.cos(), h - v + v * a.sin());
+        let next = ring(g);
+        ring_quads(&mut triangles, &prev, prev_z, &next, z);
+        (prev, prev_z) = (next, z);
+    }
+    // The top face, fanned from its centre over the last ring (a collapsed arc's coincident
+    // points give no facet).
+    let mid = [x / 2.0, y / 2.0];
+    for i in 0..n_pts {
+        let (a, b) = (prev[i], prev[(i + 1) % n_pts]);
+        if (a[0] - b[0]).abs() > 1e-9 || (a[1] - b[1]).abs() > 1e-9 {
+            triangles.push([[mid[0], mid[1], h], [a[0], a[1], h], [b[0], b[1], h]]);
+        }
+    }
+    Mesh::new(triangles)
+}
+
+/// Finely sampled rounds (1° steps): the near-tangent ring 0.0003 mm below the top joins the top
+/// face, so the top outline's inset is 1.965 mm, not the 2 mm radius; the radius must come from
+/// the curved surface, or finer export resolution would refuse the plate (review finding).
+#[test]
+fn recognises_finely_sampled_top_rounds_with_near_tangent_top_facets() {
+    for (deg, rc) in [(1.0, 0.0), (5.0, 0.0), (15.0, 0.0), (1.0, 2.0), (15.0, 2.0)] {
+        let mesh = angle_sampled_round_plate(deg, rc);
+        let Recognition::Plate { plate, .. } = recognize(&mesh) else { panic!("{deg}° rc {rc}: {}", reason(&mesh)) };
+        assert_eq!(
+            plate.top_edge_fillet,
+            Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false }),
+            "{deg}° rc {rc}"
+        );
+    }
+}
