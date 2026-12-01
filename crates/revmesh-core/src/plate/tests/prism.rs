@@ -1186,3 +1186,20 @@ fn a_chamfer_with_rounded_corners_is_refused_as_unsupported() {
     let why = reason(&synth::plate(&s, 32, [0.0; 3]));
     assert!(why.contains("top edges"), "{why}");
 }
+
+/// The radius fit takes a corner-blend sample only inside the corner's quadrant: a straight
+/// cylinder vertex just beyond the tangent line (`x = 2.2` at a corner rounded with 2 mm) is the
+/// strip's, and fitted to the sphere it would give 2.034 mm (review finding).
+#[test]
+fn the_round_radius_takes_blend_samples_only_in_the_corner_quadrant() {
+    use super::super::prism::{TopFillet, round_radius};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 2.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let (a, z) = (2.0 - 2.0 * s, 3.0 + 2.0 * s);
+    // The strip's only sampled vertex at 45° lies near the corner, just beyond its tangent line.
+    let between = [[2.2, a, z]];
+    let r = round_radius(&f, &between, &corners, &[2.0; 4], 5.0, tol);
+    assert!((r - 2.0).abs() < 1e-9, "{r}");
+}

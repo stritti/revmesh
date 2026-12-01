@@ -756,11 +756,14 @@ pub(super) fn round_radius(f: &TopFillet, between: &[Vec3], corners: &[P2], corn
         if (0..4).any(|j| !f.edges[j] && segment_distance(q, corners[j], corners[(j + 1) % 4]) <= tol) {
             continue;
         }
-        let sample = if let Some(c) = (0..4).find(|&c| f.in_blend(q, c, corners, corner_rs, reach)) {
+        // Which surface the vertex is on: the corner blend only inside its quadrant, else the
+        // owning edge's strip, both within `tol` (as the classification decides it); `reach`
+        // only bounds the samples below.
+        let sample = if let Some(c) = (0..4).find(|&c| f.in_blend(q, c, corners, corner_rs, tol)) {
             let rho = f.blend_centre(c, corners, corner_rs, tol).map_or(0.0, |centre| distance(q, centre));
             Some((corner_rs[c] - rho, Some(rho)))
         } else {
-            (0..4).find(|&i| f.owns(q, i, corners, reach)).map(|i| (-TopFillet::plan_offsets(q, i, corners).1, None))
+            (0..4).find(|&i| f.owns(q, i, corners, tol)).map(|i| (-TopFillet::plan_offsets(q, i, corners).1, None))
         };
         let Some((a, rho)) = sample else { continue };
         if a <= 4.0 * tol || d <= 4.0 * tol || a > reach || d > reach {
