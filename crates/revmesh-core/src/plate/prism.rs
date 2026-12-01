@@ -165,6 +165,12 @@ pub(super) fn top_fillet_kind(
             if !plan.iter().all(|&q| f.in_strip(q, i, corners, tol)) {
                 continue; // not this edge's strip
             }
+            // Near a sharp corner the neighbouring carried edge's footprint overlaps this one: a
+            // facet beyond the mitre is that edge's surface, not this one's.
+            let centroid = [(plan[0][0] + plan[1][0] + plan[2][0]) / 3.0, (plan[0][1] + plan[1][1] + plan[2][1]) / 3.0];
+            if !f.owns(centroid, i, corners, tol) {
+                continue;
+            }
             // A facet of an uncarried edge's vertical end wall (its plan on that wall's line)
             // can lie inside this strip's footprint near the corner; it is no treatment surface.
             if (0..4).any(|j| !f.edges[j] && plan.iter().all(|&q| segment_distance(q, corners[j], corners[(j + 1) % 4]) <= tol)) {
@@ -210,6 +216,10 @@ pub(super) fn top_fillet_kind(
         let Some(&rc) = corner_rs.get(c) else { continue };
         let centre3 = [centre[0], centre[1], top_z - min[2] - f.v];
         for t in &mesh.triangles {
+            let info = facet_info(t, min[2], top_z, tol);
+            if info.on_top + info.on_bottom == 3 || info.sliver {
+                continue; // the flat top face inside the blend disk is no blend surface
+            }
             if t.iter().any(|p| p[2] < top_z - f.v - tol) {
                 continue; // the vertical corner wall below the blend
             }
@@ -431,6 +441,24 @@ impl TopFillet {
         let (_, _, _, len) = Self::edge_frame(i, corners);
         let (t, o) = Self::plan_offsets(q, i, corners);
         t >= -pad && t <= len + pad && o >= -self.v - pad && o <= pad
+    }
+
+    /// Whether carried edge `i` owns the plan point `q`: `q` lies in its strip footprint and in no
+    /// other carried edge's footprint closer to that edge's line. At a sharp corner two carried
+    /// edges' footprints overlap; their surfaces meet on the corner's mitre, and the solid is the
+    /// intersection, so the surface there is the one whose edge line is nearer (the larger
+    /// outward offset `o`).
+    fn owns(&self, q: [f64; 2], i: usize, corners: &[P2], pad: f64) -> bool {
+        if !self.edges[i] || !self.in_strip(q, i, corners, pad) {
+            return false;
+        }
+        let (_, oi) = Self::plan_offsets(q, i, corners);
+        (0..4).all(|j| {
+            j == i || !self.edges[j] || !self.in_strip(q, j, corners, pad) || {
+                let (_, oj) = Self::plan_offsets(q, j, corners);
+                oi >= oj - pad
+            }
+        })
     }
 
     /// Whether the 3D point `p` (relative to the mesh's lowest corner) lies on a carried edge's
@@ -1336,7 +1364,7 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
             });
             blend.or_else(|| {
                 (0..4).find_map(|i| {
-                    if !f.edges[i] || !f.in_strip(plan, i, &corners, tol) || p[2] < top_rel - f.v - tol || p[2] > top_rel + tol {
+                    if !f.owns(plan, i, &corners, tol) || p[2] < top_rel - f.v - tol || p[2] > top_rel + tol {
                         return None;
                     }
                     let (_, o) = TopFillet::plan_offsets(plan, i, &corners);

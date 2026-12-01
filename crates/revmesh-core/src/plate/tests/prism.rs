@@ -976,6 +976,54 @@ fn top_fillet_fit_requires_the_eroded_rectangle() {
     // A notch on the top side: the boxes inset by 2 on that side, but the outline is no eroded
     // rectangle.
     let notched = vec![[0.0, 2.0], [30.0, 2.0], [30.0, 8.0], [50.0, 8.0], [50.0, 2.0], [80.0, 2.0], [80.0, 50.0], [0.0, 50.0]];
-    let why = top_fillet_fit(&notched, &bottom, tol).unwrap_err();
+    let why = top_fillet_fit(&notched, &bottom, tol).expect_err("a notch is no eroded rectangle");
     assert!(why.to_string().contains("top edges"), "{why}");
+}
+
+/// At a sharp corner with all four top edges rounded, the neighbouring strips' footprints
+/// overlap: a refined facet of the right edge's cylinder near the corner lies in the bottom
+/// edge's footprint too, but beyond the mitre, so it belongs to the right edge and must not be
+/// measured against the bottom edge's cylinder (review finding).
+#[test]
+fn top_fillet_kind_assigns_corner_facets_to_their_own_edge() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 1.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    // Strip facets on the bottom (y axis 1, z 4) and right (x axis 79, z 4) cylinders.
+    let bottom = [[10.0, 0.0, 4.0], [20.0, 0.0, 4.0], [15.0, 1.0, 5.0]];
+    let bottom2 = [[30.0, 0.0, 4.0], [40.0, 0.0, 4.0], [35.0, 0.293, 4.707]];
+    // A small facet on the right edge's cylinder close to the corner (80, 0): inside the bottom
+    // edge's footprint, its corners 0.18 mm off the bottom cylinder.
+    let x = |z: f64| 79.0 + (1.0 - (z - 4.0) * (z - 4.0)).sqrt();
+    let right = [[x(4.05), 0.2, 4.05], [x(4.05), 0.3, 4.05], [x(4.15), 0.2, 4.15]];
+    let mesh = Mesh::new(vec![bottom, bottom2, right]);
+    assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[], &f, tol), Ok(false), "the right edge's facet is no bottom-strip facet");
+}
+
+/// With the vertical corners rounded like the top edges, the corner blend's disk also covers part
+/// of the flat top face: a refined top-face facet there is no blend facet (review finding).
+#[test]
+fn top_fillet_kind_skips_top_face_facets_in_the_blend_disk() {
+    use super::super::prism::{TopFillet, top_fillet_kind};
+    let corners = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
+    let f = TopFillet { v: 2.0, edges: [true; 4], chamfer: false };
+    let tol = crate::plate::tolerance(80.0);
+    let bottom = [[10.0, 0.0, 3.0], [20.0, 0.0, 3.0], [15.0, 2.0, 5.0]];
+    let bottom2 = [[30.0, 0.0, 3.0], [40.0, 0.0, 3.0], [35.0, 0.586, 4.414]];
+    // The bottom face, so the facet below sits on the top face of a closed height range.
+    let floor = [[0.0, 0.0, 0.0], [80.0, 50.0, 0.0], [80.0, 0.0, 0.0]];
+    let top_face = [[2.5, 2.5, 5.0], [2.6, 2.5, 5.0], [2.5, 2.6, 5.0]];
+    let mesh = Mesh::new(vec![bottom, bottom2, floor, top_face]);
+    assert_eq!(top_fillet_kind(&mesh, [0.0; 3], 5.0, &corners, &[2.0; 4], &f, tol), Ok(false), "the top face is no blend surface");
+}
+
+/// A whole plate whose corner strips are refined: every all-four round still recognised.
+#[test]
+fn recognises_finely_tessellated_top_rounds() {
+    for (r, corner, seg) in [(1.0, None, 96), (2.0, Some(2.0), 96), (1.0, None, 128)] {
+        let mut expected = spec(&[], corner);
+        expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r, edges: [true; 4], chamfer: false });
+        assert_eq!(found(&synth::plate(&expected, seg, [0.0; 3])).0, expected, "r={r} corner={corner:?} seg={seg}");
+    }
 }
