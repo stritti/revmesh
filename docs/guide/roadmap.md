@@ -31,9 +31,10 @@ kinds and larger files.
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
    right through a boss, countersinks through the whole plate, bosses on the bottom face, 45°
    chamfers on the mouths of a combined part's holes (the most common gap in the Prusa parts,
-   item 3), holes right through a stack and circular arc sides in combined parts' outlines are
-   done (**unreleased**); chamfers on mouths inside the part and rounds or chamfers on only some
-   of a box's edges remain — likely more common in printed parts than splines; re-ordered once 8.3
+   item 3), holes right through a stack, circular arc sides in combined parts' outlines and 45°
+   tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`) are done
+   (**unreleased**); a round hole from a pocket's floor (the Prusa idler's nut trap) and rounds
+   or chamfers on only some of a box's edges remain — likely more common in printed parts than splines; re-ordered once 8.3
    has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
@@ -309,7 +310,9 @@ kinds and larger files.
       `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; circular arc sides in a
       combined part's outlines (without openings) are `outline_<a>_arc_<i>_d` — the curved
       walls set aside as bores are and checked against the outline's arc sides,
-      `combined/curves.rs`; rounds or chamfers on only some of a box's edges, holes in stacks and combined parts remain, see
+      `combined/curves.rs`; a 45° taper under a blind hole's floor is `hole_<n>_chamfer_in` —
+      `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; rounds or chamfers on only
+      some of a box's edges, holes in stacks and combined parts remain, see
       [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
       parts: rounds or chamfers on only some edges, rounded top edges, holes in stacks and
       combined parts

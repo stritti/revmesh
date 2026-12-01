@@ -68,6 +68,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
     let (mut bores, mut facets, _) = holes::find_bores(&all, tol);
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
+    let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
     let walls = curves::find_curved_walls(&mut facets, size, tol);
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
         return Err(TILTED);
@@ -148,9 +149,9 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         return Err(INSIDE);
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
-    // The chamfers on the bores' mouths are no outline's: taken out as true cones.
-    let chamfered: f64 = bores.iter().zip(&chamfers).flat_map(|(b, c)| c.map(|c| crate::recognize::chamfer_volume(b.r, c))).sum();
-    let (found, measured) = (spec.volume() - chamfered, mesh.volume());
+    // The chamfers on the bores' mouths and the tapers under their floors are no outline's: taken
+    // out as true cones.
+    let (found, measured) = (spec.volume() - cones_volume(&bores, &chamfers, &tapers), mesh.volume());
     // Within a skin of the tolerance over the surface, and, for a thin part whose skin is much of
     // it, within the 1% every recognised part's volume keeps.
     // (A curved wall's chords lie inside its arc by their sagitta, not the tolerance: only the 1%.)
@@ -159,7 +160,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     }
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
-    let spec = with_holes(spec, &bores, &chamfers, tol)?;
+    let spec = with_holes(spec, &bores, &chamfers, &tapers, tol)?;
     let spec = with_arcs(spec, &walls, tol)?;
     let rounded = spec.volume();
     if !crate::check::volume_matches(rounded, measured) {
@@ -286,6 +287,12 @@ fn rounded_to_arcs(corners: &[P2], radii: &[f64], arcs: &[Option<ArcSide>], tol:
     Some((keep.iter().map(|&k| out[k]).collect(), keep.iter().map(|&k| out_arcs[k]).collect()))
 }
 
+/// The volume the bores' mouth chamfers and floor tapers take from the part.
+fn cones_volume(bores: &[holes::Bore], chamfers: &[[f64; 2]], tapers: &[f64]) -> f64 {
+    let chamfered: f64 = bores.iter().zip(chamfers).flat_map(|(b, c)| c.map(|c| crate::recognize::chamfer_volume(b.r, c))).sum();
+    chamfered + bores.iter().zip(tapers).map(|(b, &c)| crate::recognize::taper_volume(b.r, c)).sum::<f64>()
+}
+
 /// The facets of the chamfers on bore mouths in the faces along `axis` that face along it, in its
 /// profile coordinates: each fills the ring between its face's wider opening and the bore's
 /// circle, so the silhouette shows the bore's circle there.
@@ -354,10 +361,16 @@ fn keep_covered_mouths(axis: Axis, bores: &[holes::Bore], size: [f64; 3], tol: f
 
 /// The spec with each bore's round opening or round cut made a hole: a true circle, through the
 /// part or from the face it opens on.
-fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], chamfers: &[[f64; 2]], tol: f64) -> Result<CombinedSpec, Reason> {
+fn with_holes(
+    mut spec: CombinedSpec,
+    bores: &[holes::Bore],
+    chamfers: &[[f64; 2]],
+    tapers: &[f64],
+    tol: f64,
+) -> Result<CombinedSpec, Reason> {
     let size = spec.size;
-    for (bore, chamfer) in bores.iter().zip(chamfers) {
-        let chamfer = chamfer.map(snap_mm);
+    for ((bore, chamfer), &taper) in bores.iter().zip(chamfers).zip(tapers) {
+        let (chamfer, taper) = (chamfer.map(snap_mm), snap_mm(taper));
         let a = bore.axis.index();
         let (centre, d) = (bore.centre.map(snap_mm), snap_mm(2.0 * bore.r));
         let opening = spec.extrusions.iter_mut().filter(|e| e.axis == bore.axis).find_map(|e| {
@@ -365,7 +378,7 @@ fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], chamfers: &[[f64; 2
             Some(e.cutouts.remove(k))
         });
         let hole = if opening.is_some() {
-            CombinedHole { axis: bore.axis, centre, d, from: 0.0, to: size[a], chamfer }
+            CombinedHole { axis: bore.axis, centre, d, from: 0.0, to: size[a], chamfer, taper }
         } else {
             let k = spec
                 .cuts
@@ -373,7 +386,7 @@ fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], chamfers: &[[f64; 2
                 .position(|c| c.axis == bore.axis && bore.matches(&c.outline, 2.0 * tol) && (c.from <= tol || c.to >= size[a] - tol))
                 .ok_or(Reason::new("reason.combined.hole"))?;
             let cut = spec.cuts.remove(k);
-            CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer }
+            CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
         };
         spec.holes.push(hole);
     }

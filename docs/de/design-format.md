@@ -114,6 +114,15 @@ SolidCraft gebaut aus `crates/revmesh-core/tests/data/combined-chamfers-source.j
 Fasen von 0,5, 0,8 und 1 mm an den drei Bohrungen von `combined-holes.stl`; sie baut auf
 35.255.393 mm³ neu, wie SolidCraft die Quelle vermisst.
 
+Eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung (mesh2cads `chamfer_in`) ist ein
+`cone` nach dem Zylinder der Bohrung, von ihrem Kreis, wo die Wand endet, `hole_<n>_depth` von
+der Fläche, auf der sie öffnet, hinein bis `top_radius: "hole_<n>_d / 2 - hole_<n>_chamfer_in"`,
+`height: "hole_<n>_chamfer_in"`, `operation: "cut"`. `plugin/revmesh/tests/combined-tapers.stl`
+ist das Teil von `combined-chamfers.stl` mit einer 1-mm-Verjüngung unter der Sacklochbohrung
+entlang Y, gebaut aus `crates/revmesh-core/tests/data/combined-tapers-source.json`; es baut auf
+35.248,063 mm³ neu, wie SolidCraft die Quelle vermisst, und mit `hole_2_chamfer_in = 1.5` auf
+35.247,146 mm³, wie die Quelle mit derselben Änderung.
+
 Eine Kontur ohne Öffnungen kann Kreisbogenseiten haben (das runde Ende eines Langlochs, eine
 Wölbung, eine verrundete Ecke als Bogen zwischen ihren Tangentenpunkten): jede ist eine
 `arc`-Kurve um einen freien Mittelpunkt mit einer `Diameter`-Bemaßung, gesteuert von
