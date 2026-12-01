@@ -140,7 +140,9 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
         return Err(Reason::new("reason.stack.stray_face"));
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
-    let (found, measured) = (spec.volume(), mesh.volume());
+    // The gate compares the mesh's own (polygon) volume, so a coarsely tessellated hole cannot
+    // fail it through the difference between its polygon and its fitted circle (roadmap 8.4).
+    let (found, measured) = (spec.volume_meshed(), mesh.volume());
     if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
         return Err(Reason::new("reason.stack.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
     }

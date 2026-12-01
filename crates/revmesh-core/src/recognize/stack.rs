@@ -93,17 +93,26 @@ impl Band {
         rings
     }
 
-    /// The section's area: the outline less the cut-outs' polygons and the holes' circles.
+    /// The section's area as meshed: the outline less the openings' polygons.
     fn area(&self) -> f64 {
-        let ring_area =
-            |r: &[[f64; 2]]| (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>() / 2.0;
-        let mut a: f64 = self.rings().iter().map(|r| ring_area(r)).sum();
-        // `rings` carries a hole's meshed ring; the hole is the circle it fits.
+        self.rings().iter().map(|r| ring_area(r)).sum()
+    }
+
+    /// The section's area as the design rebuilds it: each hole is the circle it fits, not its
+    /// meshed polygon (`rings` already subtracted the polygon, so put it back and take the
+    /// circle instead).
+    fn area_rebuilt(&self) -> f64 {
+        let mut a = self.area();
         for h in &self.holes {
             a += ring_area(&h.ring) - std::f64::consts::PI * h.r * h.r;
         }
         a
     }
+}
+
+/// The signed area of a ring of corners (counter-clockwise positive).
+fn ring_area(r: &[[f64; 2]]) -> f64 {
+    (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>() / 2.0
 }
 
 /// A union of bands stacked along one axis, the lowest from 0, each the next's foot.
@@ -122,6 +131,13 @@ impl StackSpec {
     /// The volume of the part, in mm³: what SolidCraft measures once it has rebuilt the design.
     #[must_use]
     pub fn volume(&self) -> f64 {
+        self.bands.iter().map(|b| b.area_rebuilt() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum()
+    }
+
+    /// The volume as meshed — each opening its polygon, not its fitted circle — which the
+    /// recognition's volume gate compares the mesh's own volume against, so a coarsely
+    /// tessellated hole cannot fail the gate (roadmap 8.4).
+    pub(crate) fn volume_meshed(&self) -> f64 {
         self.bands.iter().map(|b| b.area() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum()
     }
 
@@ -272,8 +288,10 @@ impl StackSpec {
 }
 
 /// The holes right through the stack (roadmap 8.4) as `Hole<n>` features, drilled from the +axis
-/// face right through it — `top` the expression of the stack's top along the axis — their
-/// positions anchored on the base (roadmap 8.1): `hole_<n>_<l>`, `hole_<n>_d`.
+/// face right through it — `top` the expression of the stack's top along the axis, `along` its
+/// extent along the axis in the recognition frame — their positions anchored on the base
+/// (roadmap 8.1): `hole_<n>_<l>`, `hole_<n>_d`. The pick point is `axis.world(at, …, along)`:
+/// `world` adds `at` itself, so the frame-relative `along` must not carry it again.
 fn stack_hole_features(b: &mut DesignBuilder, axis: Axis, at: Vec3, base: Base, top: &str, along: f64, holes: &[HoleSpec]) {
     let mut down = [0.0; 3];
     down[axis.index()] = -1.0;
@@ -286,7 +304,7 @@ fn stack_hole_features(b: &mut DesignBuilder, axis: Axis, at: Vec3, base: Base, 
             format!("Hole{}", k + 1),
             vec![],
             FeatureKind::Hole {
-                position: axis.world(at, h.x, h.y, at[axis.index()] + along),
+                position: axis.world(at, h.x, h.y, along),
                 at: world_exprs(&p, axis, top),
                 direction: down,
                 diameter: format!("{p}_d"),

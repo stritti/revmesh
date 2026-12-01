@@ -629,13 +629,14 @@ fn stack_with_hole(hole: (f64, f64, f64), through: bool, segments: usize) -> Mes
 #[test]
 fn recognises_a_hole_through_a_stack() {
     let mesh = stack_with_hole((20.0, 14.0, 5.0), true, 32);
-    let Recognition::Stack { spec, axis, .. } = recognize(&mesh) else { panic!("not a stack: {:?}", recognize(&mesh)) };
-    assert_eq!(axis, Axis::Z);
+    let found = recognize(&mesh);
+    let Recognition::Stack { spec, axis, .. } = &found else { panic!("not a stack: {found:?}") };
+    assert_eq!(axis, &Axis::Z);
     assert_eq!(spec.holes, vec![crate::recognize::HoleSpec { x: 20.0, y: 14.0, d: 5.0, head: None, blind: None }]);
     assert!(spec.bands.iter().all(|b| b.cutouts.is_empty() && b.holes.len() == 1), "{spec:?}");
     assert!((spec.volume() - mesh.volume()).abs() / mesh.volume() < 0.01, "{} vs {}", spec.volume(), mesh.volume());
-    assert!(spec.describe(axis).contains("1 hole"), "{}", spec.describe(axis));
-    let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], axis).to_json()).expect("json");
+    assert!(spec.describe(*axis).contains("1 hole"), "{}", spec.describe(*axis));
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], *axis).to_json()).expect("json");
     let params = json["params"].as_array().expect("params");
     let value = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
     assert_eq!(value("hole_1_d"), Some("5 mm"));
@@ -647,6 +648,25 @@ fn recognises_a_hole_through_a_stack() {
     assert_eq!(hole["depth"], serde_json::Value::Null);
     assert_eq!(hole["at"], serde_json::json!(["hole_1_x", "hole_1_y", "extrude_z1_0 + extrude_z1_len + extrude_z2_len + extrude_z3_len"]));
     assert_eq!(hole["position"], serde_json::json!([20.0, 14.0, 28.0]));
+    // A stack away from the origin: the pick point is the top in world coordinates, `at` added
+    // once (`Axis::world` adds it, so the frame-relative extent must not carry it again).
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [10.0, 20.0, 5.0], *axis).to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("Hole1");
+    assert_eq!(hole["position"], serde_json::json!([30.0, 34.0, 33.0]));
+    // The hole's bore walls are in the deviation report, labelled `band <k> hole 1`.
+    let devs = crate::recognize::deviations(&mesh, &found);
+    let labels: Vec<&str> = devs.iter().map(|(l, _)| l.as_str()).collect();
+    assert!(labels.contains(&"band 1 hole 1") && labels.contains(&"band 3 hole 1"), "{labels:?}");
+}
+
+/// A coarsely tessellated hole (8 corners) is still a hole through the stack: the volume gate
+/// compares the meshed polygon volume, so the tessellation difference cannot fail it.
+#[test]
+fn a_coarsely_tessellated_hole_through_a_stack_is_recognised() {
+    let mesh = stack_with_hole((20.0, 14.0, 5.0), true, 8);
+    let Recognition::Stack { spec, .. } = recognize(&mesh) else { panic!("not a stack: {:?}", recognize(&mesh)) };
+    assert_eq!(spec.holes.len(), 1, "{spec:?}");
+    assert!((spec.holes[0].d - 5.0).abs() < 0.01, "{spec:?}");
 }
 
 /// A round opening in only the top band is no hole through the stack: it stays a polygonal

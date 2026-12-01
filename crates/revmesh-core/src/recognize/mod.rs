@@ -132,13 +132,23 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
                     .collect();
                 // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
                 let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();
+                // The band's round holes (roadmap 8.4), labelled with their design-wide
+                // `hole_<n>` number, so a hole's bore walls are measured against its circle.
+                let circles: Vec<(usize, [f64; 2], f64)> = band
+                    .holes
+                    .iter()
+                    .filter_map(|g| {
+                        let key = (crate::mesh::snap_mm(g.centre[0]), crate::mesh::snap_mm(g.centre[1]), crate::mesh::snap_mm(2.0 * g.r));
+                        spec.holes.iter().position(|h| (h.x, h.y, h.d) == key).map(|i| (i, g.centre, g.r))
+                    })
+                    .collect();
                 let prefix = format!("band {}", k + 1);
                 out.extend(crate::plate::walls_deviations(
                     &in_frame,
                     &band.outline,
                     &cutouts,
                     &[],
-                    &[],
+                    &circles,
                     cutout_base,
                     (band.from, band.to),
                     &prefix,
