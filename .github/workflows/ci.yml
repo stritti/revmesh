@@ -75,8 +75,37 @@ jobs:
         run: |
           echo "### Typical printed parts (research/printables-corpus.md)" >> "$GITHUB_STEP_SUMMARY"
           cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/printables | tee -a "$GITHUB_STEP_SUMMARY"
+      # Measured once at this commit: the PR's comment compares it with the base branch's
+      # corpus/results.json (which CI keeps true for main), then the committed file is checked.
+      - name: measure every part
+        run: python3 scripts/corpus.py results --out corpus-results.json
+      # The pull request's corpus comment, posted by the `pr-comments` workflow like the
+      # coverage comment (this job has only a read token).
+      - name: corpus comment body (this PR against its base branch)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p corpus-comment
+          git fetch -q --depth 1 origin "$BASE_SHA"
+          git show "$BASE_SHA:corpus/results.json" > base-results.json 2>/dev/null || echo '{}' > base-results.json
+          python3 scripts/corpus.py comment base-results.json corpus-results.json "$HEAD_SHA" | tee corpus-comment/body.md >> "$GITHUB_STEP_SUMMARY"
+          echo "$PR_NUMBER" > corpus-comment/pr-number
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        with:
+          name: corpus-comment
+          path: corpus-comment/
+          retention-days: 3
       - name: corpus/results.json (the docs' compatibility page) is up to date
-        run: python3 scripts/corpus.py results --check
+        run: |
+          if ! cmp -s corpus/results.json corpus-results.json; then
+            diff -u corpus/results.json corpus-results.json || true
+            echo "::error::corpus/results.json is out of date: run python3 scripts/corpus.py results and commit it"
+            exit 1
+          fi
 
   msrv:
     name: MSRV
@@ -201,7 +230,7 @@ jobs:
           path: lcov.info
       # The pull request's coverage comment: this job has only a read token (and a fork's PR no
       # secrets at all), so it leaves the Markdown and the PR number as an artifact, and the
-      # `coverage-comment` workflow posts them with a write token once CI has finished. Also
+      # `pr-comments` workflow posts them with a write token once CI has finished. Also
       # written when the gate fails, so the comment shows why.
       - name: Coverage comment body
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

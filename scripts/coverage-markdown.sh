@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Turns cargo-llvm-cov's JSON summary into the Markdown body of the coverage comment that the
-# `coverage-comment` workflow posts on every pull request (CI job `coverage` writes it).
+# `pr-comments` workflow posts on every pull request (CI job `coverage` writes it).
 #
 #   cargo llvm-cov report --workspace --json --summary-only --output-path coverage.json
 #   scripts/coverage-markdown.sh coverage.json <commit-sha> > coverage.md
