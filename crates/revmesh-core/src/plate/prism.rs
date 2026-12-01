@@ -1292,6 +1292,11 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         let top_fillet_dev = |p: Vec3, chord: f64| -> Option<(String, f64)> {
             let f = top_fillet?;
             let plan = [p[0], p[1]];
+            // A sample of an uncarried edge's vertical end wall (plan on its line) is measured
+            // against the wall, not the treatment — even inside a carried edge's strip footprint.
+            if (0..4).any(|j| !f.edges[j] && segment_distance(plan, corners[j], corners[(j + 1) % 4]) <= tol) {
+                return None;
+            }
             // A corner blend's samples first: near a corner they also lie in the adjacent edges'
             // strip footprints, but on the sphere octant, not the cylinders.
             let blend = (0..4).find_map(|c| {

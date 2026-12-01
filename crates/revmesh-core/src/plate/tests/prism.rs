@@ -876,6 +876,9 @@ fn chamfer_top_edges_are_labelled_and_measured_as_chamfers() {
         assert!(label.contains("chamfer"), "{label}");
         assert!(*d < 0.05, "{label}: {d}");
     }
+    // No spurious errors anywhere, including the uncarried end walls near the corners (their
+    // samples must be measured against the wall, not the chamfer).
+    assert!(dev.iter().all(|(_, d)| *d < 0.05), "{dev:?}");
 }
 
 /// A plate with a top-edge round lying along X must not be converted to a profile (which would
