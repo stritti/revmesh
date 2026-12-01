@@ -24,12 +24,19 @@ weiteren Kurvenarten und größeren Dateien.
    Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
    und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
-   ein Teil teilweise erkannt, **unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
+   ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
+   Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
+   (GPL-2.0, nicht im Repo): heute eins von sechs erkannt, die anderen fünf abgelehnt wegen
+   45°-Fasen an Lochkanten (vier Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei), eines schrägen
+   Eckschnitts (eins) und einer segmentierten Extrusion mit geprägter Schrift (eins), kein Teil
+   an nur einer Lücke (**unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
    Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
-   Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen und Zapfen auf der Unterseite sind
-   erledigt (**unveröffentlicht**); Verrundungen oder Fasen an nur einigen Kanten einer Box,
+   Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
+   45°-Fasen an den Mündungen der Bohrungen kombinierter Teile (die häufigste Lücke der
+   Prusa-Teile, Punkt 3) sind erledigt (**unveröffentlicht**); gekrümmte Umrissseiten in
+   kombinierten Teilen, Fasen an Mündungen im Inneren des Teils, Verrundungen oder Fasen an nur einigen Kanten einer Box,
    Bohrungen in Stapeln — bei Druckteilen vermutlich
    häufiger als Splines; neu geordnet, sobald 8.3 Zahlen liefert.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber

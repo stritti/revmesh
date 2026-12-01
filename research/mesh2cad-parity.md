@@ -50,6 +50,11 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
   (deviation 10).
 - **Bottom-face bosses** (#42, `boss_N_side`): ported, also drafted, chamfered and with a foot
   round (mesh2cad: straight only) — `plate/mod.rs::recognize_bottom_bosses` (deviation 12).
+- **45° chamfers on a combined part's hole mouths** (`csg.py` `_attach_chamfer`,
+  `hole_N_chamfer`): ported for mouths on the box's faces, at either end
+  (`combined/holes.rs::find_chamfers`, a `Hole<n>Chamfer` cone cut); mesh2cad's taper under a
+  blind hole (`chamfer_in`) is not. On `combined-chamfers.stl` (SolidCraft's export) mesh2cad
+  refuses the part ("unfitted (faceted) regions"), so there is no value table to compare.
 - **Ring plane on noisy meshes** (#41): not needed — revmesh reads exact CAD exports only.
 
 ## Deliberate deviations
