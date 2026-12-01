@@ -21,12 +21,14 @@ kinds and larger files.
 3. **Measure the recognition rate on real files** (roadmap 8.3): the rate on the Printables
    corpus is tracked in CI (the `recognition rate` job runs
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
-   prints it per file and per refusal reason; today seven parts, five fully recognised and two
+   prints it per file and per refusal reason; today seven parts, six fully recognised and one
    partial, **unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
-4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded and holes
-   right through a boss are done (**unreleased**); rounds or chamfers on only some of a box's edges,
-   bosses on the bottom face, countersinks through the whole plate, holes in stacks — likely more common in printed parts
+4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
+   right through a boss and countersinks through the whole plate are done (**unreleased**);
+   rounds or chamfers on only some of a box's edges, bosses on the bottom face, holes in
+   stacks — likely more common in printed parts
+   than splines; re-ordered once 8.3 has numbers.
    than splines; re-ordered once 8.3 has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a
    mesh; an "align to axes" import option makes them editable at SolidCraft 0.53.
@@ -294,12 +296,13 @@ kinds and larger files.
       group — `outline_shape` in `plate/outline.rs`, `radius_groups` in `recognize/to_design.rs`;
       a plain hole right through a top boss (mesh2cad 0.33's `through_boss`) is a `Hole<n>`
       drilled from the boss's top, following the boss when it lies on its axis —
-      `plate/bosses.rs::plug_bores`, `BossSpec::bores`;
-      rounds or chamfers on only some of a box's edges, countersinks running through the whole
-      plate, holes in stacks and combined parts remain) the common gaps in printed parts:
-      rounds or chamfers on only some edges, rounded top edges, countersinks running through
-      the whole plate, holes in stacks and combined parts (see
-      [Not recognised yet](/guide/recognition#not-recognised-yet))
+      `plate/bosses.rs::plug_bores`, `BossSpec::bores`; and a countersink whose cone runs right
+      through the plate is a countersunk through hole — `stepped_hole` in `plate/prism.rs`
+      accepts the straight cone down to the far face; rounds or chamfers on only some of a box's
+      edges, bosses on the bottom face, holes in stacks and combined parts remain, see
+      [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
+      parts: rounds or chamfers on only some edges, rounded top edges, holes in stacks and
+      combined parts
    5. slanted parts (recognised since 6.1, kept a mesh): an import option that writes them
       aligned to the axes as a parametric part, or construction planes once the SolidCraft pin
       offers them

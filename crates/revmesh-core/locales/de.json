@@ -151,7 +151,7 @@
   "reason.face.several_outlines": "die Oberseite hat mehr als einen Umriss (mehrere getrennte Teile werden noch nicht erkannt)",
   "reason.face.touches": "die Oberseite berührt sich selbst an einer Ecke",
   "reason.hole.head_too_deep": "die Senkung einer Bohrung ist so tief wie die Platte (abgestufte Bohrungen werden noch nicht erkannt)",
-  "reason.hole.tapered": "eine Bohrung verengt sich auf ganzer Länge (konische Bohrungen werden noch nicht erkannt)",
+  "reason.hole.tapered": "eine Bohrung verengt sich auf ganzer Länge in einer Kurve, die kein gerader Kegel ist (solche konischen Bohrungen werden noch nicht erkannt; ein gerader Kegel durch die Platte ist eine Kegelsenkung)",
   "reason.mesh.coordinates_too_large": "die Koordinaten überschreiten den Bereich, den die Feature-Erkennung unterstützt",
   "reason.mesh.empty": "das Netz hat keine Dreiecke",
   "reason.mesh.flat": "das Netz ist flach",

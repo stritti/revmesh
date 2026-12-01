@@ -1175,6 +1175,44 @@ fn sharp_corners_get_no_fillet_group() {
     assert_eq!(fillets[2]["edge_names"], serde_json::json!(["F2:side:l4|F2:side:l5"]));
 }
 
+/// Roadmap 8.4: a countersink running right through the plate is a through hole of the bore's
+/// diameter with the countersink's kind — `hole_<n>_d`, `hole_<n>_csk_d`, `hole_<n>_csk_angle`.
+#[test]
+fn a_through_countersink_writes_a_countersink_hole() {
+    use super::spec::HoleHead;
+    let spec = PlateSpec {
+        x: 60.0,
+        y: 60.0,
+        z: 3.0,
+        holes: vec![HoleSpec {
+            x: 30.0,
+            y: 30.0,
+            d: 4.0,
+            head: Some(HoleHead::Countersink { d: 10.0, angle: 90.0, bottom: false }),
+            blind: None,
+        }],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        slots: vec![],
+        outline_fillet_rs: Vec::new(),
+        edge_fillet_r: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
+    let param = |name: &str| {
+        json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
+    };
+    assert_eq!(param("hole_1_d"), Some("4 mm"));
+    assert_eq!(param("hole_1_csk_d"), Some("10 mm"));
+    assert_eq!(param("hole_1_csk_angle"), Some("90 deg"));
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("Hole1");
+    assert_eq!(hole["type"], "hole");
+    assert_eq!(hole["hole"], serde_json::json!({"type": "countersink", "cs_diameter": "hole_1_csk_d", "cs_angle": "hole_1_csk_angle"}));
+    assert_eq!(hole["depth"], serde_json::Value::Null, "a through hole has no depth");
+}
+
 /// The design the spike opened in SolidCraft 0.53: a plate with a centred hole and rounded
 /// corners. The golden file was opened in SolidCraft and rebuilt without errors or warnings
 /// after changing `base_x` and `hole_1_d`.
@@ -2622,7 +2660,8 @@ fn cutout_spline_fit_points_anchor_on_the_base() {
 /// Roadmap 8.3: `classify` applies the import's own acceptance, so a part whose plugged recognition
 /// succeeds but whose plugged volume misses the 1% gate counts as `mesh`, not `partial` — here a
 /// 64-facet round prism (r 10, h 4) with a tapered through-opening (r 9 at the bottom, 9.5 at the
-/// top): plugged it recognises as a disk, but the faceting gap exceeds the gate once the opening is
+/// top, its middle ring 0.2 mm off the straight cone, so no countersink through — roadmap 8.4):
+/// plugged it recognises as a disk, but the faceting gap exceeds the gate once the opening is
 /// subtracted, so the import keeps the whole part as a mesh.
 #[test]
 fn classify_counts_partial_only_within_the_volume_gate() {
@@ -2636,7 +2675,7 @@ fn classify_counts_partial_only_within_the_volume_gate() {
             })
             .collect()
     };
-    let (ot, ob, ht, hb) = (ring(r, h), ring(r, 0.0), ring(r1, h), ring(r0, 0.0));
+    let (ot, ob, ht, hb, hm) = (ring(r, h), ring(r, 0.0), ring(r1, h), ring(r0, 0.0), ring(f64::midpoint(r0, r1) + 0.2, h / 2.0));
     let mut tris: Vec<crate::mesh::Triangle> = Vec::new();
     let quad =
         |tris: &mut Vec<crate::mesh::Triangle>, a: crate::mesh::Vec3, b: crate::mesh::Vec3, c: crate::mesh::Vec3, d: crate::mesh::Vec3| {
@@ -2646,7 +2685,8 @@ fn classify_counts_partial_only_within_the_volume_gate() {
     for i in 0..segments {
         let j = (i + 1) % segments;
         quad(&mut tris, ob[i], ob[j], ot[j], ot[i]); // outer wall, outward
-        quad(&mut tris, hb[j], hb[i], ht[i], ht[j]); // hole wall, toward the axis
+        quad(&mut tris, hb[j], hb[i], hm[i], hm[j]); // hole wall, lower half, toward the axis
+        quad(&mut tris, hm[j], hm[i], ht[i], ht[j]); // hole wall, upper half
         quad(&mut tris, ot[i], ot[j], ht[j], ht[i]); // top annulus, +Z
         quad(&mut tris, ob[j], ob[i], hb[i], hb[j]); // bottom annulus, -Z
     }

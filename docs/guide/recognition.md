@@ -9,7 +9,7 @@
 | An elliptical outline (one ellipse all the way round) | `Sketch1` (the ellipse on XY as one `ellipse` curve about its free centre point through the major-axis end, a construction centreline with a `Length` dimension, a `Radius` dimension on the curve, an `Angle` from the linked X axis), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `ellipse_a`, `ellipse_b` (the semi-axes), `ellipse_angle` (the major axis from +X) |
 | Round vertical through holes (8 or more facets going evenly round the circle; a rim with a few corners off the circle is fitted on the rest by a fixed-seed RANSAC circle) | `Hole1`, `Hole2`, … numbered from left to right | `hole_<n>_x`, `hole_<n>_y` (anchored on the part's base — its centre or nearer edge, see below), `hole_<n>_d` |
 | A counterbored through hole, its counterbore on the top or the bottom face | `Hole<n>` of type counterbore (drilled from that face) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (from that face) |
-| A countersunk through hole, on the top or the bottom face | `Hole<n>` of type countersink | `hole_<n>_d`, `hole_<n>_csk_d` (at the face), `hole_<n>_csk_angle` (the cone's full angle) |
+| A countersunk through hole, on the top or the bottom face — the cone may run right through the plate (roadmap 8.4) | `Hole<n>` of type countersink | `hole_<n>_d`, `hole_<n>_csk_d` (at the face), `hole_<n>_csk_angle` (the cone's full angle) |
 | A through hole whose rim is rounded, on the top or the bottom face | `Hole<n>` and `Hole<n>Rim` (a fillet of the edge between the face and the bore) | `hole_<n>_d`, `hole_<n>_rim_r` (top) or `hole_<n>_bot_rim_r` (bottom) |
 | Three or more holes of one diameter on a straight line at one pitch, along X or Y | `HoleRow<n>` and `HoleRow<n>Pattern` (a rectangular pattern along the row) | `hole_row_<n>_n`, `_pitch`, `_d`, and the first hole `_x`, `_y` |
 | The same row at any other angle (a pattern's direction is not an expression in SolidCraft) | one `Hole<n>` per hole | `hole_<n>_x`, `hole_<n>_y`, `hole_<n>_d` |
@@ -66,8 +66,8 @@ its face at 90°. A mesh that fails either is kept as a mesh, with the reason in
 ## Partly recognised parts
 
 When a part is refused only because of features no recogniser knows yet — an opening right
-through it (a hole that tapers all the way through, a countersink running through the whole
-plate) or a round along its top edge — the import does not keep it whole as a mesh (roadmap 8.2).
+through it (a hole that tapers all the way through in a curve no countersink's cone fits) or a
+round along its top edge — the import does not keep it whole as a mesh (roadmap 8.2).
 It plugs those features, recognises the plugged part as usual, and cuts each feature back out of
 it from the mesh's own facets: `Unrecognised<n>Mesh` (the feature as a mesh body),
 `Unrecognised<n>Solid` (turned into a solid with SolidCraft's mesh conversion) and

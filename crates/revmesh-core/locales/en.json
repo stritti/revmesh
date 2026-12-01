@@ -151,7 +151,7 @@
   "reason.face.several_outlines": "the top face has more than one outline (several separate parts are not recognised yet)",
   "reason.face.touches": "the top face touches itself at a corner",
   "reason.hole.head_too_deep": "a hole's counterbore or countersink is as deep as the plate (stepped holes are not recognised yet)",
-  "reason.hole.tapered": "a hole narrows all the way through (tapered holes are not recognised yet)",
+  "reason.hole.tapered": "a hole narrows all the way through in a curve that is no straight cone (such tapered holes are not recognised yet; a straight cone through the plate is a countersink)",
   "reason.mesh.coordinates_too_large": "coordinates exceed the range supported by feature recognition",
   "reason.mesh.empty": "the mesh is empty",
   "reason.mesh.flat": "the mesh is flat",
