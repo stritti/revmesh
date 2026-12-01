@@ -22,7 +22,11 @@ kinds and larger files.
    corpus is tracked in CI (the `recognition rate` job runs
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
    prints it per file and per refusal reason; today seven parts, six fully recognised and one
-   partial, **unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
+   partial, **unreleased**); the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
+   real-parts set, downloaded by `scripts/fetch-prusa-parts.sh` (GPL-2.0, not vendored): today
+   one of six recognised, the other five refused for 45° chamfers on hole rims (four parts),
+   curved outline sides (three), a slanted corner clip (one) and a segmented extrusion with
+   embossed text (one), no part on a single gap (**unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
    right through a boss, countersinks through the whole plate and bosses on the bottom face are

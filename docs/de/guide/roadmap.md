@@ -24,7 +24,12 @@ weiteren Kurvenarten und größeren Dateien.
    Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
    und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
-   ein Teil teilweise erkannt, **unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
+   ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
+   Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
+   (GPL-2.0, nicht im Repo): heute eins von sechs erkannt, die anderen fünf abgelehnt wegen
+   45°-Fasen an Lochkanten (vier Teile), gekrümmter Umrissseiten (drei), eines schrägen
+   Eckschnitts (eins) und einer segmentierten Extrusion mit geprägter Schrift (eins), kein Teil
+   an nur einer Lücke (**unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
    der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
    Vermutungen.
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
