@@ -708,7 +708,7 @@ pub(crate) fn dimensioned_polygon_params(
 /// rectangle — the two tangents force the neighbouring sides' separation to the diameter, and
 /// changing one parameter alone would leave no solution).
 #[allow(clippy::many_single_char_names)] // points a..f, directions u, v, w, as in the geometry
-fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> (Vec<bool>, Vec<(usize, usize)>) {
+pub(crate) fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> (Vec<bool>, Vec<(usize, usize)>) {
     let mut dim = dimensioned_sides(corners);
     for (i, arc) in arcs.iter().enumerate() {
         if arc.is_some() {
@@ -895,7 +895,7 @@ fn spline_side_params_anchored(
 /// sketch point the solver keeps equidistant from the side's two corners at the driving
 /// diameter (see [`polygon_sketch_arcs`]), so changing one `<prefix>_<i>_d` leaves the sketch
 /// solvable.
-fn arc_side_params(b: &mut DesignBuilder, prefix: &str, arcs: &[Option<ArcSide>], dim: &[bool]) -> Vec<Option<String>> {
+pub(crate) fn arc_side_params(b: &mut DesignBuilder, prefix: &str, arcs: &[Option<ArcSide>], dim: &[bool]) -> Vec<Option<String>> {
     let n = arcs.len();
     (0..n)
         .map(|i| {

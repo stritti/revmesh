@@ -26,22 +26,32 @@ weiteren Kurvenarten und größeren Dateien.
    und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
    ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
    Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/fetch-prusa-parts.sh`
-   (GPL-2.0, nicht im Repo): heute eins von sechs erkannt, die anderen fünf abgelehnt wegen
-   45°-Fasen an Lochkanten (vier Teile; an kombinierten Teilen seit Punkt 4 erkannt), gekrümmter Umrissseiten (drei), eines schrägen
-   Eckschnitts (eins) und einer segmentierten Extrusion mit geprägter Schrift (eins), kein Teil
-   an nur einer Lücke (**unveröffentlicht**); ein Korpus von etwa 50 CC0-/CC-BY-Teilen (nach
-   der README der Printables-Dateien) ordnet die Erkenner-Arbeit unten nach Daten statt nach
-   Vermutungen.
+   (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4:
+   Verjüngungen, Mutterfallen, gravierter Text), die anderen vier scheitern zuerst an Flächen
+   entlang keiner Achse: 45°-Fasen am Druckbett entlang von Umrisskanten (drei Teile: eine
+   Bogenaussparung, eine seitlich offene Sechskantfalle, rundum am Umriss), dann ein schräger
+   Eckschnitt (eins) und eine segmentierte Extrusion mit geprägter Schrift (eins), kein Teil an
+   nur einer Lücke (**unveröffentlicht**). Ein dritter Satz, 45 typische Druckteile, per Suche
+   auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/fetch-printables-corpus.sh`,
+   siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
+   2 von 45 erkannt; bei 38 der übrigen 43 stoppt der Kombi-Erkenner an verrundeten oder
+   gefasten Kanten und Ecken (in beide Richtungen gekrümmte Fläche, 3,7 % beim mittleren Teil),
+   also kommen Verrundungen und Fasen an einzelnen Kanten (Punkt 4) zuerst; danach sechs knappe
+   Fehlschläge ohne solche Flächen (**unveröffentlicht**).
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
    Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
    45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
-   Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel sowie Verrundungen oder 45°-Fasen an den
-   Oberkanten einer rechteckigen Platte (alle vier, oder eine nicht benachbarte Teilmenge an
-   scharfen Ecken) sind erledigt (**unveröffentlicht**); gekrümmte Umrissseiten in
-   kombinierten Teilen, Fasen an Mündern im Inneren des Teils sowie Verrundungen oder Fasen an
-   nur einigen senkrechten Kanten einer Box oder an den Oberkanten einer nicht rechteckigen
-   Kontur bleiben — bei Druckteilen vermutlich häufiger als Splines; neu geordnet, sobald 8.3
-   Zahlen liefert.
+   Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel, Kreisbogenseiten in den Konturen
+   kombinierter Teile und 45°-Verjüngungen unter den Böden von Sacklochbohrungen kombinierter
+   Teile (mesh2cads `chamfer_in`), Mutterfallen (eine Tasche über einer Bohrung), Schnitte mit
+   Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sowie Verrundungen oder
+   45°-Fasen an den Oberkanten einer rechteckigen Platte (alle vier, oder eine nicht
+   benachbarte Teilmenge an scharfen Ecken) sind erledigt (**unveröffentlicht**) — 8.4 ist
+   für Platten erledigt; kombinierte Teile mit solchen Oberkanten-Behandlungen sind der
+   nächste Schritt (der Korpus-Hebel aus Punkt 3: 38 der 43 nicht erkannten Korpus-Teile
+   stoppen an verrundeten oder gefasten Kanten kombinierter Teile); Verrundungen oder Fasen an
+   nur einigen Kanten einer Box bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
+   typischer Druckteile (Punkt 3), weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
    als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
    bearbeitbar.
@@ -339,11 +349,18 @@ weiteren Kurvenarten und größeren Dateien.
       die untere an, `top_fillet_kind` unterscheidet Verrundung von Fase, `check_prism`/`check_walls`
       prüfen Volumen (Level-Set-Integral, `plate::top_edge_removed`) und Oberfläche, und das Design
       schreibt `FilletTop1`/`ChamferTop1` (`recognize/to_design.rs`) — alle vier Kanten benötigen
-      dieselbe Eckenverrundung (Kugelachtel-Überblendung) oder scharfe Ecken; Bohrungen in
-      Stapeln und kombinierten Teilen bleiben, siehe
-      [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die häufigen Lücken bei
-      Druckteilen: Verrundungen oder Fasen an nur einigen senkrechten Kanten, Oberkanten nicht
-      rechteckiger Konturen, Bohrungen in Stapeln und kombinierten Teilen
+      dieselbe Eckenverrundung (Kugelachtel-Überblendung) oder scharfe Ecken; Kreisbogenseiten in den
+      Konturen eines kombinierten Teils (ohne Öffnungen) sind `outline_<a>_arc_<i>_d` — die
+      gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
+      geprüft, `combined/curves.rs`; eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung ist
+      `hole_<n>_chamfer_in` — `combined/holes.rs::find_tapers`, ein `Hole<n>Taper`-Kegelschnitt;
+      ein Schnitt darf Inseln stehen lassen (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) und
+      sein Boden auf eine weiterführende Bohrung öffnen, und eine von Taschen und Schlitzen
+      unterbrochene Durchgangsbohrung ist eine Bohrung — `combined/cuts.rs::cut_along`,
+      `with_holes`; Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
+      bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
+      häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
+      verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen
    5. schräge Teile (seit 6.1 erkannt, als Netz behalten): eine Import-Option, die sie an den
       Achsen ausgerichtet als parametrisches Teil schreibt, oder Konstruktionsebenen, sobald die
       angepinnte SolidCraft-Version sie bietet

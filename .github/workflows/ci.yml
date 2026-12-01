@@ -70,6 +70,11 @@ jobs:
           scripts/fetch-prusa-parts.sh target/corpus/prusa
           echo "### Prusa MK3S parts" >> "$GITHUB_STEP_SUMMARY"
           cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/prusa | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 45 typical printed parts from Printables (CC0 / CC BY, downloaded not vendored)
+        run: |
+          scripts/fetch-printables-corpus.sh target/corpus/printables
+          echo "### Typical printed parts (research/printables-corpus.md)" >> "$GITHUB_STEP_SUMMARY"
+          cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/printables | tee -a "$GITHUB_STEP_SUMMARY"
 
   msrv:
     name: MSRV

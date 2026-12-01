@@ -114,6 +114,41 @@ SolidCraft gebaut aus `crates/revmesh-core/tests/data/combined-chamfers-source.j
 Fasen von 0,5, 0,8 und 1 mm an den drei Bohrungen von `combined-holes.stl`; sie baut auf
 35.255.393 mm³ neu, wie SolidCraft die Quelle vermisst.
 
+Eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung (mesh2cads `chamfer_in`) ist ein
+`cone` nach dem Zylinder der Bohrung, von ihrem Kreis, wo die Wand endet, `hole_<n>_depth` von
+der Fläche, auf der sie öffnet, hinein bis `top_radius: "hole_<n>_d / 2 - hole_<n>_chamfer_in"`,
+`height: "hole_<n>_chamfer_in"`, `operation: "cut"`. `plugin/revmesh/tests/combined-tapers.stl`
+ist das Teil von `combined-chamfers.stl` mit einer 1-mm-Verjüngung unter der Sacklochbohrung
+entlang Y, gebaut aus `crates/revmesh-core/tests/data/combined-tapers-source.json`; es baut auf
+35.248,063 mm³ neu, wie SolidCraft die Quelle vermisst, und mit `hole_2_chamfer_in = 1.5` auf
+35.247,146 mm³, wie die Quelle mit derselben Änderung.
+
+Eine Kontur ohne Öffnungen kann Kreisbogenseiten haben (das runde Ende eines Langlochs, eine
+Wölbung, eine verrundete Ecke als Bogen zwischen ihren Tangentenpunkten): jede ist eine
+`arc`-Kurve um einen freien Mittelpunkt mit einer `Diameter`-Bemaßung, gesteuert von
+`outline_<a>_arc_<i>_d`, wie bei einer Platte (`polygon_sketch_arcs`). Die gekrümmten Wände
+werden wie Bohrungen gefunden — nahezu achsparallele Facetten, deren Ecken auf einem Kreis
+liegen, hier nur über einen Teil des Umfangs — und jede muss auf einer Bogenseite der Kontur
+entlang ihrer Achse liegen. `plugin/revmesh/tests/combined-arcs.stl` ist ein Langloch 60 x 20
+(runde Enden mit Radius 10) entlang Z, geschnitten von einer Rampe entlang Y, von SolidCraft
+gebaut aus `crates/revmesh-core/tests/data/combined-arcs-source.json` (`--chord 0.02`); es baut
+auf 26.235,250 mm³ neu, wie SolidCraft die Quelle vermisst, und mit `outline_z_arc_1_d = 16` auf
+19.953,227 mm³, wie die Quelle mit derselben Änderung.
+
+Ein Schnitt darf Inseln stehen lassen (die Innenfläche eines Buchstabens in eingraviertem
+Text): sie werden in seiner Skizze nach seiner Kontur gezeichnet, jede Seite über
+`cut_<n>_island_<k>_<i>_len` (und `_angle`), und die Extrusion des Schnitts nimmt die Schleife
+der Kontur als Profil (`profiles: {"loops": [["l1", …]]}`), sodass die Inseln die Löcher des
+Profils sind. Der Boden einer Tasche darf auf eine weiterführende Bohrung öffnen (eine
+Mutterfalle über einer Schraubenbohrung): die Bohrung ist eine der Bohrungen des Teils, durch den
+Boden. Eine Durchgangsbohrung, die entlang ihrer Achse von Taschen und Schlitzen unterbrochen
+wird, ist ein `Hole<n>`. `plugin/revmesh/tests/combined-traps.stl` ist ein Teil 40 x 30 x 20 mit
+einer sechseckigen Mutterfalle ab z = 6 über einer Z-Bohrung, einem 0,8 tief in die Unterseite
+gravierten Ring um eine Insel und einem Schlitz quer über eine X-Bohrung, gebaut aus
+`crates/revmesh-core/tests/data/combined-traps-source.json`; es baut auf 20.051,164 mm³ neu, wie
+SolidCraft die Quelle vermisst, mit `hole_2_d = 4` auf 20.018,177 mm³ und mit `cut_2_len = 10`
+auf 20.150,191 mm³, wie berechnet.
+
 ## Gestapelte Extrusionen
 
 Ein Stapel von Konturen entlang einer Achse ist pro Band eine `Sketch<k>` und eine `Extrude<k>`: die erste

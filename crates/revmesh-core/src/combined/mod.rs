@@ -18,6 +18,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
+mod curves;
 mod cuts;
 mod holes;
 pub(crate) mod silhouette;
@@ -29,7 +30,7 @@ use silhouette::{P2, area2, segment_distance};
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
 use crate::reason::Reason;
-use crate::recognize::{Axis, CombinedHole, CombinedSpec, Extrusion};
+use crate::recognize::{ArcSide, Axis, CombinedHole, CombinedSpec, Extrusion};
 
 /// The fit tolerance, as for plates: STL coordinates have about seven significant digits.
 const REL_TOLERANCE: f64 = 1e-5;
@@ -61,12 +62,14 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             let t = t.map(|p| sub(p, bounds.min));
             let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
             let len = length(n);
-            (len > tol * tol).then(|| (t, n.map(|c| c / len)))
+            (len > tol * tol).then(|| (t, along_axes(&t, n.map(|c| c / len), tol)))
         })
         .collect();
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
     let (mut bores, mut facets, _) = holes::find_bores(&all, tol);
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
+    let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
+    let walls = curves::find_curved_walls(&mut facets, size, tol);
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
         return Err(TILTED);
     }
@@ -98,6 +101,8 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             .collect();
         front.extend(bores.iter().filter(|b| b.axis != axis).flat_map(|b| b.across(axis)));
         front.extend(chamfer_front(axis, &cones));
+        // A curved wall across the axis is part of the silhouette's boundary; along it, edge on.
+        front.extend(walls.iter().filter(|w| w.axis != axis).flat_map(|w| w.across(axis)));
         // One boundary (counter-clockwise) and the openings through it (clockwise).
         let rings = silhouette::loops(&front, tol)?;
         let (mut outer, mut openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
@@ -107,9 +112,8 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         // A transverse bore's rectangle may cover this axis's own bore mouth (crossing bores,
         // roadmap 3.12): keep the mouth as an opening anyway.
         keep_covered_mouths(axis, &bores, size, tol, &mut openings);
-        let outline = outer.remove(0);
         let snap = |ring: Vec<P2>| -> Vec<P2> { ring.into_iter().map(|p| p.map(snap_mm)).collect() };
-        let outline = snap(outline);
+        let outline = snap(curves::unfrayed_across(&walls, axis, outer.remove(0), tol));
         let cutouts: Vec<Vec<P2>> = openings
             .into_iter()
             .map(|mut r| {
@@ -122,7 +126,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         if cutouts.is_empty() && outline.len() == 4 && (area2(&outline) / 2.0 - box_side).abs() <= tol * (size[u] + size[v]) {
             continue;
         }
-        extrusions.push(Extrusion { axis, outline, cutouts });
+        extrusions.push(Extrusion { axis, outline, cutouts, arcs: Vec::new() });
     }
     // What lies inside the outlines' intersection must be cuts into it.
     let base = CombinedSpec { size, extrusions: extrusions.clone(), cuts: Vec::new(), holes: Vec::new() };
@@ -137,6 +141,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             axis: Axis::Z,
             outline: vec![[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]],
             cutouts: Vec::new(),
+            arcs: Vec::new(),
         });
     }
     let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new() };
@@ -144,17 +149,19 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         return Err(INSIDE);
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
-    // The chamfers on the bores' mouths are no outline's: taken out as true cones.
-    let chamfered: f64 = bores.iter().zip(&chamfers).flat_map(|(b, c)| c.map(|c| crate::recognize::chamfer_volume(b.r, c))).sum();
-    let (found, measured) = (spec.volume() - chamfered, mesh.volume());
+    // The chamfers on the bores' mouths and the tapers under their floors are no outline's: taken
+    // out as true cones.
+    let (found, measured) = (spec.volume() - cones_volume(&bores, &chamfers, &tapers), mesh.volume());
     // Within a skin of the tolerance over the surface, and, for a thin part whose skin is much of
     // it, within the 1% every recognised part's volume keeps.
-    if (found - measured).abs() > tol * area || !crate::check::volume_matches(found, measured) {
+    // (A curved wall's chords lie inside its arc by their sagitta, not the tolerance: only the 1%.)
+    if (walls.is_empty() && (found - measured).abs() > tol * area) || !crate::check::volume_matches(found, measured) {
         return Err(Reason::new("reason.combined.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
     }
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
-    let spec = with_holes(spec, &bores, &chamfers, tol)?;
+    let spec = with_holes(spec, &bores, &chamfers, &tapers, tol)?;
+    let spec = with_arcs(spec, &walls, tol)?;
     let rounded = spec.volume();
     if !crate::check::volume_matches(rounded, measured) {
         return Err(Reason::new("reason.combined.coarse_holes")
@@ -162,6 +169,128 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             .with("measured", format!("{measured:.1}")));
     }
     Ok((spec, bounds.min.map(snap_mm)))
+}
+
+/// The spec with each outline along a curved wall's axis read as straight and arc sides (see
+/// [`crate::plate::outline_shape`]; a rounded corner becomes an arc side between its tangent
+/// points), and every curved wall lying on one of its arc sides.
+fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> Result<CombinedSpec, Reason> {
+    let curved = Reason::new("reason.combined.curved");
+    for e in &mut spec.extrusions {
+        let mine: Vec<&curves::CurvedWall> = walls.iter().filter(|w| w.axis == e.axis).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        // Only an outline without openings is sketched with arc sides.
+        if !e.cutouts.is_empty() {
+            return Err(curved);
+        }
+        let shape = crate::plate::outline_shape(&e.outline, tol).map_err(|_| curved.clone())?;
+        if shape.ellipse.is_some() || shape.splines.iter().any(Option::is_some) {
+            return Err(curved);
+        }
+        let (corners, mut arcs) = rounded_to_arcs(&shape.corners, &shape.radii, &shape.arcs, tol).ok_or_else(|| curved.clone())?;
+        let corners: Vec<P2> = corners.into_iter().map(|p| p.map(snap_mm)).collect();
+        let n = corners.len();
+        // A drawn circle's round values, where the side's corners still lie on it: a single-
+        // precision export leaves the fit a few hundred-thousandths off.
+        for i in 0..n {
+            if let Some(arc) = arcs[i].as_mut() {
+                let round = |v: f64| (v * 1000.0).round() / 1000.0;
+                let (centre, r) = (arc.centre.map(round), round(arc.r));
+                let on = |p: P2| ((p[0] - centre[0]).hypot(p[1] - centre[1]) - r).abs() <= tol;
+                if on(corners[i]) && on(corners[(i + 1) % n]) {
+                    (arc.centre, arc.r) = (centre, r);
+                }
+            }
+        }
+        let on_side = |w: &curves::CurvedWall| {
+            (0..n).any(|i| arcs[i].as_ref().is_some_and(|arc| w.on_arc(arc, corners[i], corners[(i + 1) % n], tol)))
+        };
+        if !mine.into_iter().all(on_side) {
+            return Err(curved);
+        }
+        e.outline = corners;
+        e.arcs = arcs;
+    }
+    if walls.iter().any(|w| spec.extrusions.iter().all(|e| e.axis != w.axis)) {
+        return Err(curved);
+    }
+    Ok(spec)
+}
+
+/// The corners and arc sides of an outline whose corners `radii` rounds (one radius per corner,
+/// 0 for a sharp one; empty when every corner is sharp): each rounded corner replaced by its two
+/// tangent points and the arc side between them. `None` when two roundings overlap on a side.
+fn rounded_to_arcs(corners: &[P2], radii: &[f64], arcs: &[Option<ArcSide>], tol: f64) -> Option<(Vec<P2>, Vec<Option<ArcSide>>)> {
+    let n = corners.len();
+    let side_arc = |i: usize| arcs.get(i).copied().flatten();
+    if radii.iter().all(|&r| r <= 0.0) {
+        let arcs = (0..n).map(side_arc).collect();
+        return Some((corners.to_vec(), arcs));
+    }
+    // Where each side's tangent points lie: its start moved in by the rounding at its first
+    // corner, its end by the rounding at its last.
+    let mut out: Vec<P2> = Vec::new();
+    let mut out_arcs: Vec<Option<ArcSide>> = Vec::new();
+    let unit = |a: P2, b: P2| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l = d[0].hypot(d[1]);
+        [d[0] / l, d[1] / l]
+    };
+    // How far from corner `k` its rounding's tangent points lie along its sides.
+    let tangent = |k: usize| {
+        let r = radii.get(k).copied().unwrap_or(0.0);
+        if r <= 0.0 {
+            return 0.0;
+        }
+        let c = corners[k];
+        let (u, w) = (unit(c, corners[(k + n - 1) % n]), unit(c, corners[(k + 1) % n]));
+        r / ((u[0] * w[0] + u[1] * w[1]).clamp(-1.0, 1.0).acos() / 2.0).tan()
+    };
+    for i in 0..n {
+        let r = radii.get(i).copied().unwrap_or(0.0);
+        let (prev, c, next) = (corners[(i + n - 1) % n], corners[i], corners[(i + 1) % n]);
+        if r <= 0.0 {
+            out.push(c);
+            out_arcs.push(side_arc(i));
+            continue;
+        }
+        // Rounded corners sit between straight sides only.
+        if side_arc((i + n - 1) % n).is_some() || side_arc(i).is_some() {
+            return None;
+        }
+        let (u, w) = (unit(c, prev), unit(c, next));
+        let half = (u[0] * w[0] + u[1] * w[1]).clamp(-1.0, 1.0).acos() / 2.0;
+        let t = r / half.tan();
+        // The rounding's tangent points, and those of the roundings at the sides' far ends, must
+        // fit on the sides.
+        let (back, ahead) = (tangent((i + n - 1) % n), tangent((i + 1) % n));
+        if t + back > (c[0] - prev[0]).hypot(c[1] - prev[1]) + tol || t + ahead > (c[0] - next[0]).hypot(c[1] - next[1]) + tol {
+            return None;
+        }
+        let bis = unit([0.0, 0.0], [u[0] + w[0], u[1] + w[1]]);
+        let centre = [c[0] + bis[0] * r / half.sin(), c[1] + bis[1] * r / half.sin()];
+        let (p, q) = ([c[0] + u[0] * t, c[1] + u[1] * t], [c[0] + w[0] * t, c[1] + w[1] * t]);
+        // A left turn (convex corner) sweeps counter-clockwise round the centre.
+        let turn = (c[0] - prev[0]) * (next[1] - c[1]) - (c[1] - prev[1]) * (next[0] - c[0]);
+        // The side into the corner, now ending at `p`, then the arc from `p` to `q`; the side out
+        // of it starts at `q`.
+        out.push(p);
+        out_arcs.push(Some(ArcSide { centre, r, cw: turn < 0.0 }));
+        out.push(q);
+        out_arcs.push(side_arc(i));
+    }
+    // A side the roundings at both its ends use up entirely leaves two coincident corners.
+    let m = out.len();
+    let keep: Vec<usize> = (0..m).filter(|&k| (out[k][0] - out[(k + 1) % m][0]).hypot(out[k][1] - out[(k + 1) % m][1]) > tol).collect();
+    Some((keep.iter().map(|&k| out[k]).collect(), keep.iter().map(|&k| out_arcs[k]).collect()))
+}
+
+/// The volume the bores' mouth chamfers and floor tapers take from the part.
+fn cones_volume(bores: &[holes::Bore], chamfers: &[[f64; 2]], tapers: &[f64]) -> f64 {
+    let chamfered: f64 = bores.iter().zip(chamfers).flat_map(|(b, c)| c.map(|c| crate::recognize::chamfer_volume(b.r, c))).sum();
+    chamfered + bores.iter().zip(tapers).map(|(b, &c)| crate::recognize::taper_volume(b.r, c)).sum::<f64>()
 }
 
 /// The facets of the chamfers on bore mouths in the faces along `axis` that face along it, in its
@@ -174,6 +303,28 @@ fn chamfer_front(axis: Axis, cones: &[(Axis, ([Vec3; 3], Vec3))]) -> impl Iterat
             [q[0], q[1]]
         })
     })
+}
+
+/// The unit normal `n` of the facet `t`, its component along an axis dropped where the facet's
+/// corners lie within `tol` of a plane along that axis: an exporter writing a curved wall's
+/// narrow facets in single precision tilts them a few ten-thousandths to the axis they run along
+/// (Prusa's printed parts do), and the facet is then that axis's wall all the same.
+fn along_axes(t: &[Vec3; 3], mut n: Vec3, tol: f64) -> Vec3 {
+    let extent = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
+    let mut changed = false;
+    for c in &mut n {
+        if c.abs() > PARALLEL && c.abs() * extent <= tol / 2.0 {
+            *c = 0.0;
+            changed = true;
+        }
+    }
+    if changed {
+        let len = length(n);
+        if len > 0.0 {
+            n = n.map(|c| c / len);
+        }
+    }
+    n
 }
 
 /// Keeps each of the axis's own bore mouths as an opening in `openings` when a transverse bore's
@@ -210,18 +361,35 @@ fn keep_covered_mouths(axis: Axis, bores: &[holes::Bore], size: [f64; 3], tol: f
 
 /// The spec with each bore's round opening or round cut made a hole: a true circle, through the
 /// part or from the face it opens on.
-fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], chamfers: &[[f64; 2]], tol: f64) -> Result<CombinedSpec, Reason> {
+fn with_holes(
+    mut spec: CombinedSpec,
+    bores: &[holes::Bore],
+    chamfers: &[[f64; 2]],
+    tapers: &[f64],
+    tol: f64,
+) -> Result<CombinedSpec, Reason> {
     let size = spec.size;
-    for (bore, chamfer) in bores.iter().zip(chamfers) {
-        let chamfer = chamfer.map(snap_mm);
+    for ((bore, chamfer), &taper) in bores.iter().zip(chamfers).zip(tapers) {
+        let (chamfer, taper) = (chamfer.map(snap_mm), snap_mm(taper));
         let a = bore.axis.index();
         let (centre, d) = (bore.centre.map(snap_mm), snap_mm(2.0 * bore.r));
+        // A run of a through hole broken by pockets and slots along it is the one hole.
+        if spec.holes.iter().any(|h| {
+            h.axis == bore.axis
+                && h.through(size)
+                && (h.d - d).abs() <= tol
+                && (h.centre[0] - centre[0]).hypot(h.centre[1] - centre[1]) <= 2.0 * tol
+                && chamfer.iter().all(|&c| c <= 0.0)
+                && taper <= 0.0
+        }) {
+            continue;
+        }
         let opening = spec.extrusions.iter_mut().filter(|e| e.axis == bore.axis).find_map(|e| {
             let k = e.cutouts.iter().position(|c| bore.matches(c, 2.0 * tol))?;
             Some(e.cutouts.remove(k))
         });
         let hole = if opening.is_some() {
-            CombinedHole { axis: bore.axis, centre, d, from: 0.0, to: size[a], chamfer }
+            CombinedHole { axis: bore.axis, centre, d, from: 0.0, to: size[a], chamfer, taper }
         } else {
             let k = spec
                 .cuts
@@ -229,7 +397,7 @@ fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], chamfers: &[[f64; 2
                 .position(|c| c.axis == bore.axis && bore.matches(&c.outline, 2.0 * tol) && (c.from <= tol || c.to >= size[a] - tol))
                 .ok_or(Reason::new("reason.combined.hole"))?;
             let cut = spec.cuts.remove(k);
-            CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer }
+            CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
         };
         spec.holes.push(hole);
     }
@@ -241,7 +409,12 @@ fn with_holes(mut spec: CombinedSpec, bores: &[holes::Bore], chamfers: &[[f64; 2
     });
     if spec.extrusions.is_empty() {
         let [x, y, _] = size;
-        spec.extrusions.push(Extrusion { axis: Axis::Z, outline: vec![[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]], cutouts: Vec::new() });
+        spec.extrusions.push(Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]],
+            cutouts: Vec::new(),
+            arcs: Vec::new(),
+        });
     }
     spec.holes.sort_by(|p, q| {
         p.axis.index().cmp(&q.axis.index()).then(p.centre[0].total_cmp(&q.centre[0])).then(p.centre[1].total_cmp(&q.centre[1]))

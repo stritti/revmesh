@@ -1,11 +1,14 @@
 //! A part that is the intersection of outlines extruded along X, Y and Z, and its design.
 
 use super::axis::Axis;
-use super::to_design::{Anchor, Base, Placement, anchored, dimensioned_polygon_params, pos_params};
+use super::spec::ArcSide;
+use super::to_design::{
+    Anchor, Base, Placement, anchored, arc_polygon_dim, arc_side_params, dimensioned_polygon_params, pos_params, side_len_params,
+};
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, fmt_number, polygon_sketch_dimensioned,
+    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, polygon_sketch_arcs,
     polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
@@ -22,14 +25,48 @@ pub struct Extrusion {
     /// Openings of straight sides right through it, each its corners counter-clockwise, in the
     /// same coordinates.
     pub cutouts: Vec<Vec<[f64; 2]>>,
+    /// `arcs[i]` is the outline's side from corner `i` to corner `i + 1` when it is a circular arc
+    /// (a rounded end, an arc side, a rounded corner), `None` when it is straight; empty when
+    /// every side is straight. Only an outline without openings has arc sides.
+    pub arcs: Vec<Option<ArcSide>>,
 }
 
+/// Corners per full turn an arc side is taken with for the volume: fine enough that the chords
+/// lose under a millionth of the arc's sector.
+const ARC_CORNERS: f64 = 4096.0;
+
 impl Extrusion {
+    /// The outline as a polygon: its corners, each arc side traced by chords of 4096 per full
+    /// turn, which lose under a millionth of the arc's sector.
+    #[must_use]
+    pub fn traced_outline(&self) -> Vec<[f64; 2]> {
+        if self.arcs.iter().all(Option::is_none) {
+            return self.outline.clone();
+        }
+        let n = self.outline.len();
+        let mut out = Vec::new();
+        for i in 0..n {
+            let (a, b) = (self.outline[i], self.outline[(i + 1) % n]);
+            out.push(a);
+            if let Some(arc) = self.arcs.get(i).copied().flatten() {
+                let sweep = arc.sweep(a, b);
+                let start = (a[1] - arc.centre[1]).atan2(a[0] - arc.centre[0]);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a corner count, never negative
+                let steps = ((sweep.abs() / std::f64::consts::TAU * ARC_CORNERS).ceil() as usize).max(1);
+                for k in 1..steps {
+                    let t = start + sweep * k as f64 / steps as f64;
+                    out.push([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
+                }
+            }
+        }
+        out
+    }
+
     /// The outline and its openings as rings with the material on their left: the outline
     /// counter-clockwise, the openings clockwise.
     #[must_use]
     pub fn rings(&self) -> Vec<Vec<[f64; 2]>> {
-        let mut rings = vec![self.outline.clone()];
+        let mut rings = vec![self.traced_outline()];
         rings.extend(self.cutouts.iter().map(|c| c.iter().rev().copied().collect()));
         rings
     }
@@ -49,6 +86,18 @@ pub struct Cut {
     pub from: f64,
     /// Where it ends along the axis.
     pub to: f64,
+    /// Islands it leaves standing (a letter's counter in engraved text): their corners,
+    /// counter-clockwise, each right across its span.
+    pub islands: Vec<Vec<[f64; 2]>>,
+}
+
+impl Cut {
+    /// The outline and its islands as rings with the cut on their left.
+    fn rings(&self) -> Vec<Vec<[f64; 2]>> {
+        let mut rings = vec![self.outline.clone()];
+        rings.extend(self.islands.iter().map(|c| c.iter().rev().copied().collect()));
+        rings
+    }
 }
 
 /// A round hole along `axis`: a circle of diameter `d` round `centre` (in the axis's profile
@@ -69,12 +118,34 @@ pub struct CombinedHole {
     /// The depth of a 45° chamfer on its mouth at its low and at its high end along the axis, where
     /// it opens on the box's face (mesh2cad's `hole_<n>_chamfer`); 0 for none.
     pub chamfer: [f64; 2],
+    /// The depth of a 45° taper under a blind hole's floor, narrowing it to a flat floor
+    /// `taper` less in radius (mesh2cad's `chamfer_in`); 0 for none.
+    pub taper: f64,
 }
 
 /// The volume a 45° chamfer `c` deep takes from the mouth of a round hole of radius `r`: the cone
 /// from radius `r + c` down to `r`, less the hole's own cylinder there.
 pub(crate) fn chamfer_volume(r: f64, c: f64) -> f64 {
     std::f64::consts::PI * c * c * (r + c / 3.0)
+}
+
+/// The volume a 45° taper `c` deep takes under the floor of a blind round hole of radius `r`: the
+/// cone from radius `r` in to `r - c`.
+pub(crate) fn taper_volume(r: f64, c: f64) -> f64 {
+    std::f64::consts::PI * c / 3.0 * (r * r + r * (r - c) + (r - c) * (r - c))
+}
+
+/// Whether `p` lies inside the ring (even-odd).
+fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let n = ring.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 /// Corners of the polygon a circle's volume is taken with: as large as the circle, so where the
@@ -128,20 +199,35 @@ impl CombinedSpec {
             .holes
             .iter()
             .filter(|h| !h.through(self.size))
-            .map(|h| Cut { axis: h.axis, outline: h.ring(), from: h.from, to: h.to })
+            .map(|h| Cut { axis: h.axis, outline: h.ring(), from: h.from, to: h.to, islands: Vec::new() })
             .collect();
+        // The outline along `axis` and the openings right through the part there.
+        let through = |axis: Axis| {
+            let mut rings = self.extrusions.iter().find(|e| e.axis == axis).map(Extrusion::rings);
+            for h in self.holes.iter().filter(|h| h.axis == axis && h.through(self.size)) {
+                let rings = rings.get_or_insert_with(|| vec![self.box_side(axis)]);
+                rings.push(h.ring().into_iter().rev().collect());
+            }
+            rings
+        };
         let outlines = |cut: Option<&Cut>| {
             let rings = |axis: Axis| match cut {
                 // Along the cut's axis its own outline (it lies within the part's there).
-                Some(c) if c.axis == axis => Some(vec![c.outline.clone()]),
-                _ => {
-                    let mut rings = self.extrusions.iter().find(|e| e.axis == axis).map(Extrusion::rings);
-                    for h in self.holes.iter().filter(|h| h.axis == axis && h.through(self.size)) {
-                        let rings = rings.get_or_insert_with(|| vec![self.box_side(axis)]);
-                        rings.push(h.ring().into_iter().rev().collect());
+                // Along the cut's axis its own outline (it lies within the part's there), less the
+                // openings right through the part inside it (not in an island it leaves), which
+                // the part has lost already.
+                Some(c) if c.axis == axis => {
+                    let mut rings = c.rings();
+                    if let Some(part) = through(axis) {
+                        rings.extend(
+                            part.into_iter()
+                                .skip(1)
+                                .filter(|r| r.iter().all(|&p| inside(&c.outline, p) && !c.islands.iter().any(|i| inside(i, p)))),
+                        );
                     }
-                    rings
+                    Some(rings)
                 }
+                _ => through(axis),
             };
             // Along Y the profile's second coordinate is −Z; the volume takes the outline in (x, z).
             let front: Option<Vec<Vec<[f64; 2]>>> =
@@ -162,7 +248,8 @@ impl CombinedSpec {
             })
             .sum();
         let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
-        whole - cuts - chamfers
+        let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();
+        whole - cuts - chamfers - tapers
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -272,27 +359,29 @@ impl CombinedSpec {
             // `outline_<a>_<i>_len` and its longest slanted side by `outline_<a>_<i>_angle`, the
             // openings' by `cutout_<n>_<i>_len`/`_angle`. The openings follow the outline, its
             // lines l1..l<n> first.
-            let polygons = [vec![e.outline.clone()], e.cutouts.clone()].concat();
-            let mut lens = Vec::with_capacity(polygons.len());
-            let mut angles = Vec::with_capacity(polygons.len());
-            for (i, poly) in polygons.iter().enumerate() {
-                let prefix = if i == 0 {
-                    format!("outline_{a}")
-                } else {
-                    cutout_n += 1;
-                    format!("cutout_{cutout_n}")
-                };
-                let (l, angle) = dimensioned_polygon_params(&mut b, &prefix, poly);
-                lens.push(l);
-                angles.push(angle);
-            }
+            let sketch = if e.arcs.iter().any(Option::is_some) {
+                arc_outline_sketch(&mut b, a, e)
+            } else {
+                let polygons = [vec![e.outline.clone()], e.cutouts.clone()].concat();
+                let mut lens = Vec::with_capacity(polygons.len());
+                let mut angles = Vec::with_capacity(polygons.len());
+                for (i, poly) in polygons.iter().enumerate() {
+                    let prefix = if i == 0 {
+                        format!("outline_{a}")
+                    } else {
+                        cutout_n += 1;
+                        format!("cutout_{cutout_n}")
+                    };
+                    let (l, angle) = dimensioned_polygon_params(&mut b, &prefix, poly);
+                    lens.push(l);
+                    angles.push(angle);
+                }
+                polygons_sketch_dimensioned(&polygons, &lens, &angles)
+            };
             let sketch = b.feature(
                 format!("Sketch{}", k + 1),
                 vec![],
-                FeatureKind::Sketch {
-                    plane: Plane::Origin { name: e.axis.plane() },
-                    sketch: polygons_sketch_dimensioned(&polygons, &lens, &angles),
-                },
+                FeatureKind::Sketch { plane: Plane::Origin { name: e.axis.plane() }, sketch },
             );
             b.feature(
                 format!("Extrude{}", k + 1),
@@ -338,13 +427,21 @@ impl CombinedSpec {
             let start_expr = anchored(&anchors[i], c.from, self.size[i], self.tol());
             b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from))).param(Param::user_expr(format!("cut_{n}_0"), start_expr));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
-            let (lens, angle) = dimensioned_polygon_params(b, &format!("cut_{n}"), &c.outline);
+            // Its islands' by `cut_<n>_island_<k>_<i>_len` / `_angle`, after the outline's lines.
+            let polygons = [vec![c.outline.clone()], c.islands.clone()].concat();
+            let (mut lens, mut angles) = (Vec::new(), Vec::new());
+            for (k, poly) in polygons.iter().enumerate() {
+                let prefix = if k == 0 { format!("cut_{n}") } else { format!("cut_{n}_island_{k}") };
+                let (l, angle) = dimensioned_polygon_params(b, &prefix, poly);
+                lens.push(l);
+                angles.push(angle);
+            }
             let sketch = b.feature(
                 format!("Cut{n}Sketch"),
                 vec![],
                 FeatureKind::Sketch {
                     plane: Plane::Origin { name: c.axis.plane() },
-                    sketch: polygon_sketch_dimensioned(&c.outline, &lens, angle.as_ref()),
+                    sketch: polygons_sketch_dimensioned(&polygons, &lens, &angles),
                 },
             );
             b.feature(
@@ -352,7 +449,12 @@ impl CombinedSpec {
                 vec![],
                 FeatureKind::Extrude {
                     sketch,
-                    profiles: Profiles::All,
+                    // The outline's loop is the profile, the islands its holes.
+                    profiles: if c.islands.is_empty() {
+                        Profiles::All
+                    } else {
+                        Profiles::Curves { loops: vec![(1..=c.outline.len()).map(|i| format!("l{i}")).collect()] }
+                    },
                     // The start stays driven by `cut_<n>_0` less the move's start, even where the
                     // two are equal now: after an edit they need not stay equal.
                     extent: Extent::positive(format!("cut_{n}_len")).starting_at(less(format!("cut_{n}_0"), &self.origin(c.axis))),
@@ -409,6 +511,9 @@ impl CombinedSpec {
                 FeatureKind::Cylinder { base, axis: dir, radius: format!("hole_{n}_d / 2"), height, operation: Operation::Cut },
             );
             self.chamfer_features(b, n, h, &across, &length);
+            if h.taper > 0.0 {
+                taper_feature(b, n, h, &across, &length);
+            }
         }
     }
 
@@ -450,6 +555,44 @@ impl CombinedSpec {
             );
         }
     }
+}
+
+/// A blind hole's taper as a cone cut under its floor (mesh2cad's `chamfer_in`): from the hole's
+/// circle where its wall ends, `hole_<n>_depth` in from the face it opens on, in to
+/// `hole_<n>_chamfer_in` less in radius, as deep.
+fn taper_feature(b: &mut DesignBuilder, n: usize, h: &CombinedHole, across: &[String; 3], length: &str) {
+    let a = h.axis.index();
+    b.param(Param::user(format!("hole_{n}_chamfer_in"), h.taper));
+    let mut base = across.clone();
+    let mut dir = h.axis.dir();
+    if h.from <= 0.0 {
+        base[a] = format!("hole_{n}_depth");
+    } else {
+        base[a] = format!("{length} - hole_{n}_depth");
+        dir = dir.map(|v| -v);
+    }
+    b.feature(
+        format!("Hole{n}Taper"),
+        vec![],
+        FeatureKind::Cone {
+            base,
+            axis: dir,
+            radius: format!("hole_{n}_d / 2"),
+            top_radius: format!("hole_{n}_d / 2 - hole_{n}_chamfer_in"),
+            height: format!("hole_{n}_chamfer_in"),
+            operation: Operation::Cut,
+        },
+    );
+}
+
+/// An outline with arc sides (and no openings) as a plate's curved outline is sketched: each
+/// straight driving side by `outline_<a>_<i>_len`, each arc side by its diameter
+/// `outline_<a>_arc_<i>_d`, its centre a free point (see [`polygon_sketch_arcs`]).
+fn arc_outline_sketch(b: &mut DesignBuilder, a: char, e: &Extrusion) -> Sketch {
+    let (dim, arc_equals) = arc_polygon_dim(&e.outline, &e.arcs);
+    let lens = side_len_params(b, &format!("outline_{a}"), &e.outline, &e.arcs, &[], &dim);
+    let arc_params = arc_side_params(b, &format!("outline_{a}_arc"), &e.arcs, &dim);
+    polygon_sketch_arcs(&e.outline, &e.arcs, &[], &lens, &arc_params, &[], &arc_equals)
 }
 
 /// `value` less `origin` (an expression or a number), written without `- 0` or `- -3`,

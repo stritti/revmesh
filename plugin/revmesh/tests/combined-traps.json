@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "combined-traps.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 11, "loss_report": {"summary": "A 40 x 30 x 20 mm part of outlines extruded along X and Y with 2 holes and 2 pockets"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 20051.163470}},
+    "tolerance": 1e-6
+  }
+}

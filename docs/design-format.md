@@ -112,6 +112,38 @@ combined-chamfers-source.json --out combined-chamfers.stl --chord 0.02`): chamfe
 and 1 mm on the three holes of `combined-holes.stl`; it rebuilds to 35,255.393 mm³, as
 SolidCraft measures the source.
 
+A 45° taper under a blind hole's floor (mesh2cad's `chamfer_in`) is a `cone` after the hole's
+cylinder, from its circle where the wall ends, `hole_<n>_depth` in from the face it opens on,
+in to `top_radius: "hole_<n>_d / 2 - hole_<n>_chamfer_in"`, `height: "hole_<n>_chamfer_in"`,
+`operation: "cut"`. `plugin/revmesh/tests/combined-tapers.stl` is `combined-chamfers.stl`'s
+part with a 1 mm taper under the blind Y hole, built from
+`crates/revmesh-core/tests/data/combined-tapers-source.json`; it rebuilds to 35,248.063 mm³ as
+SolidCraft measures the source, and `hole_2_chamfer_in = 1.5` to 35,247.146 mm³, as the source
+with the same change.
+
+An outline without openings may have circular arc sides (a stadium's round end, a bulge, a
+rounded corner as the arc between its tangent points): each is an `arc` curve about a free
+centre point with a `Diameter` dimension driven by `outline_<a>_arc_<i>_d`, as a plate's
+(`polygon_sketch_arcs`). The curved walls are found as bores are — nearly axis-parallel facets
+whose corners lie on one circle, here only part of the way round — and each must lie on an arc
+side of the outline along its axis. `plugin/revmesh/tests/combined-arcs.stl` is a stadium 60 x
+20 (round ends of radius 10) along Z cut by a ramp along Y, built by SolidCraft from
+`crates/revmesh-core/tests/data/combined-arcs-source.json` (`--chord 0.02`); it rebuilds to
+26,235.250 mm³ as SolidCraft measures the source, and `outline_z_arc_1_d = 16` to
+19,953.227 mm³, as the source with the same change.
+
+A cut may leave islands standing (a letter's counter in engraved text): they are drawn in its
+sketch after its outline, each side by `cut_<n>_island_<k>_<i>_len` (and `_angle`), and the
+cut's extrude takes the outline's loop as its profile (`profiles: {"loops": [["l1", …]]}`), so
+the islands are the profile's holes. A pocket's floor may open on a hole going on down from it
+(a nut trap over a screw hole): the hole is one of the part's holes, through the floor. A
+through hole broken along its axis by pockets and slots is one `Hole<n>`.
+`plugin/revmesh/tests/combined-traps.stl` is a 40 x 30 x 20 part with a hexagonal nut trap from
+z = 6 over a Z hole, a ring engraved 0.8 deep in its bottom face around an island, and a slot
+across an X hole, built from `crates/revmesh-core/tests/data/combined-traps-source.json`; it
+rebuilds to 20,051.164 mm³ as SolidCraft measures the source, `hole_2_d = 4` to
+20,018.177 mm³ and `cut_2_len = 10` to 20,150.191 mm³, as computed.
+
 ## Stacked extrusions
 
 A stack of outlines along one axis is one `Sketch<k>` and one `Extrude<k>` per band: the first

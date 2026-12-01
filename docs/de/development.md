@@ -100,6 +100,13 @@ sie gibt, und die `printables-*.json`-Cases importieren jede in SolidCraft. Für
 eine Plugin-Test-Case erwartet. Die Erkennungsquote über den ganzen Printables-Korpus (Roadmap 8.3, im CI vom Job
 `recognition rate` getrackt) druckt
 `cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables`.
+Derselbe Job misst sechs CAD-exportierte Druckteile des Original Prusa i3 MK3S, den Satz aus mesh2cads
+`benchmarks/real_parts.py`: sie stehen unter GPL-2.0, deshalb lädt `scripts/fetch-prusa-parts.sh
+target/corpus/prusa` sie von einem festen Commit (per SHA-256 geprüft), statt sie einzuchecken. Ein dritter
+Satz, 45 typische Druckteile von Printables, per Suche statt von Hand ausgewählt (CC0 oder CC BY), kommt
+von `scripts/fetch-printables-corpus.sh target/corpus/printables` und wird genauso gemessen; wie sie
+ausgewählt wurden und was ihre Quote sagt, steht in `research/printables-corpus.md`, und
+`python3 scripts/surface-classes.py part.stl` zeigt, aus welcher Art Fläche ein Teil besteht.
 Jede STL-Datei direkt messen:
 `python3 scripts/measure-stl.py part.stl` (Dreiecke, Volumen, Oberfläche, Bounding Box; `--json` für
 Skripte, `--gate 0.01 a.stl b.stl` zum Volumenvergleich zweier Dateien — das eigene 1-%-Gate des Imports).

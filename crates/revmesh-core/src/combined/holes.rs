@@ -218,8 +218,115 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
     (chamfers, cones)
 }
 
+/// A 45° taper under a blind bore's floor (mesh2cad's `chamfer_in`, `csg.py` `_attach_chamfer`): a
+/// cone from the bore's circle in to a circle as much narrower as it is deep, and a flat floor
+/// there. Prusa's printed parts carry one in the recess of a nut trap. Each found taper's cone and
+/// floor are taken from `rest`, and the bore's floor is put back where its wall ends (a fan of its
+/// corners there), so the blind cut is found as for a plain blind hole; the taper's depth is
+/// returned per bore (0 for none).
+pub(super) fn find_tapers(bores: &[Bore], rest: &mut Vec<Facet>, size: [f64; 3], tol: f64) -> Vec<f64> {
+    let mut tapers = vec![0.0; bores.len()];
+    for (k, b) in bores.iter().enumerate() {
+        let a = b.axis.index();
+        // A blind end: the wall stops short of the face, and deeper lies the `sign` way.
+        for (wall, sign) in [(b.lo, -1.0), (b.hi, 1.0)] {
+            if wall <= tol || wall >= size[a] - tol {
+                continue;
+            }
+            let local = |i: usize| -> ([Vec3; 3], Vec3) { (rest[i].0.map(|p| b.axis.rotate(p)), b.axis.rotate(rest[i].1)) };
+            let rho = |q: Vec3| (q[0] - b.centre[0]).hypot(q[1] - b.centre[1]);
+            // Every corner on the cone narrowing from the wall, the facet facing back up the bore
+            // and in to its axis.
+            let on_cone = |q: Vec3| {
+                let beyond = sign * (q[2] - wall);
+                beyond >= -tol && beyond <= b.r - tol && (rho(q) - b.r + beyond).abs() <= 2.0 * tol
+            };
+            let members: Vec<usize> = (0..rest.len())
+                .filter(|&i| {
+                    let (q, m) = local(i);
+                    let mid = [(q[0][0] + q[1][0] + q[2][0]) / 3.0, (q[0][1] + q[1][1] + q[2][1]) / 3.0];
+                    -sign * m[2] > 0.5
+                        && m[0] * (b.centre[0] - mid[0]) + m[1] * (b.centre[1] - mid[1]) > 0.0
+                        && q.iter().all(|&p| on_cone(p))
+                })
+                .collect();
+            let corners: Vec<Vec3> = members.iter().flat_map(|&i| local(i).0).collect();
+            let c = corners.iter().map(|q| sign * (q[2] - wall)).fold(0.0, f64::max);
+            if c <= tol {
+                continue;
+            }
+            let bottom = wall + sign * c;
+            let ring = |at: f64| -> Vec<Vec3> { corners.iter().copied().filter(|q| (q[2] - at).abs() <= tol).collect() };
+            let round = |r: &[Vec3]| r.len() >= MIN_CORNERS && coverage_gaps(r, b.centre, MAX_GAP).is_empty();
+            let top = ring(wall);
+            if !round(&top) || !round(&ring(bottom)) {
+                continue;
+            }
+            // The flat floor within the narrower circle, facing back up the bore.
+            let floor: Vec<usize> = (0..rest.len())
+                .filter(|&i| {
+                    let (q, m) = local(i);
+                    -sign * m[2] >= 1.0 - super::PARALLEL && q.iter().all(|&p| (p[2] - bottom).abs() <= tol && rho(p) <= b.r - c + tol)
+                })
+                .collect();
+            let floor_area: f64 = floor.iter().map(|&i| area(&rest[i].0)).sum();
+            // As large as the polygon of the cone's corners round it.
+            let disc = polygon_area(b.centre, &ring(bottom));
+            if (floor_area - disc).abs() > tol * std::f64::consts::TAU * b.r {
+                continue;
+            }
+            tapers[k] = c;
+            let mut taken = vec![false; rest.len()];
+            for &i in members.iter().chain(&floor) {
+                taken[i] = true;
+            }
+            let mut i = 0;
+            rest.retain(|_| {
+                i += 1;
+                !taken[i - 1]
+            });
+            rest.extend(fan(b, &top, wall, -sign));
+        }
+    }
+    tapers
+}
+
+/// The disc of bore `b` at `at` along its axis, facing `facing` (±1) along it: a fan of the
+/// corners `ring` (in the axis's frame) about its centre, as facets of the mesh.
+fn fan(b: &Bore, ring: &[Vec3], at: f64, facing: f64) -> Vec<Facet> {
+    let mut angles: Vec<f64> = ring.iter().map(|q| (q[1] - b.centre[1]).atan2(q[0] - b.centre[0])).collect();
+    angles.sort_by(f64::total_cmp);
+    angles.dedup_by(|x, y| (*x - *y).abs() <= 1e-9);
+    let point = |t: f64| [b.centre[0] + b.r * t.cos(), b.centre[1] + b.r * t.sin(), at];
+    let centre = [b.centre[0], b.centre[1], at];
+    let n = b.axis.unrotate([0.0, 0.0, facing]);
+    (0..angles.len())
+        .map(|i| {
+            let (p, q) = (point(angles[i]), point(angles[(i + 1) % angles.len()]));
+            // Counter-clockwise seen from where it faces.
+            let t = if facing > 0.0 { [centre, p, q] } else { [centre, q, p] };
+            (t.map(|v| b.axis.unrotate(v)), n)
+        })
+        .collect()
+}
+
+/// The area of the polygon of the corners `ring` (in an axis's frame) taken round `centre`.
+fn polygon_area(centre: P2, ring: &[Vec3]) -> f64 {
+    let mut angles: Vec<(f64, P2)> = ring.iter().map(|q| ((q[1] - centre[1]).atan2(q[0] - centre[0]), [q[0], q[1]])).collect();
+    angles.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let n = angles.len();
+    (0..n).map(|i| angles[i].1[0] * angles[(i + 1) % n].1[1] - angles[(i + 1) % n].1[0] * angles[i].1[1]).sum::<f64>().abs() / 2.0
+}
+
+/// The area of the facet `t`.
+fn area(t: &[Vec3; 3]) -> f64 {
+    let (u, v) = ([0, 1, 2].map(|i| t[1][i] - t[0][i]), [0, 1, 2].map(|i| t[2][i] - t[0][i]));
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0
+}
+
 /// The facets `among` grouped by the corners they share.
-fn groups(facets: &[Facet], among: &[usize]) -> Vec<Vec<usize>> {
+pub(super) fn groups(facets: &[Facet], among: &[usize]) -> Vec<Vec<usize>> {
     let key = |p: &Vec3| p.map(f64::to_bits);
     let mut parent: Vec<usize> = (0..among.len()).collect();
     let mut owner: HashMap<[u64; 3], usize> = HashMap::new();

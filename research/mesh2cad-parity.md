@@ -53,8 +53,20 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
 - **45° chamfers on a combined part's hole mouths** (`csg.py` `_attach_chamfer`,
   `hole_N_chamfer`): ported for mouths on the box's faces, at either end
   (`combined/holes.rs::find_chamfers`, a `Hole<n>Chamfer` cone cut); mesh2cad's taper under a
-  blind hole (`chamfer_in`) is not. On `combined-chamfers.stl` (SolidCraft's export) mesh2cad
+  blind hole (`chamfer_in`) too, as `hole_<n>_chamfer_in` (`combined/holes.rs::find_tapers`, a
+  `Hole<n>Taper` cone cut; a hole may carry both, where mesh2cad keeps one). On
+  `combined-tapers.stl` mesh2cad refuses the part as on `combined-chamfers.stl`. On `combined-chamfers.stl` (SolidCraft's export) mesh2cad
   refuses the part ("unfitted (faceted) regions"), so there is no value table to compare.
+- **Nut traps, engraved text and broken holes on combined parts** (the Prusa belt idler):
+  cuts with islands (`Cut::islands`), a pocket's floor opening on a hole, and a through hole
+  broken by pockets as one hole (`combined/cuts.rs`, `with_holes`); with them the idler is
+  recognised exactly (mesh2cad: approximately). On `combined-traps.stl` mesh2cad refuses the
+  part ("combined extrusion deviates by 0.900 mm").
+- **Circular arc sides in a combined part's outlines**: mesh2cad's combined path writes point
+  lists only (`outline_<a>`), so a round end stays a run of chords there; revmesh writes each arc
+  side as an `arc` with `outline_<a>_arc_<i>_d` (`combined/curves.rs`, outlines without openings).
+  On `combined-arcs.stl` (SolidCraft's export, 3,812 facets) mesh2cad did not finish within
+  15 minutes, so there is no value table to compare (deviation: revmesh goes further).
 - **Ring plane on noisy meshes** (#41): not needed — revmesh reads exact CAD exports only.
 
 ## Deliberate deviations
