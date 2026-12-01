@@ -186,6 +186,10 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
     };
     // A hole may run right through a boss: its bore is plugged, the plate and its bosses are
     // recognised without it, and it comes back as a plain through hole inside the boss's top.
+    // The plugged copy is a second mesh beside the original: only below the rotated-mesh cap.
+    if mesh.triangles.len() > crate::recognize::MAX_ROTATED_TRIANGLES {
+        return Err(why);
+    }
     let Some((plugged, bores)) = bosses::plug_bores(mesh) else { return Err(why) };
     let Ok(mut recognised) = recognize_solid_plate(&plugged, allow_steps) else { return Err(why) };
     let offset = recognised.offset();
@@ -325,14 +329,24 @@ fn boss_spec(b: &bosses::FoundBoss, at: [f64; 2], h: f64) -> Result<BossSpec, Re
 /// recognised — it may have top bosses of its own. `None` when nothing round stands on the
 /// bottom face (a pad there is not recognised yet) or the part behind it is not recognised.
 fn recognize_bottom_bosses(mesh: &Mesh, allow_steps: bool) -> Option<Result<Prism, Reason>> {
+    // The turned-over copy is a second mesh beside the original, as a rotated axis attempt is:
+    // above the rotated-mesh cap it would not fit the plugin's memory.
+    if mesh.triangles.len() > crate::recognize::MAX_ROTATED_TRIANGLES {
+        return None;
+    }
     // Its own inverse.
     let flip = |p: crate::mesh::Vec3| [p[0], -p[1], -p[2]];
     let flipped = Mesh::new(mesh.triangles.iter().map(|t| t.map(flip)).collect());
-    let (stripped, found, face) = strip_bosses(&flipped).ok().flatten()?;
+    let stripping = strip_bosses(&flipped);
+    drop(flipped);
+    let (mut stripped, found, face) = stripping.ok().flatten()?;
     if found.is_empty() || found.iter().any(|b| !matches!(b.foot, Footprint::Round { .. })) {
         return None;
     }
-    let stripped = Mesh::new(stripped.triangles.iter().map(|t| t.map(flip)).collect());
+    // Turned back in place, so no third copy is held while the rest is recognised.
+    for t in &mut stripped.triangles {
+        *t = t.map(flip);
+    }
     let mut recognised = recognize_solid_plate(&stripped, allow_steps).ok()?;
     let offset = recognised.offset();
     // The bosses must stand on the part's own bottom face: a boss stripped from another one's
