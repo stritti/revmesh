@@ -516,6 +516,7 @@ mod tests {
             slots: vec![],
             outline_fillet_rs: Vec::new(),
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         let options = ImportOptions::default();
         let result = import_mesh(&crate::synth::plate(&spec, 24, [0.0; 3]), "bracket.stl", &options);
@@ -565,6 +566,7 @@ mod tests {
             slots: vec![],
             outline_fillet_rs: Vec::new(),
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         let mesh_mm = crate::synth::plate(&spec, 24, [0.0; 3]);
         let mut mesh_in = mesh_mm.clone();
@@ -635,6 +637,7 @@ mod tests {
             slots: vec![],
             outline_fillet_rs: vec![2.5; 4],
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         let bytes = stl::write_binary(&crate::synth::plate(&spec, 24, [0.0; 3]));
         let result = import(&bytes, "bracket.stl", &german).expect("imports");
@@ -802,6 +805,7 @@ mod tests {
             slots: vec![],
             outline_fillet_rs: vec![4.0; 4],
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         let bytes = stl::write_binary(&crate::synth::plate(&spec, 24, [-30.0, -20.0, 0.0]));
         let result = import(&bytes, "bracket.stl", &ImportOptions::default()).expect("imports");
@@ -947,6 +951,7 @@ mod tests {
             slots: vec![],
             outline_fillet_rs: Vec::new(),
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         let mesh = Axis::X.unrotate_mesh(&crate::synth::plate(&spec, 32, [3.0, 7.0, 11.0]));
         let result = import(&stl::write_binary(&mesh), "x-plate.stl", &ImportOptions::default()).expect("imports");
@@ -1304,6 +1309,7 @@ mod slanted_tests {
             slots: vec![],
             outline_fillet_rs: vec![],
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         let mesh = synth::plate(&spec, 32, [0.0; 3]);
         let rot = rotation([1.0, 2.0, 3.0], 0.7);

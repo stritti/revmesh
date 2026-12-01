@@ -103,6 +103,7 @@ fn rounded_box_is_recognised_with_all_edges_filleted() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let (plate, offset) = found(&synth::rounded_box(60.0, 40.0, 30.0, 5.0, 32, [0.0; 3]));
     assert_eq!(plate, expected);
@@ -180,6 +181,7 @@ fn rounded_box_with_a_hole_is_recognised() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let (plate, offset) = found(&rounded_box_with_openings(60.0, 40.0, 30.0, 5.0, &[circle_loop(30.0, 20.0, 8.0, 32)], 32));
     assert_eq!(plate, expected);
@@ -250,6 +252,7 @@ fn synthetic_volumes_match_the_specs() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let mesh = synth::rounded_box(60.0, 40.0, 30.0, 5.0, 128, [0.0; 3]);
     assert!((mesh.volume() - b.volume()).abs() / b.volume() < 1e-3, "{} vs {}", mesh.volume(), b.volume());
@@ -289,6 +292,7 @@ fn deviation_of_a_coarse_hole_is_its_sagitta() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let deviations = crate::plate::face_deviations(&synth::plate(&s, 8, [0.0; 3]));
     let sagitta = 16.0 * (1.0 - (PI / 8.0).cos());
@@ -480,6 +484,7 @@ fn deviation_of_a_chord_stays_with_its_owning_wall() {
         slots: vec![],
         outline_fillet_rs: vec![16.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let deviations = crate::plate::face_deviations(&synth::plate(&s, 8, [0.0; 3]));
     let corner = deviations.iter().find(|(l, _)| l.contains("round")).unwrap_or_else(|| panic!("no corner round in {deviations:?}"));
@@ -640,6 +645,7 @@ fn deviation_of_a_clockwise_chord_stays_with_its_own_wall() {
         slots: vec![],
         outline_fillet_rs: vec![16.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let deviations = crate::plate::face_deviations(&synth::plate(&s, 8, [0.0; 3]));
     let hole = deviations.iter().find(|(l, _)| l == "hole 1").unwrap_or_else(|| panic!("no hole 1 in {deviations:?}"));
@@ -793,4 +799,52 @@ fn a_sheared_wall_is_refused_as_not_vertical() {
     }
     let why = reason(&mesh);
     assert!(why.contains("not vertical"), "{why}");
+}
+
+/// A 2 mm round on all four top edges of a sharp-cornered plate (roadmap 8.4).
+#[test]
+fn recognises_a_round_on_all_four_top_edges() {
+    let mut expected = spec(&[(40.0, 25.0, 8.0)], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    let (plate, offset) = found(&synth::plate(&expected, 32, [0.0; 3]));
+    assert_eq!(plate, expected);
+    assert_eq!(offset, [0.0; 3]);
+}
+
+/// A 1.5 mm round on two opposite top edges only: the strips run flush into the sharp corner
+/// planes (roadmap 8.4).
+#[test]
+fn recognises_a_round_on_two_opposite_top_edges() {
+    let mut expected = spec(&[(40.0, 25.0, 8.0)], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.5, edges: [true, false, true, false], chamfer: false });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A 45° chamfer on two opposite top edges (roadmap 8.4).
+#[test]
+fn recognises_a_chamfer_on_some_top_edges() {
+    let mut expected = spec(&[], None);
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [false, true, false, true], chamfer: true });
+    assert_eq!(found(&synth::plate(&expected, 24, [0.0; 3])).0, expected);
+}
+
+/// A 2 mm round on all four top edges of a plate whose corners are rounded with the same radius:
+/// the corners blend as sphere octants (roadmap 8.4).
+#[test]
+fn recognises_top_rounds_with_matching_corner_rounds() {
+    let mut expected = spec(&[(40.0, 25.0, 6.0)], Some(2.0));
+    expected.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false });
+    assert_eq!(found(&synth::plate(&expected, 32, [0.0; 3])).0, expected);
+}
+
+/// A round on all four top edges whose radius differs from the corner rounds is refused: the
+/// corner blend is no sphere octant (roadmap 8.4).
+#[test]
+fn refuses_top_rounds_with_mismatched_corner_rounds() {
+    let mut s = spec(&[], Some(2.0));
+    s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false });
+    let mesh = synth::plate(&s, 32, [0.0; 3]);
+    if let Recognition::Plate { .. } = recognize(&mesh) {
+        panic!("recognised a top round with mismatched corner rounds");
+    }
 }

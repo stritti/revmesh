@@ -25,11 +25,150 @@ pub fn plate(spec: &PlateSpec, segments: usize, offset: Vec3) -> Mesh {
     let corners = [[0.0, 0.0], [spec.x, 0.0], [spec.x, spec.y], [0.0, spec.y]];
     let outline = rounded(&corners, &spec.outline_fillet_rs, segments);
     let openings = openings(&spec.holes, &spec.cutouts, segments);
+    if let Some(t) = &spec.top_edge_fillet {
+        return top_edge_plate(spec, &corners, &outline, &openings, t, segments, offset);
+    }
     if spec.side_bosses.is_empty() && spec.bosses.is_empty() {
         return prism(&outline, &openings, spec.z, offset);
     }
     assert!(outline.len() == 4 && outline == corners, "side bosses synthesise on a sharp rectangle only");
     plate_with_side_bosses(spec, &openings, segments, offset)
+}
+
+/// The plate with a top-edge round or 45° chamfer (`t`, roadmap 8.4): the bottom face and the
+/// walls up to `z - v`, then the band of the carried edges' strips — rings of the outline eroded
+/// by the strip's width `g` at depth `u` below the top (`g = v - √(2vu - u²)` for a round,
+/// `v - u` for a chamfer; with all four edges carried and the corners rounded with the same
+/// radius, the corner rings are the sphere octant's cross-sections). Holes run straight through.
+///
+/// # Panics
+///
+/// If the plate has anything but holes (cut-outs, slots, pads, pockets, bosses), a hole comes
+/// within `v` plus its radius of a carried edge, or a corner is rounded while not all four top
+/// edges are carried (the recogniser refuses that combination).
+fn top_edge_plate(
+    spec: &PlateSpec,
+    corners: &[[f64; 2]; 4],
+    outline: &[P2],
+    openings: &[Vec<P2>],
+    t: &crate::recognize::TopEdgeFillet,
+    segments: usize,
+    offset: Vec3,
+) -> Mesh {
+    assert!(
+        spec.cutouts.is_empty()
+            && spec.slots.is_empty()
+            && spec.pads.is_empty()
+            && spec.pockets.is_empty()
+            && spec.bosses.is_empty()
+            && spec.side_bosses.is_empty(),
+        "top-edge fillets synthesise on a plain plate with holes only"
+    );
+    assert!(
+        spec.outline_fillet_rs.iter().all(|&r| r <= 0.0) || t.edges.iter().all(|&e| e),
+        "a rounded corner needs all four top edges carried"
+    );
+    let (h, v) = (spec.z, t.r);
+    let at = |p: P2, z: f64| [p[0] + offset[0], p[1] + offset[1], z + offset[2]];
+    let mut triangles: Vec<Triangle> = Vec::new();
+    for [a, b, c] in triangulate(outline, openings) {
+        triangles.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
+    }
+    // The holes' walls run the full height (a hole stays clear of the strips, asserted below).
+    let reversed: Vec<Vec<P2>> = openings.iter().map(|ring| ring.iter().rev().copied().collect()).collect();
+    for ring in &reversed {
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            triangles.push([at(a, 0.0), at(b, 0.0), at(b, h)]);
+            triangles.push([at(a, 0.0), at(b, h), at(a, h)]);
+        }
+    }
+    // The outline's walls up to the band.
+    for i in 0..outline.len() {
+        let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
+        triangles.push([at(a, 0.0), at(b, 0.0), at(b, h - v)]);
+        triangles.push([at(a, 0.0), at(b, h - v), at(a, h - v)]);
+    }
+    // The band, ring by ring from the band's bottom to the top face.
+    let steps = (segments / 4).max(4);
+    let mut prev = outline.to_vec();
+    let mut prev_z = h - v;
+    for k in 1..=steps {
+        let u = v * (steps - k) as f64 / steps as f64;
+        let g = if t.chamfer { v - u } else { v - (2.0 * v * u - u * u).sqrt() };
+        let ring = eroded_ring(corners, &spec.outline_fillet_rs, t.edges, g, segments);
+        let z = h - u;
+        for i in 0..prev.len() {
+            let (a, b) = (prev[i], prev[(i + 1) % prev.len()]);
+            let (c, d) = (ring[i], ring[(i + 1) % ring.len()]);
+            triangles.push([at(a, prev_z), at(b, prev_z), at(c, z)]);
+            triangles.push([at(b, prev_z), at(d, z), at(c, z)]);
+        }
+        prev = ring;
+        prev_z = z;
+    }
+    // The top face: the last ring with consecutive duplicates merged (a fully eroded corner arc
+    // collapses to the sharp top corner).
+    let mut top = prev.clone();
+    top.dedup_by(|a, b| same(*a, *b));
+    if top.len() > 1 && same(top[0], top[top.len() - 1]) {
+        top.pop();
+    }
+    for [a, b, c] in triangulate(&top, openings) {
+        triangles.push([at(a, h), at(b, h), at(c, h)]);
+    }
+    // Holes must stay clear of the strips, or their full-height walls would poke through the band.
+    for hspec in &spec.holes {
+        let r = hspec.d / 2.0;
+        for i in 0..4 {
+            if !t.edges[i] {
+                continue;
+            }
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            let d = {
+                let ab = [b[0] - a[0], b[1] - a[1]];
+                let len2 = ab[0] * ab[0] + ab[1] * ab[1];
+                let t = (((hspec.x - a[0]) * ab[0] + (hspec.y - a[1]) * ab[1]) / len2).clamp(0.0, 1.0);
+                ((hspec.x - (a[0] + t * ab[0])).powi(2) + (hspec.y - (a[1] + t * ab[1])).powi(2)).sqrt()
+            };
+            assert!(d > r + v, "a hole comes within the top-edge strip of side {}", i + 1);
+        }
+    }
+    Mesh::new(triangles)
+}
+
+/// The box `corners`' outline eroded by `g` on the carried sides: each carried side's line moves
+/// `g` inwards, a sharp corner moves to the carried sides' lines, and a rounded corner shrinks its
+/// arc by `g` (only all-four-carried rounds a corner, so the arc's angles stay). Faceted like
+/// [`rounded`], so every ring has the same corners as the outline.
+fn eroded_ring(corners: &[[f64; 2]; 4], radii: &[f64], carried: [bool; 4], g: f64, segments: usize) -> Vec<P2> {
+    let n_in = |i: usize| {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l = d[0].hypot(d[1]);
+        [-d[1] / l, d[0] / l]
+    };
+    let mut out = Vec::new();
+    for i in 0..4 {
+        let rc = radii.get(i).copied().unwrap_or(0.0);
+        let (n_prev, n_next) = (n_in((i + 3) % 4), n_in(i));
+        let (gin, gout) = (if carried[(i + 3) % 4] { g } else { 0.0 }, if carried[i] { g } else { 0.0 });
+        if rc > 0.0 {
+            let centre = [corners[i][0] + rc * (n_prev[0] + n_next[0]), corners[i][1] + rc * (n_prev[1] + n_next[1])];
+            let r = (rc - g).max(0.0);
+            let a0 = (-n_prev[1]).atan2(-n_prev[0]);
+            let turn = ((-n_next[1]).atan2(-n_next[0]) - a0).rem_euclid(2.0 * PI);
+            #[allow(clippy::cast_sign_loss)] // a share of `segments`, never negative
+            let facets = ((segments as f64 * turn / (2.0 * PI)).round() as usize).max(1);
+            for j in 0..=facets {
+                let a = a0 + turn * j as f64 / facets as f64;
+                out.push([centre[0] + r * a.cos(), centre[1] + r * a.sin()]);
+            }
+        } else {
+            out.push([corners[i][0] + gin * n_prev[0] + gout * n_next[0], corners[i][1] + gin * n_prev[1] + gout * n_next[1]]);
+        }
+    }
+    out
 }
 
 /// The plate with side bosses: like [`prism`], but each wall pierced by the footprints of the

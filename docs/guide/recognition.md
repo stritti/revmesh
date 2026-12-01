@@ -32,6 +32,7 @@
 | The vertical corners of a rectangular plate rounded, each with its own radius (some may stay sharp) | one `Fillet<g>` per non-zero radius group | `fillet_r` (all rounded corners one radius) or `fillet_r_<g>` per group |
 | The vertical corners of any other outline rounded, each with its own radius (some may stay sharp), inside and outside corners alike | one `Fillet<g>` per non-zero radius group (before the holes, so a hole may lie in an inside corner's rounding) | `outline_fillet_r` (all rounded corners one radius) or `outline_fillet_r_<g>` per group |
 | A rectangular box with all twelve edges rounded with one radius, with through holes | `Fillet1` on all twelve edges of the extrude (the four `side|side`, the four `side|top`, the four `side|start`), before the holes | `edge_fillet_r` |
+| A round or 45° chamfer on some of a rectangular plate's four top edges — all four when the vertical corners are rounded with the same radius, so the corners blend as sphere octants (roadmap 8.4) | `FilletTop1` (a round) or `ChamferTop1` (a 45° chamfer) of the carried sides' top edges (`F2:side:l<i>|F2:top`), after the corner fillets and the holes | `top_fillet_r` or `top_chamfer` |
 | The intersection of outlines of straight sides extruded right across the part along two or three of X, Y and Z (a plate seen from above cut by a ramp seen from the side; every face flat and parallel to at least one axis) | `Sketch<k>` (each outline on its axis's plane) and `Extrude<k>` (the first a new body, each further one `intersect`), `Move1` | `extrude_<a>_len` (the length along axis `a`), `extrude_<a>_0` (where it starts along it) for each outline's axis; the outlines' corners as in the file (mesh2cad's point lists `outline_<a>`); openings of straight sides right through an outline (a window through the part along that axis) are drawn in its sketch and are the extruded profile's holes (mesh2cad's `outline_<a>_cutout_<i>`); straight blind cuts and pockets of straight sides along X, Y or Z are `Cut<n>Sketch` and `Cut<n>` (a cut extrusion from its start), `cut_<n>_len`, `cut_<n>_0` (anchored on the part's base — the face's expression where it opens on a face), the longest of the axes a rectangular pocket fits; along an axis without an outline the box's `base_<a>`, `base_c<a>`; round holes along X, Y or Z, through it or blind from a face — also two that cross inside the part — are `Hole<n>` (a cylinder cut out of it), `hole_<n>_d`, the hole's two coordinates across its axis (`hole_<n>_x`, `hole_<n>_y` along Z, anchored on the base, see below), `hole_<n>_depth` for a blind one, `hole_<n>_chamfer` for a 45° chamfer on its mouth where it opens on the box's face (a `Hole<n>Chamfer` cone cut, as on the bed side of Prusa's printed parts) |
 | Outlines stacked along X, Y or Z, each extruded over its own span (a base, a smaller block on part of it, another on that), when no intersection of outlines fits: every face square to the axis or along it, or one chamfer on all top edges of the top band (a bevel, or a roof); round openings in every band's section are holes right through the stack | per band `Sketch<k>` (its section on the axis's plane) and `Extrude<k>` from where the band below ends (the first a new body, the others joined), `Move1`, the top chamfer as `Chamfer1`, and round holes through every band as `Hole<n>` drilled along the axis | `extrude_<a><k>_len` and `extrude_<a><k>_0` (mesh2cad's names; a band's start is `extrude_<a><k-1>_0 + extrude_<a><k-1>_len`, so a band's new height moves the bands above); the bounding box's base `base_<l>`, `base_c<l>` across the stacking axis, which the move follows (roadmap 8.1); round holes through every band as `hole_<n>_d`, positioned by `hole_<n>_<l>` anchored on the base (roadmap 8.1); of the axes it stacks along, the one with the fewest bands |
 
@@ -68,13 +69,15 @@ its face at 90°. A mesh that fails either is kept as a mesh, with the reason in
 
 When a part is refused only because of features no recogniser knows yet — an opening right
 through it (a hole that tapers all the way through in a curve no countersink's cone fits) or a
-round along its top edge — the import does not keep it whole as a mesh (roadmap 8.2).
+round along the top edge of a non-rectangular outline — the import does not keep it whole as a
+mesh (roadmap 8.2).
 It plugs those features, recognises the plugged part as usual, and cuts each feature back out of
 it from the mesh's own facets: `Unrecognised<n>Mesh` (the feature as a mesh body),
 `Unrecognised<n>Solid` (turned into a solid with SolidCraft's mesh conversion) and
 `Unrecognised<n>` (cut from the part). An opening is a run of wall facets joining one hole loop
 in the top face to one in the bottom face; its plug is its walls turned inside out and capped flat
-at both faces. A top-edge round or chamfer is the outer wall run whose top and bottom border loops
+at both faces. A top-edge round or chamfer on an outline the plate recogniser does not read (not a rectangle,
+or corners rounded with another radius) is the outer wall run whose top and bottom border loops
 differ; its plug is the band's facets above the crease turned inside out, closed by the vertical
 strip from the crease up to the top face and the annulus at the top. The result matches the mesh
 and still passes the 1% volume gate; the report says which features were cut and why (code
@@ -95,6 +98,9 @@ These are kept as a mesh, with the reason in the report:
 - pockets with curved sides, other shapes on the top face, a hole that meets a boss without coming out of its free end, pads on the bottom face, and any but a straight round boss on a side wall
 - blind holes with a drill point or a counterbore
 - parts rotated off the axes
+- a round or chamfer on the top edges of a non-rectangular outline, or on only some edges of a
+  rectangular plate whose corners are rounded with another radius (those stay partial cuts, see
+  above)
 - combined extrusions with round holes ending in a slanted face (they stay openings of their
   facets), counterbored or chamfered holes, cuts that touch each other or have islands; stacks
   with a chamfer on only some top edges, a slanted face below the top, or a non-convex chamfered

@@ -282,16 +282,15 @@ Kegelsenkungen als durchgehende Senkbohrungen erkannt — ihre Kegel ziehen sich
 3 mm Platte (Roadmap 8.4): `Hole1` bis `Hole4`, jeweils `hole_<n>_d` 5.498, `hole_<n>_csk_d` 8.49,
 `hole_<n>_csk_angle` 53.
 
-### Teilweise erkannt
+### Flache Reparaturplatte mit verrundeten Oberkanten
 
 ![Heavy Duty Flat Mending Plate von Mateusz Tokarz](/examples/printables/flat-mending-plate-4x20x60.png)
 
 [Heavy Duty Flat Mending Plates](https://www.printables.com/model/1549159-heavy-duty-flat-mending-plates-20x4mm-m4)
-von Mateusz Tokarz, CC BY 4.0: ihre Oberkanten sind rundum verrundet. Die Platte wird erkannt
-(60 x 20 x 4 mm mit 2 mm verrundeten Ecken und ihren drei M4-Bohrungen parametrisch, `fillet_r` 2,
-`hole_row_1_d` 4.5), und die Oberkanten-Verrundung wird aus den Facetten des Netzes selbst
-ausgeschnitten (`Unrecognised1`, siehe
-[Teilweise erkannte Teile](/de/guide/recognition#partly-recognised-parts)).
+von Mateusz Tokarz, CC BY 4.0: ihre Oberkanten sind rundum mit denselben 2 mm verrundet wie die
+Ecken, sodass die Ecken als Kugelachtel überblenden. Die ganze Platte ist erkannt (Roadmap 8.4):
+60 x 20 x 4 mm mit 2 mm verrundeten Ecken und ihren drei M4-Bohrungen parametrisch (`fillet_r` 2,
+`hole_row_1_d` 4.5), die Oberkanten-Verrundung als `FilletTop1` (`top_fillet_r` 2).
 
 ## Selber machen
 

@@ -34,7 +34,7 @@ pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion};
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
-    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall,
+    ProfileSpec, SideBossSpec, SlotSpec, SplineSide, TopEdgeFillet, Wall,
 };
 pub use stack::{Band, Chamfer, HoleGeom, StackSpec};
 

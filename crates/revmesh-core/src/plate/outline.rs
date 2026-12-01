@@ -558,6 +558,33 @@ pub(crate) fn edge_fillet_removed(x: f64, y: f64, z: f64, r: f64) -> f64 {
     4.0 * r * r * (1.0 - PI / 4.0) * (x + y + z - 6.0 * r) + 8.0 * r * r * r * (1.0 - PI / 6.0)
 }
 
+/// The volume a top-edge round or 45° chamfer of value `v` on the carried `edges` removes from a
+/// plate of `size` whose vertical corners are rounded with `corner_rs` (roadmap 8.4). The removed
+/// strip at depth `t` below the top has plan width g(t) — `v − √(2vt − t²)` for a round,
+/// `v − t` for a 45° chamfer — so per unit edge length the removal is ∫₀^v g(t) dt = `per_unit`,
+/// and ∫₀^v g(t)² dt = `i2`. With fewer than four carried edges the corners are sharp and the
+/// strips run flush to the corner planes: per-unit area times the carried length. With all four
+/// carried, the solid's cross-section at depth `t` is the bottom outline eroded by g(t): with
+/// sharp corners that is a sharp rectangle (corner overlap 4·g(t)²), with rounded corners
+/// (radius ≥ v) a rounded one (Steiner: `L_b·g(t) − π·g(t)²`, `L_b` the bottom outline's perimeter).
+pub(crate) fn top_edge_removed(v: f64, chamfer: bool, edges: [bool; 4], size: [f64; 2], corner_rs: &[f64]) -> f64 {
+    let per_unit = if chamfer { v * v / 2.0 } else { v * v * (1.0 - std::f64::consts::FRAC_PI_4) };
+    let i2 = if chamfer { v * v * v / 3.0 } else { v * v * v * (5.0 / 3.0 - std::f64::consts::PI / 2.0) };
+    let sides = [size[0], size[1], size[0], size[1]];
+    if edges.iter().all(|&e| e) {
+        if corner_rs.iter().all(|&r| r <= 0.0) {
+            per_unit * 2.0 * (size[0] + size[1]) - 4.0 * i2
+        } else {
+            let rc_sum: f64 = corner_rs.iter().sum();
+            let l_b = 2.0 * (size[0] + size[1]) - 2.0 * rc_sum + std::f64::consts::FRAC_PI_2 * rc_sum;
+            per_unit * l_b - std::f64::consts::PI * i2
+        }
+    } else {
+        let carried: f64 = (0..4).filter(|&i| edges[i]).map(|i| sides[i]).sum();
+        per_unit * carried
+    }
+}
+
 /// The area the corner `c` of a counter-clockwise outline (coming from `a`, going on to `b`)
 /// loses to a rounding of radius `r`; negative for an inside corner, which gains it.
 pub(crate) fn fillet_loss(a: P2, c: P2, b: P2, r: f64) -> f64 {

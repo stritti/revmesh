@@ -328,6 +328,7 @@ mod tests {
             slots: vec![],
             outline_fillet_rs: vec![2.0; 4],
             edge_fillet_r: None,
+            top_edge_fillet: None,
         };
         import_mesh(&synth::plate(&spec, 16, [0.0; 3]), "block.stl", &ImportOptions::default()).design
     }

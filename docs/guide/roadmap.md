@@ -306,11 +306,16 @@ kinds and larger files.
       accepts the straight cone down to the far face; round bosses on the bottom face
       (mesh2cad's `boss_N_side = -1`), straight, drafted, chamfered or with a foot round, are
       stripped with the part turned over and written pointing down from `base_z0` —
-      `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; rounds or chamfers on only
-      some of a box's edges, holes in stacks and combined parts remain, see
+      `plate/mod.rs::recognize_bottom_bosses`, `BossSpec::bottom`; a round or 45° chamfer on
+      some of a rectangular plate's four top edges is recognised — `face_outlines`/`top_fillet_fit`
+      in `plate/prism.rs` fit the top outline's inset against the bottom's, `top_fillet_kind` tells
+      round from chamfer, `check_prism`/`check_walls` gate the volume (level-set integral,
+      `plate::top_edge_removed`) and the surface, and the design writes `FilletTop1`/`ChamferTop1`
+      (`recognize/to_design.rs`) — all four carried edges need the corners rounded with the same
+      radius (sphere-octant blends) or sharp; holes in stacks and combined parts remain, see
       [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
-      parts: rounds or chamfers on only some edges, rounded top edges, holes in stacks and
-      combined parts
+      parts: rounds or chamfers on only some vertical edges, top edges of non-rectangular
+      outlines, holes in stacks and combined parts
    5. slanted parts (recognised since 6.1, kept a mesh): an import option that writes them
       aligned to the axes as a parametric part, or construction planes once the SolidCraft pin
       offers them

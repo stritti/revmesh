@@ -1,6 +1,6 @@
 use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
-    SplineSide,
+    SplineSide, TopEdgeFillet,
 };
 use super::{Axis, Prism, Recognition, classify, recognize, recognize_with};
 
@@ -65,6 +65,7 @@ fn recognises_block_on_origin() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(found, Recognition::Plate { plate, offset: [0.0; 3] });
 }
@@ -84,6 +85,7 @@ fn moves_offset_block_to_the_origin() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(recognize(&block(1.0, 1.0, 1.0, [5.0, 0.0, 0.0])), Recognition::Plate { plate, offset: [5.0, 0.0, 0.0] });
 }
@@ -103,6 +105,7 @@ fn describes_plates() {
         slots: vec![],
         outline_fillet_rs: vec![3.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(spec.describe(), "A 70 x 40 x 6 mm plate with 3 mm rounded corners");
     spec.holes = vec![HoleSpec { x: 1.0, y: 1.0, d: 1.0, head: None, blind: None }; 2];
@@ -128,6 +131,7 @@ fn slots_become_sketches_and_cuts() {
         slots: vec![slot(15.0, 0.0), slot(40.0, 30.0)],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [-30.0, 0.0, 0.0]).to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -176,6 +180,7 @@ fn cut_outs_are_cut_after_the_fillet() {
         cutouts: vec![cutout(&[[10.0, 10.0], [20.0, 10.0], [15.0, 20.0]])],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [5.0, 0.0, 0.0]).to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -729,6 +734,7 @@ fn pads_and_pockets_become_boxes() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let f = &json["features"];
@@ -757,6 +763,7 @@ fn bosses_become_cylinders() {
         side_bosses: Vec::new(),
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [5.0, 0.0, 2.0]).to_json()).expect("valid");
     let boss = &json["features"][3];
@@ -789,6 +796,7 @@ fn plate_volume_matches_solidcraft() {
         slots: vec![],
         outline_fillet_rs: vec![3.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert!((spec.volume() - 16_452.05).abs() < 0.01, "{}", spec.volume());
 }
@@ -904,6 +912,7 @@ fn x_extruded_plate_becomes_a_yz_profile() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let mesh = Axis::X.unrotate_mesh(&synth::plate(&spec, 32, [3.0, 7.0, 11.0]));
     let Recognition::Profile { profile, offset, axis } = recognize(&mesh) else { panic!("not recognised: {:?}", recognize(&mesh)) };
@@ -962,6 +971,7 @@ fn oversized_mesh_skips_rotated_attempts() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let mesh = Axis::X.unrotate_mesh(&synth::plate(&spec, 32, [3.0, 7.0, 11.0]));
     // Within the limit the rotated attempt runs and finds the YZ profile.
@@ -1049,6 +1059,7 @@ fn mixed_corner_radii_write_one_fillet_per_radius_group() {
         slots: vec![],
         outline_fillet_rs: vec![2.0, 3.0, 5.0, 4.0],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(spec.describe(), "A 70 x 40 x 6 mm plate with rounded corners with radii 2, 3, 5, 4 mm");
     assert_eq!(spec.describe_in(Locale::De), "Eine 70 x 40 x 6 mm Platte mit verrundeten Ecken mit Radien 2, 3, 5, 4 mm");
@@ -1118,6 +1129,7 @@ fn sharp_corners_get_no_fillet_group() {
         slots: vec![],
         outline_fillet_rs: vec![3.0, 3.0, 0.0, 0.0],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(plate.describe(), "A 70 x 40 x 6 mm plate with 3 mm rounded corners");
     let json: serde_json::Value = serde_json::from_str(&plate.to_design("").to_json()).expect("valid");
@@ -1199,6 +1211,7 @@ fn a_through_countersink_writes_a_countersink_hole() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let param = |name: &str| {
@@ -1231,6 +1244,7 @@ fn plate_design_matches_golden_file() {
         slots: vec![],
         outline_fillet_rs: vec![3.0; 4],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let actual = spec.to_design("plate-with-hole").to_json_pretty();
     let golden = include_str!("../../tests/data/plate-with-hole.json");
@@ -1255,6 +1269,7 @@ fn a_slanted_hole_row_is_written_as_single_holes() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let (sin, cos) = 30f64.to_radians().sin_cos();
     let slanted: Vec<HoleSpec> = (0..4)
@@ -1305,6 +1320,7 @@ fn rounded_box_fillets_all_twelve_edges_before_the_holes() {
         slots: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: Some(5.0),
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [2.0, 3.0, 1.0]).to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1433,6 +1449,7 @@ fn drafted_and_chamfered_bosses_in_the_design() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -1658,6 +1675,7 @@ fn a_bottom_rounded_hole_beneath_a_step_is_drilled_from_the_bottom() {
         cutouts: vec![],
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
     let features = json["features"].as_array().expect("features");
@@ -2151,6 +2169,7 @@ fn side_boss_writes_a_cylinder_on_the_wall() {
         slots: vec![],
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     assert_eq!(spec.describe(), "A 60 x 40 x 6 mm plate with 2 bosses");
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("valid");
@@ -2213,6 +2232,7 @@ fn slanted_plate_spec() -> PlateSpec {
         slots: vec![],
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
+        top_edge_fillet: None,
     }
 }
 
@@ -2473,6 +2493,7 @@ fn plate_positions_follow_the_base() {
         side_bosses: Vec::new(),
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
+        top_edge_fillet: None,
     };
     let design = spec.to_design_at("", [100.0, 0.0, 0.0]);
     let param = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| p.expr.as_str());
@@ -2742,4 +2763,54 @@ fn classify_applies_the_importers_size_policy() {
     let n = curved.triangles.len();
     assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
     assert_eq!(classify(&curved), ("mesh", Some("revmesh.too_large")), "simplification cannot get below the limit: kept as a mesh");
+}
+
+/// A plate with a round or 45° chamfer on some top edges (roadmap 8.4) writes `top_fillet_r` /
+/// `top_chamfer` and one `FilletTop1` / `ChamferTop1` feature over the carried sides' top edges
+/// (`F2:side:l<i>|F2:top`), after the corner fillets.
+#[test]
+fn plate_design_with_top_edge_round_and_chamfer() {
+    let base = PlateSpec {
+        x: 60.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        slots: vec![],
+        outline_fillet_rs: vec![2.0; 4],
+        edge_fillet_r: None,
+        top_edge_fillet: None,
+    };
+    let round = PlateSpec { top_edge_fillet: Some(TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false }), ..base.clone() };
+    let json: serde_json::Value = serde_json::from_str(&round.to_design("").to_json()).expect("valid");
+    let features = json["features"].as_array().expect("features");
+    let names: Vec<&str> = features.iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, ["Sketch1", "Extrude1", "Move1", "Fillet1", "FilletTop1"]);
+    let top = &features[4];
+    assert_eq!(top["type"], "fillet");
+    assert_eq!(top["radius"], "top_fillet_r");
+    assert_eq!(
+        top["edge_names"].as_array().expect("edges").iter().map(|e| e.as_str().expect("name")).collect::<Vec<_>>(),
+        ["F2:side:l1|F2:top", "F2:side:l2|F2:top", "F2:side:l3|F2:top", "F2:side:l4|F2:top"]
+    );
+    let params = json["params"].as_array().expect("params");
+    assert!(params.iter().any(|p| p["name"] == "top_fillet_r" && p["expr"] == "2 mm"));
+
+    let chamfer = PlateSpec { top_edge_fillet: Some(TopEdgeFillet { r: 1.5, edges: [true, false, true, false], chamfer: true }), ..base };
+    let json: serde_json::Value = serde_json::from_str(&chamfer.to_design("").to_json()).expect("valid");
+    let features = json["features"].as_array().expect("features");
+    let top = features.iter().find(|f| f["name"] == "ChamferTop1").expect("ChamferTop1");
+    assert_eq!(top["type"], "chamfer");
+    assert_eq!(top["distance"], "top_chamfer");
+    assert_eq!(top["distance2"], serde_json::Value::Null);
+    assert_eq!(
+        top["edge_names"].as_array().expect("edges").iter().map(|e| e.as_str().expect("name")).collect::<Vec<_>>(),
+        ["F2:side:l1|F2:top", "F2:side:l3|F2:top"]
+    );
+    let params = json["params"].as_array().expect("params");
+    assert!(params.iter().any(|p| p["name"] == "top_chamfer" && p["expr"] == "1.5 mm"));
 }
