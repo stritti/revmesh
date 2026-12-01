@@ -153,6 +153,71 @@ pub(super) fn find_bores(facets: &[Facet], tol: f64) -> (Vec<Bore>, Vec<Facet>, 
     (bores, rest, walls)
 }
 
+/// A 45° chamfer on a bore's mouth where it opens on one of the box's faces (mesh2cad's
+/// `hole_<n>_chamfer`, `csg.py` `_attach_chamfer`): a cone from the bore's circle out to a circle
+/// as much wider as it is deep. Prusa's printed parts carry one on the bed side of most holes.
+/// Each found cone's facets are taken from `rest` and returned with their bore's axis; the bore
+/// is extended to the face, and the chamfers' depths, at its low and its high end (0 for none),
+/// are returned per bore.
+pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f64; 3], tol: f64) -> (Vec<[f64; 2]>, Vec<(Axis, Facet)>) {
+    let mut chamfers = vec![[0.0; 2]; bores.len()];
+    let mut cones = Vec::new();
+    for (k, b) in bores.iter_mut().enumerate() {
+        let a = b.axis.index();
+        for (end, sign) in [(0, -1.0), (1, 1.0)] {
+            // The face the mouth opens on, the wall's end and the chamfer's depth between them.
+            let (face, wall) = if end == 0 { (0.0, b.lo) } else { (size[a], b.hi) };
+            let c = (face - wall).abs();
+            if c <= tol {
+                continue;
+            }
+            // Every corner on the cone, the facet facing its axis and out of the face.
+            let on_cone = |q: Vec3| {
+                let beyond = sign * (q[2] - wall);
+                let rho = (q[0] - b.centre[0]).hypot(q[1] - b.centre[1]);
+                beyond >= -tol && beyond <= c + tol && (rho - b.r - beyond).abs() <= 2.0 * tol
+            };
+            let members: Vec<usize> = (0..rest.len())
+                .filter(|&i| {
+                    let (t, n) = rest[i];
+                    let m = b.axis.rotate(n);
+                    let q = t.map(|p| b.axis.rotate(p));
+                    let mid = [(q[0][0] + q[1][0] + q[2][0]) / 3.0, (q[0][1] + q[1][1] + q[2][1]) / 3.0];
+                    sign * m[2] > 0.5
+                        && m[0] * (b.centre[0] - mid[0]) + m[1] * (b.centre[1] - mid[1]) > 0.0
+                        && q.iter().all(|&p| on_cone(p))
+                })
+                .collect();
+            let corners: Vec<Vec3> = members.iter().flat_map(|&i| rest[i].0).map(|p| b.axis.rotate(p)).collect();
+            // Right round at the wall and at the face.
+            let round = |at: f64| {
+                let ring: Vec<Vec3> = corners.iter().copied().filter(|q| (q[2] - at).abs() <= tol).collect();
+                ring.len() >= MIN_CORNERS && coverage_gaps(&ring, b.centre, MAX_GAP).is_empty()
+            };
+            if !round(wall) || !round(face) {
+                continue;
+            }
+            chamfers[k][end] = c;
+            if end == 0 {
+                b.lo = face;
+            } else {
+                b.hi = face;
+            }
+            let mut taken = vec![false; rest.len()];
+            for &i in &members {
+                taken[i] = true;
+                cones.push((b.axis, rest[i]));
+            }
+            let mut i = 0;
+            rest.retain(|_| {
+                i += 1;
+                !taken[i - 1]
+            });
+        }
+    }
+    (chamfers, cones)
+}
+
 /// The facets `among` grouped by the corners they share.
 fn groups(facets: &[Facet], among: &[usize]) -> Vec<Vec<usize>> {
     let key = |p: &Vec3| p.map(f64::to_bits);

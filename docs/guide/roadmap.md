@@ -24,13 +24,15 @@ kinds and larger files.
    prints it per file and per refusal reason; today seven parts, six fully recognised and one
    partial, **unreleased**); the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
    real-parts set, downloaded by `scripts/fetch-prusa-parts.sh` (GPL-2.0, not vendored): today
-   one of six recognised, the other five refused for 45° chamfers on hole rims (four parts),
-   curved outline sides (three), a slanted corner clip (one) and a segmented extrusion with
+   one of six recognised, the other five refused for 45° chamfers on hole rims (four parts;
+   recognised on combined parts since item 4), curved outline sides (three), a slanted corner clip (one) and a segmented extrusion with
    embossed text (one), no part on a single gap (**unreleased**); growing the corpus to about 50 CC0 / CC BY parts (per the printables
    README) decides the order of the recogniser work below on data instead of guesses.
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
-   right through a boss, countersinks through the whole plate and bosses on the bottom face are
-   done (**unreleased**); rounds or chamfers on only some of a box's edges, holes in stacks —
+   right through a boss, countersinks through the whole plate, bosses on the bottom face and 45°
+   chamfers on the mouths of a combined part's holes (the most common gap in the Prusa parts,
+   item 3) are done (**unreleased**); curved outline sides in combined parts, chamfers on mouths
+   inside the part, rounds or chamfers on only some of a box's edges, holes in stacks —
    likely more common in printed parts
    than splines; re-ordered once 8.3 has numbers.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): recognised since 6.1 but kept a

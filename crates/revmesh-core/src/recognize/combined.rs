@@ -66,6 +66,15 @@ pub struct CombinedHole {
     pub from: f64,
     /// Where it ends along the axis.
     pub to: f64,
+    /// The depth of a 45° chamfer on its mouth at its low and at its high end along the axis, where
+    /// it opens on the box's face (mesh2cad's `hole_<n>_chamfer`); 0 for none.
+    pub chamfer: [f64; 2],
+}
+
+/// The volume a 45° chamfer `c` deep takes from the mouth of a round hole of radius `r`: the cone
+/// from radius `r + c` down to `r`, less the hole's own cylinder there.
+pub(crate) fn chamfer_volume(r: f64, c: f64) -> f64 {
+    std::f64::consts::PI * c * c * (r + c / 3.0)
 }
 
 /// Corners of the polygon a circle's volume is taken with: as large as the circle, so where the
@@ -152,7 +161,8 @@ impl CombinedSpec {
                 crate::combined::volume::intersection_volume_in(lo, hi, z.as_deref(), x.as_deref(), y.as_deref())
             })
             .sum();
-        whole - cuts
+        let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
+        whole - cuts - chamfers
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -392,10 +402,51 @@ impl CombinedSpec {
                 }
                 format!("hole_{n}_depth + 1")
             };
+            let across = base.clone();
             b.feature(
                 format!("Hole{n}"),
                 vec![],
                 FeatureKind::Cylinder { base, axis: dir, radius: format!("hole_{n}_d / 2"), height, operation: Operation::Cut },
+            );
+            self.chamfer_features(b, n, h, &across, &length);
+        }
+    }
+
+    /// A hole's chamfers as cones cut from the face its mouth opens on (mesh2cad's
+    /// `hole_<n>_chamfer`): from 1 mm outside the face, where the 45° cone is 1 mm wider, in to the
+    /// hole's circle `hole_<n>_chamfer` deep. Both ends one parameter when they are alike,
+    /// `hole_<n>_chamfer_lo` and `_hi` otherwise.
+    fn chamfer_features(&self, b: &mut DesignBuilder, n: usize, h: &CombinedHole, across: &[String; 3], length: &str) {
+        let a = h.axis.index();
+        let [lo, hi] = h.chamfer;
+        let one = lo <= 0.0 || hi <= 0.0 || (lo - hi).abs() <= self.tol();
+        for (end, c) in h.chamfer.into_iter().enumerate() {
+            if c <= 0.0 {
+                continue;
+            }
+            let name = if one { format!("hole_{n}_chamfer") } else { format!("hole_{n}_chamfer_{}", ["lo", "hi"][end]) };
+            if !one || end == 0 || lo <= 0.0 {
+                b.param(Param::user(name.clone(), c));
+            }
+            let mut base = across.clone();
+            let mut dir = h.axis.dir();
+            if end == 0 {
+                base[a] = "-1".into();
+            } else {
+                base[a] = format!("{length} + 1");
+                dir = dir.map(|v| -v);
+            }
+            b.feature(
+                format!("Hole{n}Chamfer{}", if lo > 0.0 && hi > 0.0 { ["Lo", "Hi"][end] } else { "" }),
+                vec![],
+                FeatureKind::Cone {
+                    base,
+                    axis: dir,
+                    radius: format!("hole_{n}_d / 2 + {name} + 1"),
+                    top_radius: format!("hole_{n}_d / 2"),
+                    height: format!("{name} + 1"),
+                    operation: Operation::Cut,
+                },
             );
         }
     }
