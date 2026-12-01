@@ -93,19 +93,24 @@ Die absichtlich kaputten Fixtures (`broken.stl`, `empty.stl`, `nan.stl`, `trunca
 Ausschnitt des lokalisierten Grundes, wie `broken.json` zeigt.
 
 Echte STL-Dateien von Printables, unter CC0 oder CC BY und unverändert verwendet, liegen in
-`plugin/revmesh/tests/printables/` (Autoren und Lizenzen in dessen README);
-`crates/revmesh-core/tests/printables.rs` prüft sie gegen die veröffentlichten Quellen der Autoren, wo es
-sie gibt, und die `printables-*.json`-Cases importieren jede in SolidCraft. Für jede Netzdatei endet
-`cargo run -q -p revmesh-core --example params -- part.obj` mit der Feature-Anzahl und dem Volumen, das
-eine Plugin-Test-Case erwartet. Die Erkennungsquote über den ganzen Printables-Korpus (Roadmap 8.3, im CI vom Job
-`recognition rate` getrackt) druckt
-`cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables`.
-Derselbe Job misst sechs CAD-exportierte Druckteile des Original Prusa i3 MK3S, den Satz aus mesh2cads
-`benchmarks/real_parts.py`: sie stehen unter GPL-2.0, deshalb lädt `scripts/fetch-prusa-parts.sh
-target/corpus/prusa` sie von einem festen Commit (per SHA-256 geprüft), statt sie einzuchecken. Ein dritter
-Satz, 45 typische Druckteile von Printables, per Suche statt von Hand ausgewählt (CC0 oder CC BY), kommt
-von `scripts/fetch-printables-corpus.sh target/corpus/printables` und wird genauso gemessen; wie sie
-ausgewählt wurden und was ihre Quote sagt, steht in `research/printables-corpus.md`, und
+`plugin/revmesh/tests/printables/`; `crates/revmesh-core/tests/printables.rs` prüft sie gegen die
+veröffentlichten Quellen der Autoren, wo es sie gibt, und die `printables-*.json`-Cases importieren
+jede in SolidCraft. Für jede Netzdatei endet `cargo run -q -p revmesh-core --example params -- part.obj`
+mit der Feature-Anzahl und dem Volumen, das ein Plugin-Test-Case erwartet.
+
+Sie sind einer von drei Korpora echter Druckteile (Roadmap 8.3), jeder ein Manifest in `corpus/` mit
+Quelle, Autor und Lizenz jedes Teils: `printables-checked` (diese sieben, eingecheckt), `prusa-mk3s`
+(sechs CAD-exportierte Teile des Original Prusa i3 MK3S, der Satz aus mesh2cads
+`benchmarks/real_parts.py`, GPL-2.0) und `printables-typical` (45 typische Druckteile, per Suche
+ausgewählt, CC0 oder CC BY; wie und was ihre Quote sagt: `research/printables-corpus.md`). Die
+letzten beiden werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
+`target/corpus/` ab (jede per SHA-256 geprüft). `python3 scripts/corpus.py results` importiert jedes
+Teil und schreibt `corpus/results.json` neu, aus der die Doku-Seite
+[Kompatibilität](/de/guide/compatibility) gebaut wird; ändert eine Änderung das Ergebnis eines Teils,
+das Skript laufen lassen und die Datei mit committen. Der Test `printables` prüft den eingecheckten
+Satz dagegen, der CI-Job `recognition rate` die geladenen (er druckt außerdem jeden Satz pro Datei
+und pro Ablehnungsgrund:
+`cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`).
 `python3 scripts/surface-classes.py part.stl` zeigt, aus welcher Art Fläche ein Teil besteht.
 Jede STL-Datei direkt messen:
 `python3 scripts/measure-stl.py part.stl` (Dreiecke, Volumen, Oberfläche, Bounding Box; `--json` für

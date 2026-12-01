@@ -6,13 +6,22 @@
 //! ```sh
 //! cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables
 //! ```
+//!
+//! With `--json` before the directory it prints `{"<file>": {"result": …, "reason": …}}` instead,
+//! which `scripts/corpus.py results` collects into `corpus/results.json` for the docs'
+//! compatibility page.
 
 use std::process::ExitCode;
 
 use revmesh_core::{format, recognize};
 
 fn main() -> ExitCode {
-    let dir = std::env::args().nth(1).unwrap_or_else(|| "plugin/revmesh/tests/printables".to_owned());
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let json = args.first().is_some_and(|a| a == "--json");
+    if json {
+        args.remove(0);
+    }
+    let dir = args.into_iter().next().unwrap_or_else(|| "plugin/revmesh/tests/printables".to_owned());
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{dir}: {e}"))
         .map(|e| e.expect("dir entry").path())
@@ -30,6 +39,12 @@ fn main() -> ExitCode {
         let mesh = format::parse(&bytes, &name).unwrap_or_else(|e| panic!("{name}: {e}"));
         let (verdict, reason) = recognize::classify(&mesh);
         rows.push((name, verdict, reason));
+    }
+    if json {
+        let map: serde_json::Map<String, serde_json::Value> =
+            rows.iter().map(|(name, verdict, reason)| (name.clone(), serde_json::json!({ "result": verdict, "reason": reason }))).collect();
+        println!("{}", serde_json::to_string_pretty(&map).expect("serialises"));
+        return ExitCode::SUCCESS;
     }
     println!("| file | result |");
     println!("|---|---|");

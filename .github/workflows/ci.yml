@@ -65,16 +65,18 @@ jobs:
         run: |
           cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- plugin/revmesh/tests/printables | tee corpus-rate.md
           cat corpus-rate.md >> "$GITHUB_STEP_SUMMARY"
+      - name: download the corpora that are not vendored (corpus/*.json)
+        run: python3 scripts/corpus.py fetch
       - name: Prusa MK3S parts (CAD-exported, GPL-2.0, downloaded not vendored)
         run: |
-          scripts/fetch-prusa-parts.sh target/corpus/prusa
           echo "### Prusa MK3S parts" >> "$GITHUB_STEP_SUMMARY"
           cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/prusa | tee -a "$GITHUB_STEP_SUMMARY"
       - name: 45 typical printed parts from Printables (CC0 / CC BY, downloaded not vendored)
         run: |
-          scripts/fetch-printables-corpus.sh target/corpus/printables
           echo "### Typical printed parts (research/printables-corpus.md)" >> "$GITHUB_STEP_SUMMARY"
           cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/printables | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: corpus/results.json (the docs' compatibility page) is up to date
+        run: python3 scripts/corpus.py results --check
 
   msrv:
     name: MSRV

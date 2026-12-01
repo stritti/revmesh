@@ -25,4 +25,5 @@ Licensed under the Apache License, Version 2.0
 Real STL test files (plugin/revmesh/tests/printables/*.stl)
 Downloaded from Printables (https://www.printables.com) and used unchanged.
 Each file keeps its author's licence, CC0 1.0 or CC BY 4.0; authors, sources
-and licences are listed in plugin/revmesh/tests/printables/README.md.
+and licences are listed in corpus/printables-checked.json and on the docs'
+compatibility page (https://stritti.github.io/revmesh/guide/compatibility).
