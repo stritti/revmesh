@@ -219,7 +219,7 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
 }
 
 /// The facets `among` grouped by the corners they share.
-fn groups(facets: &[Facet], among: &[usize]) -> Vec<Vec<usize>> {
+pub(super) fn groups(facets: &[Facet], among: &[usize]) -> Vec<Vec<usize>> {
     let key = |p: &Vec3| p.map(f64::to_bits);
     let mut parent: Vec<usize> = (0..among.len()).collect();
     let mut owner: HashMap<[u64; 3], usize> = HashMap::new();

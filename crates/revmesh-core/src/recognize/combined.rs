@@ -1,12 +1,15 @@
 //! A part that is the intersection of outlines extruded along X, Y and Z, and its design.
 
 use super::axis::Axis;
-use super::to_design::{Anchor, Base, Placement, anchored, dimensioned_polygon_params, pos_params};
+use super::spec::ArcSide;
+use super::to_design::{
+    Anchor, Base, Placement, anchored, arc_polygon_dim, arc_side_params, dimensioned_polygon_params, pos_params, side_len_params,
+};
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, fmt_number, polygon_sketch_dimensioned,
-    polygons_sketch_dimensioned,
+    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, polygon_sketch_arcs,
+    polygon_sketch_dimensioned, polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
 
@@ -22,14 +25,48 @@ pub struct Extrusion {
     /// Openings of straight sides right through it, each its corners counter-clockwise, in the
     /// same coordinates.
     pub cutouts: Vec<Vec<[f64; 2]>>,
+    /// `arcs[i]` is the outline's side from corner `i` to corner `i + 1` when it is a circular arc
+    /// (a rounded end, an arc side, a rounded corner), `None` when it is straight; empty when
+    /// every side is straight. Only an outline without openings has arc sides.
+    pub arcs: Vec<Option<ArcSide>>,
 }
 
+/// Corners per full turn an arc side is taken with for the volume: fine enough that the chords
+/// lose under a millionth of the arc's sector.
+const ARC_CORNERS: f64 = 4096.0;
+
 impl Extrusion {
+    /// The outline as a polygon: its corners, each arc side traced by chords of 4096 per full
+    /// turn, which lose under a millionth of the arc's sector.
+    #[must_use]
+    pub fn traced_outline(&self) -> Vec<[f64; 2]> {
+        if self.arcs.iter().all(Option::is_none) {
+            return self.outline.clone();
+        }
+        let n = self.outline.len();
+        let mut out = Vec::new();
+        for i in 0..n {
+            let (a, b) = (self.outline[i], self.outline[(i + 1) % n]);
+            out.push(a);
+            if let Some(arc) = self.arcs.get(i).copied().flatten() {
+                let sweep = arc.sweep(a, b);
+                let start = (a[1] - arc.centre[1]).atan2(a[0] - arc.centre[0]);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a corner count, never negative
+                let steps = ((sweep.abs() / std::f64::consts::TAU * ARC_CORNERS).ceil() as usize).max(1);
+                for k in 1..steps {
+                    let t = start + sweep * k as f64 / steps as f64;
+                    out.push([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
+                }
+            }
+        }
+        out
+    }
+
     /// The outline and its openings as rings with the material on their left: the outline
     /// counter-clockwise, the openings clockwise.
     #[must_use]
     pub fn rings(&self) -> Vec<Vec<[f64; 2]>> {
-        let mut rings = vec![self.outline.clone()];
+        let mut rings = vec![self.traced_outline()];
         rings.extend(self.cutouts.iter().map(|c| c.iter().rev().copied().collect()));
         rings
     }
@@ -272,27 +309,29 @@ impl CombinedSpec {
             // `outline_<a>_<i>_len` and its longest slanted side by `outline_<a>_<i>_angle`, the
             // openings' by `cutout_<n>_<i>_len`/`_angle`. The openings follow the outline, its
             // lines l1..l<n> first.
-            let polygons = [vec![e.outline.clone()], e.cutouts.clone()].concat();
-            let mut lens = Vec::with_capacity(polygons.len());
-            let mut angles = Vec::with_capacity(polygons.len());
-            for (i, poly) in polygons.iter().enumerate() {
-                let prefix = if i == 0 {
-                    format!("outline_{a}")
-                } else {
-                    cutout_n += 1;
-                    format!("cutout_{cutout_n}")
-                };
-                let (l, angle) = dimensioned_polygon_params(&mut b, &prefix, poly);
-                lens.push(l);
-                angles.push(angle);
-            }
+            let sketch = if e.arcs.iter().any(Option::is_some) {
+                arc_outline_sketch(&mut b, a, e)
+            } else {
+                let polygons = [vec![e.outline.clone()], e.cutouts.clone()].concat();
+                let mut lens = Vec::with_capacity(polygons.len());
+                let mut angles = Vec::with_capacity(polygons.len());
+                for (i, poly) in polygons.iter().enumerate() {
+                    let prefix = if i == 0 {
+                        format!("outline_{a}")
+                    } else {
+                        cutout_n += 1;
+                        format!("cutout_{cutout_n}")
+                    };
+                    let (l, angle) = dimensioned_polygon_params(&mut b, &prefix, poly);
+                    lens.push(l);
+                    angles.push(angle);
+                }
+                polygons_sketch_dimensioned(&polygons, &lens, &angles)
+            };
             let sketch = b.feature(
                 format!("Sketch{}", k + 1),
                 vec![],
-                FeatureKind::Sketch {
-                    plane: Plane::Origin { name: e.axis.plane() },
-                    sketch: polygons_sketch_dimensioned(&polygons, &lens, &angles),
-                },
+                FeatureKind::Sketch { plane: Plane::Origin { name: e.axis.plane() }, sketch },
             );
             b.feature(
                 format!("Extrude{}", k + 1),
@@ -450,6 +489,16 @@ impl CombinedSpec {
             );
         }
     }
+}
+
+/// An outline with arc sides (and no openings) as a plate's curved outline is sketched: each
+/// straight driving side by `outline_<a>_<i>_len`, each arc side by its diameter
+/// `outline_<a>_arc_<i>_d`, its centre a free point (see [`polygon_sketch_arcs`]).
+fn arc_outline_sketch(b: &mut DesignBuilder, a: char, e: &Extrusion) -> Sketch {
+    let (dim, arc_equals) = arc_polygon_dim(&e.outline, &e.arcs);
+    let lens = side_len_params(b, &format!("outline_{a}"), &e.outline, &e.arcs, &[], &dim);
+    let arc_params = arc_side_params(b, &format!("outline_{a}_arc"), &e.arcs, &dim);
+    polygon_sketch_arcs(&e.outline, &e.arcs, &[], &lens, &arc_params, &[], &arc_equals)
 }
 
 /// `value` less `origin` (an expression or a number), written without `- 0` or `- -3`,

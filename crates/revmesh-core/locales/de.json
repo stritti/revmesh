@@ -130,6 +130,7 @@
   "reason.box.rounded_with_cutouts": "ein rundum verrundeter Quader mit Ausschnitten wird noch nicht erkannt",
   "reason.combined.coarse_holes": "es ist keine Kombination von Extrusionen: mit runden Bohrungen fasst es {found} mm³, das Netz {measured} mm³ (seine Bohrungen sind zu grob facettiert)",
   "reason.combined.cuts_overlap": "es ist keine Kombination von Extrusionen: zwei seiner Schnitte überlappen sich",
+  "reason.combined.curved": "es ist keine Kombination von Extrusionen: eine gekrümmte Seite ist keine Bogenseite eines Umrisses ohne Öffnungen (andere gekrümmte Seiten werden noch nicht erkannt)",
   "reason.combined.hole": "es ist keine Kombination von Extrusionen: eine runde Bohrung geht weder hindurch noch von einer Fläche hinein",
   "reason.combined.inside": "es ist keine Kombination von Extrusionen: eine Fläche liegt im Inneren der Schnittmenge der Umrisse (eine Tasche, eine Stufe oder eine Bohrung)",
   "reason.combined.not_two_axes": "es ist keine Kombination von Extrusionen: es wird nicht entlang zweier Achsen von Umrissen begrenzt",

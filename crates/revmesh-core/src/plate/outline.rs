@@ -15,7 +15,7 @@ use std::f64::consts::PI;
 /// when every corner is sharp), the arc each side is (`None` for a straight or spline side),
 /// the spline each non-circular curved side is (`None` for a straight or arc side), and the
 /// ellipse when the whole loop is one.
-pub(super) struct OutlineShape {
+pub(crate) struct OutlineShape {
     /// The corners as if every side were straight.
     pub corners: Vec<P2>,
     /// One radius per corner, parallel to `corners`, `0.0` for a sharp corner; empty when every
@@ -48,7 +48,7 @@ type SplineRun = (usize, usize, SplineSide);
 /// full circle is two arc sides: the sketch's curves are lines and arcs); a run all the way
 /// round one ellipse is an elliptical outline, read as one `EllipseSpec` with no corners. See
 /// [`OutlineShape`] for what comes back.
-pub(super) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Reason> {
+pub(crate) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Reason> {
     let mut v = merge_collinear(outline);
     let n = v.len();
     if n < 3 {

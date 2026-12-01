@@ -114,6 +114,18 @@ SolidCraft gebaut aus `crates/revmesh-core/tests/data/combined-chamfers-source.j
 Fasen von 0,5, 0,8 und 1 mm an den drei Bohrungen von `combined-holes.stl`; sie baut auf
 35.255.393 mm³ neu, wie SolidCraft die Quelle vermisst.
 
+Eine Kontur ohne Öffnungen kann Kreisbogenseiten haben (das runde Ende eines Langlochs, eine
+Wölbung, eine verrundete Ecke als Bogen zwischen ihren Tangentenpunkten): jede ist eine
+`arc`-Kurve um einen freien Mittelpunkt mit einer `Diameter`-Bemaßung, gesteuert von
+`outline_<a>_arc_<i>_d`, wie bei einer Platte (`polygon_sketch_arcs`). Die gekrümmten Wände
+werden wie Bohrungen gefunden — nahezu achsparallele Facetten, deren Ecken auf einem Kreis
+liegen, hier nur über einen Teil des Umfangs — und jede muss auf einer Bogenseite der Kontur
+entlang ihrer Achse liegen. `plugin/revmesh/tests/combined-arcs.stl` ist ein Langloch 60 x 20
+(runde Enden mit Radius 10) entlang Z, geschnitten von einer Rampe entlang Y, von SolidCraft
+gebaut aus `crates/revmesh-core/tests/data/combined-arcs-source.json` (`--chord 0.02`); es baut
+auf 26.235,250 mm³ neu, wie SolidCraft die Quelle vermisst, und mit `outline_z_arc_1_d = 16` auf
+19.953,227 mm³, wie die Quelle mit derselben Änderung.
+
 ## Gestapelte Extrusionen
 
 Ein Stapel von Konturen entlang einer Achse ist pro Band eine `Sketch<k>` und eine `Extrude<k>`: die erste

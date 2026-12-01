@@ -1095,7 +1095,7 @@ mod tests {
     /// Keeps the combined extrusions' plugin fixtures and their expectations in step.
     #[test]
     fn plugin_test_combined_fixtures() {
-        let cases: [(&str, &[u8]); 7] = [
+        let cases: [(&str, &[u8]); 8] = [
             (include_str!("../../../plugin/revmesh/tests/combined.json"), include_bytes!("../../../plugin/revmesh/tests/combined.stl")),
             (include_str!("../../../plugin/revmesh/tests/combined-3.json"), include_bytes!("../../../plugin/revmesh/tests/combined-3.stl")),
             (
@@ -1117,6 +1117,10 @@ mod tests {
             (
                 include_str!("../../../plugin/revmesh/tests/combined-chamfers.json"),
                 include_bytes!("../../../plugin/revmesh/tests/combined-chamfers.stl"),
+            ),
+            (
+                include_str!("../../../plugin/revmesh/tests/combined-arcs.json"),
+                include_bytes!("../../../plugin/revmesh/tests/combined-arcs.stl"),
             ),
         ];
         for (case, bytes) in cases {

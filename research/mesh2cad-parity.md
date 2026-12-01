@@ -55,6 +55,11 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
   (`combined/holes.rs::find_chamfers`, a `Hole<n>Chamfer` cone cut); mesh2cad's taper under a
   blind hole (`chamfer_in`) is not. On `combined-chamfers.stl` (SolidCraft's export) mesh2cad
   refuses the part ("unfitted (faceted) regions"), so there is no value table to compare.
+- **Circular arc sides in a combined part's outlines**: mesh2cad's combined path writes point
+  lists only (`outline_<a>`), so a round end stays a run of chords there; revmesh writes each arc
+  side as an `arc` with `outline_<a>_arc_<i>_d` (`combined/curves.rs`, outlines without openings).
+  On `combined-arcs.stl` (SolidCraft's export, 3,812 facets) mesh2cad did not finish within
+  15 minutes, so there is no value table to compare (deviation: revmesh goes further).
 - **Ring plane on noisy meshes** (#41): not needed — revmesh reads exact CAD exports only.
 
 ## Deliberate deviations

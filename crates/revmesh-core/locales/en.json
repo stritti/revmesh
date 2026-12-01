@@ -130,6 +130,7 @@
   "reason.box.rounded_with_cutouts": "a box with all edges rounded and cut-outs is not recognised yet",
   "reason.combined.coarse_holes": "it is not a combination of extrusions: with its holes round it holds {found} mm³, the mesh {measured} mm³ (its holes are too coarsely faceted)",
   "reason.combined.cuts_overlap": "it is not a combination of extrusions: two of its cuts overlap",
+  "reason.combined.curved": "it is not a combination of extrusions: a curved side is no arc side of an outline without openings (other curved sides are not recognised yet)",
   "reason.combined.hole": "it is not a combination of extrusions: a round hole neither runs through it nor into it from a face",
   "reason.combined.inside": "it is not a combination of extrusions: a face lies inside the outlines' intersection (a pocket, a step or a hole)",
   "reason.combined.not_two_axes": "it is not a combination of extrusions: it is not bounded by outlines along two axes",

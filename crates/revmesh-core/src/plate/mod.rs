@@ -47,7 +47,7 @@ mod spline;
 mod tests;
 mod walls;
 
-pub(crate) use outline::{edge_fillet_removed, fillet_loss};
+pub(crate) use outline::{edge_fillet_removed, fillet_loss, outline_shape};
 pub(crate) use spline::{SPAN_SAMPLES, poly_distance, polyline_min_radius, polyline_side_area, spline_polyline, spline_polyline_tol};
 
 use std::f64::consts::PI;

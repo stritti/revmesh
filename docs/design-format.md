@@ -112,6 +112,17 @@ combined-chamfers-source.json --out combined-chamfers.stl --chord 0.02`): chamfe
 and 1 mm on the three holes of `combined-holes.stl`; it rebuilds to 35,255.393 mm³, as
 SolidCraft measures the source.
 
+An outline without openings may have circular arc sides (a stadium's round end, a bulge, a
+rounded corner as the arc between its tangent points): each is an `arc` curve about a free
+centre point with a `Diameter` dimension driven by `outline_<a>_arc_<i>_d`, as a plate's
+(`polygon_sketch_arcs`). The curved walls are found as bores are — nearly axis-parallel facets
+whose corners lie on one circle, here only part of the way round — and each must lie on an arc
+side of the outline along its axis. `plugin/revmesh/tests/combined-arcs.stl` is a stadium 60 x
+20 (round ends of radius 10) along Z cut by a ramp along Y, built by SolidCraft from
+`crates/revmesh-core/tests/data/combined-arcs-source.json` (`--chord 0.02`); it rebuilds to
+26,235.250 mm³ as SolidCraft measures the source, and `outline_z_arc_1_d = 16` to
+19,953.227 mm³, as the source with the same change.
+
 ## Stacked extrusions
 
 A stack of outlines along one axis is one `Sketch<k>` and one `Extrude<k>` per band: the first
