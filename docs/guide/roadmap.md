@@ -8,7 +8,11 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 
 Reprioritised on 2026-11-30 from a product review of both plugins (item 8): what makes an
 imported part worth editing and how many real parts are recognised now comes before more curve
-kinds and larger files.
+kinds and larger files. Extended on 2026-12-02 with the findings of the reverse-engineering
+strategy review (item 9, full reasoning and references in
+[research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md)):
+noise-adaptive preprocessing with automatic axis alignment, a wider analytical vocabulary, native
+features under the WASM budget, and staged fallbacks with noise benchmarks.
 
 1. **Design intent in the parameters** (roadmap 8.1): done (**unreleased**) for plates,
    outlines, stacks and combined parts — holes, slots, bosses, pads, pockets and cuts are
@@ -69,6 +73,29 @@ kinds and larger files.
    recognition; beyond that, index-based face storage in recognition would raise
    `MAX_RECOGNITION_TRIANGLES` itself, and error-bounded decimation of curved regions (behind a
    dialog option) would cover organic scans — both weighed and deferred there.
+10. **Noise-adaptive preprocessing and automatic alignment** (roadmap 9.1, 9.2): a dihedral-angle
+    profile test with a Taubin dual path, a voxel filter and tolerance presets, 3-2-1 / principal-
+    axis alignment written back as `Move1`, and 50 µm wire healing — first for scans and slanted
+    files, which today stay a mesh (8.5); the printed-parts corpus instead stops at rounded or
+    chamfered edges (point 4 above), so this ranks after 8.4's remainder for print files and first
+    for scan data.
+11. **Wider analytical vocabulary with stable intersection construction** (roadmap 9.3): general
+    spheres and cones, coaxial cylinder-cone transitions, partial fillets, and sharp edges from
+    analytical surface intersections (plane ∩ cylinder/sphere/cone) instead of raw triangle
+    borders — the countersunk-plate failure under 0.2 mm Gaussian noise in mesh2cad's self-test
+    (2 of 3 seeds fall back to a 16,342-facet mesh) shows why raw triangle edges cannot carry the
+    topology.
+12. **SolidCraft-native features under the WASM budget** (roadmap 9.4): revolve, shell, sheet-
+    metal and loft recognition; an optional `parry3d-f64` R*-tree for in-memory queries; fillets as
+    sketch arcs instead of late 3D fillet chains; revmesh-convert sub-selection of single regions.
+13. **Staged fallback, fidelity report and noise benchmarks** (roadmap 9.5): generalise 8.2's
+    partial recognition to a three-stage cascade (full parametric → hybrid facet body → diagnosed
+    raw mesh), each stage reporting volume error, RMS, Hausdorff and the surface share within the
+    tolerance; a CI track with deterministic noise levels (0 / 0.05 / 0.2 mm × 3 seeds) next to
+    the real-file corpora of 8.3.
+14. **Optional external AI layer over SolidCraft's MCP server** (roadmap 9.5's external part): an
+    edit-compile-render-check loop (CADReasoner-style) over `solidcraft-cli mcp` for organic or
+    heavily scanned rest bodies — a companion outside the WASM sandbox, never inside the plugin.
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 
@@ -350,6 +377,51 @@ kinds and larger files.
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
       blocked it and what to try (a different unit, the convert command, a simpler export)
+
+9. **Noise-robust, versatile reverse engineering** — the five-stage extension adopted from the
+   strategy review on 2026-12-02 (reasoning, evidence and references:
+   [research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md);
+   concepts mapped in [Comparable tools → Concepts from the list, applied to revmesh](/guide/comparison#concepts-from-the-list-applied-to-revmesh)):
+   1. noise-adaptive preprocessing: profile the dihedral-angle distribution of neighbouring facets
+      and choose the path — clustered at discrete values (clean CAD exports) segment on raw
+      normals and keep faces of one or two facets, continuous (noisy scans) use a Taubin-smoothed
+      working copy for normal estimation and region growing only, with the final least-squares
+      fits on the raw vertices (mesh2cad 0.11.0's dual path); plus a switchable voxel filter for
+      dense scans (Detessellate's `PointPlaneSketch`), tolerance presets for CAD export / 3D-print
+      STL / noisy scan with adjustable angle, projection and stitch tolerances
+      (Danxtream/Mesh2CAD-Converter), and 50 µm wire healing before the constraint solver
+      (Detessellate's `ConstrainAllPointOnPoint` / `SketcherWireDoctor`)
+   2. automatic 3-2-1 / principal-axis alignment before recognition (Unmesh, Detessellate's
+      `MeshPlacement`), the inverse rigid transform written back as `Move1` — builds on 8.5:
+      slanted parts are recognised since 6.1 but kept a mesh
+   3. a wider analytical vocabulary and stable intersection construction: general spheres (small
+      noisy patches merged into one spherical region) and cones (normal-ray, algebraic and
+      constant-normal-angle fits with robust non-linear refinement), coaxial cylinder-cone
+      transitions split by the normal-to-axis angle, narrow partial fillets between two planes
+      (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical surface
+      intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane) instead of raw
+      triangle borders — a single noisy vertex where cone and bore wall touch is enough to collapse
+      a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back to 16,342 facets in
+      2 of 3 seeds)
+   4. SolidCraft-native features under the WASM budget (128 MiB RAM, 120 s deadline, 10¹¹ fuel):
+      revolve (a coaxial run of cylinders, cones, ring faces and perpendicular planes as one
+      half-section sketch), shell (opposite parallel faces at constant normal distance, with a
+      central `shell_t`), sheet-metal flanges (constant bend radii between planar legs) and loft
+      (Detessellate's `MeshCSToSplines` cross-section splines); an optional `parry3d-f64` R*-tree
+      (and `csgrs`) for in-memory distance, raycast and intersection queries; fillets as arcs in the
+      base sketch instead of late 3D fillet chains; revmesh-convert sub-selection of single regions
+      instead of whole bodies
+   5. a staged fallback with an in-memory fidelity report and noise benchmarks: full parametric
+      feature tree → hybrid facet body (8.2's partial recognition generalised: recognised vertices
+      snapped onto the fitted surfaces, unrecognised sub-meshes kept as mesh) → diagnosed raw
+      mesh, each stage reporting volume error, RMS and Hausdorff distance and the surface share
+      within the tolerance, gated by mesh2cad's thresholds (volume ≤ 1 %, deviation
+      ≤ max(4·tol, 0.1 mm)); CI tracks next to the real-file corpora of 8.3 (ABC, Fusion 360
+      Gallery, MCB, Thingi10K samples) deterministic noise levels (0 / 0.05 / 0.2 mm Gaussian × 3
+      seeds) and scan artefacts. An optional external AI edit loop (CADReasoner-style
+      edit-compile-render-check with best-so-far acceptance over `solidcraft-cli mcp`, PLLM-style
+      self-training on ABC) refines organic rest bodies outside the sandbox — a companion package,
+      never inside the plugin
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

@@ -243,6 +243,13 @@ Next up is item 8, **usable in practice**: design intent in the parameters (a ce
 stays centred when the part is resized), partial recognition instead of all-or-nothing, and the
 recognition rate measured on real files.
 
+Beyond that, item 9 charts the extension to a noise-robust, versatile reverse-engineering
+system: noise-adaptive preprocessing with automatic axis alignment, a wider analytical vocabulary
+(spheres, cones, revolves) with analytical intersection construction, SolidCraft-native features
+under the WASM budget, staged fallbacks with a fidelity report and noise benchmarks, and an
+optional external AI loop over SolidCraft's MCP server (reasoning and references:
+[research/reverse-engineering-strategy.md](research/reverse-engineering-strategy.md)).
+
 The full roadmap — with the release each done item shipped in and the open points in priority
 order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:
 [docs/de/guide/roadmap.md](docs/de/guide/roadmap.md)).

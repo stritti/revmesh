@@ -9,7 +9,11 @@ sobald release-please das nächste Release (v0.6.0) schneidet. Die Tags liest ma
 
 Am 2026-11-30 nach einem Produkt-Review beider Plugins neu priorisiert (Punkt 8): Was ein
 importiertes Teil bearbeitbar macht und wie viele echte Teile heute erkannt werden, kommt vor
-weiteren Kurvenarten und größeren Dateien.
+weiteren Kurvenarten und größeren Dateien. Erweitert am 2026-12-02 um die Erkenntnisse des
+Strategie-Reviews zum Reverse Engineering (Punkt 9, vollständige Begründung und Referenzen in
+[research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md)):
+rausch-adaptive Vorverarbeitung mit automatischer Achs-Ausrichtung, ein breiteres analytisches
+Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks mit Rausch-Benchmarks.
 
 1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): erledigt (**unveröffentlicht**)
    für Platten, Konturen, Stapel und kombinierte Teile — Bohrungen, Langlöcher, Zapfen, Pads, Taschen
@@ -78,6 +82,30 @@ weiteren Kurvenarten und größeren Dateien.
    `MAX_RECOGNITION_TRIANGLES` selbst anheben, und fehlerbeschränkte Dezimierung gekrümmter
    Bereiche (hinter einer Dialog-Option) würde organische Scans abdecken — beides abgewogen und
    dort zurückgestellt.
+10. **Rausch-adaptive Vorverarbeitung und automatische Ausrichtung** (Roadmap 9.1, 9.2): ein
+    Diederwinkel-Profil-Test mit Taubin-Dualpfad, Voxel-Filter und Toleranz-Presets, 3-2-1- /
+    Hauptachsen-Ausrichtung mit Rückschrift als `Move1` sowie 50-µm-Drahtbereinigung — zuerst
+    für Scans und schräge Dateien, die heute ein Netz bleiben (8.5); der Druckteile-Korpus
+    stoppt dagegen an verrundeten oder gefasten Kanten (Punkt 4 oben), daher rangiert das für
+    Druckdateien hinter dem Rest von 8.4 und für Scandaten an erster Stelle.
+11. **Breiteres analytisches Vokabular mit stabiler Schnittkonstruktion** (Roadmap 9.3): allgemeine
+    Kugeln und Kegel, koaxiale Zylinder-Kegel-Übergänge, Teil-Fillets sowie scharfe Kanten aus
+    analytischen Flächenschnitten (Ebene ∩ Zylinder/Kugel/Kegel) statt roher Dreieckskanten —
+    der Countersunk-Plate-Misserfolg unter 0,2 mm gaußschem Rauschen im mesh2cad-Selbsttest
+    (2 von 3 Seeds fallen auf ein 16.342-Facetten-Netz zurück) zeigt, warum rohe Dreieckskanten
+    die Topologie nicht tragen können.
+12. **SolidCraft-native Features innerhalb des WASM-Budgets** (Roadmap 9.4): Revolve-, Shell-,
+    Sheet-Metal- und Loft-Erkennung; ein optionaler `parry3d-f64`-R*-Baum für In-Memory-Abfragen;
+    Verrundungen als Skizzenbögen statt später 3D-Fillet-Ketten; revmesh-convert-Sub-Selektion
+    einzelner Regionen.
+13. **Abgestufter Fallback, Fidelity-Bericht und Rausch-Benchmarks** (Roadmap 9.5): die partielle
+    Erkennung aus 8.2 zu einer dreistufigen Kaskade verallgemeinern (vollparametrisch →
+    Hybrid-Facettenkörper → diagnostiziertes Roh-Netz), jede Stufe mit Volumenfehler, RMS,
+    Hausdorff-Abstand und Flächenanteil innerhalb der Toleranz; ein CI-Track mit deterministischen
+    Rauschstufen (0 / 0,05 / 0,2 mm × 3 Seeds) neben den echten Datei-Korpora aus 8.3.
+14. **Optionaler externer KI-Layer über SolidCrafts MCP-Server** (externer Teil von Roadmap 9.5):
+    ein Edit-Compile-Render-Check-Loop (CADReasoner-artig) über `solidcraft-cli mcp` für organische
+    oder stark verrauschte Restkörper — ein Begleitpaket außerhalb der WASM-Sandbox, nie im Plugin.
 
 ## Punkte (stabile Nummerierung — referenziert als `roadmap X.Y`)
 
@@ -378,6 +406,53 @@ weiteren Kurvenarten und größeren Dateien.
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
       blockiert hat und was man versuchen kann (andere Einheit, der Convert-Befehl, ein
       einfacherer Export)
+
+9. **Rauschrobustes, vielseitiges Reverse Engineering** — die fünftstufige Erweiterung aus dem
+   Strategie-Review vom 2026-12-02 (Begründung, Evidenz und Referenzen:
+   [research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md);
+   Konzepte gemappt in [Vergleichbare Werkzeuge → Konzepte aus der Liste, auf revmesh angewendet](/de/guide/comparison#concepts-from-the-list-applied-to-revmesh)):
+   1. rausch-adaptive Vorverarbeitung: das Verteilungsprofil der Diederwinkel benachbarter Facetten
+      auswerten und den Pfad wählen — gehäuft auf diskreten Werten (saubere CAD-Exporte) auf den
+      Roh-Normalen segmentieren und Flächen aus ein oder zwei Facetten erhalten, kontinuierlich
+      gestreut (verrauschte Scans) eine Taubin-geglättete Arbeitskopie nur für Normalenschätzung
+      und Region-Growing nutzen, die finalen Least-Squares-Fits aber gegen die Roh-Vertices rechnen
+      (mesh2cad 0.11.0s Dualpfad); dazu ein zuschaltbarer Voxel-Filter für dichte Scans
+      (Detessellates `PointPlaneSketch`), Toleranz-Presets für CAD-Export / 3D-Druck-STL /
+      verrauschte Scans mit anpassbaren Winkel-, Projektions- und Stitch-Toleranzen
+      (Danxtream/Mesh2CAD-Converter) sowie 50-µm-Drahtbereinigung vor dem Constraint-Solver
+      (Detessellates `ConstrainAllPointOnPoint` / `SketcherWireDoctor`)
+   2. automatische 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung (Unmesh, Detessellates
+      `MeshPlacement`), die inverse rigide Transformation als `Move1` zurückgeschrieben — baut
+      auf 8.5 auf: schräge Teile werden seit 6.1 erkannt, aber als Netz behalten
+   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion: allgemeine Kugeln
+      (kleine verrauschte Teilflächen zu einer Kugelregion verschmolzen) und Kegel
+      (Normalenstrahl-, algebraische und konstante-Normalenwinkel-Fits mit robuster nichtlinearer
+      Verfeinerung), koaxiale Zylinder-Kegel-Übergänge anhand des Normalen-zu-Achse-Winkels,
+      schmale Teil-Fillets zwischen zwei Ebenen (mesh2cad 0.11.0–0.34.0), und scharfe Kanten /
+      Kreiskonturen aus analytischen Flächenschnitten (Ebene ∩ Zylinder, Ebene ∩ Kugel,
+      Ebene ∩ Kegel, Dreifach-Ebenen-Schnitt) statt roher Dreieckskanten — ein einzelner verrauschter
+      Vertex, an dem Kegel und Bohrungswand sich berühren, genügt, um einen B-Rep-Aufbau
+      kollabieren zu lassen (mesh2cads `countersunk_plate` bei 0,2 mm Rauschen fällt in 2 von 3
+      Seeds auf 16.342 Facetten zurück)
+   4. SolidCraft-native Features innerhalb des WASM-Budgets (128 MiB RAM, 120 s Deadline, 10¹¹
+      Fuel): Revolve (eine koaxiale Folge aus Zylindern, Kegeln, Kreisringen und senkrechten
+      Ebenen als eine Halbschnitt-Skizze), Shell (gegenüberliegende parallele Flächen mit
+      konstantem Normalenabstand, mit zentralem `shell_t`), Sheet-Metal-Flanges (konstante
+      Biegeradien zwischen planen Schenkeln) und Loft (Detessellates `MeshCSToSplines`-
+      Querschnitt-Splines); ein optionaler `parry3d-f64`-R*-Baum (und `csgrs`) für In-Memory-Abstands-,
+      Raycast- und Schnitt-Abfragen; Verrundungen als Bögen in der Grundskizze statt später
+      3D-Fillet-Ketten; revmesh-convert-Sub-Selektion einzelner Regionen statt ganzer Bodies
+   5. abgestufter Fallback mit In-Memory-Fidelity-Bericht und Rausch-Benchmarks: vollparametrischer
+      Feature-Baum → Hybrid-Facettenkörper (8.2s partielle Erkennung verallgemeinert: erkannte
+      Vertices auf die gefitteten Flächen gesnappt, nicht erkannte Sub-Netze als Mesh behalten) →
+      diagnostiziertes Roh-Netz, jede Stufe mit Volumenfehler, RMS und Hausdorff-Abstand sowie dem
+      Flächenanteil innerhalb der Toleranz, abgesichert durch mesh2cads Schwellen (Volumen ≤ 1 %,
+      Abweichung ≤ max(4·Tol; 0,1 mm)); CI-Tracks neben den echten Datei-Korpora aus 8.3 (ABC,
+      Fusion 360 Gallery, MCB, Thingi10K-Stichproben) mit deterministischen Rauschstufen
+      (0 / 0,05 / 0,2 mm gaußsch × 3 Seeds) und Scan-Artefakten. Ein optionaler externer KI-Edit-Loop
+      (CADReasoner-artiger Edit-Compile-Render-Check mit Best-so-far über `solidcraft-cli mcp`,
+      PLLM-artiges Selbsttraining auf ABC) verfeinert organische Restkörper außerhalb der Sandbox —
+      ein Begleitpaket, nie im Plugin
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt
