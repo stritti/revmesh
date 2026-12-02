@@ -101,7 +101,10 @@ Diese bleiben ein Netz, mit dem Grund im Bericht:
 - Ecken, die fast ihre ganze Seite entlang verrundet sind
 - Taschen mit gekrümmten Seiten, andere Formen auf der Oberseite und Bohrungen, die einen Zapfen treffen, ohne an seinem Ende auszutreten, Blöcke auf der Unterseite sowie alles außer einem geraden runden Zapfen an einer Seitenwand
 - Sacklochbohrungen mit Bohrerspitze oder Senkung
-- Teile, die aus den Achsen gedreht sind
+- Teile, die aus den Achsen gedreht sind (als Netz behalten, außer die Import-Option **ausrichten** ist gesetzt — dann an den Achsen ausgerichtet geschrieben, Roadmap 8.5)
+- eine Verrundung oder Fase an den Ober- oder Unterkanten einer nicht rechteckigen Kontur, oder an nur einigen
+  Kanten einer rechteckigen Platte, deren Ecken mit einem anderen Radius verrundet sind (diese
+  bleiben Teilausschnitte, siehe oben)
 - eine Verrundung oder Fase an den Ober- oder Unterkanten einer nicht rechteckigen Kontur, oder an nur einigen
   Kanten einer rechteckigen Platte, deren Ecken mit einem anderen Radius verrundet sind (diese
   bleiben Teilausschnitte, siehe oben)

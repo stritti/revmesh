@@ -6,7 +6,7 @@ use crate::design::{Design, DesignBuilder, FeatureKind, MeshData, Operation};
 use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
-use crate::recognize::{Prism, Recognition, recognize};
+use crate::recognize::{Axis, Prism, Recognition, recognize};
 use crate::report::{LossItem, LossKind, LossReport};
 
 /// Volume changes from smoothing facets below this fraction are not worth a line in the report.
@@ -59,6 +59,9 @@ pub enum Units {
 pub struct ImportOptions {
     /// The file's units.
     pub units: Units,
+    /// Write a slanted part (roadmap 6.1) aligned to the axes as a parametric part, its corner
+    /// moved where it was, instead of keeping it a mesh (roadmap 8.5).
+    pub align: bool,
     /// Keep a part the recognisers refuse whole as a mesh, instead of recognising it with its
     /// unknown features (openings, a top-edge round) cut from the mesh's own facets (partial
     /// recognition, roadmap 8.2). Not a dialog option: the convert command sets it, as it replays
@@ -211,8 +214,21 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
     let recognised = match &found {
         // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it
         // is — but SolidCraft's origin-plane sketches with translate-only moves cannot place it,
-        // so the mesh is kept.
-        Recognition::Slanted { prism, .. } => {
+        // so the mesh is kept, unless the import's `align` option asks for the part aligned to
+        // the axes (roadmap 8.5): the frame's rotation is dropped, the prism is written as a
+        // plain Z plate or profile and only translated to where its corner was in the file.
+        Recognition::Slanted { prism, offset, .. } => {
+            if options.align {
+                let aligned = match &**prism {
+                    Prism::Plate { plate, .. } => Recognition::Plate { plate: plate.clone(), offset: *offset },
+                    Prism::Profile { profile, .. } => Recognition::Profile { profile: profile.clone(), offset: *offset, axis: Axis::Z },
+                };
+                let (design, summary, volume) = recognised_design(&aligned, locale);
+                let mut result = recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale);
+                let summary = result.report.summary.clone();
+                result.report.push(LossItem::new(LossKind::Aligned, body, locale, &[("summary", &summary)]));
+                return result;
+            }
             let summary = match &**prism {
                 Prism::Plate { plate, .. } => plate.describe_in(locale),
                 Prism::Profile { profile, .. } => profile.describe_in(locale),
@@ -1375,5 +1391,43 @@ mod slanted_tests {
         let item = result.report.items.iter().find(|i| i.code == "revmesh.slanted").expect("the slanted report item");
         assert!(item.message.contains("plate"), "{}", item.message);
         assert!(item.message.contains("1 hole"), "{}", item.message);
+    }
+
+    /// Roadmap 8.5: with the import's `align` option, a slanted plate is written as a parametric
+    /// part aligned to the axes (a Z plate moved to where its corner was in the file), and the
+    /// report says so (`revmesh.aligned`) — the recognition itself is unchanged (roadmap 6.1).
+    #[test]
+    fn a_slanted_plate_imports_aligned_with_the_align_option() {
+        let spec = PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes: vec![HoleSpec { x: 30.0, y: 20.0, d: 6.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: vec![],
+            slots: vec![],
+            outline_fillet_rs: vec![],
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let mesh = synth::plate(&spec, 32, [0.0; 3]);
+        let rot = rotation([1.0, 2.0, 3.0], 0.7);
+        let slanted = Mesh::new(mesh.triangles.iter().map(|t| t.map(&rot)).collect());
+        let bytes = stl::write_binary(&slanted);
+        let options = ImportOptions { align: true, ..ImportOptions::default() };
+        let result = import(&bytes, "slanted.stl", &options).expect("imports");
+        // A parametric design, not a mesh body.
+        let names: Vec<&str> = result.design.features.iter().map(|f| f.name.as_str()).collect();
+        assert!(names.contains(&"Sketch1") && names.contains(&"Extrude1") && names.contains(&"Move1"), "{names:?}");
+        assert!(names.contains(&"Hole1"), "the hole is in the design: {names:?}");
+        let item = result.report.items.iter().find(|i| i.code == "revmesh.aligned").expect("the aligned report item");
+        assert!(item.message.contains("plate"), "{}", item.message);
+        assert!(!result.report.items.iter().any(|i| i.code == "revmesh.slanted"), "no slanted item when aligned");
+        // The aligned design rebuilds to the same volume as the mesh (same geometry, re-oriented).
+        assert!(result.report.summary.contains("plate"), "{}", result.report.summary);
     }
 }

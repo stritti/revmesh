@@ -4,8 +4,11 @@
    (the same entry is in the Plugins menu: **Model** tab › **Plugins** group label › **revmesh ›
    stl**). SolidCraft's own *File › Open* keeps using its built-in mesh import for `.stl`, so
    revmesh is reached through the Insert tab or the Plugins menu.
-2. The dialog only asks for **Units**: `mm` (the default — mesh files are unitless and read as
-   millimetres) or `inch`, which is converted to millimetres (× 25.4) and noted in the report.
+2. The dialog asks for **Units** — `mm` (the default — mesh files are unitless and read as
+   millimetres) or `inch`, converted to millimetres (× 25.4) and noted in the report — and for
+   **Align slanted parts to the axes**: with it, a part whose axis lies slanted in the file is
+   written as a parametric part aligned to the axes (its corner where it was), reported as
+   `revmesh.aligned`; without it such a part stays a mesh (roadmap 8.5).
    What the import makes of the file it decides itself: features are recognised and the part is
    rebuilt parametrically where possible; where nothing is recognised — or the file is too large
    for recognition — the mesh is kept as it is, and the report says why (a file too large for
