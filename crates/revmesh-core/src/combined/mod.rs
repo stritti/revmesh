@@ -94,7 +94,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
 /// facets — a band facet facing along an axis fills its silhouette up to the top, and facing up it
 /// extends the top face's ring out to the crease, so every outline stays the full one. Then the
 /// band is verified against the sharp part's top edges and carried as its [`TopEdge`] treatment.
-#[allow(clippy::too_many_arguments)] // one recognition's inputs, one result
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one recognition's inputs and checks, one result
 fn recognize_core(
     mesh: &Mesh,
     all_facets: &[([Vec3; 3], Vec3)],
@@ -142,6 +142,24 @@ fn recognize_core(
         front.extend(chamfer_front(axis, cones));
         // A curved wall across the axis is part of the silhouette's boundary; along it, edge on.
         front.extend(walls.iter().filter(|w| w.axis != axis).flat_map(|w| w.across(axis)));
+        // With a top band set aside, fill each silhouette up to the sharp top edge: the vertical
+        // curtain over every band facet's projection, lifted to the top plane (degenerate where
+        // the band runs along the axis; dropped as slivers).
+        if let Some(b) = band {
+            let top_r = axis.rotate([0.0, 0.0, size[2]]);
+            for (t, _) in &b.facets {
+                let prof = |p: Vec3, lift: bool| -> P2 {
+                    let r = axis.rotate(p);
+                    if lift { [r[0], if axis == Axis::Z { r[1] } else { top_r[1] }] } else { [r[0], r[1]] }
+                };
+                let (p0, p1, p2) = (prof(t[0], false), prof(t[1], false), prof(t[2], false));
+                let (q0, q1, q2) = (prof(t[0], true), prof(t[1], true), prof(t[2], true));
+                for (a, b, c, d) in [(p0, p1, q1, q0), (p1, p2, q2, q1), (p2, p0, q0, q2)] {
+                    front.push([a, b, c]);
+                    front.push([a, c, d]);
+                }
+            }
+        }
         // One boundary (counter-clockwise) and the openings through it (clockwise).
         let rings = silhouette::loops(&front, tol)?;
         let (mut outer, mut openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
@@ -213,10 +231,8 @@ fn recognize_core(
     if let Some(b) = &band {
         spec.top_edge = edges::verify_top_band(&spec, b, tol)?;
     }
-    let mut rounded = spec.volume();
-    if let (Some(t), Some(z_ext)) = (&spec.top_edge, spec.extrusions.iter().find(|e| e.axis == Axis::Z)) {
-        rounded -= edges::top_edge_removed(t.r, t.chamfer, z_ext, &t.carried);
-    }
+    // CombinedSpec::volume already takes the top-edge treatment out, so compare directly.
+    let rounded = spec.volume();
     if !crate::check::volume_matches(rounded, measured) {
         return Err(Reason::new("reason.combined.coarse_holes")
             .with("found", format!("{rounded:.1}"))

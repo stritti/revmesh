@@ -1228,3 +1228,33 @@ fn a_top_band_that_is_no_round_or_chamfer_is_refused() {
     let found = recognize(&mesh);
     assert!(matches!(found, Recognition::Unrecognized { .. }), "{found:?}");
 }
+
+/// The treatment's volume is subtracted exactly once in the volume gate: a band that removes
+/// more than 1% of the part still recognises (a double subtraction would fail the gate).
+#[test]
+fn a_large_top_edge_round_passes_the_volume_gate() {
+    let mesh = stepped_l_top_edge(10.0, false, 16);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!((t.r - 10.0).abs() < 1e-6, "{t:?}");
+    let z_ext = spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline");
+    let removed = crate::combined::edges::top_edge_removed(t.r, t.chamfer, z_ext, &t.carried);
+    assert!(removed > 0.01 * mesh.volume(), "the treatment is over the 1% gate: {removed} vs {}", mesh.volume());
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+/// A treated top edge parallel to Y (not only to X) is recognised: the same part rotated 90°
+/// about Z.
+#[test]
+fn a_top_edge_round_on_a_y_parallel_edge_is_recognised() {
+    let mesh = stepped_l_top_edge(3.0, false, 16);
+    let rot = |p: Vec3| [-p[1], p[0], p[2]];
+    let rotated = Mesh::new(mesh.triangles.iter().map(|t| t.map(rot)).collect());
+    let found = recognize(&rotated);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
+    assert!(crate::check::volume_matches(spec.volume(), rotated.volume()));
+}

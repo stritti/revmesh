@@ -389,6 +389,7 @@ impl CombinedSpec {
         }
         // The openings are numbered across the outlines, in design order.
         let mut cutout_n = 0;
+        let mut z_extrude_id = 0;
         for (k, e) in self.extrusions.iter().enumerate() {
             let a = e.axis.letter().to_ascii_lowercase();
             // The outline's sketch, dimensioned like a plate's: the outline's driving sides by
@@ -419,7 +420,7 @@ impl CombinedSpec {
                 vec![],
                 FeatureKind::Sketch { plane: Plane::Origin { name: e.axis.plane() }, sketch },
             );
-            b.feature(
+            let extrude = b.feature(
                 format!("Extrude{}", k + 1),
                 if k == 0 { vec!["Body1".into()] } else { vec![] },
                 FeatureKind::Extrude {
@@ -435,10 +436,13 @@ impl CombinedSpec {
                     operation: if k == 0 { Operation::NewBody } else { Operation::Intersect },
                 },
             );
+            if e.axis == Axis::Z {
+                z_extrude_id = extrude;
+            }
         }
         self.cut_features(&mut b);
         self.hole_features(&mut b, at);
-        self.top_edge_feature(&mut b, at);
+        self.top_edge_feature(&mut b, at, z_extrude_id);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
@@ -449,13 +453,12 @@ impl CombinedSpec {
     /// cap, as for a plate's (`PlateSpec`'s `top_edge_fillet`). One parameter drives every carried
     /// edge.
     #[allow(clippy::many_single_char_names)] // t, b, n, i as in the geometry
-    fn top_edge_feature(&self, b: &mut DesignBuilder, at: Vec3) {
+    fn top_edge_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude: u32) {
         let Some(t) = &self.top_edge else { return };
-        let Some((k, z_ext)) = self.extrusions.iter().enumerate().find(|(_, e)| e.axis == Axis::Z) else { return };
+        let Some(z_ext) = self.extrusions.iter().find(|e| e.axis == Axis::Z) else { return };
         let (param, feature) = if t.chamfer { ("top_chamfer", "ChamferTop1") } else { ("top_fillet_r", "FilletTop1") };
         b.param(Param::user(param, t.r));
         let top = at[2] + self.size[2];
-        let extrude = k + 1;
         let n = z_ext.outline.len();
         let mut edge_names: Vec<String> = Vec::new();
         let mut edges: Vec<Vec3> = Vec::new();
