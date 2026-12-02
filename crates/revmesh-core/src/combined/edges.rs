@@ -1,0 +1,358 @@
+//! A round or 45° chamfer on some of a combined part's top edges (the Z outline's sides at
+//! `z = size[2]`, roadmap 8.4): the band of facets between the top face and a crease at constant
+//! `z` below it, hanging off some of those sides. The band's facets face up but are not flat, so
+//! they are set aside before the silhouettes are built (like the bores' walls); the sharp core is
+//! recognised as usual — with the walls' top border loop fed into every silhouette, so each
+//! outline is the full one — and the band is then verified against the recognised part's top
+//! edges: every band facet must lie on the quarter cylinder (a round) or the 45° plane (a
+//! chamfer) of one carried edge, or on the sphere octant where two carried edges meet at a
+//! vertical corner rounded with the same radius.
+
+use crate::geom2d::{P2, distance, dot, sub};
+use crate::mesh::Vec3;
+use crate::reason::Reason;
+use crate::recognize::{ArcSide, Axis, CombinedSpec, Extrusion, TopEdge};
+
+use super::{PARALLEL, TILTED};
+
+/// A facet's normal facing up but not flat is a candidate band facet (a round's or a chamfer's
+/// strip, or a corner blend, all face up-ish). A ramp's slanted face is one too, but it belongs to
+/// the sharp part's boundary and fails the verification below, so the part is refused as before.
+fn is_candidate(n: Vec3) -> bool {
+    n[2] > PARALLEL && n[2] < 1.0 - PARALLEL
+}
+
+/// A detected top band: the set-aside facets.
+pub(crate) struct TopBand {
+    /// The band's facets with their normals.
+    pub facets: Vec<([Vec3; 3], Vec3)>,
+    /// The band facets' indices in the facet list they were found in.
+    pub indices: Vec<usize>,
+}
+
+/// The top band of `facets` (their corners relative to the box's lowest corner, `size` the box's
+/// size), when the up-facing non-flat facets all sit in one top region: `Some` with the band's
+/// facets, `None` when there are no such facets or they dip below one crease.
+pub(crate) fn find_top_band(facets: &[([Vec3; 3], Vec3)], size: [f64; 3], tol: f64) -> Option<TopBand> {
+    let candidates: Vec<usize> = (0..facets.len()).filter(|&i| is_candidate(facets[i].1)).collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    // The band sits in the top region: every candidate facet's lowest corner is the one crease.
+    let zc = candidates.iter().map(|&i| facets[i].0.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min)).fold(f64::INFINITY, f64::min);
+    if size[2] - zc <= tol || !candidates.iter().all(|&i| facets[i].0.iter().all(|p| p[2] >= zc - tol)) {
+        return None;
+    }
+    Some(TopBand { facets: candidates.iter().map(|&i| facets[i]).collect(), indices: candidates })
+}
+
+/// What a band facet hangs off: side `i` of the Z outline, or a corner (a blend).
+enum Off {
+    Side,
+    Corner,
+}
+
+/// The side frame of the Z outline: start corner, length, outward unit normal (the outline runs
+/// counter-clockwise, so the interior lies to the left), and the arc when the side is one.
+fn side_frame(e: &Extrusion, i: usize) -> (P2, f64, P2, Option<ArcSide>) {
+    let n = e.outline.len();
+    let (a, b) = (e.outline[i], e.outline[(i + 1) % n]);
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let len = d[0].hypot(d[1]);
+    let outward = if len > 0.0 { [d[1] / len, -d[0] / len] } else { [0.0, 0.0] };
+    (a, len, outward, e.arcs.get(i).copied().flatten())
+}
+
+/// The distance from `q` to the side from `a` to `b` (an arc side's circle within its sweep, else
+/// its endpoints).
+fn side_distance(q: P2, a: P2, b: P2, arc: Option<ArcSide>) -> f64 {
+    if let Some(arc) = arc {
+        let dc = distance(q, arc.centre);
+        let ang_q = (q[1] - arc.centre[1]).atan2(q[0] - arc.centre[0]);
+        let ang_a = (a[1] - arc.centre[1]).atan2(a[0] - arc.centre[0]);
+        let sweep = arc.sweep(a, b);
+        let mut t = ang_q - ang_a;
+        while sweep >= 0.0 && t < -1e-9 {
+            t += std::f64::consts::TAU;
+        }
+        while sweep < 0.0 && t > 1e-9 {
+            t -= std::f64::consts::TAU;
+        }
+        if t >= -1e-9 && t <= sweep.abs() + 1e-9 { (dc - arc.r).abs() } else { dc.min(distance(q, a)).min(distance(q, b)) }
+    } else {
+        let ab = [b[0] - a[0], b[1] - a[1]];
+        let len2 = ab[0] * ab[0] + ab[1] * ab[1];
+        let t = if len2 > 0.0 { dot(sub(q, a), ab) / len2 } else { 0.0 };
+        distance(q, [a[0] + ab[0] * t.clamp(0.0, 1.0), a[1] + ab[1] * t.clamp(0.0, 1.0)])
+    }
+}
+
+/// What the plan point `q` hangs off: the nearest side, or the nearer corner when that is closer.
+fn off_of(e: &Extrusion, q: P2) -> Off {
+    let n = e.outline.len();
+    let mut best_side: Option<(usize, f64)> = None;
+    for i in 0..n {
+        let (a, _, _, arc) = side_frame(e, i);
+        let b = e.outline[(i + 1) % n];
+        let d = side_distance(q, a, b, arc);
+        if best_side.is_none_or(|(_, bd)| d < bd) {
+            best_side = Some((i, d));
+        }
+    }
+    let mut best_corner: Option<(usize, f64)> = None;
+    for (c, &corner) in e.outline.iter().enumerate() {
+        let d = distance(q, corner);
+        if best_corner.is_none_or(|(_, bd)| d < bd) {
+            best_corner = Some((c, d));
+        }
+    }
+    match (best_side, best_corner) {
+        (Some((_, sd)), Some((_, cd))) if cd < sd => Off::Corner,
+        (Some(_), _) => Off::Side,
+        (None, _) => Off::Corner,
+    }
+}
+
+/// The band `band` verified against the recognised sharp `spec` (its Z outline with arc sides),
+/// the part's bounding box's corner at the origin: the treatment it carries, or `Err` when the
+/// band is no round or 45° chamfer on some of the top edges (the part is refused as before).
+#[allow(clippy::too_many_lines)] // one verification's checks, one result
+pub(crate) fn verify_top_band(spec: &CombinedSpec, band: &TopBand, tol: f64) -> Result<Option<TopEdge>, Reason> {
+    let unsupported = || Reason::new("reason.combined.top_edge_unsupported");
+    let z_ext = spec.extrusions.iter().find(|e| e.axis == Axis::Z).ok_or(TILTED)?;
+    let size = spec.size;
+    let top = size[2];
+    let n = z_ext.outline.len();
+    // One value for every carried edge: the band's lowest corner is the crease, `r` below the top.
+    let r = top - band.facets.iter().map(|(t, _)| t.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min)).fold(f64::INFINITY, f64::min);
+    if r <= tol {
+        return Err(TILTED);
+    }
+    // Which sides carry the band, and whether every band facet is a round or every one a chamfer.
+    let mut carried = vec![false; n];
+    let mut any = false;
+    let mut any_round = false;
+    let mut any_chamfer = false;
+    for (t, nrm) in &band.facets {
+        if t.iter().any(|p| p[2] < top - r - tol) {
+            return Err(TILTED); // below the crease: no top band
+        }
+        let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
+        let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
+        // The facet may lie beside any side (with a wide band the nearest side is not always
+        // the treating one): it is a strip facet of side `i` when it lies within the band's
+        // width of the side's line and along it, and on that side's quarter cylinder (a round)
+        // or 45° plane (a chamfer).
+        let mut facet_round = false;
+        let mut facet_chamfer = false;
+        for i in 0..n {
+            let (a, len, outward, arc) = side_frame(z_ext, i);
+            if arc.is_some() || len <= tol {
+                continue; // a rounded corner's arc side is a blend, checked below
+            }
+            let b = z_ext.outline[(i + 1) % n];
+            let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+            let along: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), u)).collect();
+            let off: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), outward)).collect();
+            let beside = off.iter().all(|&o| o >= -r - tol && o <= tol) && along.iter().all(|&d| d >= -r - tol && d <= len + r + tol);
+            if !beside {
+                continue;
+            }
+            // A chamfer's strip is one 45° plane through the top edge: the normal is the outward
+            // horizontal plus 1/√2 up, and every corner lies in that plane (u + w = -r with `u` the
+            // plan offset along the outward normal and `w` the depth below the top). A round's
+            // middle facet can have the same 45° normal, but its corners lie on the cylinder, not
+            // in the plane.
+            let s = std::f64::consts::FRAC_1_SQRT_2;
+            let chamfer_n = [outward[0] * s, outward[1] * s, s];
+            let normal_matches =
+                (nrm[0] - chamfer_n[0]).abs() <= 1e-2 && (nrm[1] - chamfer_n[1]).abs() <= 1e-2 && (nrm[2] - chamfer_n[2]).abs() <= 1e-2;
+            let on_plane = t.iter().all(|p| (dot(sub([p[0], p[1]], a), outward) + (p[2] - top) + r).abs() <= tol);
+            if normal_matches && on_plane {
+                facet_chamfer = true;
+                carried[i] = true;
+                // A verified chamfer plane is not also a round: a single-quad chamfer's corners
+                // lie on the tangent boundaries, which also satisfy the cylinder test below.
+                continue;
+            }
+            // The radial distance to the quarter cylinder's axis, in the plane across the edge.
+            let on_round = t.iter().all(|p| {
+                let across = dot(sub([p[0], p[1]], a), outward) + r;
+                let dz = p[2] - (top - r);
+                ((across * across + dz * dz).sqrt() - r).abs() <= tol
+            });
+            if on_round {
+                facet_round = true;
+                carried[i] = true;
+            }
+        }
+        if facet_round {
+            any = true;
+            any_round = true;
+        }
+        if facet_chamfer {
+            any = true;
+            any_chamfer = true;
+        }
+        if !facet_round && !facet_chamfer && !matches!(off_of(z_ext, q), Off::Corner) {
+            return Err(TILTED); // no side's strip, not a corner blend
+        }
+    }
+    if !any {
+        return Err(TILTED);
+    }
+    if any_round && any_chamfer {
+        return Err(unsupported()); // one band, both a round and a chamfer
+    }
+    let chamfer = any_chamfer;
+    // With arc sides in the outline a rounded corner is one arc side between two straight ones
+    // (`with_arcs`), not an arc at every corner. Carried straight sides never share a corner
+    // unless every straight side is carried; then every arc side is a corner blend and must have
+    // radius `r` (the sphere octant), verified below.
+    let straight = |i: usize| z_ext.arcs.get(i).is_none_or(Option::is_none);
+    let all = n > 0 && (0..n).filter(|&i| straight(i)).all(|i| carried[i]);
+    let arcs: Vec<usize> = (0..n).filter(|&i| !straight(i)).collect();
+    if !all {
+        if arcs.iter().any(|&i| carried[(i + 1) % n] || carried[(i + n - 1) % n]) {
+            return Err(unsupported());
+        }
+        for i in 0..n {
+            if straight(i) && carried[i] && carried[(i + 1) % n] {
+                return Err(unsupported());
+            }
+        }
+    } else if arcs.iter().any(|&i| !z_ext.arcs[i].is_some_and(|a| (a.r - r).abs() <= tol)) {
+        return Err(unsupported());
+    }
+    // The corner blends: where every straight side is carried and an arc side of radius `r` is a
+    // rounded corner, the band facets in the blend's exterior quadrant (beyond both adjacent
+    // straight sides' lines) must lie on the sphere octant about the arc's centre, `r` below the
+    // top.
+    if all {
+        for &i in &arcs {
+            let Some(arc) = z_ext.arcs.get(i).copied().flatten() else { continue };
+            let (_, _, oa, _) = side_frame(z_ext, (i + n - 1) % n);
+            let (_, _, ob, _) = side_frame(z_ext, (i + 1) % n);
+            let centre3 = [arc.centre[0], arc.centre[1], top - r];
+            for (t, _) in &band.facets {
+                let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
+                let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
+                if distance(q, arc.centre) > r + tol {
+                    continue;
+                }
+                let d = sub(q, arc.centre);
+                if dot(d, oa) < -tol || dot(d, ob) < -tol {
+                    continue; // a straight strip's facet inside the disk, short of the quadrant
+                }
+                for p in t {
+                    let dd = [p[0] - centre3[0], p[1] - centre3[1], p[2] - centre3[2]];
+                    if (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt() - r > tol {
+                        return Err(unsupported());
+                    }
+                }
+            }
+        }
+    }
+    // In the all-carried case the rounded corners' top edges (their arc sides) carry the
+    // treatment too; they are the sphere octant blends verified above.
+    if all {
+        for &i in &arcs {
+            carried[i] = true;
+        }
+    }
+    // No opening in the top face may come within `r` of a carried straight edge (the strip would
+    // cut it).
+    for i in 0..n {
+        if !carried[i] || !straight(i) {
+            continue;
+        }
+        let (a, _, _, arc) = side_frame(z_ext, i);
+        let b = z_ext.outline[(i + 1) % n];
+        let near = |p: P2, margin: f64| side_distance(p, a, b, arc) < r + margin - tol;
+        for ring in &z_ext.cutouts {
+            if ring.iter().any(|&p| near(p, 0.0)) {
+                return Err(unsupported());
+            }
+        }
+        for h in spec.holes.iter().filter(|h| h.axis == Axis::Z && h.through(size)) {
+            if near(h.centre, h.d / 2.0) {
+                return Err(unsupported());
+            }
+        }
+    }
+    // Full coverage: every carried straight side is treated along its length, within the corner
+    // zones.
+    for i in 0..n {
+        if !carried[i] || !straight(i) {
+            continue;
+        }
+        let (a, len, _, _) = side_frame(z_ext, i);
+        let b = z_ext.outline[(i + 1) % n];
+        let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+        let outward = [u[1], -u[0]];
+        let mut reach = 0.0_f64;
+        let mut intervals: Vec<(f64, f64)> = Vec::new();
+        for (t, _) in &band.facets {
+            let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
+            let along: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), u)).collect();
+            let off: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), outward)).collect();
+            // The facet lies beside the side when it is within the band's width inwards from
+            // the side's line (the band spans from the full outline in to the top face's edge).
+            if off.iter().all(|&o| o >= -r - tol && o <= tol) && along.iter().all(|&d| d >= -r - tol && d <= len + r + tol) {
+                intervals
+                    .push((along.iter().copied().fold(f64::INFINITY, f64::min), along.iter().copied().fold(f64::NEG_INFINITY, f64::max)));
+            }
+        }
+        intervals.sort_by(|x, y| x.0.total_cmp(&y.0));
+        for &(lo, hi) in &intervals {
+            if lo <= reach + tol {
+                reach = reach.max(hi);
+            }
+        }
+        if reach < len - r - tol {
+            return Err(unsupported());
+        }
+    }
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried }))
+}
+
+/// The volume a top-edge round or 45° chamfer of value `v` on the carried sides of the Z outline
+/// removes from the sharp part (roadmap 8.4): per unit side length ∫₀^v g(t) dt — `per_unit` —
+/// with `g` the strip's plan width at depth `t` (`v − √(2vt − t²)` for a round, `v − t` for a
+/// 45° chamfer), and ∫₀^v g(t)² dt — `i2`. With only some sides carried (never two sharing a
+/// corner, all corners sharp) the strips run flush into the corner planes. With every side
+/// carried the cross-section at depth `t` is the outline eroded by `g(t)`: sharp corners mitre
+/// (overlap `g(t)²·tan(turn/2)` per corner, the turn signed), corners rounded with radius `v`
+/// blend as sphere octants (Steiner: `π·g(t)²` all round).
+pub(crate) fn top_edge_removed(v: f64, chamfer: bool, outline: &Extrusion, carried: &[bool]) -> f64 {
+    let per_unit = if chamfer { v * v / 2.0 } else { v * v * (1.0 - std::f64::consts::FRAC_PI_4) };
+    let i2 = if chamfer { v * v * v / 3.0 } else { v * v * v * (5.0 / 3.0 - std::f64::consts::PI / 2.0) };
+    let n = outline.outline.len();
+    let side_len = |i: usize| -> f64 {
+        let (a, b) = (outline.outline[i], outline.outline[(i + 1) % n]);
+        match outline.arcs.get(i).copied().flatten() {
+            Some(arc) => arc.r * arc.sweep(a, b).abs(),
+            None => distance(a, b),
+        }
+    };
+    let perimeter: f64 = (0..n).map(side_len).sum();
+    if !carried.iter().all(|&c| c) {
+        return per_unit * (0..n).filter(|&i| carried[i]).map(side_len).sum::<f64>();
+    }
+    // With every side carried the cross-section at depth `t` is the outline eroded by `g(t)`:
+    // A(⊖g) = A − g·L + g²·Σκ, with κ = tan(turn/2) at a sharp corner (mitre) and κ = sweep/2
+    // at a rounded one (sphere octant; a full turn of rounded corners sums to π, as Steiner's).
+    let kappa: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (outline.outline[i], outline.outline[(i + 1) % n]);
+            if let Some(arc) = outline.arcs.get(i).copied().flatten() {
+                arc.sweep(a, b).abs() / 2.0
+            } else {
+                let prev = outline.outline[(i + n - 1) % n];
+                let (u, w) = (sub(outline.outline[i], prev), sub(b, outline.outline[i]));
+                ((crate::geom2d::cross(u, w)).atan2(crate::geom2d::dot(u, w)) / 2.0).tan()
+            }
+        })
+        .sum();
+    per_unit * perimeter - i2 * kappa
+}

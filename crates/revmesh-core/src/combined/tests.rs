@@ -122,6 +122,7 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
             islands: vec![],
         }],
         holes: vec![],
+        top_edge: None,
     };
     assert!((base.volume() - (block.volume() - 4.0 * 4.0 * 3.0)).abs() < 1e-9, "{}", base.volume());
     for y in [0.0, -4.5, 7.0] {
@@ -270,6 +271,7 @@ fn volume_of_a_spec() {
         extrusions: vec![crate::recognize::Extrusion { axis: Axis::X, outline: RAMP.to_vec(), cutouts: vec![], arcs: vec![] }],
         cuts: vec![],
         holes: vec![],
+        top_edge: None,
     };
     assert!((spec.volume() - 950.0 * 60.0).abs() < 1e-6);
 }
@@ -338,6 +340,7 @@ fn blind_holes_from_the_far_face() {
             chamfer: [0.0; 2],
             taper: 0.0,
         }],
+        top_edge: None,
     };
     // 2000 less π 1² 4, exactly: the part is as deep all over the hole.
     assert!((spec.volume() - (2000.0 - std::f64::consts::PI * 4.0)).abs() < 1e-9, "{}", spec.volume());
@@ -395,6 +398,7 @@ fn crossing_holes_take_the_crossing_once() {
             CombinedHole { axis: Axis::X, centre: [15.0, 10.0], d: 8.0, from: 0.0, to: 40.0, chamfer: [0.0; 2], taper: 0.0 },
             CombinedHole { axis: Axis::Z, centre: [20.0, 15.0], d: 8.0, from: 0.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 },
         ],
+        top_edge: None,
     };
     let pi = std::f64::consts::PI;
     let want = 40.0 * 30.0 * 20.0 - pi * 16.0 * 40.0 - pi * 16.0 * 20.0 + 16.0 * 4.0f64.powi(3) / 3.0;
@@ -712,6 +716,7 @@ fn positions_follow_the_base() {
             islands: vec![],
         }],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2], taper: 0.0 }],
+        top_edge: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
     let params = json["params"].as_array().expect("params");
@@ -888,6 +893,7 @@ fn a_curved_wall_off_the_outline_is_refused() {
         extrusions: vec![Extrusion { axis: Axis::X, outline: RAMP.to_vec(), cutouts: vec![], arcs: vec![] }],
         cuts: vec![],
         holes: vec![],
+        top_edge: None,
     };
     let wall = |axis| CurvedWall { axis, centre: [10.0, 10.0], r: 5.0, facets: vec![] };
     // Along an axis without an outline.
@@ -953,6 +959,7 @@ fn a_taper_from_the_high_face_points_down() {
         }],
         cuts: vec![],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [8.0, 10.0], d: 6.0, from: 4.0, to: 10.0, chamfer: [0.0; 2], taper: 1.0 }],
+        top_edge: None,
     };
     let whole = 30.0 * 20.0 * 10.0;
     let hole = std::f64::consts::PI * 9.0 * 6.0;
@@ -997,6 +1004,7 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
         extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(4.0, 6.0)] }],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [12.0, 12.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+        top_edge: None,
     };
     let hole = std::f64::consts::PI * 10.0;
     let cut = (256.0 - 4.0) * 2.0 - std::f64::consts::PI * 2.0;
@@ -1013,8 +1021,265 @@ fn a_through_hole_in_an_island_is_not_taken_twice() {
         extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(8.0, 12.0)] }],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [10.0, 10.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+        top_edge: None,
     };
     let hole = std::f64::consts::PI * 10.0;
     let cut = (256.0 - 16.0) * 2.0;
     assert!((spec.volume() - (4000.0 - hole - cut)).abs() < 1e-2, "{}", spec.volume());
+}
+
+// ---- Top-edge rounds and 45° chamfers on combined parts (roadmap 8.4) ----
+
+use crate::geom2d::P2;
+use crate::mesh::{Vec3, cross, sub};
+
+/// The L plan, split at x = 30: the high half (x ≤ 30, top at z = 30) and the low half.
+const L_PLAN: [[f64; 2]; 6] = [[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+const HIGH: [[f64; 2]; 6] = [[0.0, 0.0], [30.0, 0.0], [30.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+const LOW: [[f64; 2]; 4] = [[30.0, 0.0], [60.0, 0.0], [60.0, 15.0], [30.0, 15.0]];
+
+/// A quad as two triangles facing `outward` (the desired unit normal's direction).
+fn quad(out: &mut Vec<[Vec3; 3]>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, outward: Vec3) {
+    let n = cross(sub(b, a), sub(c, a));
+    let (t1, t2) = if crate::mesh::dot(n, outward) >= 0.0 { ([a, b, c], [a, c, d]) } else { ([a, c, b], [a, d, c]) };
+    out.push(t1);
+    out.push(t2);
+}
+
+/// A wall over the plan edge `p`→`q` from `z0` to `z1`, facing outward from the plan.
+fn wall(out: &mut Vec<[Vec3; 3]>, p: P2, q: P2, z0: f64, z1: f64) {
+    let at = |x: f64, y: f64, z: f64| [x, y, z];
+    let outward = [q[1] - p[1], -(q[0] - p[0]), 0.0];
+    quad(out, at(p[0], p[1], z0), at(q[0], q[1], z0), at(q[0], q[1], z1), at(p[0], p[1], z1), outward);
+}
+
+/// A flat face of the plan polygon `poly` at `z`, facing up (`up`) or down.
+fn face(out: &mut Vec<[Vec3; 3]>, poly: &[P2], z: f64, up: bool) {
+    let at = |p: P2| [p[0], p[1], z];
+    for [a, b, c] in crate::synth::triangulate(poly, &[]) {
+        let t = [at(a), at(b), at(c)];
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        out.push(if (n[2] > 0.0) == up { t } else { [t[0], t[2], t[1]] });
+    }
+}
+
+/// A vertical wall whose plan is the polygon `profile` in (y, z) at `x`, facing `dir` (±X).
+/// `fan` triangulates by a fan from the first corner (for convex profiles; the ear clipping in
+/// `synth::triangulate` needs strictly convex corners and chokes on collinear chamfer points).
+fn x_wall(out: &mut Vec<[Vec3; 3]>, x: f64, profile: &[P2], dir: f64, fan: bool) {
+    let at = |p: P2| [x, p[0], p[1]];
+    let tris: Vec<[P2; 3]> = if fan {
+        (1..profile.len() - 1).map(|i| [profile[0], profile[i], profile[i + 1]]).collect()
+    } else {
+        crate::synth::triangulate(profile, &[])
+    };
+    for [a, b, c] in tris {
+        let t = [at(a), at(b), at(c)];
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        out.push(if (n[0] > 0.0) == (dir > 0.0) { t } else { [t[0], t[2], t[1]] });
+    }
+}
+
+/// The combined test part: the L plan, high (z = 30) for x <= 30, low (z = 10) for x > 30 — so
+/// neither axis gives a prism — with a round of radius `r` (or a 45° chamfer when `chamfer`) on
+/// the top edge along y = 40 over the arm (x in [0, 20], a full side of the Z outline).
+fn stepped_l_top_edge(r: f64, chamfer: bool, segments: usize) -> Mesh {
+    let mut t: Vec<[Vec3; 3]> = Vec::new();
+    let top = 30.0;
+    // The band's profile in (y, z) at the treated edge y = 40: from the top tangent (40 - r, top)
+    // to the wall tangent (40, top - r) — a quarter circle (round) or the 45° line (chamfer).
+    let band = |i: usize| -> P2 {
+        if chamfer {
+            let f = i as f64 / segments as f64;
+            [40.0 - r + r * f, top - r * f]
+        } else {
+            let th = std::f64::consts::FRAC_PI_2 * i as f64 / segments as f64;
+            [40.0 - r + r * th.sin(), top - r + r * th.cos()]
+        }
+    };
+    // The arm's cross-section in (y, z) at any x in [0, 20]: the rectangle up to the top, with the
+    // band's corner — the band profile from the top tangent to the wall tangent.
+    let mut section: Vec<P2> = vec![[0.0, 0.0], [40.0, 0.0]];
+    section.extend((0..=segments).rev().map(band));
+    section.push([0.0, top]);
+    // Bottom, low top, high top (inset by r along y = 40).
+    face(&mut t, &L_PLAN, 0.0, false);
+    face(&mut t, &LOW, 10.0, true);
+    let high_top: Vec<P2> = HIGH.iter().map(|&[x, y]| [x, if (y - 40.0).abs() < 1e-9 { 40.0 - r } else { y }]).collect();
+    face(&mut t, &high_top, top, true);
+    // The end face at x = 0 (the arm's cross-section) and the wall at x = 20 (y in [15, 40]),
+    // both with the band's corner; the step wall at x = 30 is a plain rectangle.
+    x_wall(&mut t, 0.0, &section, -1.0, chamfer);
+    let mut arm_side: Vec<P2> = vec![[15.0, 0.0], [40.0, 0.0]];
+    arm_side.extend((0..=segments).rev().map(band));
+    arm_side.push([15.0, top]);
+    x_wall(&mut t, 20.0, &arm_side, 1.0, chamfer);
+    let step: Vec<P2> = vec![[0.0, 10.0], [15.0, 10.0], [15.0, top], [0.0, top]];
+    x_wall(&mut t, 30.0, &step, 1.0, true);
+    // The outer walls, split where the height changes; the treated edge y = 40, x in [0, 20] is
+    // the band, below it a plain wall.
+    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, top - r); // under the band
+    wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, top);
+    wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0);
+    wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, 10.0);
+    wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, 10.0);
+    wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, top);
+    // (the x = 20 wall y in [15, 40] is the arm_side face above, with the band's corner)
+    // The band's surface over y = 40, x in [0, 20], along the band profile.
+    for i in 0..segments {
+        let (p0, p1) = (band(i), band(i + 1));
+        let centre = [40.0 - r, top - r];
+        let mid = [f64::midpoint(p0[0], p1[0]), f64::midpoint(p0[1], p1[1])];
+        let outward = [0.0, mid[0] - centre[0], mid[1] - centre[1]];
+        quad(&mut t, [0.0, p0[0], p0[1]], [0.0, p1[0], p1[1]], [20.0, p1[0], p1[1]], [20.0, p0[0], p0[1]], outward);
+    }
+    Mesh::new(t)
+}
+
+/// The treated top edge is the side of the Z outline along y = 40 from [0, 40] to [20, 40].
+fn treated_side(spec: &CombinedSpec) -> usize {
+    let z = spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline");
+    let n = z.outline.len();
+    (0..n)
+        .find(|&i| {
+            let (a, b) = (z.outline[i], z.outline[(i + 1) % n]);
+            let mid = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
+            (mid[1] - 40.0).abs() < 1e-6 && mid[0] > 1.0 && mid[0] < 19.0
+        })
+        .expect("the treated side")
+}
+
+#[test]
+fn recognises_a_top_edge_round_on_a_combined_part() {
+    let mesh = stepped_l_top_edge(3.0, false, 16);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, offset } = found else { panic!("not combined: {found:?}") };
+    assert_eq!(offset, [0.0; 3]);
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
+    assert!(t.carried[treated_side(&spec)]);
+    // The volume gate passed inside recognize; the treatment's volume is the strips'.
+    let sharp = crate::combined::edges::top_edge_removed(
+        3.0,
+        false,
+        spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline"),
+        &t.carried,
+    );
+    assert!(
+        sharp > 0.0 && (spec.volume() + sharp - mesh.volume()).abs() < 0.01 * mesh.volume(),
+        "{} + {sharp} vs {}",
+        spec.volume(),
+        mesh.volume()
+    );
+    assert!(spec.describe().contains("3 mm round on one top edge"), "{}", spec.describe());
+}
+
+#[test]
+fn recognises_a_top_edge_chamfer_on_a_combined_part() {
+    let mesh = stepped_l_top_edge(2.5, true, 2);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.carried[treated_side(&spec)]);
+    assert!(spec.describe().contains("2.5 mm chamfer on one top edge"), "{}", spec.describe());
+}
+
+#[test]
+fn writes_the_top_edge_treatment_as_a_fillet_or_chamfer_feature() {
+    let mesh = stepped_l_top_edge(3.0, false, 16);
+    let Recognition::Combined { spec, .. } = recognize(&mesh) else { panic!("not combined") };
+    let design = spec.to_design("part");
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid");
+    let features = json["features"].as_array().expect("features");
+    let names: Vec<&str> = features.iter().filter_map(|f| f["name"].as_str()).collect();
+    assert!(names.contains(&"FilletTop1"), "{names:?}");
+    assert!(
+        design.params.iter().any(|p| p.name == "top_fillet_r" && !p.model),
+        "top_fillet_r in {:?}",
+        design.params.iter().map(|p| &p.name).collect::<Vec<_>>()
+    );
+    let mesh = stepped_l_top_edge(2.5, true, 2);
+    let Recognition::Combined { spec, .. } = recognize(&mesh) else { panic!("not combined") };
+    let design = spec.to_design("part");
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid");
+    let names: Vec<&str> = json["features"].as_array().expect("features").iter().filter_map(|f| f["name"].as_str()).collect();
+    assert!(names.contains(&"ChamferTop1"), "{names:?}");
+}
+
+#[test]
+fn a_top_band_that_is_no_round_or_chamfer_is_refused() {
+    // Two treated edges with different radii: one band, two values — no single round or chamfer.
+    let mut mesh = stepped_l_top_edge(3.0, false, 16);
+    // A second, deeper band along the x = 0 top edge (y ∈ [0, 40] at x = 0, z = 30): move its
+    // facets down is hard; instead build a part whose band is an ellipse-ish arc: scale the
+    // band's z by 1.5 so it is on no quarter cylinder and no 45° plane.
+    mesh = Mesh::new(
+        mesh.triangles
+            .iter()
+            .map(|t| {
+                t.map(|p| {
+                    if p[1] > 40.0 - 3.0 - 1e-9 && p[2] > 27.0 - 1e-9 && p[0] < 20.0 { [p[0], p[1], 27.0 + (p[2] - 27.0) * 1.5] } else { p }
+                })
+            })
+            .collect(),
+    );
+    let found = recognize(&mesh);
+    assert!(matches!(found, Recognition::Unrecognized { .. }), "{found:?}");
+}
+
+/// The treatment's volume is subtracted exactly once in the volume gate: a band that removes
+/// more than 1% of the part still recognises (a double subtraction would fail the gate).
+#[test]
+fn a_large_top_edge_round_passes_the_volume_gate() {
+    let mesh = stepped_l_top_edge(10.0, false, 16);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!((t.r - 10.0).abs() < 1e-6, "{t:?}");
+    let z_ext = spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline");
+    let removed = crate::combined::edges::top_edge_removed(t.r, t.chamfer, z_ext, &t.carried);
+    assert!(removed > 0.01 * mesh.volume(), "the treatment is over the 1% gate: {removed} vs {}", mesh.volume());
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+/// A treated top edge parallel to Y (not only to X) is recognised: the same part rotated 90°
+/// about Z.
+#[test]
+fn a_top_edge_round_on_a_y_parallel_edge_is_recognised() {
+    let mesh = stepped_l_top_edge(3.0, false, 16);
+    let rot = |p: Vec3| [-p[1], p[0], p[2]];
+    let rotated = Mesh::new(mesh.triangles.iter().map(|t| t.map(rot)).collect());
+    let found = recognize(&rotated);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
+    assert!(crate::check::volume_matches(spec.volume(), rotated.volume()));
+}
+
+/// A round tessellated so that one facet's normal is exactly 45° — the chamfer plane's normal —
+/// is still a round: the chamfer check also requires the facet's corners in the 45° plane, which
+/// a cylinder facet's corners are not.
+#[test]
+fn a_round_with_a_45_degree_facet_normal_is_not_mistaken_for_a_chamfer() {
+    // 15 equal segments over the quarter circle: the middle facet's normal is exactly 45°.
+    let mesh = stepped_l_top_edge(3.0, false, 15);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+}
+
+/// A 45° chamfer strip tessellated as a single quad: all its corners lie on the tangent
+/// boundaries, which also satisfy the round's cylinder check — the verified chamfer plane must
+/// win, or the mixed-treatment gate rejects the valid chamfer.
+#[test]
+fn a_single_quad_chamfer_is_not_mistaken_for_round_and_chamfer() {
+    let mesh = stepped_l_top_edge(2.5, true, 1);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
 }

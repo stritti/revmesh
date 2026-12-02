@@ -193,5 +193,6 @@
   "reason.stack.volume": "es ist kein Stapel von Extrusionen: seine Bänder fassen {found} mm³, das Netz {measured} mm³",
   "reason.unknown": "kein Feature, das die Erkenner kennen, passt",
   "reason.wall.not_vertical": "einige Seitenwände sind nicht senkrecht (Formschrägen, Fasen und schräge Wände werden noch nicht erkannt)",
-  "reason.hole.no_floor": "eine Bohrung geht weder gerade durch noch endet sie in einem ebenen Boden (schräge Bohrungen und Bohrspitzen werden noch nicht erkannt)"
+  "reason.hole.no_floor": "eine Bohrung geht weder gerade durch noch endet sie in einem ebenen Boden (schräge Bohrungen und Bohrspitzen werden noch nicht erkannt)",
+  "reason.combined.top_edge_unsupported": "eine Verrundung oder Fase an den Oberkanten eines kombinierten Teils mit diesem Umriss, diesen Eckenverrundungen oder diesen Öffnungen ist noch nicht erkannt"
 }
