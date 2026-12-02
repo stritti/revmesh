@@ -99,7 +99,7 @@
     },
     "ikea-skadis-spacer.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
+      "reason": "reason.plate.top_edge_unsupported",
       "curved_pct": 75.1
     },
     "framework-laptop-16-trackpad-spacer.stl": {
