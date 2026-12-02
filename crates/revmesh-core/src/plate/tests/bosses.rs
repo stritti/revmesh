@@ -483,6 +483,7 @@ fn recognises_side_bosses_on_all_four_walls() {
             outline_fillet_rs: vec![],
             edge_fillet_r: None,
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         };
         let mesh = synth::plate(&expected, 32, [0.0; 3]);
         assert!(
@@ -515,6 +516,7 @@ fn recognises_a_side_boss_next_to_a_top_boss() {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let mesh = synth::plate(&expected, 32, [0.0; 3]);
     let reread = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("round trip");
@@ -540,6 +542,7 @@ fn a_block_on_a_side_wall_is_no_side_boss() {
             outline_fillet_rs: vec![],
             edge_fillet_r: None,
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         },
         32,
         [0.0; 3],
@@ -585,6 +588,7 @@ fn a_translated_plates_side_boss_is_relative_to_its_corner() {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let offset = [100.0, -20.0, 5.0];
     let mesh = synth::plate(&expected, 32, offset);
@@ -614,6 +618,7 @@ fn a_stepped_side_boss_is_refused() {
             outline_fillet_rs: vec![],
             edge_fillet_r: None,
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         },
         32,
         [0.0; 3],
@@ -680,6 +685,7 @@ fn recognises_holes_through_bosses() {
             outline_fillet_rs: vec![],
             edge_fillet_r: None,
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         };
         let mesh = synth::plate(&expected, 32, [3.0, -2.0, 1.0]);
         assert!((expected.volume() - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{} vs {}", expected.volume(), mesh.volume());
@@ -712,6 +718,7 @@ fn designs_holes_through_bosses() {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let design = spec.to_design("boss-hole");
     let param = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| p.expr.clone());
@@ -761,6 +768,7 @@ fn recognises_bottom_bosses() {
             outline_fillet_rs: vec![],
             edge_fillet_r: None,
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         };
         let mesh = synth::plate(&expected, 32, [3.0, -2.0, 1.0]);
         assert!((expected.volume() - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{} vs {}", expected.volume(), mesh.volume());
@@ -821,6 +829,7 @@ fn designs_bottom_bosses() {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("bottom").to_json()).expect("valid json");
     let features = json["features"].as_array().expect("features");
@@ -855,6 +864,7 @@ fn refuses_stepped_bottom_bosses() {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     // The wide boss alone, then a narrow tip below its free end: the tip's footprint is a hole in
     // the wide boss's end, its wall from there down.

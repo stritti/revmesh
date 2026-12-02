@@ -40,6 +40,7 @@ fn a_corner_out_of_its_arc_is_no_wall() {
         outline_fillet_rs: vec![1.0; 4],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let mut mesh = banded(&synth::plate(&spec, 32, [0.0; 3]), 0.0, [40.0, 25.0]);
     // The band corner nearest the bottom-left arc's middle goes to the sharp corner (0, 0).
@@ -133,6 +134,7 @@ fn a_shifted_bottom_band_is_not_vertical() {
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let mut mesh = banded(&synth::plate(&spec, 32, [0.0; 3]), 0.0, [40.0, 25.0]);
     // Shift the whole bottom 0.5 mm along X: the mesh stays closed, the faces keep their

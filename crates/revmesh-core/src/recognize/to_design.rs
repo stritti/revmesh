@@ -480,6 +480,28 @@ impl PlateSpec {
                 b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into() });
             }
         }
+        if let Some(t) = &self.bottom_edge_fillet {
+            // A round or 45° chamfer on some of the four bottom edges (roadmap 8.4), in the same
+            // place in the tree: the edge from box corner `i` to `i + 1` is side l<i+1> meeting
+            // the start cap.
+            let (param, feature) = if t.chamfer { ("bottom_chamfer", "ChamferStart1") } else { ("bottom_fillet_r", "FilletStart1") };
+            b.param(Param::user(param, t.r));
+            let mids = [
+                [f64::midpoint(at[0], at[0] + self.x), at[1]],
+                [at[0] + self.x, f64::midpoint(at[1], at[1] + self.y)],
+                [f64::midpoint(at[0], at[0] + self.x), at[1] + self.y],
+                [at[0], f64::midpoint(at[1], at[1] + self.y)],
+            ];
+            let bottom = at[2];
+            let edge_names: Vec<String> =
+                (0..4).filter(|&i| t.edges[i]).map(|i| format!("F{extrude}:side:l{}|F{extrude}:start", i + 1)).collect();
+            let edges: Vec<Vec3> = (0..4).filter(|&i| t.edges[i]).map(|i| [mids[i][0], mids[i][1], bottom]).collect();
+            if t.chamfer {
+                b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None });
+            } else {
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into() });
+            }
+        }
         b.build()
     }
 }
