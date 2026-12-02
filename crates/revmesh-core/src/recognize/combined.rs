@@ -168,11 +168,12 @@ impl CombinedHole {
     }
 }
 
-/// A round or a 45° chamfer on some of a combined part's top edges — the Z outline's sides at
-/// `z = size[2]` (roadmap 8.4): `r` is the radius (or the chamfer's leg), the same on every carried
-/// side; `carried[i]` tells whether the side from corner `i` to corner `i + 1` carries it.
-/// Carried sides never share a corner unless every side is carried; then the corners are either
-/// all sharp (mitres) or all rounded with radius `r` (sphere octant blends).
+/// A round or a 45° chamfer on some of a combined part's edges at the top (`z = size[2]`) or the
+/// bottom (`z = 0`) — the Z outline's sides there (roadmap 8.4): `r` is the radius (or the
+/// chamfer's leg), the same on every carried side; `carried[i]` tells whether the side from
+/// corner `i` to corner `i + 1` carries it. Carried sides never share a corner unless every side
+/// is carried; then the corners are either all sharp (mitres) or all rounded with radius `r`
+/// (sphere octant blends).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopEdge {
     /// The radius (a round) or the leg (a 45° chamfer).
@@ -199,6 +200,9 @@ pub struct CombinedSpec {
     /// A round or 45° chamfer on some of the top edges (the Z outline's sides at the top),
     /// if any (roadmap 8.4).
     pub top_edge: Option<TopEdge>,
+    /// A round or 45° chamfer on some of the bottom edges (the Z outline's sides at `z = 0`),
+    /// if any (roadmap 8.4).
+    pub bottom_edge: Option<TopEdge>,
 }
 
 impl CombinedSpec {
@@ -267,14 +271,14 @@ impl CombinedSpec {
             .sum();
         let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
         let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();
-        // A round or 45° chamfer on some top edges (roadmap 8.4) removes its strips and corner
-        // blends from the sharp part.
-        let top = self
-            .top_edge
-            .as_ref()
-            .zip(self.extrusions.iter().find(|e| e.axis == Axis::Z))
-            .map_or(0.0, |(t, z)| crate::combined::edges::top_edge_removed(t.r, t.chamfer, z, &t.carried));
-        whole - cuts - chamfers - tapers - top
+        // Rounds or 45° chamfers on some top or bottom edges (roadmap 8.4) remove their strips and
+        // corner blends from the sharp part.
+        let edge = |t: &Option<TopEdge>| {
+            t.as_ref()
+                .zip(self.extrusions.iter().find(|e| e.axis == Axis::Z))
+                .map_or(0.0, |(t, z)| crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried))
+        };
+        whole - cuts - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge)
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -315,9 +319,10 @@ impl CombinedSpec {
         .into_iter()
         .flatten()
         .collect();
-        if let Some(t) = &self.top_edge {
+        for (t, face) in [(&self.top_edge, "top"), (&self.bottom_edge, "bottom")] {
+            let Some(t) = t else { continue };
             let n = t.carried.iter().filter(|&&c| c).count();
-            let kind = if t.chamfer { "top_chamfer" } else { "top_round" };
+            let kind = if t.chamfer { format!("{face}_chamfer") } else { format!("{face}_round") };
             let r = locale.decimal(&fmt_number(t.r));
             parts.push(if n == 1 {
                 locale.format(&format!("summary.{kind}.one"), &[("r", &r)])
@@ -442,23 +447,31 @@ impl CombinedSpec {
         }
         self.cut_features(&mut b);
         self.hole_features(&mut b, at);
-        self.top_edge_feature(&mut b, at, z_extrude_id);
+        self.edge_feature(&mut b, at, z_extrude_id, true);
+        self.edge_feature(&mut b, at, z_extrude_id, false);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
     }
 
-    /// A round or 45° chamfer on some of the top edges (roadmap 8.4) as a fillet or chamfer of
-    /// the Z extrusion's top edges, after the holes: side `l<i+1>` of its sketch meets its top
-    /// cap, as for a plate's (`PlateSpec`'s `top_edge_fillet`). One parameter drives every carried
-    /// edge.
+    /// A round or 45° chamfer on some of the top edges (`at_top`) or bottom edges (roadmap 8.4)
+    /// as a fillet or chamfer of the Z extrusion's edges there, after the holes: a side of its
+    /// sketch meets its top cap (`…|F<id>:top`) or its start cap (`…|F<id>:start`), as for a
+    /// plate's (`PlateSpec`'s `top_edge_fillet`). One parameter drives every carried edge.
     #[allow(clippy::many_single_char_names)] // t, b, n, i as in the geometry
-    fn top_edge_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude: u32) {
-        let Some(t) = &self.top_edge else { return };
+    fn edge_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude: u32, at_top: bool) {
+        let t = if at_top { &self.top_edge } else { &self.bottom_edge };
+        let Some(t) = t else { return };
         let Some(z_ext) = self.extrusions.iter().find(|e| e.axis == Axis::Z) else { return };
-        let (param, feature) = if t.chamfer { ("top_chamfer", "ChamferTop1") } else { ("top_fillet_r", "FilletTop1") };
-        b.param(Param::user(param, t.r));
-        let top = at[2] + self.size[2];
+        let face = if at_top { "top" } else { "bottom" };
+        let (param, feature) = if t.chamfer {
+            (format!("{face}_chamfer"), if at_top { "ChamferTop1" } else { "ChamferStart1" })
+        } else {
+            (format!("{face}_fillet_r"), if at_top { "FilletTop1" } else { "FilletStart1" })
+        };
+        b.param(Param::user(&param, t.r));
+        let edge_z = if at_top { at[2] + self.size[2] } else { at[2] };
+        let cap = if at_top { "top" } else { "start" };
         let n = z_ext.outline.len();
         // In an outline sketched with arc sides the curves are numbered per kind: straight lines
         // l1.. and arcs a1.. (`polygon_sketch_arcs`), so side `i`'s curve id is not always `l<i+1>`.
@@ -481,13 +494,13 @@ impl CombinedSpec {
                 continue;
             }
             let (a, c) = (z_ext.outline[i], z_ext.outline[(i + 1) % n]);
-            edge_names.push(format!("F{extrude}:side:{}|F{extrude}:top", side_curve(i)));
-            edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], top]);
+            edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", side_curve(i)));
+            edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
         }
         if t.chamfer {
-            b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None });
+            b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.clone(), distance2: None });
         } else {
-            b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into() });
+            b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param });
         }
     }
 
