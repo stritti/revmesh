@@ -41,11 +41,11 @@ kinds and larger files.
    tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`), nut traps
    (a pocket over a hole), cuts with islands (engraved text) and holes broken by pockets are
    done (**unreleased**); a round or 45° chamfer on some of a rectangular plate's four top edges
-   is recognised as well, and a round or 45° chamfer on some of a combined part's top edges
-   (the Z outline's sides at the top, with sphere octant blends at corners rounded with the
-   same radius) is recognised too (**unreleased**) — roadmap 8.4 is done for plates and for
-   combined parts' top edges; rounds or chamfers on only some
-   of a box's edges and on combined parts' other edges (bottom, mid-height steps) remain —
+   is recognised as well, and a round or 45° chamfer on some of a combined part's top and
+   bottom edges (the Z outline's sides at the top and at the bottom, with sphere octant blends
+   at corners rounded with the same radius) is recognised too (**unreleased**) — roadmap 8.4 is
+   done for plates and for combined parts' top and bottom edges; rounds or chamfers on only
+   some of a box's edges and on combined parts' mid-height step edges remain —
    the most common gap in typical printed parts by 8.3's numbers
    (item 3: 38 of the 43 unrecognised corpus parts stop at rounded or chamfered edges of
    combined parts), well ahead of splines.

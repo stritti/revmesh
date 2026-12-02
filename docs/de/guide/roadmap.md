@@ -47,11 +47,11 @@ weiteren Kurvenarten und größeren Dateien.
    Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sowie Verrundungen oder
    45°-Fasen an den Oberkanten einer rechteckigen Platte (alle vier, oder eine nicht
    benachbarte Teilmenge an scharfen Ecken) sowie Verrundungen oder 45°-Fasen an einigen
-   Oberkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben, mit Kugelachtel an
-   Ecken, die mit gleichem Radius verrundet sind) sind erledigt (**unveröffentlicht**) — 8.4 ist
-   für Platten und für die Oberkanten kombinierter Teile erledigt; Verrundungen oder Fasen an
-   nur einigen Kanten einer Box und an den anderen Kanten kombinierter Teile (unten, an
-   Stufen in mittlerer Höhe) bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
+   Ober- und Unterkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben und unten,
+   mit Kugelachtel an Ecken, die mit gleichem Radius verrundet sind) sind erledigt
+   (**unveröffentlicht**) — 8.4 ist für Platten und für die Ober- und Unterkanten kombinierter
+   Teile erledigt; Verrundungen oder Fasen an nur einigen Kanten einer Box und an den Kanten
+   von Stufen in mittlerer Höhe kombinierter Teile bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
    typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
    oder gefasten Kanten kombinierter Teile), weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
