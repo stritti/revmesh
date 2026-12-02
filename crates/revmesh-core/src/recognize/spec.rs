@@ -36,6 +36,10 @@ pub struct PlateSpec {
     /// A round or a 45° chamfer on some of the four top edges, if any (roadmap 8.4). Never set
     /// together with `edge_fillet_r`.
     pub top_edge_fillet: Option<TopEdgeFillet>,
+    /// A round or a 45° chamfer on some of the four bottom edges, if any (roadmap 8.4). Never set
+    /// together with `edge_fillet_r` or `top_edge_fillet` (the two faces' outlines would not
+    /// contain one another).
+    pub bottom_edge_fillet: Option<TopEdgeFillet>,
 }
 
 /// A round (fillet) or a 45° chamfer on some of a rectangular plate's four top edges (roadmap
@@ -420,6 +424,7 @@ impl PlateSpec {
             &self.outline_fillet_rs,
             self.edge_fillet_r,
             self.top_edge_fillet,
+            self.bottom_edge_fillet,
             false,
         )
     }
@@ -449,6 +454,9 @@ impl PlateSpec {
         // triangular strip over each carried edge's length; with all four edges carried the
         // level-set integral also removes the corner sphere octants (rounded corners).
         if let Some(t) = self.top_edge_fillet {
+            base -= crate::plate::top_edge_removed(t.r, t.chamfer, t.edges, [self.x, self.y], &self.outline_fillet_rs);
+        }
+        if let Some(t) = self.bottom_edge_fillet {
             base -= crate::plate::top_edge_removed(t.r, t.chamfer, t.edges, [self.x, self.y], &self.outline_fillet_rs);
         }
         let holes: f64 = self.holes.iter().map(|h| h.volume(self.z)).sum::<f64>() + bored_volume(&self.holes, &self.bosses);
@@ -732,6 +740,7 @@ impl ProfileSpec {
             &self.outline_fillet_rs,
             None,
             None,
+            None,
             self.ellipse.is_some(),
         )
     }
@@ -844,6 +853,7 @@ fn describe(
     fillet_rs: &[f64],
     edge_r: Option<f64>,
     top_edge: Option<TopEdgeFillet>,
+    bottom_edge: Option<TopEdgeFillet>,
     ellipse: bool,
 ) -> String {
     let number = |v: f64| locale.decimal(&fmt_number(v));
@@ -881,14 +891,16 @@ fn describe(
     if let Some(r) = edge_r {
         parts.push(locale.format("summary.rounded_edges", &[("r", &number(r))]));
     }
-    if let Some(t) = top_edge {
-        let n = t.edges.iter().filter(|&&e| e).count();
-        let kind = if t.chamfer { "top_chamfer" } else { "top_round" };
-        parts.push(if n == 1 {
-            locale.format(&format!("summary.{kind}.one"), &[("r", &number(t.r))])
-        } else {
-            locale.format(&format!("summary.{kind}.other"), &[("r", &number(t.r)), ("n", &n.to_string())])
-        });
+    for (t, face) in [(top_edge, "top"), (bottom_edge, "bottom")] {
+        if let Some(t) = t {
+            let n = t.edges.iter().filter(|&&e| e).count();
+            let kind = if t.chamfer { format!("{face}_chamfer") } else { format!("{face}_round") };
+            parts.push(if n == 1 {
+                locale.format(&format!("summary.{kind}.one"), &[("r", &number(t.r))])
+            } else {
+                locale.format(&format!("summary.{kind}.other"), &[("r", &number(t.r)), ("n", &n.to_string())])
+            });
+        }
     }
     let plate = locale.format("summary.plate", &[("x", &x), ("y", &y), ("z", &z)]);
     let Some((last, rest)) = parts.split_last() else {

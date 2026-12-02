@@ -362,6 +362,7 @@ mod tests {
             outline_fillet_rs: Vec::new(),
             edge_fillet_r: None,
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         };
         let coarse = synth::plate(&spec, 16, [0.0; 3]);
         let fine = synth::plate(&spec, 48, [0.0; 3]);

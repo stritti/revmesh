@@ -757,6 +757,7 @@ mod tests {
             outline_fillet_rs: vec![2.0; 4],
             edge_fillet_r: None,
             top_edge_fillet: Some(crate::recognize::TopEdgeFillet { r: 1.0, edges: [true; 4], chamfer: false }),
+            bottom_edge_fillet: None,
         };
         let mesh = crate::synth::plate(&spec, 32, [0.0; 3]);
         assert!(!matches!(recognize(&mesh), Recognition::Plate { .. }), "the recogniser refuses the mismatched round");

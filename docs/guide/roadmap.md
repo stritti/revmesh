@@ -44,12 +44,13 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    item 3), holes right through a stack, circular arc sides in combined parts' outlines and 45°
    tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`), nut traps
    (a pocket over a hole), cuts with islands (engraved text) and holes broken by pockets are
-   done (**unreleased**); a round or 45° chamfer on some of a rectangular plate's four top edges
-   is recognised as well, and a round or 45° chamfer on some of a combined part's top and
-   bottom edges (the Z outline's sides at the top and at the bottom, with sphere octant blends
-   at corners rounded with the same radius) is recognised too (**unreleased**) — roadmap 8.4 is
-   done for plates and for combined parts' top and bottom edges; rounds or chamfers on only
-   some of a box's edges and on combined parts' mid-height step edges remain —
+   done (**unreleased**); a round or 45° chamfer on some of a rectangular plate's four top
+   edges and on some of its four bottom edges is recognised as well, and a round or 45°
+   chamfer on some of a combined part's top and bottom edges (the Z outline's sides at the top
+   and at the bottom, with sphere octant blends at corners rounded with the same radius) is
+   recognised too (**unreleased**) — roadmap 8.4 is done for plates' and boxes' top and bottom
+   edges and for combined parts' top and bottom edges; rounds or chamfers on combined parts'
+   mid-height step edges remain —
    the most common gap in typical printed parts by 8.3's numbers
    (item 3: 38 of the 43 unrecognised corpus parts stop at rounded or chamfered edges of
    combined parts), well ahead of splines.
@@ -360,7 +361,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; a cut may leave islands
       standing (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) and its floor may open on a hole
       going on down, and a through hole broken by pockets and slots is one hole —
-      `combined/cuts.rs::cut_along`, `with_holes`; rounds or chamfers on only some of a box's edges, holes in stacks and combined parts remain, see
+      `combined/cuts.rs::cut_along`, `with_holes`; a round or 45° chamfer on some of a rectangular plate's four bottom edges is recognised too — `top_fillet_fit` read the other way round (the bottom outline as the top's inset), checked and written like the top edges as `FilletStart1`/`ChamferStart1` with `bottom_fillet_r`/`bottom_chamfer` (**unreleased**); combined parts' mid-height step edges and holes in stacks and combined parts remain, see
       [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
       parts: rounds or chamfers on only some vertical edges, top edges of non-rectangular
       outlines, holes in stacks and combined parts

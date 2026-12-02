@@ -50,11 +50,12 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Teile (mesh2cads `chamfer_in`), Mutterfallen (eine Tasche über einer Bohrung), Schnitte mit
    Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sowie Verrundungen oder
    45°-Fasen an den Oberkanten einer rechteckigen Platte (alle vier, oder eine nicht
-   benachbarte Teilmenge an scharfen Ecken) sowie Verrundungen oder 45°-Fasen an einigen
+   benachbarte Teilmenge an scharfen Ecken) sowie an einigen der vier Unterkanten einer
+   rechteckigen Platte sowie Verrundungen oder 45°-Fasen an einigen
    Ober- und Unterkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben und unten,
    mit Kugelachtel an Ecken, die mit gleichem Radius verrundet sind) sind erledigt
-   (**unveröffentlicht**) — 8.4 ist für Platten und für die Ober- und Unterkanten kombinierter
-   Teile erledigt; Verrundungen oder Fasen an nur einigen Kanten einer Box und an den Kanten
+   (**unveröffentlicht**) — 8.4 ist für die Ober- und Unterkanten von Platten/Boxen und die
+   Ober- und Unterkanten kombinierter Teile erledigt; Verrundungen oder Fasen an den Kanten
    von Stufen in mittlerer Höhe kombinierter Teile bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
    typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
    oder gefasten Kanten kombinierter Teile), weit vor Splines.
@@ -387,8 +388,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       ein Schnitt darf Inseln stehen lassen (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) und
       sein Boden auf eine weiterführende Bohrung öffnen, und eine von Taschen und Schlitzen
       unterbrochene Durchgangsbohrung ist eine Bohrung — `combined/cuts.rs::cut_along`,
-      `with_holes`; Verrundungen oder Fasen an nur einigen Kanten einer Box, Bohrungen in Stapeln und kombinierten Teilen
-      bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
+      `with_holes`; eine Verrundung oder 45°-Fase an einigen der vier Unterkanten einer rechteckigen Platte ist ebenfalls erkannt — `top_fillet_fit` umgekehrt gelesen (die untere Kontur als Einzug der oberen), geprüft und geschrieben wie die Oberkanten als `FilletStart1`/`ChamferStart1` mit `bottom_fillet_r`/`bottom_chamfer` (**unveröffentlicht**); Kanten von Stufen in mittlerer Höhe kombinierter Teile sowie Bohrungen in Stapeln und kombinierten Teilen bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
       häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
       verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen
    5. schräge Teile (seit 6.1 erkannt, als Netz behalten): eine Import-Option, die sie an den

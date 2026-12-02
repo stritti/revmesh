@@ -397,6 +397,7 @@ fn split_hole_rims_stay_round() {
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let mut mesh = synth::plate(&expected, 16, [0.0; 3]);
     let ring = synth::rings(&expected.holes, 16).remove(0);

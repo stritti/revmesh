@@ -111,6 +111,7 @@ fn plate() -> PlateSpec {
         outline_fillet_rs: vec![3.0; 4],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     }
 }
 
@@ -168,6 +169,7 @@ fn patterns() -> PlateSpec {
         outline_fillet_rs: vec![4.0; 4],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     }
 }
 
@@ -303,6 +305,7 @@ fn mixed_radii() -> PlateSpec {
         outline_fillet_rs: vec![2.0, 3.0, 5.0, 4.0],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     }
 }
 
@@ -324,6 +327,7 @@ fn mixed_corners() -> PlateSpec {
         outline_fillet_rs: vec![3.0, 3.0, 0.0, 0.0],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     }
 }
 
@@ -344,6 +348,7 @@ fn side_boss() -> PlateSpec {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     }
 }
 
@@ -369,6 +374,7 @@ fn boss_hole() -> PlateSpec {
         outline_fillet_rs: vec![],
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     }
 }
 
@@ -411,6 +417,7 @@ fn rounded_box() -> (PlateSpec, revmesh_core::mesh::Vec3) {
             outline_fillet_rs: Vec::new(),
             edge_fillet_r: Some(5.0),
             top_edge_fillet: None,
+            bottom_edge_fillet: None,
         },
         [0.0; 3],
     )
@@ -434,6 +441,7 @@ fn x_plate() -> (revmesh_core::mesh::Mesh, String, f64) {
         outline_fillet_rs: Vec::new(),
         edge_fillet_r: None,
         top_edge_fillet: None,
+        bottom_edge_fillet: None,
     };
     let mesh = Axis::X.unrotate_mesh(&synth::plate(&spec, 48, [3.0, 7.0, 11.0]));
     let profile = spec.into_profile();

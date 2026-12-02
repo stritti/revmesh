@@ -28,6 +28,21 @@ pub fn plate(spec: &PlateSpec, segments: usize, offset: Vec3) -> Mesh {
     if let Some(t) = &spec.top_edge_fillet {
         return top_edge_plate(spec, &corners, &outline, &openings, t, segments, offset);
     }
+    if let Some(t) = &spec.bottom_edge_fillet {
+        // The same part mirrored in z (the band hangs off the bottom face): mirroring flips the
+        // winding, so each triangle's order is reversed to keep the normals outwards.
+        let top = top_edge_plate(spec, &corners, &outline, &openings, t, segments, [offset[0], offset[1], 0.0]);
+        let h = spec.z;
+        return Mesh::new(
+            top.triangles
+                .iter()
+                .map(|tri| {
+                    let m = tri.map(|p| [p[0], p[1], h - p[2] + offset[2]]);
+                    [m[2], m[1], m[0]]
+                })
+                .collect(),
+        );
+    }
     if spec.side_bosses.is_empty() && spec.bosses.is_empty() {
         return prism(&outline, &openings, spec.z, offset);
     }
