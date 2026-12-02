@@ -9,7 +9,8 @@ description: >-
   and volume validity gates), what revmesh already implements for each, and the hard rules every
   recogniser follows (exact-or-nothing, volume within 1%, deterministic, mesh fallback, mesh2cad
   comparison). Use when adding or changing a recogniser in crates/revmesh-core (plate/, recognize/)
-  or a sketch writer in src/design/sketch.rs, or when picking the next roadmap item.
+  or a sketch writer in src/design/sketch.rs, or when picking the next roadmap item. Covers
+  neutral geometry IR, robust fitting, design intent, fidelity and bounded candidate planning.
 license: MIT
 ---
 
@@ -42,8 +43,8 @@ size `m`. Deterministic variant: drive the sampler with a fixed-seed PRNG.
 revmesh today: fixed-seed RANSAC for planes and cylinders; `plate/faces.rs::split_faces` splits
 horizontal faces from walls, `plate/walls.rs::on_wall` checks corners against the wall loops.
 Tolerance model: exact-or-nothing, `tol = max(1 µm, 10⁻⁵ · size)` (`plate/mod.rs::tolerance`).
-Next: torus detection, so rounds at hole rims and boss feet become analytically measured
-surfaces instead of per-band fits (`plate/bosses.rs::round_foot`).
+Current roadmap documents local torus fitting at hole rims and boss feet; general torus
+regions remain a separate extension. Verify actual code before changing this path.
 
 ### 1.2 Line and circle fits on 2D loops — the classical core of PIE-Net
 
@@ -165,3 +166,40 @@ Muthuganapathy (2021) — classical STL feature recognition; Point2Cyl (CVPR 202
 CAD; ABC (CVPR 2019), DeepCAD (ICCV 2021), Fusion 360 Gallery (SIGGRAPH 2021) — datasets and the
 sketch-extrude representation; surveys: Lin et al. (Appl. Sci. 2025), Debnath et al.
 (Metrology 2025), ML feature recognition (Int. J. Manuf. Res. 2026).
+
+## 5. Peer-reviewed reconstruction workflow (roadmap 10)
+
+Use `research/reverse-engineering-backlog.md` before selecting or implementing a recogniser.
+The historical "Next" notes above describe the original literature mapping, not current
+implementation status; inspect current code and roadmap 8–10 first. Preserve existing strict
+CAD behaviour and parameter names. Approximation must be an explicit policy.
+
+1. Establish fixture and corpus baselines (RM-001/003/024) before algorithm changes. Include
+   positive, refusal and equal-volume/wrong-geometry cases.
+2. Evolve Recognition/specs into a bounded neutral ModelPlan one vertical slice at a time
+   (RM-005/009). Geometry IR stores fitted surfaces, supporting region references, trimmed
+   loops, adjacency, residuals, coverage and conditioning; do not duplicate large vertex arrays.
+   A cylinder is geometric evidence, not automatically a hole.
+3. Diagnose local noise and mesh topology before fitting. Protect sharp edges and thin features;
+   use Taubin smoothing for working normals only, robust Huber/IRLS fits against raw vertices,
+   and deterministic bounded RANSAC if needed. Voxel sampling proposes candidates, not truth.
+4. Evaluate deterministic orientation hypotheses from dominant planes, cylinder axes and
+   area-weighted PCA; handle symmetry and degenerate eigenvalues. Preserve world pose unless
+   the user explicitly reorients. Rotation through Move1 is not assumed.
+5. Use scale- and feature-aware tolerances for welding, angular relations, wire closure and
+   stitching. Reject collapsed or self-intersecting loops. Analytic intersections can be
+   ellipses, lines or other conics; trim them against observed support and reject instability.
+6. Generate alternative feature graphs and infer constraints only where evidence supports
+   them. Plausible design intent is not original history. Validate parameter changes and
+   relative dimensions. Prefer native revolve for coaxial profiles only after host capability
+   probes; do not infer manufacturing constants for sheet metal.
+7. Reject invalid or unsupported plans before scoring fidelity, unresolved coverage, editability
+   and measured rebuild cost. Volume alone is insufficient. Report bidirectional area-weighted
+   deviations, topology and explicit unknowns. Keep unresolved regions separate unless a valid
+   joined solid is proven; never silently fill missing scan geometry.
+8. Keep the offline path deterministic. External AI may propose typed plans only; no model
+   inference or training inside WASM. Record algorithm provenance, pinned source and licence.
+
+See `solidcraft-plugin-testing`, `solidcraft-host-calls` and `solidcraft-wasm-limits` for
+host, validation and resource gates. New tolerance targets in the backlog are experimental,
+not proven guarantees or replacements for current strict gates.

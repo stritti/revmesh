@@ -1,7 +1,7 @@
 ---
 name: solidcraft-host-calls
 description: >-
-  Call SolidCraft's host interfaces from Rust/WASM correctly and map every failure to the right plugin-error variant: source/design/evaluate (chunked file I/O and self-checking), log, control, clock, files, storage, commands, forms, design-state; options/params arrive as JSON strings; keep the plugin crate thin and panic-free. Use when writing any host call, error mapping, progress reporting, or the plugin-core split in crates/revmesh-plugin/src/lib.rs.
+  Call SolidCraft's host interfaces from Rust/WASM correctly and map every failure to the right plugin-error variant: source/design/evaluate (chunked file I/O and self-checking), log, control, clock, files, storage, commands, forms, design-state; options/params arrive as JSON strings; keep the plugin crate thin and panic-free. Use when writing any host call, error mapping, progress reporting, or the plugin-core split in revmesh-plugin or revmesh-convert; includes capability probes, safe in-place replacement and rollback.
 license: MIT
 ---
 
@@ -113,3 +113,32 @@ For this skill:
   `read_mesh` chunk loop, `HostWriter`, `invalid()` helper, `export!(Importer)`
 - `crates/revmesh-plugin/wit/plugin.wit` — interface contracts and payload caps
 - `docs/architecture.md` — "Rules of thumb"
+
+## Capability and transaction gates (roadmap 10.3; RM-007/008/022)
+
+Apply to both revmesh-plugin and revmesh-convert. Do not infer plugin access from a UI/CLI/MCP
+feature. Keep core recognition and neutral planning independent of host mapping.
+
+- Maintain a capability matrix per pinned host and entry point: supported, unsupported or
+  unknown, with actual rebuild evidence. Probe extrude, pattern, fillet, chamfer, construction
+  planes, rigid transform, revolve, shell, loft, sweep, sheet metal, region selection,
+  evaluation and rollback/undo as needed. Check pinned and main plugins.md and vendored WIT.
+- Preserve full original world pose and units. Do not assume Move1 can rotate; explicit axis
+  alignment (roadmap 8.5) is a different opt-in operation. If arbitrary placement is unavailable,
+  preserve the original or offer a non-destructive alternative.
+- Evaluate candidates in a private/staged document if the contract supports it; inspect actual
+  rebuild and fidelity, not only volume. Unknown, unsupported, oversized or failed evaluation
+  is not a pass and must never authorise destructive replacement.
+- Capture selection, document token and dependencies before work; revalidate before commit.
+  Pass the opaque expected_design unchanged where supported. Stale revision, cancellation,
+  invalid result or unresolved references must leave original and unrelated bodies unchanged.
+- Use only proven atomic command/transaction semantics or tested equivalent rollback. Do not
+  assume timeline.add/delete are automatically atomic as a sequence. Verify undo, reference
+  preservation and failure paths in actual host integration tests. If the guarantee is absent,
+  retain original and produce non-destructive output.
+- External MCP agents propose typed plans into isolated documents, with bounded operations,
+  explicit consent for external data transfer and deterministic validation before user-approved
+  commit. No arbitrary executable code or unattended production edits.
+
+These are planned acceptance requirements, not claims that the current host implements them.
+See `research/reverse-engineering-backlog.md` and `solidcraft-plugin-testing`.

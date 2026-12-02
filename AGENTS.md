@@ -66,4 +66,4 @@ cargo llvm-cov --workspace --fail-under-lines 80                      # coverage
   enforced by the CI `coverage` job (`cargo llvm-cov --workspace --fail-under-lines 80`,
   required via `ci-ok`) — new code comes with tests that keep it above the gate.
 
-- For reconstruction changes, follow the [peer-reviewed implementation backlog](research/reverse-engineering-backlog.md) (roadmap 10): baseline first, incremental neutral plans, proven host capabilities, deterministic fidelity and editability checks, safe fallback. Do not treat planned features as shipped.
+- For reconstruction changes, use the updated recognition, roadmap, testing, host-call and WASM-limit skills together; follow the [peer-reviewed implementation backlog](research/reverse-engineering-backlog.md) (roadmap 10): baseline first, incremental neutral plans, proven host capabilities, deterministic fidelity and editability checks, safe fallback. Do not treat planned features as shipped.

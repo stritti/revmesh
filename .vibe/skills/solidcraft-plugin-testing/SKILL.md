@@ -1,7 +1,7 @@
 ---
 name: solidcraft-plugin-testing
 description: >-
-  Test a SolidCraft Rust/WASM plugin at the right level: native cargo test for the core crate (synthetic meshes, golden JSON files), headless solidcraft-cli eval on exported designs, and end-to-end plugin tests via cargo xtask plugin-test (solidcraft-cli plugin test --require-cases on plugin/<id>/tests/*.json cases with generated fixtures), plus the CI gates to run before a PR. Use when adding a recogniser, a fixture, a test case, or debugging a plugin-test failure.
+  Test a SolidCraft Rust/WASM plugin at the right level: native cargo test for the core crate (synthetic meshes, golden JSON files), headless solidcraft-cli eval on exported designs, and end-to-end plugin tests via cargo xtask plugin-test (solidcraft-cli plugin test --require-cases on plugin/<id>/tests/*.json cases with generated fixtures), plus fidelity, metamorphic, parameter-edit and rollback tests and the CI gates to run before a PR. Use when adding a recogniser, a fixture, a test case, or debugging a plugin-test failure.
 license: MIT
 ---
 
@@ -129,3 +129,35 @@ and `cargo doc -p revmesh-core --no-deps` with `-D warnings` on rustdoc.
 - `crates/revmesh-core/src/synth.rs`, `crates/revmesh-core/examples/` (`params.rs`, `plate_stl.rs`, `plate_design.rs`)
 - `plugin/revmesh/tests/` (cases + fixtures), `xtask/src/main.rs` (`plugin-test`)
 - `.github/workflows/ci.yml`, `CONTRIBUTING.md`
+
+## Reconstruction acceptance gates (roadmap 10.1; RM-001/003/022/024/025)
+
+Extend existing tests rather than replace them. The historical three-level overview is not a
+limit on required coverage. Test both importer and revmesh-convert in the pinned host.
+
+- Record baseline revision, fixture hashes, host version, units, tessellation and seed. Report
+  each refusal/partial outcome and delta, not just aggregate recognition rate.
+- Validate the actual rebuilt candidate, closed oriented solid and component count where
+  applicable. Compare area-weighted surface samples in both directions: RMS, P95/P99, maximum
+  sampled deviation and coverage at tolerance. A sampled maximum is not exact Hausdorff.
+  Volume is meaningful only for suitable closed bodies; equal volume with a displaced hole
+  must fail. Check local dimensions and topology; unavailable evaluation is explicitly unknown.
+- Add metamorphic tests for rigid transforms, vertex/triangle ordering, tessellation and scale
+  with corresponding units/tolerances. Seed noise (0/0.05/0.2 mm, three seeds as smoke tests);
+  compare with both clean ground truth and noisy observations. Add outliers, missing regions,
+  non-manifold and degenerate inputs. Do not make experimental profile thresholds release gates
+  without calibration.
+- Edit parameters through actual host rebuilds and verify expected dimensional relationships:
+  centred holes stay centred, pattern counts change as intended, walls retain their relation.
+  A solver-error-free rebuild alone is not sufficient.
+- Test stale selection/revision, cancellation, failure, missing evaluation, dependency
+  references, undo and rollback. The original and unrelated bodies must survive failed
+  in-place conversion. Explicit reorientation and approximation require separate tests.
+- Measure WASM peak memory, wall-clock, fuel if exposed and host calls. Missing measurements
+  are unknown, not zero. Include resource regressions and budget exhaustion.
+- Keep small deterministic fixtures in PR CI; larger pinned/licensed corpora belong in nightly
+  runs. Ground-truth labels are required for feature precision/recall. Keep existing coverage,
+  clippy, deny, xtask check and plugin-test gates; report unavailable tests explicitly.
+
+For each PR use `research/reverse-engineering-backlog.md` for acceptance criteria and record
+baseline/delta, negative cases, host version, parameter tests, resource impact and provenance.
