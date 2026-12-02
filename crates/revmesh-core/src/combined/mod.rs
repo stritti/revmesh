@@ -20,6 +20,7 @@
 
 mod curves;
 mod cuts;
+pub(crate) mod edges;
 mod holes;
 pub(crate) mod silhouette;
 #[cfg(test)]
@@ -70,6 +71,44 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
     let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
     let walls = curves::find_curved_walls(&mut facets, size, tol);
+    // A round or 45° chamfer on some top edges (roadmap 8.4) is a band of up-facing facets off
+    // the walls' top border. Try the part with that band set aside first (the border loop fed
+    // into every silhouette, so the sharp core keeps its full outlines); when the band turns out
+    // to be no such treatment, the plain core path below refuses the part as before.
+    if let Some(band) = edges::find_top_band(&facets, size, tol) {
+        let mut drop = vec![false; facets.len()];
+        for &i in &band.indices {
+            drop[i] = true;
+        }
+        let rest: Vec<([Vec3; 3], Vec3)> = facets.iter().zip(&drop).filter(|(_, d)| !**d).map(|(f, _)| *f).collect();
+        if let Ok(out) = recognize_core(mesh, &facets, &rest, Some(&band), &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol) {
+            return Ok(out);
+        }
+    }
+    recognize_core(mesh, &facets, &facets, None, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
+}
+
+/// The combined recognition on `facets` (their corners relative to the box's lowest corner), with
+/// the top band `band` set aside when there is one (roadmap 8.4): the TILTED gate, the planes, the
+/// boundary and the cuts run on the sharp core's facets, while the silhouettes per axis use all
+/// facets — a band facet facing along an axis fills its silhouette up to the top, and facing up it
+/// extends the top face's ring out to the crease, so every outline stays the full one. Then the
+/// band is verified against the sharp part's top edges and carried as its [`TopEdge`] treatment.
+#[allow(clippy::too_many_arguments)] // one recognition's inputs, one result
+fn recognize_core(
+    mesh: &Mesh,
+    all_facets: &[([Vec3; 3], Vec3)],
+    facets: &[([Vec3; 3], Vec3)],
+    band: Option<&edges::TopBand>,
+    bores: &[holes::Bore],
+    chamfers: &[[f64; 2]],
+    cones: &[(Axis, ([Vec3; 3], Vec3))],
+    tapers: &[f64],
+    walls: &[curves::CurvedWall],
+    bounds: crate::mesh::Aabb,
+    size: [f64; 3],
+    tol: f64,
+) -> Result<(CombinedSpec, Vec3), Reason> {
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
         return Err(TILTED);
     }
@@ -89,7 +128,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         // The facets facing along the axis, in its profile coordinates, and each bore across it as
         // the rectangle it covers (its wall's facets, nearly edge on at its sides, would fray the
         // silhouette; along its own axis it covers nothing).
-        let mut front: Vec<[P2; 3]> = facets
+        let mut front: Vec<[P2; 3]> = all_facets
             .iter()
             .filter(|(_, n)| axis.rotate(*n)[2] > PARALLEL)
             .map(|(t, _)| {
@@ -100,7 +139,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             })
             .collect();
         front.extend(bores.iter().filter(|b| b.axis != axis).flat_map(|b| b.across(axis)));
-        front.extend(chamfer_front(axis, &cones));
+        front.extend(chamfer_front(axis, cones));
         // A curved wall across the axis is part of the silhouette's boundary; along it, edge on.
         front.extend(walls.iter().filter(|w| w.axis != axis).flat_map(|w| w.across(axis)));
         // One boundary (counter-clockwise) and the openings through it (clockwise).
@@ -111,9 +150,9 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         }
         // A transverse bore's rectangle may cover this axis's own bore mouth (crossing bores,
         // roadmap 3.12): keep the mouth as an opening anyway.
-        keep_covered_mouths(axis, &bores, size, tol, &mut openings);
+        keep_covered_mouths(axis, bores, size, tol, &mut openings);
         let snap = |ring: Vec<P2>| -> Vec<P2> { ring.into_iter().map(|p| p.map(snap_mm)).collect() };
-        let outline = snap(curves::unfrayed_across(&walls, axis, outer.remove(0), tol));
+        let outline = snap(curves::unfrayed_across(walls, axis, outer.remove(0), tol));
         let cutouts: Vec<Vec<P2>> = openings
             .into_iter()
             .map(|mut r| {
@@ -129,7 +168,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         extrusions.push(Extrusion { axis, outline, cutouts, arcs: Vec::new() });
     }
     // What lies inside the outlines' intersection must be cuts into it.
-    let base = CombinedSpec { size, extrusions: extrusions.clone(), cuts: Vec::new(), holes: Vec::new() };
+    let base = CombinedSpec { size, extrusions: extrusions.clone(), cuts: Vec::new(), holes: Vec::new(), top_edge: None };
     let inside: Vec<([Vec3; 3], Vec3)> = facets.iter().filter(|(t, n)| !on_boundary(&base, t, *n, tol)).copied().collect();
     let cuts = cuts::find_cuts(&inside, size, tol)?;
     if extrusions.len() < 2 && cuts.is_empty() {
@@ -144,25 +183,40 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             arcs: Vec::new(),
         });
     }
-    let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new() };
+    let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None };
     if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol)) {
         return Err(INSIDE);
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
+    let measured = mesh.volume();
     // The chamfers on the bores' mouths and the tapers under their floors are no outline's: taken
-    // out as true cones.
-    let (found, measured) = (spec.volume() - cones_volume(&bores, &chamfers, &tapers), mesh.volume());
+    // out as true cones. A top band's volume is taken out once it is verified, below.
+    let (found, skip_skin) = if band.is_some() {
+        (spec.volume() - cones_volume(bores, chamfers, tapers), true)
+    } else {
+        (spec.volume() - cones_volume(bores, chamfers, tapers), false)
+    };
     // Within a skin of the tolerance over the surface, and, for a thin part whose skin is much of
-    // it, within the 1% every recognised part's volume keeps.
+    // it, within the 1% every recognised part's volume keeps. With a top band the core's volume is
+    // the mesh's plus the band's, so only the 1% gate applies.
     // (A curved wall's chords lie inside its arc by their sagitta, not the tolerance: only the 1%.)
-    if (walls.is_empty() && (found - measured).abs() > tol * area) || !crate::check::volume_matches(found, measured) {
+    if !skip_skin && ((walls.is_empty() && (found - measured).abs() > tol * area) || !crate::check::volume_matches(found, measured)) {
         return Err(Reason::new("reason.combined.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
     }
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
-    let spec = with_holes(spec, &bores, &chamfers, &tapers, tol)?;
-    let spec = with_arcs(spec, &walls, tol)?;
-    let rounded = spec.volume();
+    let spec = with_holes(spec, bores, chamfers, tapers, tol)?;
+    let spec = with_arcs(spec, walls, tol)?;
+    // The top band (roadmap 8.4) is verified against the sharp part's top edges now that its Z
+    // outline has its arc sides, and carried as the part's top-edge treatment.
+    let mut spec = spec;
+    if let Some(b) = &band {
+        spec.top_edge = edges::verify_top_band(&spec, b, tol)?;
+    }
+    let mut rounded = spec.volume();
+    if let (Some(t), Some(z_ext)) = (&spec.top_edge, spec.extrusions.iter().find(|e| e.axis == Axis::Z)) {
+        rounded -= edges::top_edge_removed(t.r, t.chamfer, z_ext, &t.carried);
+    }
     if !crate::check::volume_matches(rounded, measured) {
         return Err(Reason::new("reason.combined.coarse_holes")
             .with("found", format!("{rounded:.1}"))

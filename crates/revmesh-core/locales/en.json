@@ -193,5 +193,6 @@
   "reason.stack.volume": "it is no stack of extrusions: its bands hold {found} mm³, the mesh {measured} mm³",
   "reason.unknown": "no feature the recognisers know fits",
   "reason.wall.not_vertical": "some side walls are not vertical (drafts, chamfers and slanted walls are not recognised yet)",
-  "reason.hole.no_floor": "a hole neither goes straight through nor ends in a flat floor (slanted holes and drill points are not recognised yet)"
+  "reason.hole.no_floor": "a hole neither goes straight through nor ends in a flat floor (slanted holes and drill points are not recognised yet)",
+  "reason.combined.top_edge_unsupported": "a round or chamfer on the top edges of a combined part with this outline, these corner rounds or these openings is not recognised yet"
 }

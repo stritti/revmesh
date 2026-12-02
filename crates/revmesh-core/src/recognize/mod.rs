@@ -29,7 +29,7 @@ pub(crate) mod tests;
 mod to_design;
 
 pub use axis::{Axis, Frame};
-pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion};
+pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion, TopEdge};
 pub(crate) use combined::{chamfer_volume, taper_volume};
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
