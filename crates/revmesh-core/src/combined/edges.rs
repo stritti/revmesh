@@ -171,6 +171,9 @@ pub(crate) fn verify_top_band(spec: &CombinedSpec, band: &TopBand, tol: f64) -> 
             if normal_matches && on_plane {
                 facet_chamfer = true;
                 carried[i] = true;
+                // A verified chamfer plane is not also a round: a single-quad chamfer's corners
+                // lie on the tangent boundaries, which also satisfy the cylinder test below.
+                continue;
             }
             // The radial distance to the quarter cylinder's axis, in the plane across the edge.
             let on_round = t.iter().all(|p| {

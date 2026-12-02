@@ -1271,3 +1271,15 @@ fn a_round_with_a_45_degree_facet_normal_is_not_mistaken_for_a_chamfer() {
     let t = spec.top_edge.as_ref().expect("a top-edge round");
     assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
 }
+
+/// A 45° chamfer strip tessellated as a single quad: all its corners lie on the tangent
+/// boundaries, which also satisfy the round's cylinder check — the verified chamfer plane must
+/// win, or the mixed-treatment gate rejects the valid chamfer.
+#[test]
+fn a_single_quad_chamfer_is_not_mistaken_for_round_and_chamfer() {
+    let mesh = stepped_l_top_edge(2.5, true, 1);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+}
