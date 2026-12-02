@@ -20,6 +20,8 @@ keinem der aufgeführten Produkte verbunden.
 | [Detessellate](https://github.com/DesignWeaver3D/Detessellate) (FreeCAD-Add-on) | LGPL-2.1 | kostenlos | algorithmisch unterstützter, skizzenbasierter Workflow für STL/OBJ/3MF: Netz-Querschnitte zu ausgerichteten, loft-bereiten Splines | geführt, nicht automatisch |
 | [MeshRemodel](https://github.com/mwganson/MeshRemodel) (FreeCAD-Add-on) | LGPL-2.1-or-later | kostenlos | Remodelling-Assistent: Netz-Eckpunkte werden zu Punkten, dann Skizzen; Netz-Reparaturwerkzeuge | Nein — unterstützt manuelles Remodelling |
 | [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) (Blender-Add-on) | GPL-3.0 | kostenlos | bedingungsbasierter parametrischer Sketcher (Solvespace-Löser) in Blender; projiziert Netz-Flächen in Skizzen, extrudiert/revolviert dann | keine automatische Erkennung des Netzes selbst |
+| [Unmesh](https://github.com/bit-spirit/unmesh) | AGPL-3.0 | kostenlos | Python auf OpenCASCADE / Open3D / SolveSpace mit 133 MCP-Tools: Reduzieren, Lochfüllung, Glättung, Ein-Klick- / 3-2-1-Ausrichtung; Live-Abweichungsfarbe (±0,1 mm), Zebra / Wandstärke, STEP-Read-Back-Test | Ja, als Skripte — AGPL-3.0, daher nur Konzept- und UX-Inspiration, kein Code-Port in revmesh |
+| [Mesh2CAD-Converter](https://github.com/Danxtream/Mesh2CAD-Converter) (Danxtream) | in den Quellen nicht genannt — vor Wiederverwendung prüfen | kostenlos | Desktop-Konverter (STL/STEP): Kleinfeature-Filter (< 0,1 mm), Region-Growing-Ebenen und abhängige Zylinder, konfigurierbare Winkel- / Projektions- / Stitch-Toleranzen, Benutzer-Presets | Teilweise |
 
 ## Forschungsprototypen (Machine Learning)
 
@@ -148,6 +150,8 @@ wie revmesh getestet wird).
 | ComplexGen: CAD Reconstruction by B-Rep Chain Complex Generation (Guo et al.) | SIGGRAPH 2022, ACM TOG 41(4) | [arXiv](https://arxiv.org/abs/2205.14573), [Code](https://github.com/guohaoxiang/ComplexGen) | rekonstruiert ein volles B-rep mit expliziter Topologie; seine globalen Konsistenzbedingungen (geschlossene Flächenschleifen, Zylinder-Senkrechtigkeit) sind Ideen zum Validieren erkannter Teile |
 | Point2CAD (Liu et al.) | CVPR 2024 | [arXiv](https://arxiv.org/abs/2312.04962), [Code](https://github.com/prs-eth/point2cad) | in den Tabellen oben aufgeführt: Punktwolke → CAD mit Freiformflächen, Kanten, Ecken |
 | CAD-Recode (Rukhovich et al.) | ICCV 2025 | [arXiv](https://arxiv.org/abs/2412.14042), [Code](https://github.com/filaPro/cad-recode) | in den Tabellen oben aufgeführt: Punktwolke → CadQuery-Python-Code |
+| CADReasoner | CVPR 2026 | Projektseite | Ein Vision-Language-Modell (Qwen2-VL 2B) rendert Projektionen inkl. zweier isometrischer Ansichten (238×238 px) und verbessert sein CAD-Programm in einem geschlossenen Edit-Compile-Render-Check-Loop (t ∈ {1, 5}), wobei stets die geometrisch beste Version (Best-so-far) behalten wird — Architekturvorlage für einen externen MCP-Agenten-Layer (Roadmap 9.5) |
+| PLLM | 2026 | Projektseite | Selbsttrainings-Verfahren: Modellvorschläge auf ungelabelten B-Rep-Korpora (ABC), geometrische Verifikation, programmatische Parameter-Variationen zur Anreicherung von Trainingspaaren — langfristiger Weg zu einem Agenten, der auf SolidCrafts eigene Befehlssyntax trainiert ist (Roadmap 9.5) |
 
 ### Primitiv- und Kantenerkennung (Bausteine für Erkenner)
 
@@ -174,6 +178,8 @@ wie revmesh getestet wird).
 | ABC-Datensatz (~1 Mio. CAD-Modelle, parametrischer Ground Truth) | Koch et al., CVPR 2019 | [arXiv](https://arxiv.org/abs/1812.06216), [Projekt](https://deep-geometry.github.io/abc-dataset/) | Benchmark von ParSeNet, HPNet, Point2CAD; zu STL tesselliert ein großes Testkorpus für Erkenner |
 | DeepCAD (178k Onshape-Modelle + Konstruktionssequenzen) | Wu et al., ICCV 2021 | [arXiv](https://arxiv.org/abs/2105.09492), [Code](https://github.com/rundiwu/DeepCAD) | CAD-Skizze-Extrudieren-Sequenzen als Ground Truth für Rekonstruktion; von CAD-Recode und Point2Cyl genutzt |
 | Fusion 360 Gallery (8.625 menschliche Skizze-Extrudieren-Sequenzen) | Willis et al., SIGGRAPH 2021, ACM TOG 40(4):54 | [arXiv](https://arxiv.org/abs/2010.02392), [DOI](https://doi.org/10.1145/3450626.3459818), [Daten](https://github.com/AutodeskAILab/Fusion360GalleryDataset) | definiert „CAD-Rekonstruktion" — ein CAD-Programm aus Zielgeometrie zurückgewinnen — dieselbe Aufgabe, die revmesh für STL-Eingabe löst |
+| Mechanical Components Benchmark (MCB) | — | Datensatz-Seite | Standard-Benchmark mechanischer CAD-Teile — Regressionskorpus für `cargo xtask check` (Roadmap 9.5) |
+| Thingi10K (≈10.000 druckbare Modelle, inkl. echter Druckfehler) | Zhou & Jacobson, 2016 | [Projekt](https://ten-thousand-models.appspot.com/) | echte 3D-Druckfehler — Stichproben-Track im CI für den Erkenner (Roadmap 9.5) |
 
 ## Wo revmesh passt
 
@@ -208,7 +214,14 @@ minus die KI.
 | Segmentierung nach scharfen Kanten / Diederwinkel | Sunil & Pande 2008, Muraleedharan & Muthuganapathy 2021, HPNets explizite Kanten | `faces.rs`/`walls.rs` klassifizieren Flächen und Wände; Facetten-Ecken werden gegen die Wände geprüft, nicht gegen Facetten-Normalen | mehr Feature-Klassen aus derselben Segmentierung: Fasen, Formschrägen, Stege, Sackloch- und schräge Langlöcher |
 | Primitiv-Erkennung samt Tori | Efficient RANSAC (Schnabel et al. 2007) | fixed-seed RANSAC für Ebenen und Zylinder; Verrundungen an Bohrungsrändern und Zapfenfüßen werden als Tori angepasst — ein Kreis in der Profilebene um die bekannte Achse (`fit_torus` in `plate/geometry.rs`, genutzt von `rounded_rim` und `round_foot`) | analytische Torus-Erkennung mit Ausreißer-Verwerfung (fixed-seed RANSAC auf dem Profil), und Tori um unbekannte Achsen |
 | Topologie als Gültigkeits-Gate | ComplexGen (geschlossene Flächenschleifen, Zylinder-Senkrechtigkeit) | exact-or-nothing (Toleranz `max(1 µm, 10⁻⁵ · Größe)`), Volumen innerhalb `MAX_VOLUME_ERROR = 1%` (`check.rs`, `volume_matches`), plus ComplexGen-artige Gates: geschlossene Kantenschleifen (`closed_loops`, `recognize/mod.rs`) und Wände, die ihre Fläche rechtwinklig treffen (`check_walls`, `plate/prism.rs`) | weitere ComplexGen-Bedingungen (volle B-Rep-Kanten-/Ecken-Konsistenz), um verdrehte oder bandierte Fälschungen noch früher abzulehnen |
-| Abweichung gegen das Netz als Bericht | Geomagic Accuracy Analyser, PolyWorks, mesh2cads Hausdorff/RMS | Volumen innerhalb 1 % beim Import; Hausdorff nur in `cargo xtask check` (`check.rs`) | die Oberflächenabweichung pro Fläche in der Sandbox berechnen und in den Importbericht aufnehmen |
+| Abweichung gegen das Netz als Bericht | Geomagic Accuracy Analyser, PolyWorks, mesh2cads Hausdorff/RMS | Volumen innerhalb 1 % beim Import; Abweichung pro Fläche im Importbericht (erledigt, **unveröffentlicht**, Roadmap 5.4); Hausdorff nur in `cargo xtask check` (`check.rs`) | zu einem vollen Fidelity-Bericht erweitern — Volumenfehler, RMS, Hausdorff und Flächenanteil innerhalb ±0,1 mm pro Fallback-Stufe (Roadmap 9.5) |
+| Diederwinkel-Dualpfad: Roh- vs geglättete Normalen | mesh2cad 0.11.0; Sunil & Pande 2008 | Segmentierung klassifiziert Flächen und Wände aus Facetten-Ecken, mit einer festen Toleranz für saubere und verrauschte Eingabe gleichermaßen | zuerst das Diederwinkel-Histogramm auswerten: saubere CAD-Exporte auf Roh-Normalen segmentieren (Flächen aus 1–2 Facetten bleiben erhalten), Scans eine Taubin-geglättete Arbeitskopie für Normalen/Region-Growing geben, Fits auf den Roh-Vertices (Roadmap 9.1) |
+| 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung | Unmesh (AGPL-3.0 — nur Konzept), Detessellates `MeshPlacement` | schräge Teile werden als `Recognition::Slanted` erkannt, aber als Netz behalten (Roadmap 6.1, 8.5) | vor der Erkennung an den Hauptachsen ausrichten und die inverse rigide Transformation als `Move1` zurückschreiben (Roadmap 9.2) |
+| Analytische Schnittkonstruktion statt Dreieckskanten | mesh2cad 0.11.0–0.34.0 | B-Rep-Kanten stammen aus den Dreieckskanten des Netzes | scharfe Kanten und Kreiskonturen aus Ebene ∩ Zylinder/Kugel/Kegel und Dreifach-Ebenen-Schnitten, damit ein einzelner verrauschter Vertex die Topologie nicht kollabieren lässt (Roadmap 9.3) |
+| Allgemeine Kugeln, Kegel, Revolves als Primitive | mesh2cad 0.11.0–0.34.0, QUICKSURFACEs constrained primitives | Kegel nur als Senkungen/gedraftete Zapfen, Kugeln nur als Ecken-Überblendungen; keine Revolve-Erkennung | allgemeine Kugeln fitten (verrauschte Patches verschmelzen) und Kegel, koaxiale Folgen zu einer `revolve`-Halbschnitt-Skizze konsolidieren (Roadmap 9.3, 9.4) |
+| In-Memory-Raumindex für Abstands- / Raycast- / Schnitt-Abfragen | parry3d-f64, csgrs (reine Rust-Crates, WASM-fähig; SPDX-IDs in `deny.toml` verifizieren) | keine — eigene Schleifen über alle Facetten | optionale Cargo-Abhängigkeit in revmesh-core für Wandstärken-Raycasts, Querschnitts-Suchen und Abweichungsprüfungen, quadratische Scans vermeiden (Roadmap 9.4) |
+| Abgestufter Hybrid-Fallback statt alles-oder-nichts | mesh2cads 0.11.0 Hybrid-Facetten-Fallback, Unmeshs Live-Abweichung ±0,1 mm | partielle Erkennung seit 8.2 (`Unrecognised<n>Mesh`-Schnitte) plus 1-%-Volumen-Gate; der Rest fällt auf einen Roh-Mesh-Body zurück | dreistufige Kaskade (vollparametrisch → Hybrid-Facettenkörper → diagnostiziertes Roh-Netz), jede Stufe mit eigenem Fidelity-Bericht (Roadmap 9.5) |
+| Externer Agenten-Loop über den MCP-Server der CAD-App | MeshWrights KI-Assistent, CADReasoner (CVPR 2026), SolidCrafts eigenes `solidcraft-cli mcp` | keine — die Sandbox hat kein Netzwerk und keine GPU | revmesh markiert Restkörper (Bounding Box, Hauptachsen, Abweichungsbericht); ein externer Edit-Compile-Render-Check-Loop mit Best-so-far und Host-Transaktionen verfeinert sie (Roadmap 9.5, externer Teil) |
 
 ### Hin zu nacharbeitbaren Skizzen, konkret
 
@@ -236,3 +249,18 @@ pro Flächenebene verallgemeinern und die Abweichung pro Fläche in den Importbe
 innerhalb der deterministischen Gates (exact-or-nothing, Volumen innerhalb 1 %, ComplexGen-artige
 Topologie-Prüfungen; die neuronalen Rekonstruktoren bleiben draußen: ihre Repräsentation ist das Ziel,
 ihr Rechenaufwand nicht).
+
+### Hin zu rauschrobuster Erkennung, konkret
+
+Roadmap [Punkt 9](/de/guide/roadmap) zeichnet die Erweiterung auf Scans und verrauschte Dateien. Drei konkrete
+Beispiele zeigen, wo die heutigen Gates greifen und welche Stufe was behebt:
+
+| Beispiel-Eingabe | Heute | Stufe, die es behebt |
+|---|---|---|
+| Eine `countersunk_plate` mit 0,2 mm gaußschem Rauschen auf den Vertices (mesh2cads Selbsttest-Fall) | ein einzelner verrauschter Vertex, an dem Kegel und Bohrungswand sich berühren, genügt, um das B-Rep-Trimming scheitern zu lassen; mesh2cad fällt in 2 von 3 Seeds auf ein 16.342-Facetten-Netz zurück (0,590 mm Hausdorff) — revmesh behält das Netz über das Volumen-Gate | 9.3: den Randkreis der Senkung aus dem analytischen Schnitt Kegel ∩ Ebene konstruieren, nie aus Dreieckskanten |
+| Ein Druckteil, um 30° um X gedreht exportiert (ein Scan oder eine neu orientierte Druckdatei) | als schräges Prisma erkannt (`Recognition::Slanted`), aber als Netz behalten, weil SolidCraft 0.53s Skizzen auf Ursprungsebenen das nicht platzieren können (Roadmap 8.5) | 9.2: 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung, inverse Transformation als `Move1` zurückgeschrieben |
+| Ein dichter Scan eines Gehäuses (mehrere Millionen Dreiecke, kontinuierlich gestreute Diederwinkel) | abgelehnt oder langsam: eine feste Toleranz, kein Glättungspfad, quadratische In-Memory-Abfragen, über `MAX_RECOGNITION_TRIANGLES` als Roh-Netz behalten | 9.1 (Taubin-Dualpfad + Voxel-Filter + Toleranz-Presets) + 9.4 (`parry3d-f64`-R*-Baum) + 9.5 (Hybrid-Facetten-Stufe mit Fidelity-Bericht statt stillem Mesh-Fallback) |
+
+Die Abnahmekriterien kommen aus mesh2cads eigenen Gates — Volumenfehler ≤ 1 %, Oberflächenabweichung
+≤ max(4·Tol; 0,1 mm), mit RMS und Hausdorff pro Stufe — und der CI-Track spielt ihre deterministischen
+Rauschstufen (0 / 0,05 / 0,2 mm × 3 Seeds) plus Thingi10K-Druckfehler neben den echten Datei-Korpora (Roadmap 8.3) nach.

@@ -20,6 +20,8 @@ of the listed products.
 | [Detessellate](https://github.com/DesignWeaver3D/Detessellate) (FreeCAD add-on) | LGPL-2.1 | free | Algorithm-assisted, sketch-based workflow for STL/OBJ/3MF: mesh cross-sections to aligned, loft-ready splines | Guided, not automatic |
 | [MeshRemodel](https://github.com/mwganson/MeshRemodel) (FreeCAD add-on) | LGPL-2.1-or-later | free | Remodelling assistant: mesh vertices become points, then sketches; mesh repair tools | No — aids manual remodelling |
 | [CAD Sketcher](https://github.com/hlorus/CAD_Sketcher) (Blender add-on) | GPL-3.0 | free | Constraint-based parametric sketcher (Solvespace solver) inside Blender; project mesh faces into sketches, then extrude/revolve | No automatic recognition of the mesh itself |
+| [Unmesh](https://github.com/bit-spirit/unmesh) | AGPL-3.0 | free | Python on OpenCASCADE / Open3D / SolveSpace with 133 MCP tools: reduce, hole filling, smoothing, one-click / 3-2-1 alignment; live deviation colour (±0,1 mm), Zebra / wall thickness, STEP read-back test | Yes, as scripts — AGPL-3.0, so concept and UX inspiration only, no code port into revmesh |
+| [Mesh2CAD-Converter](https://github.com/Danxtream/Mesh2CAD-Converter) (Danxtream) | not stated in the sources — check before reuse | free | Desktop converter (STL/STEP): small-feature filter (< 0.1 mm), region-growing planes and dependent cylinders, configurable angle / projection / stitch tolerances, user presets | Partial |
 
 ## Research prototypes (machine learning)
 
@@ -148,7 +150,9 @@ recogniser the way revmesh is exercised).
 | Point2Cyl: Reverse Engineering 3D Objects from Point Clouds to Extrusion Cylinders (Uy et al.) | CVPR 2022 | [arXiv](https://arxiv.org/abs/2112.09329), [project](https://point2cyl.github.io/), [code](https://github.com/mikacuy/point2cyl) | Decomposes a point cloud into extrusion cylinders (2D sketch + axis + extent) with closed-form differentiable fitting — the closest learning-based analogue of revmesh's prism recognition |
 | ComplexGen: CAD Reconstruction by B-Rep Chain Complex Generation (Guo et al.) | SIGGRAPH 2022, ACM TOG 41(4) | [arXiv](https://arxiv.org/abs/2205.14573), [code](https://github.com/guohaoxiang/ComplexGen) | Reconstructs a full B-rep with explicit topology; its global consistency constraints (closed face loops, cylinder perpendicularity) are ideas for validating recognised parts |
 | Point2CAD (Liu et al.) | CVPR 2024 | [arXiv](https://arxiv.org/abs/2312.04962), [code](https://github.com/prs-eth/point2cad) | Listed in the tables above: point cloud → CAD with freeform surfaces, edges, corners |
-| CAD-Recode (Rukhovich et al.) | ICCV 2025 | [arXiv](https://arxiv.org/abs/2412.14042), [code](https://github.com/filaPro/cad-recode) | Listed in the tables above: point cloud → CadQuery Python code |
+| CAD-Recode (Rukhovich et al.) | ICCV 2025 | [arXiv](https://arxiv.org/abs/2412.14042), [code](https://github.com/filaPro/cad-recode) | Listed in the tables above: point cloud → CadQuery Python code. On the Point2CAD benchmark CAD-Recode reaches F1 75.99 vs DeepCAD's 19.31 (CD 3.73 vs 51.10) — the strength of modern LLM code synthesis |
+| CADReasoner | CVPR 2026 | project page | One vision-language model (Qwen2-VL 2B) renders projections incl. two isometric views (238×238 px) and improves its CAD program in a closed edit-compile-render-check loop (t ∈ {1, 5}), always keeping the geometrically best-so-far — the architecture template for an external MCP agent layer (roadmap 9.5) |
+| PLLM | 2026 | project page | Self-training method: model proposals on unlabeled B-rep corpora (ABC), geometric verification, programmatic parameter variations to enrich training pairs — long-term path to an agent trained on SolidCraft's own command syntax (roadmap 9.5) |
 
 ### Primitive and edge detection (building blocks for recognisers)
 
@@ -175,6 +179,8 @@ recogniser the way revmesh is exercised).
 | ABC dataset (~1M CAD models, parametric ground truth) | Koch et al., CVPR 2019 | [arXiv](https://arxiv.org/abs/1812.06216), [project](https://deep-geometry.github.io/abc-dataset/) | Benchmark of ParSeNet, HPNet, Point2CAD; tessellated to STL it is a large test corpus for recognisers |
 | DeepCAD (178k Onshape models + construction sequences) | Wu et al., ICCV 2021 | [arXiv](https://arxiv.org/abs/2105.09492), [code](https://github.com/rundiwu/DeepCAD) | CAD sketch-extrude sequences as ground truth for reconstruction; used by CAD-Recode and Point2Cyl |
 | Fusion 360 Gallery (8,625 human sketch-extrude sequences) | Willis et al., SIGGRAPH 2021, ACM TOG 40(4):54 | [arXiv](https://arxiv.org/abs/2010.02392), [DOI](https://doi.org/10.1145/3450626.3459818), [data](https://github.com/AutodeskAILab/Fusion360GalleryDataset) | Defines "CAD reconstruction" — recovering a CAD program from target geometry — the same task revmesh solves for STL input |
+| Mechanical Components Benchmark (MCB) | — | dataset page | Standard benchmark of mechanical CAD parts — regression corpus for `cargo xtask check` (roadmap 9.5) |
+| Thingi10K (~10k printable models, incl. real print defects) | Zhou & Jacobson, 2016 | [project](https://ten-thousand-models.appspot.com/) | Real-world 3D-print defects — Stichproben track in CI for the recogniser (roadmap 9.5) |
 
 ## Where revmesh fits
 
@@ -209,7 +215,14 @@ revmesh's approach, minus the AI.
 | Segmentation by sharp edges / dihedral angle | Sunil & Pande 2008, Muraleedharan & Muthuganapathy 2021, HPNet's explicit edges | `faces.rs`/`walls.rs` classify faces and walls; facet corners are checked against the walls, not facet normals | more feature classes from the same segmentation: chamfers, drafts, beads, blind and slanted slots |
 | Primitive detection including tori | Efficient RANSAC (Schnabel et al. 2007) | fixed-seed RANSAC for planes and cylinders; rounds at hole rims and boss feet are fitted as tori — a circle in the profile plane about the known axis (`fit_torus` in `plate/geometry.rs`, used by `rounded_rim` and `round_foot`) | analytic torus detection with outlier rejection (fixed-seed RANSAC on the profile), and tori about unknown axes |
 | Topology as a validity gate | ComplexGen (closed face loops, cylinder perpendicularity) | exact-or-nothing (tolerance `max(1 µm, 10⁻⁵ · size)`), volume within `MAX_VOLUME_ERROR = 1%` (`check.rs`, `volume_matches`), plus ComplexGen-style gates: closed edge loops (`closed_loops`, `recognize/mod.rs`) and walls meeting their face at 90° (`check_walls`, `plate/prism.rs`) | more of ComplexGen's constraints (full B-rep edge/vertex consistency) to reject twisted or banded fakes even earlier |
-| Deviation against the mesh as a report | Geomagic Accuracy Analyser, PolyWorks, mesh2cad's Hausdorff/RMS | volume within 1% at import; Hausdorff only in `cargo xtask check` (`check.rs`) | compute the per-face surface deviation in the sandbox and put it in the import report |
+| Deviation against the mesh as a report | Geomagic Accuracy Analyser, PolyWorks, mesh2cad's Hausdorff/RMS | volume within 1% at import; per-face surface deviation in the import report (done, **unreleased**, roadmap 5.4); Hausdorff only in `cargo xtask check` (`check.rs`) | extend to a full fidelity report — volume error, RMS, Hausdorff and the surface share within ±0.1 mm per fallback stage (roadmap 9.5) |
+| Dihedral-angle dual path: raw vs smoothed normals | mesh2cad 0.11.0; Sunil & Pande 2008 | segmentation classifies faces and walls from facet corners, with one fixed tolerance for clean and noisy input alike | profile the dihedral-angle histogram first: clean CAD exports segment on raw normals (faces of 1–2 facets survive), scans get a Taubin-smoothed working copy for normals/region growing with fits on the raw vertices (roadmap 9.1) |
+| 3-2-1 / principal-axis alignment before recognition | Unmesh (AGPL-3.0 — concept only), Detessellate's `MeshPlacement` | slanted parts are recognised as `Recognition::Slanted` but kept a mesh (roadmap 6.1, 8.5) | align to the principal axes before recognition and write the inverse rigid transform back as `Move1` (roadmap 9.2) |
+| Analytical intersection construction instead of triangle edges | mesh2cad 0.11.0–0.34.0 | B-rep edges come from the mesh's triangle borders | sharp edges and circle contours from plane ∩ cylinder/sphere/cone and triple-plane intersections, so one noisy vertex cannot collapse the topology (roadmap 9.3) |
+| General spheres, cones, revolves as primitives | mesh2cad 0.11.0–0.34.0, QUICKSURFACE's constrained primitives | cones only as countersinks/drafted bosses, spheres only as corner blends; no revolve detection | fit general spheres (merging noisy patches) and cones, consolidate coaxial runs into one `revolve` half-section (roadmap 9.3, 9.4) |
+| In-memory spatial index for distance / raycast / intersections | parry3d-f64, csgrs (pure-Rust, WASM-ready crates; SPDX ids to verify in `deny.toml`) | none — own loops over all facets | optional Cargo dependency in revmesh-core for wall-thickness raycasts, cross-section search and deviation checks, cutting quadratic scans (roadmap 9.4) |
+| Staged hybrid fallback instead of all-or-nothing | mesh2cad 0.11.0's hybrid facet fallback, Unmesh's live ±0.1 mm deviation | partial recognition since 8.2 (`Unrecognised<n>Mesh` cuts) plus a 1% volume gate; the rest falls to a raw mesh body | three-stage cascade (full parametric → hybrid facet body → diagnosed raw mesh), each stage with its own fidelity report (roadmap 9.5) |
+| External agent loop over the CAD app's MCP server | MeshWright's AI assistant, CADReasoner (CVPR 2026), SolidCraft's own `solidcraft-cli mcp` | none — the sandbox has no network and no GPU | revmesh marks rest bodies (bounding box, main axes, deviation report); an external edit-compile-render-check loop with best-so-far acceptance and host transactions refines them (roadmap 9.5, external part) |
 
 ### Towards reworkable sketches, concretely
 
@@ -238,3 +251,19 @@ or cut per face level, and report the per-face deviation in the import report �
 deterministic gates (exact-or-nothing, volume within 1%, ComplexGen-style topology checks; the
 neural reconstructors stay out of the sandbox: their representation is the target, their compute
 is not).
+
+### Towards noise-robust recognition, concretely
+
+Roadmap [item 9](/guide/roadmap) charts the extension to scans and noisy files. Three concrete
+examples show where today's gates bite and what each stage fixes:
+
+| Example input | Today | Stage that fixes it |
+|---|---|---|
+| A `countersunk_plate` with 0.2 mm Gaussian noise on the vertices (mesh2cad's self-test case) | a single noisy vertex where the countersink cone touches the bore wall is enough to fail the B-rep trimming; mesh2cad falls back to a 16,342-triangle facet mesh in 2 of 3 seeds (0.590 mm Hausdorff) — revmesh would keep the mesh via the volume gate | 9.3: build the countersink's rim circle from the analytical cone ∩ plane intersection, never from triangle borders |
+| A printed part exported rotated 30° about X (a scan or a re-oriented print) | recognised as a slanted prism (`Recognition::Slanted`) but kept a mesh, because SolidCraft 0.53's origin-plane sketches cannot place it (roadmap 8.5) | 9.2: 3-2-1 / principal-axis alignment before recognition, inverse transform written back as `Move1` |
+| A dense scan of a housing (several million triangles, continuous dihedral-angle scatter) | refused or slow: one fixed tolerance, no smoothing path, quadratic in-memory queries, above `MAX_RECOGNITION_TRIANGLES` kept as a raw mesh | 9.1 (Taubin dual path + voxel filter + tolerance presets) + 9.4 (`parry3d-f64` R*-tree) + 9.5 (hybrid facet stage with a fidelity report instead of a silent mesh fallback) |
+
+The acceptance numbers come from mesh2cad's own gates — volume error ≤ 1 %, surface deviation
+≤ max(4·tol, 0.1 mm), with RMS and Hausdorff reported per stage — and the CI track replays its
+deterministic noise levels (0 / 0.05 / 0.2 mm × 3 seeds) plus Thingi10K print defects next to the
+real-file corpora (roadmap 8.3).
