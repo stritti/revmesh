@@ -65,3 +65,5 @@ cargo llvm-cov --workspace --fail-under-lines 80                      # coverage
 - Coverage gate: at least 80% line coverage across the whole workspace, no source excluded,
   enforced by the CI `coverage` job (`cargo llvm-cov --workspace --fail-under-lines 80`,
   required via `ci-ok`) — new code comes with tests that keep it above the gate.
+
+- For reconstruction changes, follow the [peer-reviewed implementation backlog](research/reverse-engineering-backlog.md) (roadmap 10): baseline first, incremental neutral plans, proven host capabilities, deterministic fidelity and editability checks, safe fallback. Do not treat planned features as shipped.

@@ -137,3 +137,7 @@ Konstruktion ist das Netz, und das doppelte Halten ihres JSON würde das Speiche
    `solidcraft-cli` (Eintrag `revmesh.stl`), dann wird das Volumen der neu exportierten STL gegen die
    Quelle innerhalb von 1 % geprüft. Die Skripte liegen in
    [examples/cli/](https://github.com/stritti/revmesh/tree/main/examples/cli).
+
+## Zielarchitektur (Roadmap 10, geplant)
+
+Bestehende `Recognition`, Specs, Design-Builder und Berichte schrittweise weiterentwickeln, nicht komplett ersetzen. Reine Geometrie und Kandidatenplanung bleiben im Core; revmesh-plugin und revmesh-convert bilden einen begrenzten typisierten ModelPlan auf den angepinnten Host ab. Eine Geometry IR hält gefittete Flächen, belegende Netzregionen, begrenzte Ränder, Nachbarschaft und Unsicherheit statt SolidCraft-Feature-Namen. Feature-Graphen beschreiben plausible Konstruktionsabsicht, nicht die ursprüngliche Historie. Tatsächlichen Host-Rebuild vor Commit prüfen; fehlende Evaluation ist ungeprüft und erlaubt kein destruktives Ersetzen. Position, Einheit, Abhängigkeiten und Originalnetz bei Fehler erhalten. Strikte CAD-Erkennung von expliziter Approximation trennen. Ressourcenbudgets und deterministischen Abbruch durchgängig berücksichtigen; große Netze nicht klonen. Siehe [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

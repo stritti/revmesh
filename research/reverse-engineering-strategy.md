@@ -1,6 +1,6 @@
 # Strategy: from mesh-to-CAD converter to noise-robust reverse-engineering system (roadmap 9)
 
-Status: strategy, adopted into the roadmap as item 9 on 2026-12-02. This note is the reasoning:
+Status: historical strategy, refined by the peer review in [reverse-engineering-backlog.md](reverse-engineering-backlog.md) and roadmap 10. Where they differ, the peer-reviewed gates and execution order take precedence. Original strategy adopted into the roadmap as item 9 on 2026-12-02. This note is the reasoning:
 the five stages, the evidence behind them, the reference sources with their licenses, and the
 acceptance criteria. Nothing here is implemented yet; each sub-item lands as its own pull request.
 

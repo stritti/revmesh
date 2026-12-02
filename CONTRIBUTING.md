@@ -147,3 +147,7 @@ mesh2cad keeps its original copyright notice (see `NOTICE`).
 ## Code of Conduct
 
 Everyone taking part follows our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Reconstruction changes (roadmap 10)
+
+Use the [implementation backlog](research/reverse-engineering-backlog.md) for dependencies and acceptance scenarios. New recognisers must preserve strict-mode baselines, add negative and metamorphic cases, validate actual host rebuilds and parameter edits where applicable, and record resource impact. Do not equate volume agreement with fidelity or unverified host operations with support. Record provenance for ported algorithms and per-model dataset licences. Keep both roadmap languages and README in sync; do not edit release-please files manually.
