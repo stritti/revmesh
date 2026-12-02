@@ -158,10 +158,17 @@ pub(crate) fn verify_top_band(spec: &CombinedSpec, band: &TopBand, tol: f64) -> 
             if !beside {
                 continue;
             }
-            // A chamfer's strip is one 45° plane through the top edge.
+            // A chamfer's strip is one 45° plane through the top edge: the normal is the outward
+            // horizontal plus 1/√2 up, and every corner lies in that plane (u + w = -r with `u` the
+            // plan offset along the outward normal and `w` the depth below the top). A round's
+            // middle facet can have the same 45° normal, but its corners lie on the cylinder, not
+            // in the plane.
             let s = std::f64::consts::FRAC_1_SQRT_2;
             let chamfer_n = [outward[0] * s, outward[1] * s, s];
-            if (nrm[0] - chamfer_n[0]).abs() <= 1e-2 && (nrm[1] - chamfer_n[1]).abs() <= 1e-2 && (nrm[2] - chamfer_n[2]).abs() <= 1e-2 {
+            let normal_matches =
+                (nrm[0] - chamfer_n[0]).abs() <= 1e-2 && (nrm[1] - chamfer_n[1]).abs() <= 1e-2 && (nrm[2] - chamfer_n[2]).abs() <= 1e-2;
+            let on_plane = t.iter().all(|p| (dot(sub([p[0], p[1]], a), outward) + (p[2] - top) + r).abs() <= tol);
+            if normal_matches && on_plane {
                 facet_chamfer = true;
                 carried[i] = true;
             }

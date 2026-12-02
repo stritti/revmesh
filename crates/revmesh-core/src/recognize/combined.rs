@@ -460,6 +460,20 @@ impl CombinedSpec {
         b.param(Param::user(param, t.r));
         let top = at[2] + self.size[2];
         let n = z_ext.outline.len();
+        // In an outline sketched with arc sides the curves are numbered per kind: straight lines
+        // l1.. and arcs a1.. (`polygon_sketch_arcs`), so side `i`'s curve id is not always `l<i+1>`.
+        let side_curve = |i: usize| {
+            let mut n_lines = 0;
+            let mut n_arcs = 0;
+            for j in 0..=i {
+                if z_ext.arcs.get(j).is_some_and(Option::is_some) {
+                    n_arcs += 1;
+                } else {
+                    n_lines += 1;
+                }
+            }
+            if z_ext.arcs.get(i).is_some_and(Option::is_some) { format!("a{n_arcs}") } else { format!("l{n_lines}") }
+        };
         let mut edge_names: Vec<String> = Vec::new();
         let mut edges: Vec<Vec3> = Vec::new();
         for i in 0..n {
@@ -467,7 +481,7 @@ impl CombinedSpec {
                 continue;
             }
             let (a, c) = (z_ext.outline[i], z_ext.outline[(i + 1) % n]);
-            edge_names.push(format!("F{extrude}:side:l{}|F{extrude}:top", i + 1));
+            edge_names.push(format!("F{extrude}:side:{}|F{extrude}:top", side_curve(i)));
             edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], top]);
         }
         if t.chamfer {

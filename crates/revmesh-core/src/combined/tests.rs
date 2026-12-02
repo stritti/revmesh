@@ -1258,3 +1258,16 @@ fn a_top_edge_round_on_a_y_parallel_edge_is_recognised() {
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(crate::check::volume_matches(spec.volume(), rotated.volume()));
 }
+
+/// A round tessellated so that one facet's normal is exactly 45° — the chamfer plane's normal —
+/// is still a round: the chamfer check also requires the facet's corners in the 45° plane, which
+/// a cylinder facet's corners are not.
+#[test]
+fn a_round_with_a_45_degree_facet_normal_is_not_mistaken_for_a_chamfer() {
+    // 15 equal segments over the quarter circle: the middle facet's normal is exactly 45°.
+    let mesh = stepped_l_top_edge(3.0, false, 15);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge round");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+}
