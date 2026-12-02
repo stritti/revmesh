@@ -923,6 +923,7 @@ fn x_extruded_plate_becomes_a_yz_profile() {
         top_edge_fillet: None,
         bottom_edge_fillet: None,
     };
+
     let mesh = Axis::X.unrotate_mesh(&synth::plate(&spec, 32, [3.0, 7.0, 11.0]));
     let Recognition::Profile { profile, offset, axis } = recognize(&mesh) else { panic!("not recognised: {:?}", recognize(&mesh)) };
     assert_eq!(axis, Axis::X);
@@ -959,6 +960,50 @@ fn x_extruded_plate_becomes_a_yz_profile() {
     assert_eq!(hole["direction"], serde_json::json!([-1.0, 0.0, 0.0]));
     assert_eq!(hole["at"], serde_json::json!(["extrude_0 + extrude_len", "hole_1_y", "hole_1_z"]));
     assert_eq!(hole["position"], serde_json::json!([71.0, 13.0, 12.0]));
+}
+
+/// A plate with a bottom-edge (or top-edge) round or chamfer lying along X must never become a
+/// profile that silently drops the treatment — the treated face is the extrusion's far end only
+/// along Z, so the X/Y attempt refuses the conversion (exact-or-nothing, roadmap 8.4; review
+/// finding on the non-Z guard). The combined recogniser may still pick the part up with its own
+/// edge treatment; what must not happen is a `Profile` without the band.
+#[test]
+fn an_edge_treatment_on_a_plate_along_x_is_never_dropped_into_a_profile() {
+    for bottom in [false, true] {
+        let mut spec = PlateSpec {
+            x: 80.0,
+            y: 50.0,
+            z: 5.0,
+            holes: vec![],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: Vec::new(),
+            slots: vec![],
+            outline_fillet_rs: Vec::new(),
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let t = TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: false };
+        if bottom {
+            spec.bottom_edge_fillet = Some(t);
+        } else {
+            spec.top_edge_fillet = Some(t);
+        }
+        let mesh = Axis::X.unrotate_mesh(&synth::plate(&spec, 32, [0.0; 3]));
+        let found = recognize(&mesh);
+        assert!(
+            !matches!(found, Recognition::Profile { .. }),
+            "a {}-edge plate along X must not convert to a profile dropping the treatment: {found:?}",
+            if bottom { "bottom" } else { "top" }
+        );
+        if let Recognition::Unrecognized { reason } = &found {
+            let needle = if bottom { "bottom edges" } else { "top edges" };
+            assert!(reason.to_string().contains(needle), "{reason}");
+        }
+    }
 }
 
 /// A mesh above the rotation limit is not rotated for the X/Y attempts: a rotated attempt

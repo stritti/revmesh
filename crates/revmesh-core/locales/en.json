@@ -175,6 +175,7 @@
   "reason.plate.not_closed": "the mesh is not closed, or its top and bottom faces differ",
   "reason.plate.not_flat": "it is not a flat plate: some corners lie between its top and bottom faces and belong to no step, pocket or hole (not recognised yet)",
   "reason.plate.top_edge_other_axis": "a round or chamfer on the top edges of a plate lying along another axis",
+  "reason.plate.bottom_edge_other_axis": "a round or chamfer on the bottom edges of a plate lying along another axis",
   "reason.plate.top_edge_with_cutouts": "a round or chamfer on the top edges of a plate with cut-outs is not recognised yet",
   "reason.plate.bottom_edge_unsupported": "a round or chamfer on the bottom edges of a plate with this outline or these corner rounds is not recognised yet",
   "reason.plate.bottom_edge_with_cutouts": "a round or chamfer on the bottom edges of a plate with cut-outs is not recognised yet",

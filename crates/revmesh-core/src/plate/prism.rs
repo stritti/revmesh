@@ -561,10 +561,12 @@ impl TopFillet {
                 (n[0] * (p[0] - q[0]) + n[1] * (p[1] - q[1]) + n[2] * (p[2] - q[2])).abs() <= tol + slack
             } else {
                 // The quarter cylinder: its axis lies `v` inwards from the edge's line and `v`
-                // away from the face, so a surface point's offset from the axis — `o + v` outward,
-                // `dz` along the axis — has length `v`.
-                let dz = p[2] - axis_z;
-                if dz.abs() > self.v + tol + slack {
+                // away from the face, so a surface point's offset from the axis — `o + v`
+                // outward, `dz` along the axis — has length `v`. The band lies on the face's side
+                // of the axis only (`s * dz` in [0, v]): the cylinder's other half is where the
+                // plate's wall is, not the treatment's surface.
+                let dz = s * (p[2] - axis_z);
+                if dz < -tol - slack || dz > self.v + tol + slack {
                     return false;
                 }
                 let r2 = (o + self.v) * (o + self.v) + dz * dz;

@@ -175,6 +175,7 @@
   "reason.plate.not_closed": "das Netz ist nicht geschlossen, oder Ober- und Unterseite unterscheiden sich",
   "reason.plate.not_flat": "es ist keine ebene Platte: einige Ecken liegen zwischen Ober- und Unterseite und gehören zu keiner Stufe, Tasche oder Bohrung (wird noch nicht erkannt)",
   "reason.plate.top_edge_other_axis": "eine Verrundung oder Fase an den Oberkanten einer Platte entlang einer anderen Achse",
+  "reason.plate.bottom_edge_other_axis": "eine Verrundung oder Fase an den Unterkanten einer Platte entlang einer anderen Achse",
   "reason.plate.top_edge_with_cutouts": "eine Verrundung oder Fase an den Oberkanten einer Platte mit Ausschnitten ist noch nicht erkannt",
   "reason.plate.bottom_edge_unsupported": "eine Verrundung oder Fase an den Unterkanten einer Platte mit diesem Umriss oder diesen Eckenverrundungen ist noch nicht erkannt",
   "reason.plate.bottom_edge_with_cutouts": "eine Verrundung oder Fase an den Unterkanten einer Platte mit Ausschnitten ist noch nicht erkannt",
