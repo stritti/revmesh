@@ -13,7 +13,8 @@ use super::{AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MIN_HOLE_SEGMENTS,
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, snap_round, sub};
 use crate::reason::Reason;
 use crate::recognize::{
-    ArcSide, Blind, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec, SplineSide,
+    ArcSide, Blind, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec,
+    SplineSide,
 };
 
 use super::holes::Footprint;
@@ -2161,9 +2162,33 @@ pub(super) fn recognition(
                 })
                 .collect()
         };
+        // Round the extents, but keep the micrometre snap when rounding would push a hole or
+        // slot through an outer wall (a bore 0.003 mm from the edge of a 40.004 mm plate does
+        // not fit into a rounded 40 mm one).
+        let opening_r = |h: &HoleSpec| {
+            let head = match &h.head {
+                Some(HoleHead::Counterbore { d, .. } | HoleHead::Countersink { d, .. }) => d / 2.0,
+                Some(HoleHead::Round { r, .. }) => h.d / 2.0 + r,
+                None => 0.0,
+            };
+            (h.d / 2.0).max(head)
+        };
+        let fits = |x: f64, y: f64| {
+            holes.iter().all(|h| {
+                let r = opening_r(h);
+                h.x - r >= 0.0 && h.x + r <= x && h.y - r >= 0.0 && h.y + r <= y
+            }) && slots.iter().all(|s| {
+                let reach = s.len / 2.0 + s.w / 2.0;
+                s.x - reach >= 0.0 && s.x + reach <= x && s.y - reach >= 0.0 && s.y + reach <= y
+            })
+        };
+        let (x, y) = {
+            let (rx, ry) = (snap_round(size[0]), snap_round(size[1]));
+            if fits(rx, ry) { (rx, ry) } else { (snap_mm(size[0]), snap_mm(size[1])) }
+        };
         let plate = PlateSpec {
-            x: snap_round(size[0]),
-            y: snap_round(size[1]),
+            x,
+            y,
             z,
             holes,
             slots,
@@ -2182,6 +2207,15 @@ pub(super) fn recognition(
             }),
         };
         let volume = plate.volume();
+        // A thin plate's rounded thickness can push the volume past the 1% gate (0.104 mm rounds
+        // to 0.1 mm): retry with the micrometre-snapped extents before letting the gate reject.
+        let (plate, volume) = if crate::check::volume_matches(volume, mesh_volume) {
+            (plate, volume)
+        } else {
+            let exact = PlateSpec { x: snap_mm(size[0]), y: snap_mm(size[1]), z: snap_mm(size[2]), ..plate.clone() };
+            let exact_volume = exact.volume();
+            if crate::check::volume_matches(exact_volume, mesh_volume) { (exact, exact_volume) } else { (plate, volume) }
+        };
         (Prism::Plate { plate, offset }, volume)
     } else {
         let mut corners: Vec<P2> = corners.iter().map(|c| c.map(snap_mm)).collect();
