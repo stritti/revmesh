@@ -706,15 +706,6 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
                 return Recognition::Slanted { prism: Box::new(prism), frame: frame.clone(), offset };
             }
         }
-        // A combined part slanted in the file (roadmap 9.2): the principal frames, the combined
-        // pipeline.
-        for frame in &frames {
-            let rotated = frame.rotate_mesh(mesh);
-            if let Ok((spec, off)) = crate::combined::recognize_combined(&rotated) {
-                let offset = frame.unrotate(off).map(crate::mesh::snap_mm);
-                return Recognition::SlantedCombined { spec: Box::new(spec), frame: frame.clone(), offset };
-            }
-        }
     }
     // The prisms' reason stays the one reported: a part that is no intersection of extrusions
     // either is most often a prism with something the recognisers do not know yet.
@@ -734,6 +725,18 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
             };
             if fewer {
                 best = Some(Recognition::Stack { spec, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis });
+            }
+        }
+    }
+    if best.is_none() && mesh.triangles.len() <= max_rotated_triangles {
+        // A combined part slanted in the file (roadmap 9.2): the principal frames, the combined
+        // pipeline — deferred until the world-axis combined and stack attempts have failed, so
+        // a part representable on the world axes keeps its exact placement (review finding).
+        for frame in axis::prism_axes(mesh, tolerance(scale)) {
+            let rotated = frame.rotate_mesh(mesh);
+            if let Ok((spec, off)) = crate::combined::recognize_combined(&rotated) {
+                let offset = frame.unrotate(off).map(crate::mesh::snap_mm);
+                return Recognition::SlantedCombined { spec: Box::new(spec), frame, offset };
             }
         }
     }
