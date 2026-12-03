@@ -87,7 +87,7 @@ Guidelines:
 
 - When `SOLIDCRAFT_VERSION` moves (weekly check or update PR), re-read `docs/plugins.md` in
   [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the new release tag
-  (today: [`v0.53.0`](https://github.com/tangency-labs/solidcraft/blob/v0.53.0/docs/plugins.md))
+  (today: [`v0.54.1`](https://github.com/tangency-labs/solidcraft/blob/v0.54.1/docs/plugins.md))
   and diff [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md):
   confirm the re-vendored plugin is still compatible (capabilities, worlds, limits, manifest
   fields) and uses every interface feature the new host offers that applies. The same two-part
