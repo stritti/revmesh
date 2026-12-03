@@ -8,7 +8,7 @@ use super::{
     ANGLE_HUNDREDTHS, ANGLE_WHOLE_TOL, CHORD_FACET_SPAN, FULL_TURN_TOL, MAX_HOLE_STEP, MAX_RING_STEP, MAX_STEP_RATIO, MIN_HOLE_SEGMENTS,
     MIN_RING_SEGMENTS, P2,
 };
-use crate::mesh::{Vec3, snap_mm, snap_round};
+use crate::mesh::{Vec3, snap_mm};
 use crate::reason::Reason;
 use crate::recognize::{CutoutSpec, HoleHead, HoleSpec, SlotSpec};
 use std::f64::consts::PI;
@@ -363,11 +363,11 @@ impl Stepped {
     pub(super) fn head(&self) -> HoleHead {
         let bottom = self.inward > 0.0;
         if self.rounded {
-            return HoleHead::Round { r: snap_round(self.head_r - self.bore_r), bottom };
+            return HoleHead::Round { r: snap_mm(self.head_r - self.bore_r), bottom };
         }
-        let d = snap_round(2.0 * self.head_r);
+        let d = snap_mm(2.0 * self.head_r);
         if self.counterbore {
-            HoleHead::Counterbore { d, depth: snap_round(self.depth), bottom }
+            HoleHead::Counterbore { d, depth: snap_mm(self.depth), bottom }
         } else {
             let angle = 2.0 * ((self.head_r - self.bore_r) / self.depth).atan().to_degrees();
             // A whole degree when that moves the cone's edge by no more than a micrometre, else
@@ -696,6 +696,6 @@ pub(super) fn slot_fit(ring: &[P2], tol: f64) -> Option<(SlotSpec, SlotGeometry)
             return None;
         }
     }
-    let spec = SlotSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), len: snap_round(2.0 * half), w: snap_round(2.0 * r), angle };
+    let spec = SlotSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), len: snap_mm(2.0 * half), w: snap_mm(2.0 * r), angle };
     Some((spec, g))
 }

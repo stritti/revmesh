@@ -1054,8 +1054,43 @@ fn snap_hole_diameters(holes: &mut [HoleSpec]) {
             }
         }
     }
-    for (h, d) in holes.iter_mut().zip(out) {
-        h.d = d;
+    for (i, h) in holes.iter_mut().enumerate() {
+        h.d = out[i];
+        // Round the head too, but a counterbore or countersink must stay wider than its bore: a
+        // Ø6.004 mm head over a Ø5.996 mm bore would round both to Ø6 and erase the shoulder.
+        if let Some(head) = &mut h.head {
+            match head {
+                HoleHead::Counterbore { d, depth, .. } => {
+                    let rd = snap_round(*d);
+                    if rd > h.d {
+                        *d = rd;
+                    }
+                    *depth = snap_round(*depth);
+                }
+                HoleHead::Countersink { d, .. } => {
+                    let rd = snap_round(*d);
+                    if rd > h.d {
+                        *d = rd;
+                    }
+                }
+                HoleHead::Round { r, .. } => *r = snap_round(*r),
+            }
+        }
+    }
+}
+
+/// The slots' lengths and widths rounded to round steps, but never so far that the rounded slot
+/// would reach an outer wall: a slot at x=4.998 with len 7.996 and w 1.996 has 0.002 mm
+/// clearance, which rounding both to 8 and 2 would remove.
+fn snap_slot_sizes(slots: &mut [SlotSpec], x: f64, y: f64) {
+    for s in slots.iter_mut() {
+        let len = snap_round(s.len);
+        let w = snap_round(s.w);
+        let reach = len / 2.0 + w / 2.0;
+        if s.x - reach > 0.0 && s.x + reach < x && s.y - reach > 0.0 && s.y + reach < y {
+            s.len = len;
+            s.w = w;
+        }
     }
 }
 
@@ -2165,7 +2200,7 @@ pub(super) fn recognition(
     // The output radii snap, one per corner, in the outline's corner order.
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
-    let PlateCutouts { mut holes, slots, mut cutouts, mut pockets, outline_pockets, .. } = cutouts;
+    let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, outline_pockets, .. } = cutouts;
     snap_hole_diameters(&mut holes);
     snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
@@ -2247,6 +2282,7 @@ pub(super) fn recognition(
             if fits(rx, ry) { (rx, ry) } else { (snap_mm(size[0]), snap_mm(size[1])) }
         };
         snap_pocket_sizes(&mut pockets, x, y);
+        snap_slot_sizes(&mut slots, x, y);
         let plate = PlateSpec {
             x,
             y,
