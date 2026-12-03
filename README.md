@@ -258,7 +258,7 @@ The current product track is item 8, **usable in practice**: design intent in th
 stays centred when the part is resized), partial recognition instead of all-or-nothing, and the
 recognition rate measured on real files.
 
-Item 10 now puts baseline fidelity, safe replacement, versioned reports, neutral model plans and host capability tests ahead of broad recogniser expansion. Item 8 remains corpus-driven; native features require proven host support. See the [implementation backlog](research/reverse-engineering-backlog.md).
+Item 10 now puts baseline fidelity, safe replacement, versioned reports, neutral model plans and host capability tests ahead of broad recogniser expansion; the corpus/host baseline itself is pinned in [`corpus/baseline.json`](corpus/baseline.json) and checked in CI. Item 8 remains corpus-driven; native features require proven host support. See the [implementation backlog](research/reverse-engineering-backlog.md).
 
 Beyond that, item 9 charts the extension to a noise-robust, versatile reverse-engineering
 system: noise-adaptive preprocessing with automatic axis alignment, a wider analytical vocabulary
