@@ -1038,6 +1038,27 @@ pub(super) fn pair_polygons(
     Ok(pocket_mouths)
 }
 
+/// The holes' diameters rounded to round steps — but a pair whose rounded openings would merge
+/// keeps its micrometre-snapped diameters: two Ø1.996 mm holes 1.999 mm apart have a valid
+/// 0.003 mm wall, which rounding both to Ø2 would remove.
+fn snap_hole_diameters(holes: &mut [HoleSpec]) {
+    let exact: Vec<f64> = holes.iter().map(|h| h.d).collect();
+    let rounded: Vec<f64> = exact.iter().map(|&d| snap_round(d)).collect();
+    let mut out = rounded.clone();
+    for i in 0..holes.len() {
+        for j in (i + 1)..holes.len() {
+            let gap = (holes[i].x - holes[j].x).hypot(holes[i].y - holes[j].y);
+            if gap < f64::midpoint(rounded[i], rounded[j]) {
+                out[i] = exact[i];
+                out[j] = exact[j];
+            }
+        }
+    }
+    for (h, d) in holes.iter_mut().zip(out) {
+        h.d = d;
+    }
+}
+
 /// A blind depth snapped to a round step, but never so far that the floor is eliminated: a
 /// 4.996 mm deep pocket in a 5 mm plate must not become a through-cut when its depth rounds to 5.
 fn snap_depth(depth: f64, height: f64, tol: f64) -> f64 {
@@ -1360,7 +1381,7 @@ pub(super) fn stepped_hole(
     if s.depth <= tol || s.depth > extent + tol || (!cone_through && s.depth >= extent - tol) {
         return Err(Reason::new("reason.hole.head_too_deep"));
     }
-    let spec = HoleSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), d: snap_round(2.0 * bore_r), head: Some(s.head()), blind: None };
+    let spec = HoleSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), d: snap_mm(2.0 * bore_r), head: Some(s.head()), blind: None };
     Ok((spec, s))
 }
 
@@ -1474,6 +1495,14 @@ fn note_deviation(worst: &mut std::collections::BTreeMap<String, f64>, label: &s
 /// is no Z prism. Best effort: any pipeline error yields no report rather than failing the import.
 #[allow(clippy::too_many_lines)] // one sample kind after another, each with its own exclusions
 pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
+    face_deviations_spec(mesh, None)
+}
+
+/// [`face_deviations`], measured against the emitted (rounded) plate spec where one is given:
+/// the top face's deviation is how far the rounded thickness moved it, and a hole's circle is
+/// the rounded diameter, so the report reflects the solid that is actually written.
+#[allow(clippy::too_many_lines)] // the whole deviation pipeline, one pass
+pub(crate) fn face_deviations_spec(mesh: &Mesh, spec: Option<&PlateSpec>) -> Vec<(String, f64)> {
     let run = || -> Result<Vec<(String, f64)>, Reason> {
         let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
         let size = bounds.size();
@@ -1577,13 +1606,23 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         // has no straight side walls: its surface is the rounded envelope around the inner box,
         // measured directly, and only its holes' circles are indexed.
         let slot_sides = slot_sides_of(&cutouts);
+        // The holes' circles as emitted (the rounded diameters), matched to the fitted circles by
+        // centre; without a spec the fitted radii are used.
+        let circles: Vec<(usize, P2, f64)> = match spec {
+            Some(s) => cutouts
+                .circles
+                .iter()
+                .map(|&(n, c, r)| (n, c, s.holes.iter().find(|h| distance(c, [h.x, h.y]) <= tol).map_or(r, |h| h.d / 2.0)))
+                .collect(),
+            None => cutouts.circles.clone(),
+        };
         let walls = if rim.is_some() {
-            Walls::new(&[], &[], &cutouts.circles, &cutouts.slot_arcs, &[], &[], None, &[], &[], &slot_sides, &[], 0, scale, tol)
+            Walls::new(&[], &[], &circles, &cutouts.slot_arcs, &[], &[], None, &[], &[], &slot_sides, &[], 0, scale, tol)
         } else {
             Walls::new(
                 &corners,
                 &radii,
-                &cutouts.circles,
+                &circles,
                 &cutouts.slot_arcs,
                 &side_arcs,
                 &side_splines,
@@ -1605,7 +1644,9 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         let mut worst: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
         // The faces themselves lie in their planes by construction.
         if rim.is_none() {
-            note_deviation(&mut worst, "top face", 0.0);
+            // The emitted top face lies at the rounded thickness, not the fitted one.
+            let top_dev = spec.map_or(0.0, |s| (s.z - size[2]).abs());
+            note_deviation(&mut worst, "top face", top_dev);
             note_deviation(&mut worst, "bottom face", 0.0);
         }
         // Wall corners and chord middles: their distance to the nearest ideal wall. `faces`
@@ -2107,6 +2148,7 @@ pub(super) fn recognition(
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, slots, mut cutouts, pockets, outline_pockets, .. } = cutouts;
+    snap_hole_diameters(&mut holes);
     snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
     // whole plate: from the bottom face it is blind, as deep as the level lies above it. A blind

@@ -57,7 +57,7 @@ use bosses::{Shape, strip_bosses};
 use holes::Footprint;
 pub(crate) use holes::round_opening;
 use prism::recognize_prism;
-pub(crate) use prism::{face_deviations, walls_deviations};
+pub(crate) use prism::{face_deviations, face_deviations_spec, walls_deviations};
 
 use crate::check::{volume_error, volume_matches};
 use crate::mesh::{Mesh, snap_mm};

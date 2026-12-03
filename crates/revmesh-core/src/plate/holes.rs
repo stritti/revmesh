@@ -430,7 +430,7 @@ pub(super) fn round_hole(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)),
             && steps_even(&pts, cx, cy, 2.0 * MAX_RING_STEP)
             && excluded_within_facet_sagitta(ring, &inliers, [cx, cy], r, tol)
         {
-            return Ok((HoleSpec { x: snap_mm(cx), y: snap_mm(cy), d: snap_round(2.0 * r), head: None, blind: None }, ([cx, cy], r)));
+            return Ok((HoleSpec { x: snap_mm(cx), y: snap_mm(cy), d: snap_mm(2.0 * r), head: None, blind: None }, ([cx, cy], r)));
         }
     }
     first
@@ -460,7 +460,7 @@ pub(super) fn round_ring(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)),
             not_round()
         });
     };
-    Ok((HoleSpec { x: snap_mm(cx), y: snap_mm(cy), d: snap_round(2.0 * r), head: None, blind: None }, ([cx, cy], r)))
+    Ok((HoleSpec { x: snap_mm(cx), y: snap_mm(cy), d: snap_mm(2.0 * r), head: None, blind: None }, ([cx, cy], r)))
 }
 
 /// Whether `ring` is a round opening — a hole's rim: enough corners, all on one fitted circle
