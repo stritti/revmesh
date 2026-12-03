@@ -7,6 +7,12 @@ no threads, no network, no subprocesses, no system randomness. mesh2cad itself (
 numpy, scipy, trimesh and OpenCascade) cannot run there, so revmesh ports its recognition to
 Rust.
 
+The AI configured in the app is likewise out of a plugin's reach: `craft:plugin@0.2.0` defines no
+model interface a plugin could import, and with no network the sandbox cannot reach a model
+either. `commands.run` runs only the app's CAD commands, never an AI call. AI-assisted editing
+therefore stays outside the plugin, as an external agent loop over SolidCraft's MCP server
+(`solidcraft-cli mcp`).
+
 It does **not** port mesh2cad's OpenCascade part, which stitches recognised faces into a solid.
 The importer writes a *feature history* instead (sketch, extrusion, holes, fillets) and lets
 SolidCraft's own kernel build the solid. That is both less code and what makes the result

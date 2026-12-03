@@ -7,6 +7,12 @@ WASI, keine Threads, kein Netzwerk, keine Subprozesse, keine System-Zufälligkei
 (Python mit numpy, scipy, trimesh und OpenCascade) kann dort nicht laufen, daher portiert revmesh seine
 Erkennung nach Rust.
 
+Ebenso wenig erreicht ein Plugin die in der App konfigurierte KI: `craft:plugin@0.2.0` definiert kein
+Modell-Interface, das ein Plugin importieren könnte, und ohne Netzwerk kann die Sandbox auch kein
+Modell erreichen. `commands.run` führt nur die CAD-Kommandos der App aus, keinen KI-Aufruf.
+KI-gestütztes Bearbeiten bleibt deshalb außerhalb des Plugins, als externer Agenten-Loop über
+SolidCrafts MCP-Server (`solidcraft-cli mcp`).
+
 Es portiert **nicht** mesh2cads OpenCascade-Teil, der erkannte Flächen zu einem Volumenkörper näht.
 Der Importer schreibt stattdessen eine *Feature-Historie* (Skizze, Extrusion, Bohrungen, Verrundungen)
 und lässt SolidCrafts eigenen Kernel den Volumenkörper bauen. Das ist sowohl weniger Code als auch das,
