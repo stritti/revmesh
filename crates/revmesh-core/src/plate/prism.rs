@@ -1644,8 +1644,12 @@ pub(crate) fn face_deviations_spec(mesh: &Mesh, spec: Option<&PlateSpec>) -> Vec
         let mut worst: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
         // The faces themselves lie in their planes by construction.
         if rim.is_none() {
-            // The emitted top face lies at the rounded thickness, not the fitted one.
-            let top_dev = spec.map_or(0.0, |s| (s.z - size[2]).abs());
+            // The emitted top face lies at the rounded thickness, not the fitted one; float noise
+            // below the tolerance still reports as zero.
+            let top_dev = spec.map_or(0.0, |s| {
+                let d = (s.z - size[2]).abs();
+                if d > tol { d } else { 0.0 }
+            });
             note_deviation(&mut worst, "top face", top_dev);
             note_deviation(&mut worst, "bottom face", 0.0);
         }
