@@ -209,14 +209,22 @@ fn push_units_note(result: &mut ImportResult, file_name: &str, options: &ImportO
 /// is borrowed and cloned only in the mesh-body fallbacks, which are unreachable above the gate.
 fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
     let mut result = import_mesh_mm_inner(mesh, file_name, options);
-    // Roadmap 9.1: the dihedral-angle profile is reported, never acted on — a noisy scan gets a
-    // `revmesh.noisy` note, whatever the recognition verdict was.
+    push_noise_note(&mut result, mesh, file_name, options);
+    result
+}
+
+/// Roadmap 9.1: the dihedral-angle profile is reported, never acted on — a noisy scan gets a
+/// `revmesh.noisy` note, whatever the recognition verdict was. Skipped above the profile's memory
+/// budget (`crate::noise::MAX_PROFILE_TRIANGLES`) so a near-limit mesh keeps its safe fallback.
+fn push_noise_note(result: &mut ImportResult, mesh: &Mesh, file_name: &str, options: &ImportOptions) {
+    if !crate::noise::within_profile_budget(mesh) {
+        return;
+    }
     let profile = crate::noise::dihedral_profile(mesh);
     if profile.noisy {
         let share = options.locale.decimal(&format!("{:.0}", profile.scatter_share * 100.0));
         result.report.push(LossItem::new(LossKind::Noisy, body_name(file_name), options.locale, &[("share", &format!("{share}%"))]));
     }
-    result
 }
 
 fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
@@ -482,6 +490,9 @@ pub fn apply_self_check(
             let mut fallback = mesh_import(mesh.clone(), file_name, &body_name(file_name), options.locale);
             push_units_note(&mut fallback, file_name, options);
             fallback.report.push(LossItem::new(LossKind::SelfCheck, body_name(file_name), options.locale, &[("reason", reason)]));
+            // Roadmap 9.1: the noise note is a property of the preserved mesh, not of the
+            // discarded design — keep it in the fallback report.
+            push_noise_note(&mut fallback, mesh, file_name, options);
             fallback
         }
         SelfCheck::Passed | SelfCheck::Unavailable => result,
@@ -1484,11 +1495,33 @@ mod slanted_tests {
         );
     }
 
-    /// Roadmap 9.1: a noisy scan (shared vertices jittered by 0.2 mm gaussian, fixed seed — the
-    /// mesh2cad benchmark's noise level) gets a `revmesh.noisy` report note whatever the verdict;
-    /// a clean export does not.
-    #[test]
-    fn a_noisy_mesh_is_reported_as_noisy() {
+    /// Shared vertices jittered by `amp` mm gaussian (Box-Muller on a fixed-seed LCG — the sandbox
+    /// has no system randomness); keyed on exact bits so edges stay shared.
+    fn jitter(mesh: &Mesh, amp: f64) -> Mesh {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut moved: std::collections::HashMap<[u64; 3], [f64; 3]> = std::collections::HashMap::new();
+        Mesh::new(
+            mesh.triangles
+                .iter()
+                .map(|t| {
+                    t.map(|p| {
+                        let k = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
+                        *moved.entry(k).or_insert_with(|| {
+                            let (u1, u2) = (next().max(1e-12), next());
+                            let g = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+                            [p[0] + amp * g, p[1] + amp * g, p[2] + amp * g]
+                        })
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn holed_plate() -> Mesh {
         let spec = PlateSpec {
             x: 60.0,
             y: 40.0,
@@ -1505,38 +1538,42 @@ mod slanted_tests {
             top_edge_fillet: None,
             bottom_edge_fillet: None,
         };
-        let mesh = synth::plate(&spec, 32, [0.0; 3]);
+        synth::plate(&spec, 32, [0.0; 3])
+    }
+
+    /// Roadmap 9.1: a noisy scan (shared vertices jittered by 0.2 mm gaussian, fixed seed — the
+    /// mesh2cad benchmark's noise level) gets a `revmesh.noisy` report note whatever the verdict;
+    /// a clean export does not.
+    #[test]
+    fn a_noisy_mesh_is_reported_as_noisy() {
+        let mesh = holed_plate();
         let bytes = stl::write_binary(&mesh);
         let clean = import(&bytes, "clean.stl", &ImportOptions::default()).expect("imports");
         assert!(!clean.report.items.iter().any(|i| i.code == "revmesh.noisy"));
 
-        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-        let mut next = move || {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-            (state >> 11) as f64 / (1u64 << 53) as f64
-        };
-        let mut moved: std::collections::HashMap<[u64; 3], [f64; 3]> = std::collections::HashMap::new();
-        let noisy_mesh = Mesh::new(
-            mesh.triangles
-                .iter()
-                .map(|t| {
-                    t.map(|p| {
-                        let k = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
-                        *moved.entry(k).or_insert_with(|| {
-                            let (u1, u2) = (next().max(1e-12), next());
-                            let g = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
-                            [p[0] + 0.2 * g, p[1] + 0.2 * g, p[2] + 0.2 * g]
-                        })
-                    })
-                })
-                .collect(),
-        );
-        let bytes = stl::write_binary(&noisy_mesh);
+        let bytes = stl::write_binary(&jitter(&mesh, 0.2));
         let noisy = import(&bytes, "noisy.stl", &ImportOptions::default()).expect("imports");
         assert!(
             noisy.report.items.iter().any(|i| i.code == "revmesh.noisy"),
             "{:?}",
             noisy.report.items.iter().map(|i| i.code).collect::<Vec<_>>()
+        );
+    }
+
+    /// Roadmap 9.1: the `revmesh.noisy` note describes the preserved mesh, so it survives the
+    /// sandbox self-check fallback that replaces the recognised design with a mesh body.
+    #[test]
+    fn the_noise_note_survives_the_self_check_fallback() {
+        let options = ImportOptions::default();
+        let noisy_mesh = jitter(&holed_plate(), 0.2);
+        let result = import_mesh(&noisy_mesh, "noisy.stl", &options);
+        assert!(result.report.items.iter().any(|i| i.code == "revmesh.noisy"));
+        let out = apply_self_check(result, &noisy_mesh, "noisy.stl", &options, None, &SelfCheck::Failed("boom".into()));
+        assert!(out.report.items.iter().any(|i| i.code == "revmesh.selfcheck"));
+        assert!(
+            out.report.items.iter().any(|i| i.code == "revmesh.noisy"),
+            "{:?}",
+            out.report.items.iter().map(|i| i.code).collect::<Vec<_>>()
         );
     }
 }

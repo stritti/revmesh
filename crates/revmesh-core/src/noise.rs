@@ -34,6 +34,18 @@ const NOISY_SCATTER_BINS: usize = 4;
 /// The dihedral angle counts as flat/crease within this many degrees; bins are this wide.
 const ANGLE_BAND_DEG: f64 = 5.0;
 
+/// Profiling allocates a facet record and roughly 1.5 edge-map entries per triangle (about
+/// 330 bytes per triangle on 64-bit pointers). Above this many triangles the extra allocations
+/// could push a near-limit mesh past the 128 MiB sandbox budget on top of the mesh, its fallback
+/// clone and the recognition itself, so the informational note is skipped — the safe fallback is
+/// unaffected.
+pub(crate) const MAX_PROFILE_TRIANGLES: usize = 100_000;
+
+/// Whether the profile of `mesh` fits the memory budget (see [`MAX_PROFILE_TRIANGLES`]).
+pub(crate) fn within_profile_budget(mesh: &Mesh) -> bool {
+    mesh.triangles.len() <= MAX_PROFILE_TRIANGLES
+}
+
 /// One facet's unit normal and its corners' weld-grid keys.
 struct Facet {
     normal: Vec3,
@@ -164,5 +176,16 @@ mod tests {
     fn a_noisy_scan_scatters() {
         let p = dihedral_profile(&jitter(&plate(), 0.05));
         assert!(p.noisy && p.scatter_share > NOISY_SCATTER_SHARE, "{p:?}");
+    }
+
+    #[test]
+    fn the_profile_budget_bounds_the_mesh_size() {
+        let small = Mesh::new(vec![[[0.0; 3]; 3]]);
+        assert!(within_profile_budget(&small));
+        let mut big = small.clone();
+        big.triangles = vec![[[0.0; 3]; 3]; MAX_PROFILE_TRIANGLES + 1];
+        assert!(!within_profile_budget(&big));
+        big.triangles = vec![[[0.0; 3]; 3]; MAX_PROFILE_TRIANGLES];
+        assert!(within_profile_budget(&big));
     }
 }
