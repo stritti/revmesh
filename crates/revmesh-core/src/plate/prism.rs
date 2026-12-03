@@ -1059,6 +1059,20 @@ fn snap_hole_diameters(holes: &mut [HoleSpec]) {
     }
 }
 
+/// The pockets' widths and lengths rounded to round steps, but never so far that the rounded
+/// footprint would reach an outer wall: a 19.996 mm wide pocket centred at x=10 has a valid
+/// 0.002 mm side wall, which rounding its width to 20 mm would remove.
+fn snap_pocket_sizes(pockets: &mut [PocketSpec], x: f64, y: f64) {
+    for p in pockets.iter_mut() {
+        let w = snap_round(p.w);
+        let l = snap_round(p.l);
+        if p.x - w / 2.0 > 0.0 && p.x + w / 2.0 < x && p.y - l / 2.0 > 0.0 && p.y + l / 2.0 < y {
+            p.w = w;
+            p.l = l;
+        }
+    }
+}
+
 /// A blind depth snapped to a round step, but never so far that the floor is eliminated: a
 /// 4.996 mm deep pocket in a 5 mm plate must not become a through-cut when its depth rounds to 5.
 fn snap_depth(depth: f64, height: f64, tol: f64) -> f64 {
@@ -1217,8 +1231,8 @@ pub(super) fn floor_mouths(
                 out.pockets.push(PocketSpec {
                     x,
                     y,
-                    w: snap_round(hi[0] - lo[0]),
-                    l: snap_round(hi[1] - lo[1]),
+                    w: snap_mm(hi[0] - lo[0]),
+                    l: snap_mm(hi[1] - lo[1]),
                     depth: snap_depth(b.depth, height, tol),
                     bottom: inward > 0.0,
                 });
@@ -2151,7 +2165,7 @@ pub(super) fn recognition(
     // The output radii snap, one per corner, in the outline's corner order.
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
-    let PlateCutouts { mut holes, slots, mut cutouts, pockets, outline_pockets, .. } = cutouts;
+    let PlateCutouts { mut holes, slots, mut cutouts, mut pockets, outline_pockets, .. } = cutouts;
     snap_hole_diameters(&mut holes);
     snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
@@ -2232,6 +2246,7 @@ pub(super) fn recognition(
             let (rx, ry) = (snap_round(size[0]), snap_round(size[1]));
             if fits(rx, ry) { (rx, ry) } else { (snap_mm(size[0]), snap_mm(size[1])) }
         };
+        snap_pocket_sizes(&mut pockets, x, y);
         let plate = PlateSpec {
             x,
             y,
