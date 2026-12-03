@@ -46,8 +46,10 @@ to its `report.<kind>.title`/`.message` texts.
 
 ## Comparing with mesh2cad
 
-revmesh follows mesh2cad's recognition and parameter names, so every recogniser is compared
-with mesh2cad's output on the same STL files. Install mesh2cad with CadQuery once, for example in
+mesh2cad is one of the references listed under
+[Research and literature](/guide/comparison#research-and-literature); revmesh uses it as a
+comparison reference, so every recogniser is compared with mesh2cad's output on the same STL
+files. Install mesh2cad with CadQuery once, for example in
 its own virtual environment:
 
 ```sh

@@ -46,7 +46,9 @@ parametrischen Features erkannt: …"), sind Katalogtexte: Erkenner geben ein
 
 ## Vergleich mit mesh2cad
 
-revmesh folgt mesh2cads Erkennung und Parameternamen, daher wird jeder Erkenner mit mesh2cads Ausgabe auf
+mesh2cad ist eine der Referenzen unter
+[Forschung und Literatur](/de/guide/comparison#research-and-literature); revmesh nutzt sie als
+Vergleichsreferenz, daher wird jeder Erkenner mit mesh2cads Ausgabe auf
 denselben STL-Dateien verglichen. Installiere mesh2cad mit CadQuery einmal, zum Beispiel in einer eigenen
 virtuellen Umgebung:
 
