@@ -77,6 +77,9 @@ pub enum LossKind {
     Unrecognized,
     /// Recognised, but slanted in the file; the mesh is kept.
     Slanted,
+    /// Recognised as slanted and written aligned to the axes (the import's `align` option,
+    /// roadmap 8.5): the part is re-oriented, its corner moved where it was.
+    Aligned,
     /// An inch file was converted to millimetres.
     Units,
     /// The recognised design failed the app's rebuild check; the mesh is kept.
@@ -93,11 +96,12 @@ pub enum LossKind {
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
         Self::Slanted,
+        Self::Aligned,
         Self::Units,
         Self::SelfCheck,
         Self::TooLarge,
@@ -114,6 +118,7 @@ impl LossKind {
             Self::Deviation => "revmesh.deviation",
             Self::Unrecognized => "revmesh.unrecognized",
             Self::Slanted => "revmesh.slanted",
+            Self::Aligned => "revmesh.aligned",
             Self::Units => "revmesh.units",
             Self::SelfCheck => "revmesh.selfcheck",
             Self::TooLarge => "revmesh.too_large",
@@ -129,7 +134,7 @@ impl LossKind {
     pub fn severity(self) -> Severity {
         match self {
             Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial => Severity::Degraded,
-            Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable => Severity::Info,
+            Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable | Self::Aligned => Severity::Info,
         }
     }
 
@@ -140,6 +145,7 @@ impl LossKind {
             Self::Deviation => "report.deviation",
             Self::Unrecognized => "report.unrecognized",
             Self::Slanted => "report.slanted",
+            Self::Aligned => "report.aligned",
             Self::Units => "report.units",
             Self::SelfCheck => "report.selfcheck",
             Self::TooLarge => "report.too_large",

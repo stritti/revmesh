@@ -3,9 +3,12 @@
 1. Klicke auf der Ribbon-Registerkarte **Model** auf die Beschriftung der Gruppe **Plugins**, um das
    Plugins-Menü zu öffnen, und wähle **revmesh › stl**. SolidCrafts eigenes *File › Open* nutzt für
    `.stl` weiterhin den eingebauten Netz-Import, daher erreicht man revmesh über das Plugins-Menü.
-2. Der Dialog fragt nur nach **Einheiten**: `mm` (die Standardeinstellung — Netzdateien sind
+2. Der Dialog fragt nach **Einheiten** — `mm` (die Standardeinstellung — Netzdateien sind
    einheitenlos und werden als Millimeter gelesen) oder `inch`, was in Millimeter umgerechnet
-   (× 25,4) und im Bericht vermerkt wird. Was der Import aus der Datei macht, entscheidet er selbst:
+   (× 25,4) und im Bericht vermerkt wird — und nach **Schräge Teile an den Achsen ausrichten**:
+   Damit wird ein Teil, dessen Achse schräg in der Datei liegt, als parametrisches Teil an den
+   Achsen ausgerichtet geschrieben (seine Ecke dort, wo sie war), berichtet als
+   `revmesh.aligned`; ohne die Option bleibt ein solches Teil ein Netz (Roadmap 8.5). Was der Import aus der Datei macht, entscheidet er selbst:
    Wo möglich werden Features erkannt und das Teil parametrisch neu aufgebaut; wo nichts erkannt
    wird — oder die Datei zu groß für die Erkennung ist — bleibt das Netz so, wie es ist, und der
    Bericht sagt, warum (eine für die Erkennung zu große, aber für das verlustfreie

@@ -41,6 +41,12 @@
               ],
               "default": "mm",
               "description": "Mesh files are unitless and assumed to be mm; inch: the file is read as inches and converted to millimetres"
+            },
+            "align": {
+              "type": "boolean",
+              "title": "Align slanted parts to the axes",
+              "default": false,
+              "description": "A part whose axis lies slanted in the file is recognised but kept as a mesh by default; with this option it is written as a parametric part aligned to the axes, its corner where it was"
             }
           }
         }

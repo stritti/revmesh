@@ -32,6 +32,8 @@
   "report.unrecognized.message": "No parametric features were recognised: {reason}.",
   "report.slanted.title": "Kept as a mesh — slanted in the file",
   "report.slanted.message": "Recognised as {summary}, but its axis lies slanted in the file: SolidCraft sketches on its origin planes only, so the part is kept as a mesh.",
+  "report.aligned.title": "Aligned to the axes",
+  "report.aligned.message": "Recognised as {summary}, but its axis lies slanted in the file: written aligned to the axes instead, its corner where it was",
   "report.units.title": "Units converted",
   "report.units.message": "The file was read as inches and converted to millimetres.",
   "report.selfcheck.title": "The recognised design failed the app's rebuild check",

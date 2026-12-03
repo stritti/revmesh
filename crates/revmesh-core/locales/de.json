@@ -32,6 +32,8 @@
   "report.unrecognized.message": "Es wurden keine parametrischen Features erkannt: {reason}.",
   "report.slanted.title": "Als Netz behalten — im File schräg ausgerichtet",
   "report.slanted.message": "Als {summary} erkannt, aber die Achse liegt schräg im File: SolidCraft skizziert nur auf seinen Ursprungsebenen, daher bleibt das Teil ein Netz.",
+  "report.aligned.title": "An den Achsen ausgerichtet",
+  "report.aligned.message": "Als {summary} erkannt, aber seine Achse liegt schräg in der Datei: stattdessen an den Achsen ausgerichtet geschrieben, seine Ecke dort, wo sie war",
   "report.units.title": "Einheiten umgerechnet",
   "report.units.message": "Die Datei wurde als Zoll gelesen und in Millimeter umgerechnet.",
   "report.selfcheck.title": "Das erkannte Design hat die Neuaufbau-Prüfung nicht bestanden",

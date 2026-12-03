@@ -98,7 +98,10 @@ These are kept as a mesh, with the reason in the report:
 - corners rounded almost all the way along their sides
 - pockets with curved sides, other shapes on the top face, a hole that meets a boss without coming out of its free end, pads on the bottom face, and any but a straight round boss on a side wall
 - blind holes with a drill point or a counterbore
-- parts rotated off the axes
+- parts rotated off the axes (kept as a mesh unless the import's **align** option is set — then written aligned to the axes, roadmap 8.5)
+- a round or chamfer on the top or bottom edges of a non-rectangular outline, or on only some
+  edges of a rectangular plate whose corners are rounded with another radius (those stay
+  partial cuts, see above)
 - a round or chamfer on the top or bottom edges of a non-rectangular outline, or on only some
   edges of a rectangular plate whose corners are rounded with another radius (those stay
   partial cuts, see above)

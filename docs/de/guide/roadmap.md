@@ -59,9 +59,11 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    von Stufen in mittlerer Höhe kombinierter Teile bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
    typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
    oder gefasten Kanten kombinierter Teile), weit vor Splines.
-5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): seit 6.1 erkannt, aber
-   als Netz behalten; eine Import-Option „an Achsen ausrichten“ macht sie mit SolidCraft 0.53
-   bearbeitbar.
+5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
+   (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
+   (`align` im Dialog) schreibt ein schräges Prisma (seit 6.1 erkannt) als einfache Z-Platte
+   oder -Kontur, verschoben an die Stelle, an der seine Ecke in der Datei war, berichtet als
+   `revmesh.aligned`; ohne die Option bleibt das Netz wie bisher.
 6. **Eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist** (ein grob
    facettierter Squircle, als ein Ring gelesen), und **gekrümmte Seiten, die keine Spline
    innerhalb der Toleranz hält**, in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
