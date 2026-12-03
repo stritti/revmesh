@@ -131,8 +131,8 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    releases.
 2. **Plates** (done in v0.1.0-beta.1): any outline of straight sides with round through holes and rounded
    vertical corners.
-3. **Parity with mesh2cad**, one recogniser per pull request, each compared with mesh2cad's
-   output (`scripts/compare-mesh2cad.sh`, see [Development](/development)):
+3. **Recognisers checked against the reference tools**, one per pull request, each compared with
+   mesh2cad's output as one of the references (`scripts/compare-mesh2cad.sh`, see [Development](/development)):
    1. (done in v0.1.0-beta.2) parameter names as mesh2cad writes them (`base_t`, `fillet_r`, `extrude_len`, …),
       and the part kept where it is in the file
    2. (done in v0.1.0-beta.2) hole rows, grids and bolt circles as SolidCraft patterns
@@ -161,7 +161,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 4. **Checking** (done in v0.1.0-beta.4 as `cargo xtask check`, and at import time in v0.2.0 through the
    in-sandbox self-check of item 7.1): compare the rebuilt part with the mesh through SolidCraft's `evaluate` (volume
    and deviation), as mesh2cad does with CadQuery.
-5. **Reworkable sketches** — beyond parity: every sketch fully dimensioned and constrained, so it
+5. **Reworkable sketches** — beyond the references' coverage: every sketch fully dimensioned and constrained, so it
    can be reworked in SolidCraft. The concepts behind this and their sources (products and
    papers) are mapped in [Comparable tools → Concepts from the list, applied to
    revmesh](/guide/comparison#concepts-from-the-list-applied-to-revmesh):
