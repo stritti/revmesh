@@ -2,12 +2,15 @@
 
 ## Woher die Erkennung kommt
 
-Die Erkennung folgt [mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) (MIT): ihrem Ansatz,
-den Teilen, auf die sie zielt, und ihren Parameternamen. mesh2cad ist in Python auf numpy, scipy,
+Die Erkennung orientiert sich an den veröffentlichten Referenzen unter
+[Forschung und Literatur](/de/guide/comparison#research-and-literature) —
+[mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) (MIT) ist eine davon, und revmesh schreibt
+deren Parameternamen. mesh2cad ist in Python auf numpy, scipy,
 trimesh und OpenCascade geschrieben, und nichts davon läuft in SolidCrafts WebAssembly-Plugin-Sandbox
-(kein WASI, kein Subprozess, kein Netzwerk). revmesh portiert die Erkennung daher nach Rust und
+(kein WASI, kein Subprozess, kein Netzwerk). revmesh implementiert die Erkennung daher in Rust und
 schreibt statt eines B-rep SolidCrafts eigene Feature-Historie, die SolidCraft dann neu aufbaut. Jeder
-Erkenner wird vor dem Merge mit mesh2cads Ausgabe verglichen.
+Erkenner wird vor dem Merge mit der Ausgabe der Referenzen verglichen — bei mesh2cad mit
+`scripts/compare-mesh2cad.sh`.
 
 ## Wie es funktioniert
 

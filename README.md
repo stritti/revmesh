@@ -15,9 +15,11 @@ the part was made of (plates, holes, slots, fillets, …) and writes a parametri
 a sketch, an extrusion, holes and fillets, driven by named parameters such as `base_x` or
 `hole_1_d`. Change a parameter and SolidCraft rebuilds the part.
 
-The recognition follows [mesh2cad](https://github.com/emirmrkaljevic/mesh2cad)
-(MIT): its approach, the parts it targets and its parameter names. It is written in Rust, so it
-runs inside SolidCraft's WebAssembly sandbox without Python, numpy or OpenCascade.
+The recognition is informed by the published references listed under
+[Research and literature](docs/guide/comparison.md#research-and-literature) —
+[mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) (MIT) is one of them, and revmesh writes
+its parameter names. It is written in Rust, so it runs inside SolidCraft's WebAssembly sandbox
+without Python, numpy or OpenCascade.
 
 > **Status: early.** The plugin pipeline works end to end: mesh in, design out, tested in
 > SolidCraft 0.54. Recognition finds plates: any outline of straight sides or circular arc sides, round outlines and elliptical outlines (rectangles, L-shapes, brackets, chamfered or slanted sides, bulges, stadium ends, circles, ellipses) extruded along Z — or along X or Y, a part
@@ -199,8 +201,8 @@ behind them: [docs/architecture.md](docs/architecture.md#limits-inside-solidcraf
 
 The documentation is published at <https://stritti.github.io/revmesh/>.
 More in [docs/architecture.md](docs/architecture.md), for the document format the importer
-writes in [docs/design-format.md](docs/design-format.md), and for comparing a recogniser with
-mesh2cad in [docs/development.md](docs/development.md).
+writes in [docs/design-format.md](docs/design-format.md), and for comparing a recogniser with the
+reference tools in [docs/development.md](docs/development.md).
 
 ## Build from source
 
@@ -222,8 +224,8 @@ cargo xtask skills --sync      # copies .agents/skills to the other agent skills
 1. **Skeleton** (done): plugin pipeline, document writer, mesh fallback, quality gates, releases.
 2. **Plates** (done): any outline of straight sides with round through holes and rounded
    vertical corners.
-3. **Parity with mesh2cad**, one recogniser per pull request, each compared with mesh2cad's
-   output (`scripts/compare-mesh2cad.sh`):
+3. **Recognisers checked against the reference tools**, one per pull request, each compared with
+   mesh2cad's output as one of the references (`scripts/compare-mesh2cad.sh`):
    1. (done) parameter names as mesh2cad writes them (`base_t`, `fillet_r`, `extrude_len`, …),
       and the part kept where it is in the file;
    2. (done) hole rows, grids and bolt circles as SolidCraft patterns;

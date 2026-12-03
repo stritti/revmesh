@@ -2,12 +2,15 @@
 
 ## Where the recognition comes from
 
-The recognition follows [mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) (MIT): its
-approach, the parts it targets and its parameter names. mesh2cad is written in Python on numpy,
+The recognition is informed by the published references listed under
+[Research and literature](/guide/comparison#research-and-literature) —
+[mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) (MIT) is one of them, and revmesh writes
+its parameter names. mesh2cad is written in Python on numpy,
 scipy, trimesh and OpenCascade, none of which can run inside SolidCraft's WebAssembly plugin
-sandbox (no WASI, no subprocess, no network). revmesh therefore ports the recognition to Rust
-and, instead of building a B-rep, writes SolidCraft's own feature history, which SolidCraft then
-rebuilds. Each recogniser is compared with mesh2cad's output before it lands.
+sandbox (no WASI, no subprocess, no network). revmesh therefore implements the recognition in
+Rust and, instead of building a B-rep, writes SolidCraft's own feature history, which SolidCraft then
+rebuilds. Each recogniser is compared against the references' output — for mesh2cad with
+`scripts/compare-mesh2cad.sh` — before it lands.
 
 ## How it works
 
