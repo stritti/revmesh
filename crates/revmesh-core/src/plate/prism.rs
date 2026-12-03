@@ -10,7 +10,7 @@ use super::holes::{
 use super::outline::{OutlineShape, outline_shape};
 use super::walls::Walls;
 use super::{AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MIN_HOLE_SEGMENTS, NOT_CLOSED, NOT_FLAT, P2, VOLUME_MATCH_REL, tolerance};
-use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, snap_round, sub};
 use crate::reason::Reason;
 use crate::recognize::{
     ArcSide, Blind, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec, SplineSide,
@@ -1045,7 +1045,7 @@ fn add_steps(cutouts: &mut PlateCutouts, steps: &[(f64, Vec<[P2; 3]>)], height: 
         for l in boundary_loops(ts, tol)?.iter().filter(|l| signed_area(l) > 0.0) {
             let corners = pocket_corners(l, tol)?;
             let depth = height - z;
-            cutouts.outline_pockets.push(OutlinePocketSpec { corners: corners.clone(), depth: snap_mm(depth), bottom: false });
+            cutouts.outline_pockets.push(OutlinePocketSpec { corners: corners.clone(), depth: snap_round(depth), bottom: false });
             cutouts.blinds.push(BlindHole {
                 foot: Footprint::Polygon { ring: corners },
                 ring: l.clone(),
@@ -1066,7 +1066,7 @@ fn pocket_corners(ring: &[P2], tol: f64) -> Result<Vec<P2>, Reason> {
     if signed_area(&corners) < 0.0 {
         corners.reverse();
     }
-    let mut corners: Vec<P2> = corners.iter().map(|p| p.map(snap_mm)).collect();
+    let mut corners: Vec<P2> = corners.iter().map(|p| p.map(snap_round)).collect();
     let first = (0..corners.len()).min_by(|&a, &b| corners[a][1].total_cmp(&corners[b][1]).then(corners[a][0].total_cmp(&corners[b][0])));
     corners.rotate_left(first.unwrap_or(0));
     Ok(corners)
@@ -1174,21 +1174,21 @@ pub(super) fn floor_mouths(
             .ok_or(Reason::new("reason.hole.no_floor"))?;
         match (hole, &b.foot) {
             (Some(hole), _) => {
-                out.holes.push(HoleSpec { blind: Some(Blind { depth: snap_mm(b.depth), bottom: inward > 0.0 }), ..hole.clone() });
+                out.holes.push(HoleSpec { blind: Some(Blind { depth: snap_round(b.depth), bottom: inward > 0.0 }), ..hole.clone() });
             }
             (None, Footprint::Rect { lo, hi }) => {
-                let [x, y] = b.foot.middle().map(snap_mm);
+                let [x, y] = b.foot.middle().map(snap_round);
                 out.pockets.push(PocketSpec {
                     x,
                     y,
-                    w: snap_mm(hi[0] - lo[0]),
-                    l: snap_mm(hi[1] - lo[1]),
-                    depth: snap_mm(b.depth),
+                    w: snap_round(hi[0] - lo[0]),
+                    l: snap_round(hi[1] - lo[1]),
+                    depth: snap_round(b.depth),
                     bottom: inward > 0.0,
                 });
             }
             (None, Footprint::Polygon { ring }) => {
-                out.outline_pockets.push(OutlinePocketSpec { corners: ring.clone(), depth: snap_mm(b.depth), bottom: inward > 0.0 });
+                out.outline_pockets.push(OutlinePocketSpec { corners: ring.clone(), depth: snap_round(b.depth), bottom: inward > 0.0 });
             }
             (None, Footprint::Round { .. }) => unreachable!("a round mouth is a hole's"),
         }
@@ -1341,7 +1341,7 @@ pub(super) fn stepped_hole(
     if s.depth <= tol || s.depth > extent + tol || (!cone_through && s.depth >= extent - tol) {
         return Err(Reason::new("reason.hole.head_too_deep"));
     }
-    let spec = HoleSpec { x: snap_mm(centre[0]), y: snap_mm(centre[1]), d: snap_mm(2.0 * bore_r), head: Some(s.head()), blind: None };
+    let spec = HoleSpec { x: snap_round(centre[0]), y: snap_round(centre[1]), d: snap_round(2.0 * bore_r), head: Some(s.head()), blind: None };
     Ok((spec, s))
 }
 
@@ -2027,9 +2027,9 @@ pub(super) fn check_walls(
 /// outline's corners and the slots' angles do.
 fn snap_ellipse(e: EllipseSpec) -> EllipseSpec {
     EllipseSpec {
-        centre: e.centre.map(snap_mm),
-        a: snap_mm(e.a),
-        b: snap_mm(e.b),
+        centre: e.centre.map(snap_round),
+        a: snap_round(e.a),
+        b: snap_round(e.b),
         angle: ((e.angle.to_degrees() * 100.0).round() / 100.0).to_radians(),
     }
 }
@@ -2039,19 +2039,19 @@ fn snap_ellipse(e: EllipseSpec) -> EllipseSpec {
 /// the sketch's Diameter constraint has no solution.
 fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
     for c in cutouts.iter_mut() {
-        c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
+        c.corners = c.corners.iter().map(|p| p.map(snap_round)).collect();
         if let Some(e) = c.ellipse {
             c.ellipse = Some(snap_ellipse(e));
         }
         if c.fillet_rs.len() == c.corners.len() {
-            c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_mm(r)).collect();
+            c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_round(r)).collect();
         } else {
             c.fillet_rs.clear();
         }
         for (i, arc) in c.arcs.iter_mut().enumerate() {
             if let Some(a) = arc {
-                a.centre = a.centre.map(snap_mm);
-                a.r = snap_mm(a.r);
+                a.centre = a.centre.map(snap_round);
+                a.r = snap_round(a.r);
                 let chord = distance(c.corners[i], c.corners[(i + 1) % c.corners.len()]);
                 a.r = a.r.max(chord / 2.0);
             }
@@ -2082,10 +2082,10 @@ pub(super) fn recognition(
     bottom_fillet: Option<TopFillet>,
 ) -> Result<Prism, Reason> {
     let tol = tolerance(size[0].max(size[1]).max(size[2]));
-    let z = snap_mm(size[2]);
+    let z = snap_round(size[2]);
     // On a rounded rim the outline's own corner arcs are the leaked rim facets, not a fillet.
     // The output radii snap, one per corner, in the outline's corner order.
-    let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_mm(r)).collect() };
+    let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, slots, mut cutouts, pockets, outline_pockets, .. } = cutouts;
     snap_cutouts(&mut cutouts);
@@ -2098,7 +2098,7 @@ pub(super) fn recognition(
         if let Some(p) = outline_pockets.iter().find(|p| !p.bottom && p.contains([h.x, h.y], tol))
             && h.blind.is_none()
         {
-            h.blind = Some(Blind { depth: snap_mm(size[2] - p.depth), bottom: true });
+            h.blind = Some(Blind { depth: snap_round(size[2] - p.depth), bottom: true });
         }
     }
     // A rectangle with cut-outs is an outline, as mesh2cad writes it (`extrude_len`, the
@@ -2144,8 +2144,8 @@ pub(super) fn recognition(
                 .collect()
         };
         let plate = PlateSpec {
-            x: snap_mm(size[0]),
-            y: snap_mm(size[1]),
+            x: snap_round(size[0]),
+            y: snap_round(size[1]),
             z,
             holes,
             slots,
@@ -2155,10 +2155,10 @@ pub(super) fn recognition(
             side_bosses: Vec::new(),
             cutouts,
             outline_fillet_rs: plate_radii,
-            edge_fillet_r: rim.map(|rim| snap_mm(rim.r)),
-            top_edge_fillet: top_fillet.map(|f| crate::recognize::TopEdgeFillet { r: snap_mm(f.v), edges: f.edges, chamfer: f.chamfer }),
+            edge_fillet_r: rim.map(|rim| snap_round(rim.r)),
+            top_edge_fillet: top_fillet.map(|f| crate::recognize::TopEdgeFillet { r: snap_round(f.v), edges: f.edges, chamfer: f.chamfer }),
             bottom_edge_fillet: bottom_fillet.map(|f| crate::recognize::TopEdgeFillet {
-                r: snap_mm(f.v),
+                r: snap_round(f.v),
                 edges: f.edges,
                 chamfer: f.chamfer,
             }),
@@ -2166,7 +2166,7 @@ pub(super) fn recognition(
         let volume = plate.volume();
         (Prism::Plate { plate, offset }, volume)
     } else {
-        let mut corners: Vec<P2> = corners.iter().map(|c| c.map(snap_mm)).collect();
+        let mut corners: Vec<P2> = corners.iter().map(|c| c.map(snap_round)).collect();
         // Start at the lowest corner, the leftmost of those, so that line l1 is predictable.
         let first =
             (0..corners.len()).min_by(|&a, &b| corners[a][1].total_cmp(&corners[b][1]).then(corners[a][0].total_cmp(&corners[b][0])));
@@ -2189,8 +2189,8 @@ pub(super) fn recognition(
         // Diameter constraint has no solution; snapping can shave the radius below it.
         for (i, arc) in arcs.iter_mut().enumerate() {
             if let Some(a) = arc {
-                a.centre = a.centre.map(snap_mm);
-                a.r = snap_mm(a.r);
+                a.centre = a.centre.map(snap_round);
+                a.r = snap_round(a.r);
                 let chord = distance(corners[i], corners[(i + 1) % corners.len()]);
                 a.r = a.r.max(chord / 2.0);
             }

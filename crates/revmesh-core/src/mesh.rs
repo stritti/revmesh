@@ -119,6 +119,33 @@ pub fn snap_dim(value: f64) -> f64 {
     if snapped == 0.0 { 0.0 } else { snapped }
 }
 
+/// The step sizes a recognised value snaps to, coarsest first. A CAD part's sizes are round
+/// numbers (10, 5, 1, 0.5, 0.25, … — the finer steps also keep inch sizes like 6.35 and 3.175
+/// exact), while an STL's single-precision floats land a few micrometres off them. Ported from
+/// stl-rebuild-solidcraft's `profile::STEPS`.
+pub const SNAP_STEPS: [f64; 11] = [10.0, 5.0, 1.0, 0.5, 0.25, 0.1, 0.05, 0.01, 0.005, 0.001, 0.0005];
+
+/// How far a recognised value may move to snap to a round step: 0.005 mm — stl-rebuild's
+/// `clamp(0.1 × tolerance, 0.0001, 0.005)` at its 0.05 mm default tolerance, and well inside
+/// mesh2cad's minimum deviation limit of 0.1 mm, so a snapped value still passes the check.
+pub const SNAP_MOVE_TOL: f64 = 0.005;
+
+/// A recognised size or position rounded to the coarsest of [`SNAP_STEPS`] that moves it by no
+/// more than [`SNAP_MOVE_TOL`] and no more than a fifth of the step — a value halfway between
+/// two steps (3.175 between 3.17 and 3.18) belongs to a finer one. When no step fits, the value
+/// falls back to [`snap_mm`], so float noise never reaches the parameter panel. Negative zero
+/// becomes `0.0`.
+#[must_use]
+pub fn snap_round(value: f64) -> f64 {
+    for &step in &SNAP_STEPS {
+        let snapped = (value / step).round() * step;
+        if (snapped - value).abs() <= SNAP_MOVE_TOL.min(0.2 * step) {
+            return (snapped * 1e9).round() / 1e9 + 0.0;
+        }
+    }
+    snap_mm(value)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -145,5 +172,21 @@ pub(crate) mod tests {
     fn empty_mesh_has_no_bounds() {
         assert!(Mesh::default().bounds().is_none());
         assert!(Mesh::default().volume().abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn snap_round_takes_the_coarsest_fitting_step() {
+        assert_eq!(snap_round(35.000_001_9), 35.0);
+        assert_eq!(snap_round(10.004), 10.0);
+        assert_eq!(snap_round(6.35), 6.35);
+        // Halfway between 3.17 and 3.18 belongs to the finer 0.005 step, not 0.01.
+        assert_eq!(snap_round(3.175), 3.175);
+        // A measured 5.5 mm hole whose facets read 5.4975 snaps to the design value.
+        assert_eq!(snap_round(5.4975), 5.5);
+        // A value more than the move allowance from any step keeps its micrometre snap.
+        assert_eq!(snap_round(10.13), 10.13);
+        assert_eq!(snap_round(0.0), 0.0);
+        assert_eq!(snap_round(-0.0), 0.0);
+        assert_eq!(snap_round(-2.4999), -2.5);
     }
 }

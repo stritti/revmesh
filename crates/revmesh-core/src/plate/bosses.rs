@@ -4,7 +4,7 @@
 use super::geometry::{boundary_loops, signed_area};
 use super::holes::{axis_rectangle, drop_collinear, round_hole};
 use super::{CHORD_FACET_SPAN, P2, tolerance};
-use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::mesh::{Mesh, Vec3, cross, length, snap_round, sub};
 use crate::reason::Reason;
 use crate::recognize::{SideBossSpec, Wall};
 
@@ -99,10 +99,10 @@ pub(crate) fn strip_side_bosses(mesh: &Mesh) -> Option<(Mesh, Vec<SideBossSpec>)
             let p = unrot([centre[0], centre[1], wall_at]);
             // The output parameters snap, as the top bosses' do.
             let at = match wall {
-                Wall::PosX | Wall::NegX => [snap_mm(p[1]), snap_mm(p[2])],
-                Wall::PosY | Wall::NegY => [snap_mm(p[0]), snap_mm(p[2])],
+                Wall::PosX | Wall::NegX => [snap_round(p[1]), snap_round(p[2])],
+                Wall::PosY | Wall::NegY => [snap_round(p[0]), snap_round(p[2])],
             };
-            out.push(SideBossSpec { wall, at, d: snap_mm(2.0 * r), h: snap_mm(b.top - wall_at) });
+            out.push(SideBossSpec { wall, at, d: snap_round(2.0 * r), h: snap_round(b.top - wall_at) });
         }
         current = Mesh::new(stripped.triangles.iter().map(|t| t.map(unrot)).collect());
     }
