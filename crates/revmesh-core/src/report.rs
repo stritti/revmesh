@@ -2,9 +2,42 @@
 
 use std::fmt::Display;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::i18n::Locale;
+
+/// The schema version of the report's `details` (the host's own free-form field, shown under
+/// "From the importer"): bump it when the details' shape changes, so a reader can tell which
+/// shape it reads (roadmap 10.2, RM-002).
+pub const REPORT_SCHEMA: &str = "revmesh.report/1";
+
+/// The machine-readable measurements of an import, inside the report's `details`. A metric that
+/// was not measured serialises as an explicit `null`, never silently absent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReportMetrics {
+    /// The rebuilt design's volume against the source mesh's, as a fraction; `null` when the
+    /// part was not rebuilt.
+    pub volume_error: Option<f64>,
+    /// The largest per-face surface deviation between mesh and recognised faces, in mm; `null`
+    /// when no face was measured.
+    pub surface_deviation_mm: Option<f64>,
+}
+
+/// The report's `details`: the importer's own JSON, versioned by `schema` and round-trippable
+/// (serialise, parse back, equal).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportDetails {
+    /// Always [`REPORT_SCHEMA`].
+    pub schema: String,
+    /// The measured metrics, unknown ones explicit `null`.
+    pub metrics: ReportMetrics,
+}
+
+impl Default for ReportDetails {
+    fn default() -> Self {
+        Self { schema: REPORT_SCHEMA.to_owned(), metrics: ReportMetrics::default() }
+    }
+}
 
 /// The report an importer returns to SolidCraft.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -13,13 +46,15 @@ pub struct LossReport {
     pub summary: String,
     /// Each thing that was not carried over as it was.
     pub items: Vec<LossItem>,
+    /// The importer's own machine-readable JSON (the host shows it under "From the importer").
+    pub details: ReportDetails,
 }
 
 impl LossReport {
     /// A report with this summary and nothing lost.
     #[must_use]
     pub fn new(summary: impl Into<String>) -> Self {
-        Self { summary: summary.into(), items: Vec::new() }
+        Self { summary: summary.into(), items: Vec::new(), details: ReportDetails::default() }
     }
 
     /// Adds an item.
@@ -225,5 +260,44 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&report.to_json()).expect("valid JSON");
         assert_eq!(json["items"], serde_json::json!([]));
         assert_eq!(serde_json::to_string(&Severity::Info).expect("serialises"), "\"info\"");
+    }
+
+    #[test]
+    fn the_details_are_versioned_and_round_trip() {
+        let mut report = LossReport::new("recognised");
+        report.details.metrics.volume_error = Some(0.0042);
+        let json: serde_json::Value = serde_json::from_str(&report.to_json()).expect("valid JSON");
+        assert_eq!(json["details"]["schema"], REPORT_SCHEMA);
+        assert_eq!(json["details"]["metrics"]["volume_error"], 0.0042);
+        // An unmeasured metric is an explicit null, not a missing key.
+        assert!(json["details"]["metrics"].get("surface_deviation_mm").is_some());
+        assert_eq!(json["details"]["metrics"]["surface_deviation_mm"], serde_json::Value::Null);
+        let back: ReportDetails = serde_json::from_str(&json["details"].to_string()).expect("details parse back");
+        assert_eq!(back, report.details);
+        assert_eq!(back.schema, REPORT_SCHEMA);
+    }
+
+    #[test]
+    fn the_loss_codes_are_stable() {
+        // A code is the machine-readable contract with SolidCraft and scripts: changing one must
+        // fail this test, never slip through.
+        let codes: Vec<&str> = LossKind::ALL.iter().map(|kind| kind.code()).collect();
+        assert_eq!(
+            codes,
+            [
+                "revmesh.smoothed",
+                "revmesh.deviation",
+                "revmesh.unrecognized",
+                "revmesh.slanted",
+                "revmesh.aligned",
+                "revmesh.units",
+                "revmesh.selfcheck",
+                "revmesh.too_large",
+                "revmesh.simplified",
+                "revmesh.update_available",
+                "revmesh.partial",
+                "revmesh.noisy",
+            ]
+        );
     }
 }

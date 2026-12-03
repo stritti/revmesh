@@ -14,6 +14,9 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
 
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
+   Der versionierte Bericht ist done (**unreleased**): `details` mit Schema `revmesh.report/1`, expliziten
+   `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet (RM-002); der neutrale Modellplan
+   (RM-005) und die dünnen Adapter (RM-006) bleiben offen.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.

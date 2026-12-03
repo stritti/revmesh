@@ -18,6 +18,10 @@
    ungespeicherte Konstruktion.
 4. Danach folgt der **Importbericht**: eine Zusammenfassung, eine Zeile pro Art der Änderung und
    alles im Detail unter *Details*. **Plugins › Last import report…** zeigt ihn später erneut an.
+   Für Programme trägt das `details` des Berichts ein versioniertes Schema (`revmesh.report/1`) mit
+   den gemessenen Metriken — Volumenfehler und größte Oberflächenabweichung, explizit `null`, wenn
+   nicht gemessen — und jedes Item hat seinen stabilen `code` (`revmesh.*`), sodass ein Bericht
+   zurückgelesen und über Läufe verglichen werden kann (Roadmap 10.2).
 
 Ein erkanntes Teil kommt als Timeline (Skizze, Extrusion, Bohrungen, Verrundung) mit seinen Größen
 als Parametern im Parameter-Panel an: Ändere `base_t` oder `hole_1_d`, und SolidCraft baut es neu.

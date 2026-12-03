@@ -17,7 +17,11 @@
 3. Its button chooses the mesh file (`.stl`, `.obj` or `.ply`). It opens as a new, unsaved
    design.
 4. The **Import report** follows: a summary, one line per kind of change, and everything in
-   detail under *Details*. **Plugins › Last import report…** shows it again later.
+   detail under *Details*. **Plugins › Last import report…** shows it again later. For programs,
+   the report's `details` carries a versioned schema (`revmesh.report/1`) with the measured
+   metrics — volume error and largest surface deviation, explicit `null` when not measured — and
+   every item's stable `code` (`revmesh.*`), so a report can be parsed back and compared across
+   runs (roadmap 10.2).
 
 A recognised part arrives as a timeline (sketch, extrusion, holes, fillet) with its sizes as
 parameters in the parameter panel: change `base_t` or `hole_1_d` and SolidCraft rebuilds it. The

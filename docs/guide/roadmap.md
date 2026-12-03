@@ -14,6 +14,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
    transaction gates before expanding recognition.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
+   The versioned report is done (**unreleased**): `details` with schema `revmesh.report/1`, explicit
+   `null` metrics and pinned `revmesh.*` codes, round-trip tested (RM-002); the neutral model plan
+   (RM-005) and the thin adapters (RM-006) remain open.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation.
 4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
