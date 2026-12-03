@@ -5,6 +5,26 @@ neuesten Release (v0.5.0) gemerged wurde, ist als **unveröffentlicht** markiert
 sobald release-please das nächste Release (v0.6.0) schneidet. Die Tags liest man aus den
 `chore: release`-Commits und der `CHANGELOG.md` — nie erfinden.
 
+## Begutachtete Umsetzungsreihenfolge (Roadmap 10)
+
+Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 behält seine IDs.
+Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
+
+1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
+2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
+3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
+   standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
+4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
+5. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven.
+6. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
+7. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte.
+8. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie.
+9. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
+
+Der [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
+enthält Abhängigkeiten und Abnahmetests. Die bisherige Liste unten bleibt als Umfangs- und
+Korpusnachweis erhalten; ihre Reihenfolge wird durch diese Umsetzungsreihenfolge ersetzt.
+
 ## Offene Punkte, priorisiert
 
 Am 2026-11-30 nach einem Produkt-Review beider Plugins neu priorisiert (Punkt 8): Was ein
@@ -87,7 +107,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    dort zurückgestellt.
 10. **Rausch-adaptive Vorverarbeitung und automatische Ausrichtung** (Roadmap 9.1, 9.2): ein
     Diederwinkel-Profil-Test mit Taubin-Dualpfad, Voxel-Filter und Toleranz-Presets, 3-2-1- /
-    Hauptachsen-Ausrichtung mit Rückschrift als `Move1` sowie 50-µm-Drahtbereinigung — zuerst
+    Hauptachsen-Ausrichtung undefined sowie 50-µm-Drahtbereinigung — zuerst
     für Scans und schräge Dateien, die heute ein Netz bleiben (8.5); der Druckteile-Korpus
     stoppt dagegen an verrundeten oder gefasten Kanten (Punkt 4 oben), daher rangiert das für
     Druckdateien hinter dem Rest von 8.4 und für Scandaten an erster Stelle.
@@ -98,7 +118,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     (2 von 3 Seeds fallen auf ein 16.342-Facetten-Netz zurück) zeigt, warum rohe Dreieckskanten
     die Topologie nicht tragen können.
 12. **SolidCraft-native Features innerhalb des WASM-Budgets** (Roadmap 9.4): Revolve-, Shell-,
-    Sheet-Metal- und Loft-Erkennung; ein optionaler `parry3d-f64`-R*-Baum für In-Memory-Abfragen;
+    Sheet-Metal- und Loft-Erkennung; ein optionaler `parry3d-f64`-BVH für In-Memory-Abfragen;
     Verrundungen als Skizzenbögen statt später 3D-Fillet-Ketten; revmesh-convert-Sub-Selektion
     einzelner Regionen.
 13. **Abgestufter Fallback, Fidelity-Bericht und Rausch-Benchmarks** (Roadmap 9.5): die partielle
@@ -424,7 +444,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       (Danxtream/Mesh2CAD-Converter) sowie 50-µm-Drahtbereinigung vor dem Constraint-Solver
       (Detessellates `ConstrainAllPointOnPoint` / `SketcherWireDoctor`)
    2. automatische 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung (Unmesh, Detessellates
-      `MeshPlacement`), die inverse rigide Transformation als `Move1` zurückgeschrieben — baut
+      `MeshPlacement`), die inverse rigide Transformation nur über eine nachgewiesene Host-Funktion (10.3) — baut
       auf 8.5 auf: schräge Teile werden seit 6.1 erkannt, aber als Netz behalten
    3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion: allgemeine Kugeln
       (kleine verrauschte Teilflächen zu einer Kugelregion verschmolzen) und Kegel
@@ -441,7 +461,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Ebenen als eine Halbschnitt-Skizze), Shell (gegenüberliegende parallele Flächen mit
       konstantem Normalenabstand, mit zentralem `shell_t`), Sheet-Metal-Flanges (konstante
       Biegeradien zwischen planen Schenkeln) und Loft (Detessellates `MeshCSToSplines`-
-      Querschnitt-Splines); ein optionaler `parry3d-f64`-R*-Baum (und `csgrs`) für In-Memory-Abstands-,
+      Querschnitt-Splines); ein optionaler `parry3d-f64`-BVH (und `csgrs`) für In-Memory-Abstands-,
       Raycast- und Schnitt-Abfragen; Verrundungen als Bögen in der Grundskizze statt später
       3D-Fillet-Ketten; revmesh-convert-Sub-Selektion einzelner Regionen statt ganzer Bodies
    5. abgestufter Fallback mit In-Memory-Fidelity-Bericht und Rausch-Benchmarks: vollparametrischer
@@ -455,6 +475,24 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       (CADReasoner-artiger Edit-Compile-Render-Check mit Best-so-far über `solidcraft-cli mcp`,
       PLLM-artiges Selbsttraining auf ABC) verfeinert organische Restkörper außerhalb der Sandbox —
       ein Begleitpaket, nie im Plugin
+
+10. **Geprüfte, editierbare Rekonstruktion (Peer Review, 2026-12-02)** — präzisiert Punkt 9:
+    1. Baseline, bidirektionale flächengewichtete Fidelity-, Topologie-, Parameteränderungs- und
+       Ressourcen-Gates; fehlende Validierung ist kein Erfolg; Original bei fehlgeschlagenem Ersetzen erhalten.
+    2. bestehende Recognition-/Spec-/Design-/Report-Verträge zu begrenztem neutralem ModelPlan und
+       versioniertem ConversionReport weiterentwickeln; Host-Abbildung isolieren, kein Komplettumbau.
+    3. Capability-Matrix gegen angepinnten Host testen; beliebige rigide Platzierung nur bei Nachweis,
+       sonst Netz erhalten oder explizit neu ausrichten; keine Rotation durch Move1 voraussetzen.
+    4. inkrementelle Geometry IR mit Flächenbelegen, Nachbarschaft und Unsicherheit; lokale Rauschmodelle,
+       deterministische Ausrichtungshypothesen, skalengerechte Drahtbereinigung und begrenzte Kegelschnitte.
+    5. Feature-Kandidatengraph mit gemessenen Constraints und Editierbarkeitstests; Revolve vor
+       erweiterten Features, nur gültige unterstützte Pläne wählen, bestehende Parameternamen erhalten.
+    6. exakten/angenäherten parametrischen Solid, Teilerkennung, Facetten-Solid und erhaltenes Netz
+       unterscheiden; Restflächen als separate Referenzen, sofern kein gültiger verbundener Solid nachgewiesen ist.
+    7. Shell/Loft/Sweep und Multi-Body nach Validierung; Sheet Metal nur als Machbarkeitsstudie,
+       keine unbelegten Fertigungsparameter; räumliche Indizes vor Abhängigkeitseinführung messen.
+    8. optionale externe typisierte MCP-Planvorschläge in isolierten Dokumenten mit deterministischer
+       Abnahme, begrenzten Iterationen und expliziter Einwilligung zur externen Datenübertragung; Training zurückgestellt.
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt

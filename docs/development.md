@@ -135,3 +135,7 @@ cargo run -q -p revmesh-core --example examples_stl -- examples
 python3 scripts/render-stl.py --out docs/public/examples examples/*.stl \
   plugin/revmesh/tests/{stepped-holes,blind-holes,hole-rims,slots,boss-fillet,boss-draft-chamfer,pockets,cutouts,combined,combined-3,combined-windows,combined-cuts}.stl
 ```
+
+## Planned regression gates (roadmap 10.1)
+
+Extend existing xtask and corpus checks, not replace them: deterministic area-weighted two-way surface sampling (RMS, P95/P99, maximum sampled distance, coverage), topology and valid host rebuild, volume only for closed bodies, and parameter-edit tests with expected geometric relationships. Record peak WASM memory, duration and fuel where the host exposes it; missing measurements are unknown. Add rotation, translation, scale/unit, triangle ordering and tessellation metamorphic cases, negative fixtures with equal volume but wrong geometry, and cancellation/rollback tests for convert. Keep small PR fixtures and larger licensed, pinned nightly corpora. Compare synthetic noisy input against both noisy and clean references. See [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

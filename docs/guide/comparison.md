@@ -260,10 +260,12 @@ examples show where today's gates bite and what each stage fixes:
 | Example input | Today | Stage that fixes it |
 |---|---|---|
 | A `countersunk_plate` with 0.2 mm Gaussian noise on the vertices (mesh2cad's self-test case) | a single noisy vertex where the countersink cone touches the bore wall is enough to fail the B-rep trimming; mesh2cad falls back to a 16,342-triangle facet mesh in 2 of 3 seeds (0.590 mm Hausdorff) — revmesh would keep the mesh via the volume gate | 9.3: build the countersink's rim circle from the analytical cone ∩ plane intersection, never from triangle borders |
-| A printed part exported rotated 30° about X (a scan or a re-oriented print) | recognised as a slanted prism (`Recognition::Slanted`) but kept a mesh, because SolidCraft 0.54's origin-plane sketches cannot place it (roadmap 8.5) | 9.2: 3-2-1 / principal-axis alignment before recognition, inverse transform written back as `Move1` |
-| A dense scan of a housing (several million triangles, continuous dihedral-angle scatter) | refused or slow: one fixed tolerance, no smoothing path, quadratic in-memory queries, above `MAX_RECOGNITION_TRIANGLES` kept as a raw mesh | 9.1 (Taubin dual path + voxel filter + tolerance presets) + 9.4 (`parry3d-f64` R*-tree) + 9.5 (hybrid facet stage with a fidelity report instead of a silent mesh fallback) |
+| A printed part exported rotated 30° about X (a scan or a re-oriented print) | recognised as a slanted prism (`Recognition::Slanted`); kept a mesh by default, or written aligned to the axes with the import's **align** option (roadmap 8.5) | 9.2: 3-2-1 / principal-axis alignment before recognition, inverse placement only with proven host support (10.3) |
+| A dense scan of a housing (several million triangles, continuous dihedral-angle scatter) | refused or slow: one fixed tolerance, no smoothing path, quadratic in-memory queries, above `MAX_RECOGNITION_TRIANGLES` kept as a raw mesh | 9.1 (Taubin dual path + voxel filter + tolerance presets) + 9.4 (`parry3d-f64` BVH) + 9.5 (hybrid facet stage with a fidelity report instead of a silent mesh fallback) |
 
 The acceptance numbers come from mesh2cad's own gates — volume error ≤ 1 %, surface deviation
 ≤ max(4·tol, 0.1 mm), with RMS and Hausdorff reported per stage — and the CI track replays its
 deterministic noise levels (0 / 0.05 / 0.2 mm × 3 seeds) plus Thingi10K print defects next to the
 real-file corpora (roadmap 8.3).
+
+**Peer review (roadmap 10):** These examples are hypotheses, not measured revmesh results. Fidelity gates and host contracts come first; sampled maxima are not exact Hausdorff distance. PCA alone cannot establish unique alignment. Analytical intersections may also be ellipses, lines or other conics. See [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

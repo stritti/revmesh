@@ -239,9 +239,11 @@ cargo xtask skills --sync      # copies .agents/skills to the other agent skills
    SolidCraft's `eval` (feature errors, volume) and an STL re-export (surface deviation,
    Hausdorff), with mesh2cad's gate, as mesh2cad checks its scripts with CadQuery.
 
-Next up is item 8, **usable in practice**: design intent in the parameters (a centred hole
+The current product track is item 8, **usable in practice**: design intent in the parameters (a centred hole
 stays centred when the part is resized), partial recognition instead of all-or-nothing, and the
 recognition rate measured on real files.
+
+Item 10 now puts baseline fidelity, safe replacement, versioned reports, neutral model plans and host capability tests ahead of broad recogniser expansion. Item 8 remains corpus-driven; native features require proven host support. See the [implementation backlog](research/reverse-engineering-backlog.md).
 
 Beyond that, item 9 charts the extension to a noise-robust, versatile reverse-engineering
 system: noise-adaptive preprocessing with automatic axis alignment, a wider analytical vocabulary

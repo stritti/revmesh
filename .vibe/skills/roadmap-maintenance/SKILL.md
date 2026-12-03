@@ -27,7 +27,7 @@ hand-edit them, only read release tags from them.
 2. **A release is cut.** When a `chore: release x.y.z` PR merges, stamp every `unreleased` done
    item with the new tag `vX.Y.Z` (read the tag from `CHANGELOG.md` / `.release-please-manifest.json`,
    never guess it), and re-check the prioritised open list.
-3. **Picking the next item to work on.** Read "Open points, prioritised" in
+3. **Picking the next item to work on.** Read "Peer-reviewed execution order" and then "Open points, prioritised" in
    `docs/guide/roadmap.md` first, and keep that priority order honest — one line of rationale per
    open point.
 4. **Docs drift.** When the README "Roadmap" summary's done/open statements no longer match the
@@ -45,8 +45,7 @@ hand-edit them, only read release tags from them.
   D-shaped cut-outs … stay a mesh") are referenced from there.
 - Keep EN and DE identical in structure and facts: same items, same done/unreleased marks, same
   release tags, same priority order — only the language differs.
-- Release tags come from the `chore: release` commits / `CHANGELOG.md`; while pre-1.0 with `feat`
-  commits since the last tag the next one is the minor bump (today: v0.3.0 → v0.4.0) — confirm
+- Release tags come from the `chore: release` commits / `CHANGELOG.md`; the next version is determined by release-please — confirm
   against `release-please-config.json` and the manifest, don't assume.
 
 ## Boundary note
@@ -54,3 +53,27 @@ hand-edit them, only read release tags from them.
 Roadmap and README changes are docs-only and never touch the plugin boundary, so the SolidCraft
 `docs/plugins.md` conformance gate of the `solidcraft-*` skills does not apply to this skill; if
 a roadmap-driven change does touch the plugin crate, that change itself goes through the gate.
+
+## Peer-reviewed execution order and backlog (roadmap 10)
+
+Read the "Peer-reviewed execution order" before the historical open-point inventory. The
+English roadmap remains canonical, the German roadmap mirrors it, and
+`research/reverse-engineering-backlog.md` holds RM-001–RM-032 acceptance scenarios and dependencies.
+Keep these three and the README consistent; do not create a competing planning system.
+
+- Quality baseline, fidelity, resource and host contracts precede broad recogniser expansion.
+  Continue corpus-driven roadmap 8.4 and safe 8.2 work in parallel once baseline gates exist.
+- Pick the highest-priority unblocked package, using measured refusal frequencies and dependency
+  status; explain any reprioritisation. Reference both stable roadmap X.Y and RM IDs in the PR.
+- Distinguish planned, in progress, merged/unreleased and released. Do not mark a whole item done
+  when only a subcase works; record remaining scope and acceptance evidence. An open PR is not
+  delivered. Check current main and open release/alignment PRs before updating.
+- Update backlog dependencies and acceptance evidence together with both roadmap languages and
+  README; preserve historical item numbers and measured corpus results with their revision.
+- Host capabilities and proposed thresholds remain unknown/experimental until tested. Record
+  blockers and unavailable checks; no invented release tags or promised version numbers.
+- If the execution order changes, update the prioritised inventory or explicitly mark its older
+  ordering historical; do not leave two conflicting plans of record.
+
+When changing skills, edit the canonical `.agents/skills/` copy and run
+`cargo xtask skills --sync`; all four mirrors must be byte-identical.

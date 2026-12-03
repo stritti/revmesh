@@ -4,6 +4,27 @@ Done items carry the release they shipped in (`vX.Y.Z`); work merged after the l
 (v0.5.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.6.0).
 Tags are read from the `chore: release` commits and `CHANGELOG.md` — never invented.
 
+## Peer-reviewed execution order (roadmap 10)
+
+The existing item 8 corpus work remains a parallel product priority; item 9 retains its stable IDs.
+The following gates precede new broad recognisers. No item below is marked shipped.
+
+1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
+   transaction gates before expanding recognition.
+2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
+3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
+   original pose by default. Explicit reorientation (8.5) is a different operation.
+4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
+5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections.
+6. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
+7. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points.
+8. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study.
+9. P3 — 10.8: optional external MCP candidate generator; no model training commitment.
+
+See [implementation backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
+for dependencies and acceptance tests. The older open-point inventory below remains useful for
+scope and measured corpus evidence; its order is superseded by this execution order.
+
 ## Open points, prioritised
 
 Reprioritised on 2026-11-30 from a product review of both plugins (item 8): what makes an
@@ -78,7 +99,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    dialog option) would cover organic scans — both weighed and deferred there.
 10. **Noise-adaptive preprocessing and automatic alignment** (roadmap 9.1, 9.2): a dihedral-angle
     profile test with a Taubin dual path, a voxel filter and tolerance presets, 3-2-1 / principal-
-    axis alignment written back as `Move1`, and 50 µm wire healing — first for scans and slanted
+    axis alignment with host-verified inverse placement (10.3), and 50 µm wire healing — first for scans and slanted
     files, which today stay a mesh (8.5); the printed-parts corpus instead stops at rounded or
     chamfered edges (point 4 above), so this ranks after 8.4's remainder for print files and first
     for scan data.
@@ -89,7 +110,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     (2 of 3 seeds fall back to a 16,342-facet mesh) shows why raw triangle edges cannot carry the
     topology.
 12. **SolidCraft-native features under the WASM budget** (roadmap 9.4): revolve, shell, sheet-
-    metal and loft recognition; an optional `parry3d-f64` R*-tree for in-memory queries; fillets as
+    metal and loft recognition; an optional `parry3d-f64` BVH for in-memory queries; fillets as
     sketch arcs instead of late 3D fillet chains; revmesh-convert sub-selection of single regions.
 13. **Staged fallback, fidelity report and noise benchmarks** (roadmap 9.5): generalise 8.2's
     partial recognition to a three-stage cascade (full parametric → hybrid facet body → diagnosed
@@ -395,7 +416,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       (Danxtream/Mesh2CAD-Converter), and 50 µm wire healing before the constraint solver
       (Detessellate's `ConstrainAllPointOnPoint` / `SketcherWireDoctor`)
    2. automatic 3-2-1 / principal-axis alignment before recognition (Unmesh, Detessellate's
-      `MeshPlacement`), the inverse rigid transform written back as `Move1` — builds on 8.5:
+      `MeshPlacement`), the inverse rigid transform applied only through a proven host capability (10.3) — builds on 8.5:
       slanted parts are recognised since 6.1 but kept a mesh
    3. a wider analytical vocabulary and stable intersection construction: general spheres (small
       noisy patches merged into one spherical region) and cones (normal-ray, algebraic and
@@ -410,7 +431,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       revolve (a coaxial run of cylinders, cones, ring faces and perpendicular planes as one
       half-section sketch), shell (opposite parallel faces at constant normal distance, with a
       central `shell_t`), sheet-metal flanges (constant bend radii between planar legs) and loft
-      (Detessellate's `MeshCSToSplines` cross-section splines); an optional `parry3d-f64` R*-tree
+      (Detessellate's `MeshCSToSplines` cross-section splines); an optional `parry3d-f64` BVH
       (and `csgrs`) for in-memory distance, raycast and intersection queries; fillets as arcs in the
       base sketch instead of late 3D fillet chains; revmesh-convert sub-selection of single regions
       instead of whole bodies
@@ -425,6 +446,24 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       edit-compile-render-check with best-so-far acceptance over `solidcraft-cli mcp`, PLLM-style
       self-training on ABC) refines organic rest bodies outside the sandbox — a companion package,
       never inside the plugin
+
+10. **Verified, editable reconstruction (peer review, 2026-12-02)** — refines item 9:
+    1. baseline, bidirectional area-weighted fidelity, topology, parameter-edit and resource gates;
+       unavailable validation is not success; preserve the original on failed in-place replacement.
+    2. evolve existing Recognition/spec/design/report contracts into a bounded neutral ModelPlan
+       and versioned ConversionReport; isolate host mapping without rewriting all recognisers.
+    3. capability matrix tested against the pinned host; arbitrary rigid placement only when proven,
+       otherwise preserve mesh or explicitly opt into reorientation; no rotational Move1 assumption.
+    4. incremental Geometry IR with surface support, adjacency and uncertainty; local noise models,
+       deterministic orientation hypotheses, scale-aware wire healing and trimmed conic intersections.
+    5. candidate feature graph with measured constraints and editability tests; revolve before
+       advanced features, select only valid supported plans, preserve existing parameter names.
+    6. distinguish exact/approximate parametric solid, partial reconstruction, faceted solid and
+       preserved mesh; residuals stay separate references unless a valid joined solid is proven.
+    7. shell/loft/sweep and multi-body after validation; sheet-metal feasibility only, no inferred
+       manufacturing constants without evidence; benchmark spatial indexes before adding dependencies.
+    8. optional external typed MCP plan proposals in isolated documents with deterministic
+       acceptance, bounded iterations and explicit consent for external data; training deferred.
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

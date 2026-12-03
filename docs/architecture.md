@@ -150,3 +150,7 @@ memory budget above.
    source within 1 %.
    The scripts it runs are in
    [examples/cli/](https://github.com/stritti/revmesh/tree/main/examples/cli).
+
+## Target architecture (roadmap 10, planned)
+
+Evolve the existing `Recognition`, specs, design builder and report rather than replace them in one rewrite. Keep pure geometry and candidate planning in core; both revmesh-plugin and revmesh-convert adapt a bounded, typed ModelPlan to the pinned host. A Geometry IR holds fitted surfaces, supporting mesh regions, trimmed boundaries, adjacency and uncertainty, not SolidCraft feature names. Candidate feature graphs express plausible design intent, not recovered original history. Validate the actual host rebuild before committing; unavailable evaluation is explicitly unverified and cannot authorise destructive replacement. Preserve pose, units, dependencies and original mesh on failure. Separate strict clean-CAD recognition from opt-in approximation. Keep resource budgets and deterministic cancellation throughout; do not clone large meshes. See [the implementation backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

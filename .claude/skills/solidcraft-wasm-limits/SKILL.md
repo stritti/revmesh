@@ -1,7 +1,7 @@
 ---
 name: solidcraft-wasm-limits
 description: >-
-  Respect and design around SolidCraft's WebAssembly runtime limits: memory (128 MiB default, limits.memory_mib), fuel and deadline (limits.fuel / limits.deadline_ms), the 64 MiB component and 256 MiB design caps, and the 1 MiB per-host-call ceiling — with the streaming patterns (chunked source::read / design::write, progress + cancellation, no double buffering, f32 coordinates) that make large imports fit. Use when writing the import loop, choosing input size ceilings, or debugging out-of-memory traps.
+  Respect and design around SolidCraft's WebAssembly runtime limits: memory (128 MiB default, limits.memory_mib), fuel and deadline (limits.fuel / limits.deadline_ms), the 64 MiB component and 256 MiB design caps, and the 1 MiB per-host-call ceiling — with the streaming patterns (chunked source::read / design::write, progress + cancellation, no double buffering, f32 coordinates) that make large imports fit. Use when writing the import loop, choosing input size ceilings, or debugging out-of-memory traps; includes adaptive reconstruction budgets and spatial-index benchmarking.
 license: MIT
 ---
 
@@ -74,8 +74,8 @@ For this skill:
    `CHUNK = 1 << 20`, flush with `design::write`, keep a host error in an `Option` because
    `io::Error` cannot carry a `PluginError`).
 2. **Check size before reading.** Use `source::FileInfo.size` (or `source::size("")`) and refuse
-   early with `limit-exceeded`/`invalid-input`. This repo uses a single 32 MiB ceiling (`MAX_BYTES` in `lib.rs`): the
-   mesh alone always fits, while recognition builds face/wall indexes on top of the mesh
+   early with `limit-exceeded`/`invalid-input`. Check the current `MAX_BYTES` and format-specific expansion in core (architecture documents
+   64 MiB at the reviewed revision); recognition builds face/wall indexes on top of the mesh
    (~250 bytes per triangle in all, so 16 MiB peaks at ≈ 90 MiB) and is therefore gated in the core
    at `MAX_RECOGNITION_TRIANGLES` (~335k triangles), not at the read ceiling. A rotated X/Y attempt would hold a second mesh copy on top (up to
    ~420 bytes per triangle peak on densely banded meshes), so `recognize` skips rotated
@@ -124,3 +124,33 @@ while offset < file.size {
 - `crates/revmesh-core/src/stl.rs` (`StlReader` incremental parse)
 - `plugin/revmesh/plugin.json` (`runtime.limits`)
 - `docs/architecture.md` (limits, measured numbers, rules of thumb)
+
+## Adaptive reconstruction budgets (roadmap 10.1; RM-004/013)
+
+Verify actual manifest and core constants at the current revision; historical measurements are
+not current guarantees. The requested 128 MiB / 120 s / 10^11 fuel are hard limits, not targets.
+
+- Centralise a bounded budget policy shared by recognition, fitting, candidate generation,
+  spatial queries, validation and serialisation. Bound iteration counts, candidate counts,
+  samples, index sizes and host calls before allocation. Reserve memory and time for reporting,
+  cleanup and fallback; use checked arithmetic and fallible allocations where appropriate.
+- Preserve original data without duplicate full-size meshes. Use indexed region references,
+  reusable scratch buffers and bounded working normals; release temporary indexes before
+  validation/serialisation. Do not require a smoothed mesh clone for dense inputs.
+- Check cooperative cancellation and budget exhaustion at bounded intervals; use host clock
+  only through adapter where available. Fixed seeds and iteration bounds preserve deterministic
+  normal execution. Return explicit stop reasons; a trap is not a normal fallback.
+- On internal budget exhaustion return a previously validated candidate only if policy permits;
+  otherwise preserve original mesh. User cancellation must not commit a partial replacement.
+- Benchmark existing spatial queries versus parry3d-f64 BVH behind a small abstraction before
+  adding dependencies. Record build time, query time, peak memory, component size and fuel
+  where exposed. Spatial query complexity is not universally logarithmic. Defer extra CSG
+  engines until measured benefit and licence compatibility are established.
+- Measure actual WASM/host execution, not native timing alone. Pin fixtures, host and hardware;
+  separate core recognition cost from host rebuild cost. Historical solidcore issue #3992
+  is not a current performance guarantee. Missing telemetry is unknown.
+- Compress feature plans only after geometric and parameter-edit validation: sketch arcs for
+  genuinely equivalent edge rounds, patterns for verified repeats, bounded loft sections.
+
+See `research/reverse-engineering-backlog.md` for acceptance scenarios and the existing streaming
+limits above. No automatic increase of host permissions or resource ceilings.
