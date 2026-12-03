@@ -1094,6 +1094,76 @@ fn snap_slot_sizes(slots: &mut [SlotSpec], x: f64, y: f64) {
     }
 }
 
+/// Blind depths rounded to round steps, keeping every floor and every web: each rounded depth
+/// must leave floor under its cavity (a 4.996 mm pocket in a 5 mm plate stays 4.996), and two
+/// cavities opening from opposite faces whose footprints overlap must keep their combined
+/// rounded depths below the body's height, or their floors would meet in a through-opening.
+fn snap_blind_depths(holes: &mut [HoleSpec], pockets: &mut [PocketSpec], outline_pockets: &mut [OutlinePocketSpec], height: f64, tol: f64) {
+    let mut bottoms: Vec<bool> = Vec::new();
+    let mut exact: Vec<f64> = Vec::new();
+    let mut boxes: Vec<([f64; 2], [f64; 2])> = Vec::new();
+    for h in holes.iter() {
+        let Some(b) = h.blind else { continue };
+        bottoms.push(b.bottom);
+        exact.push(b.depth);
+        let r = h.d / 2.0;
+        boxes.push(([h.x - r, h.y - r], [h.x + r, h.y + r]));
+    }
+    for p in pockets.iter() {
+        bottoms.push(p.bottom);
+        exact.push(p.depth);
+        boxes.push(([p.x - p.w / 2.0, p.y - p.l / 2.0], [p.x + p.w / 2.0, p.y + p.l / 2.0]));
+    }
+    for p in outline_pockets.iter() {
+        bottoms.push(p.bottom);
+        exact.push(p.depth);
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for c in &p.corners {
+            for k in 0..2 {
+                lo[k] = lo[k].min(c[k]);
+                hi[k] = hi[k].max(c[k]);
+            }
+        }
+        boxes.push((lo, hi));
+    }
+    let mut out: Vec<f64> = exact
+        .iter()
+        .map(|&d| {
+            let r = snap_round(d);
+            if r >= height - tol { d } else { r }
+        })
+        .collect();
+    for i in 0..exact.len() {
+        for j in (i + 1)..exact.len() {
+            if bottoms[i] != bottoms[j]
+                && boxes[i].0[0] <= boxes[j].1[0]
+                && boxes[j].0[0] <= boxes[i].1[0]
+                && boxes[i].0[1] <= boxes[j].1[1]
+                && boxes[j].0[1] <= boxes[i].1[1]
+                && out[i] + out[j] >= height - tol
+            {
+                out[i] = exact[i];
+                out[j] = exact[j];
+            }
+        }
+    }
+    let mut k = 0;
+    for h in holes.iter_mut().filter(|h| h.blind.is_some()) {
+        if let Some(b) = &mut h.blind {
+            b.depth = out[k];
+        }
+        k += 1;
+    }
+    for p in pockets.iter_mut() {
+        p.depth = out[k];
+        k += 1;
+    }
+    for p in outline_pockets.iter_mut() {
+        p.depth = out[k];
+        k += 1;
+    }
+}
+
 /// The pockets' widths and lengths rounded to round steps, but never so far that the rounded
 /// footprint would reach an outer wall: a 19.996 mm wide pocket centred at x=10 has a valid
 /// 0.002 mm side wall, which rounding its width to 20 mm would remove.
@@ -1108,13 +1178,6 @@ fn snap_pocket_sizes(pockets: &mut [PocketSpec], x: f64, y: f64) {
     }
 }
 
-/// A blind depth snapped to a round step, but never so far that the floor is eliminated: a
-/// 4.996 mm deep pocket in a 5 mm plate must not become a through-cut when its depth rounds to 5.
-fn snap_depth(depth: f64, height: f64, tol: f64) -> f64 {
-    let snapped = snap_round(depth);
-    if snapped >= height - tol { snap_mm(depth) } else { snapped }
-}
-
 /// Each step as a pocket cut from the top face down to the step's level: the step region's
 /// outline (which shares edges with the plate's outline) as an outline pocket, and a blind over
 /// it so the wall checks hold the step's wall and its level's facets.
@@ -1123,11 +1186,7 @@ fn add_steps(cutouts: &mut PlateCutouts, steps: &[(f64, Vec<[P2; 3]>)], height: 
         for l in boundary_loops(ts, tol)?.iter().filter(|l| signed_area(l) > 0.0) {
             let corners = pocket_corners(l, tol)?;
             let depth = height - z;
-            cutouts.outline_pockets.push(OutlinePocketSpec {
-                corners: corners.clone(),
-                depth: snap_depth(depth, height, tol),
-                bottom: false,
-            });
+            cutouts.outline_pockets.push(OutlinePocketSpec { corners: corners.clone(), depth: snap_mm(depth), bottom: false });
             cutouts.blinds.push(BlindHole {
                 foot: Footprint::Polygon { ring: corners },
                 ring: l.clone(),
@@ -1256,10 +1315,7 @@ pub(super) fn floor_mouths(
             .ok_or(Reason::new("reason.hole.no_floor"))?;
         match (hole, &b.foot) {
             (Some(hole), _) => {
-                out.holes.push(HoleSpec {
-                    blind: Some(Blind { depth: snap_depth(b.depth, height, tol), bottom: inward > 0.0 }),
-                    ..hole.clone()
-                });
+                out.holes.push(HoleSpec { blind: Some(Blind { depth: snap_mm(b.depth), bottom: inward > 0.0 }), ..hole.clone() });
             }
             (None, Footprint::Rect { lo, hi }) => {
                 let [x, y] = b.foot.middle().map(snap_mm);
@@ -1268,16 +1324,12 @@ pub(super) fn floor_mouths(
                     y,
                     w: snap_mm(hi[0] - lo[0]),
                     l: snap_mm(hi[1] - lo[1]),
-                    depth: snap_depth(b.depth, height, tol),
+                    depth: snap_mm(b.depth),
                     bottom: inward > 0.0,
                 });
             }
             (None, Footprint::Polygon { ring }) => {
-                out.outline_pockets.push(OutlinePocketSpec {
-                    corners: ring.clone(),
-                    depth: snap_depth(b.depth, height, tol),
-                    bottom: inward > 0.0,
-                });
+                out.outline_pockets.push(OutlinePocketSpec { corners: ring.clone(), depth: snap_mm(b.depth), bottom: inward > 0.0 });
             }
             (None, Footprint::Round { .. }) => unreachable!("a round mouth is a hole's"),
         }
@@ -2200,7 +2252,7 @@ pub(super) fn recognition(
     // The output radii snap, one per corner, in the outline's corner order.
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
-    let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, outline_pockets, .. } = cutouts;
+    let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, mut outline_pockets, .. } = cutouts;
     snap_hole_diameters(&mut holes);
     snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
@@ -2212,9 +2264,10 @@ pub(super) fn recognition(
         if let Some(p) = outline_pockets.iter().find(|p| !p.bottom && p.contains([h.x, h.y], tol))
             && h.blind.is_none()
         {
-            h.blind = Some(Blind { depth: snap_depth(size[2] - p.depth, size[2], tol), bottom: true });
+            h.blind = Some(Blind { depth: snap_mm(size[2] - p.depth), bottom: true });
         }
     }
+    snap_blind_depths(&mut holes, &mut pockets, &mut outline_pockets, size[2], tol);
     // A rectangle with cut-outs is an outline, as mesh2cad writes it (`extrude_len`, the
     // outline's corners and each cut-out's). The rectangle is the box itself, or — when the rim is
     // rounded — the top face's inner rectangle inset by the radius (rim_fillet checked the shape).

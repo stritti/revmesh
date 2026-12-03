@@ -201,6 +201,9 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
         Prism::Profile { profile, .. } => (&mut profile.holes, &profile.bosses, profile.z),
     };
     let plate_top = offset[2] + z;
+    // The emitted thickness is rounded, so a bore's fitted top may sit up to the snap
+    // allowance above it (6.004 mm on a plate emitted as 6 mm): accept that in the validation.
+    let top_tol = tol + crate::mesh::SNAP_MOVE_TOL;
     let mut through_boss = false;
     for b in &bores {
         let hole = HoleSpec {
@@ -214,8 +217,8 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
         // every boss.
         match boss_bored_by(&hole, bosses) {
             // A bottom boss's bore comes out of the plate's top face (its free end is the bottom).
-            Some(i) if (b.top - (plate_top + if bosses[i].bottom { 0.0 } else { bosses[i].h })).abs() <= tol => through_boss = true,
-            None if (b.top - plate_top).abs() <= tol
+            Some(i) if (b.top - (plate_top + if bosses[i].bottom { 0.0 } else { bosses[i].h })).abs() <= top_tol => through_boss = true,
+            None if (b.top - plate_top).abs() <= top_tol
                 && bosses.iter().all(|s| (hole.x - s.x).hypot(hole.y - s.y) >= f64::midpoint(s.d, hole.d) - tol) => {}
             _ => return Err(why),
         }
