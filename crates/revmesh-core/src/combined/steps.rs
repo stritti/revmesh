@@ -52,8 +52,12 @@ impl StepBand {
             (lo, hi)
         };
         let (blo, bhi) = plan_box(&cl.indices);
+        let mut claimed = vec![false; facets.len()];
+        for &i in &cl.indices {
+            claimed[i] = true;
+        }
         for (i, f) in facets.iter().enumerate() {
-            if cl.indices.contains(&i) || f.1[2].abs() > PARALLEL {
+            if claimed[i] || f.1[2].abs() > PARALLEL {
                 continue;
             }
             let zs = f.0.iter().map(|p| p[2]);
@@ -84,29 +88,34 @@ fn is_candidate(n: Vec3) -> bool {
 /// band at a distinct level.
 #[must_use]
 pub(crate) fn cluster_bands(facets: &[([Vec3; 3], Vec3)], size: [f64; 3], tol: f64) -> Vec<Cluster> {
-    let z_range = |i: usize| {
-        let zs = facets[i].0.iter().map(|p| p[2]);
-        (zs.clone().fold(f64::INFINITY, f64::min), zs.fold(f64::NEG_INFINITY, f64::max))
-    };
-    let mut candidates: Vec<usize> = (0..facets.len()).filter(|&i| is_candidate(facets[i].1)).collect();
-    candidates.sort_by(|&a, &b| z_range(a).0.total_cmp(&z_range(b).0));
-    let mut out: Vec<Cluster> = Vec::new();
-    let mut indices: Vec<usize> = Vec::new();
-    let mut z_lo = f64::INFINITY;
-    let mut z_hi = f64::NEG_INFINITY;
-    for i in candidates {
-        let (lo, hi) = z_range(i);
-        if !indices.is_empty() && lo > z_hi + tol {
-            out.push(Cluster { indices: std::mem::take(&mut indices), z_lo, z_hi });
-            z_lo = f64::INFINITY;
-            z_hi = f64::NEG_INFINITY;
+    // Facets facing up and facets facing down never form one band: a top treatment and a bottom
+    // treatment on separate edges may overlap in z, but they do not intersect geometrically.
+    let mut out = Vec::new();
+    for sign in [1.0, -1.0] {
+        let z_range = |i: usize| {
+            let zs = facets[i].0.iter().map(|p| p[2]);
+            (zs.clone().fold(f64::INFINITY, f64::min), zs.fold(f64::NEG_INFINITY, f64::max))
+        };
+        let mut candidates: Vec<usize> =
+            (0..facets.len()).filter(|&i| is_candidate(facets[i].1) && (facets[i].1[2] > 0.0) == (sign > 0.0)).collect();
+        candidates.sort_by(|&a, &b| z_range(a).0.total_cmp(&z_range(b).0));
+        let mut indices: Vec<usize> = Vec::new();
+        let mut z_lo = f64::INFINITY;
+        let mut z_hi = f64::NEG_INFINITY;
+        for i in candidates {
+            let (lo, hi) = z_range(i);
+            if !indices.is_empty() && lo > z_hi + tol {
+                out.push(Cluster { indices: std::mem::take(&mut indices), z_lo, z_hi });
+                z_lo = f64::INFINITY;
+                z_hi = f64::NEG_INFINITY;
+            }
+            indices.push(i);
+            z_lo = z_lo.min(lo);
+            z_hi = z_hi.max(hi);
         }
-        indices.push(i);
-        z_lo = z_lo.min(lo);
-        z_hi = z_hi.max(hi);
-    }
-    if !indices.is_empty() {
-        out.push(Cluster { indices, z_lo, z_hi });
+        if !indices.is_empty() {
+            out.push(Cluster { indices, z_lo, z_hi });
+        }
     }
     let _ = size;
     out
@@ -303,9 +312,10 @@ fn verify_band_at(
             let along = |p: Vec3| if c.axis == Axis::X { p[0] } else { p[1] };
             let plan_at = |p: Vec3| if c.axis == Axis::X { p[1] } else { p[0] };
             let alongs: Vec<f64> = t.iter().map(|p| along(*p)).collect();
-            if alongs.iter().any(|&a| a < -r - tol || a > size_along + r + tol) {
+            if alongs.iter().any(|&a| a < c.from - r - tol || a > c.to + r + tol) {
                 continue;
             }
+            let _ = size_along;
             // An end cap: the facet faces along the edge at one place along it, within the
             // treatment's cross-section.
             let n_along = if c.axis == Axis::X { nrm[0] } else { nrm[1] };
@@ -313,6 +323,8 @@ fn verify_band_at(
                 let (amin, amax) =
                     (alongs.iter().copied().fold(f64::INFINITY, f64::min), alongs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
                 if amax - amin <= tol
+                    && amin >= c.from - r - tol
+                    && amax <= c.to + r + tol
                     && t.iter().all(|p| (plan_at(*p) - c.at).abs() <= r + tol)
                     && t.iter().all(|p| w(*p) >= -tol && w(*p) <= r + tol)
                 {
@@ -346,7 +358,7 @@ fn verify_band_at(
             let half = std::f64::consts::FRAC_1_SQRT_2;
             let n_across = if c.axis == Axis::X { nrm[1] } else { nrm[0] };
             let normal_matches = (n_across + sigma * half).abs() <= 1e-2 && (nrm[2] + half / sz).abs() <= 1e-2;
-            let on_plane = t.iter().all(|p| (w(*p) - u(*p) - r).abs() <= tol);
+            let on_plane = t.iter().all(|p| (w(*p) + sigma * u(*p) - r).abs() <= tol);
             // A round: the corners on the quarter cylinder — centred at (u, w) = (-r, r) when the
             // band hangs into the material side (a convex corner), at (r, r) when it fills the
             // void (a concave fillet).
@@ -388,8 +400,10 @@ fn verify_band_at(
         // The treated range: where the band actually is, clamped to the wall segment.
         from = from.clamp(c.from - r - tol, c.to + r + tol).max(c.from);
         to = to.clamp(c.from - r - tol, c.to + r + tol).min(c.to);
-        if to - from <= tol {
-            continue;
+        // A partial treatment is refused: the emitted fillet/chamfer selects the whole edge, so
+        // the band must cover it (within the corner zones at its ends).
+        if from > c.from + r + tol || to < c.to - r - tol {
+            return Err(unsupported());
         }
         let wall = c.wall;
         // Whether the corner is concave (a round there adds material to the sharp part): probe

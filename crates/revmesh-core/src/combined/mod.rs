@@ -122,8 +122,13 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         // The silhouettes see the top/bottom bands (their curtains fill them out to the face, as
         // before) but not the step bands: the sharp core keeps the step corner, and each step
         // band's bounding box is fed in below to restore it.
-        let sil: Vec<([Vec3; 3], Vec3)> =
-            facets.iter().enumerate().filter(|(i, _)| !step_bands.iter().any(|b| b.indices.contains(i))).map(|(_, f)| *f).collect();
+        let mut in_step = vec![false; facets.len()];
+        for b in &step_bands {
+            for &i in &b.indices {
+                in_step[i] = true;
+            }
+        }
+        let sil: Vec<([Vec3; 3], Vec3)> = facets.iter().enumerate().filter(|(i, _)| !in_step[*i]).map(|(_, f)| *f).collect();
         let sil_ref = if step_bands.is_empty() { &facets } else { &sil };
         if let Ok(out) =
             recognize_core(mesh, sil_ref, &rest, tb, bb, &step_bands, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
