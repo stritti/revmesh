@@ -24,6 +24,7 @@
 //!   rewrites the mirrors from it.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -75,7 +76,8 @@ fn workspace_root() -> PathBuf {
 /// Builds every package's module for `locale` in one cargo build and wraps each as a component
 /// in its package folder. The build gets `REVMESH_LATEST_VERSION` (the newest release, for the
 /// import-time update check the plugin runs; its sandbox has no network) alongside
-/// `REVMESH_LOCALE`.
+/// `REVMESH_LOCALE`, and `RUSTFLAGS` remaps the cargo home and the workspace root so no
+/// build-machine path (user name, folder) lands in the component's panic locations.
 fn component(root: &Path, locale: Locale) -> Result<Vec<PathBuf>, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let mut args: Vec<&str> = vec!["build", "--release", "--locked", "--target", TARGET];
@@ -83,10 +85,19 @@ fn component(root: &Path, locale: Locale) -> Result<Vec<PathBuf>, String> {
         args.push("-p");
         args.push(package.crate_name);
     }
+    let mut rustflags = std::env::var("RUSTFLAGS").unwrap_or_default();
+    let cargo_home = std::env::var("CARGO_HOME")
+        .unwrap_or_else(|_| format!("{}/.cargo", std::env::var("HOME").unwrap_or_default()));
+    for (path, remapped) in [(cargo_home, "/cargo"), (root.to_string_lossy().into_owned(), "/src")] {
+        if !path.is_empty() {
+            let _ = write!(rustflags, " --remap-path-prefix={path}={remapped}");
+        }
+    }
     let status = Command::new(cargo)
         .current_dir(root)
         .env("REVMESH_LOCALE", locale.code())
         .env("REVMESH_LATEST_VERSION", latest_release(root))
+        .env("RUSTFLAGS", rustflags)
         .args(&args)
         .status()
         .map_err(|e| format!("running cargo: {e}"))?;
