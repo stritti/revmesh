@@ -86,8 +86,7 @@ fn component(root: &Path, locale: Locale) -> Result<Vec<PathBuf>, String> {
         args.push(package.crate_name);
     }
     let mut rustflags = std::env::var("RUSTFLAGS").unwrap_or_default();
-    let cargo_home = std::env::var("CARGO_HOME")
-        .unwrap_or_else(|_| format!("{}/.cargo", std::env::var("HOME").unwrap_or_default()));
+    let cargo_home = std::env::var("CARGO_HOME").unwrap_or_else(|_| format!("{}/.cargo", std::env::var("HOME").unwrap_or_default()));
     for (path, remapped) in [(cargo_home, "/cargo"), (root.to_string_lossy().into_owned(), "/src")] {
         if !path.is_empty() {
             let _ = write!(rustflags, " --remap-path-prefix={path}={remapped}");
