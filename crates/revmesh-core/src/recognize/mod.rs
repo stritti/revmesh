@@ -49,6 +49,7 @@ use crate::reason::Reason;
 /// profile's walls measured in the Z frame (another axis's profile is rotated into it), a
 /// combined part's per extrusion ("extrude z side 1", "extrude z cut 1 side 2", "extrude z hole
 /// 1"), a stack's per band ("band 2 side 1"). Empty for an unrecognised mesh.
+#[allow(clippy::too_many_lines)] // one arm per recognition kind, each with its own frame
 pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)> {
     match found {
         Recognition::Plate { plate, .. } => {
@@ -162,6 +163,10 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
         }
         // The mesh rotated into the prism's frame is a Z prism there.
         Recognition::Slanted { frame, .. } => crate::plate::face_deviations(&frame.rotate_mesh(mesh)),
+        Recognition::SlantedCombined { spec, frame, .. } => {
+            let rotated = frame.rotate_mesh(mesh);
+            deviations(&rotated, &Recognition::Combined { spec: (**spec).clone(), offset: [0.0; 3] })
+        }
         Recognition::Unrecognized { .. } => Vec::new(),
     }
 }
@@ -247,6 +252,17 @@ pub enum Recognition {
         /// The proper rotation taking the file to that frame (the prism axis becomes +Z).
         frame: Frame,
         /// Where the prism's corner was in the file.
+        offset: Vec3,
+    },
+    /// A combined part (an intersection of extrusions, roadmap 3.12) found by the combined
+    /// pipeline in a slanted frame `frame` (roadmap 9.2): kept a mesh on import unless the
+    /// `align` option writes it aligned to the axes (roadmap 8.5).
+    SlantedCombined {
+        /// What the combined pipeline found in `frame`.
+        spec: Box<CombinedSpec>,
+        /// The proper rotation taking the file to that frame.
+        frame: Frame,
+        /// Where the part's bounding box corner was in the file.
         offset: Vec3,
     },
     /// Nothing the recognisers know; the mesh is kept as it is.
@@ -555,6 +571,7 @@ impl Recognition {
             Self::Combined { spec, .. } => spec.volume(),
             Self::Stack { spec, .. } => spec.volume(),
             Self::Slanted { prism, .. } => prism.volume(),
+            Self::SlantedCombined { spec, .. } => spec.volume(),
             Self::Unrecognized { .. } => 0.0,
         }
     }
@@ -591,7 +608,7 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
         Recognition::Profile { .. } => ("profile", None),
         Recognition::Combined { .. } => ("combined", None),
         Recognition::Stack { .. } => ("stack", None),
-        Recognition::Slanted { .. } => ("slanted", None),
+        Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } => ("slanted", None),
         Recognition::Unrecognized { reason } => {
             if let Some(partial) = crate::partial::recognize_partially(mesh) {
                 let volume = partial.recognition.volume() - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
@@ -680,11 +697,22 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
     // import keeps the mesh.
     if mesh.triangles.len() <= max_rotated_triangles {
         // Up to three candidate axes, largest plane first; the first that recognises wins.
-        for frame in axis::prism_axes(mesh, tolerance(scale)) {
+        let frames = axis::prism_axes(mesh, tolerance(scale));
+        // A prism wins over a combination in the same frame, as on the world axes.
+        for frame in &frames {
             let rotated = frame.rotate_mesh(mesh);
             if let Ok(prism) = crate::plate::recognize_plate(&rotated, false) {
                 let offset = frame.unrotate(prism.offset()).map(crate::mesh::snap_mm);
-                return Recognition::Slanted { prism: Box::new(prism), frame, offset };
+                return Recognition::Slanted { prism: Box::new(prism), frame: frame.clone(), offset };
+            }
+        }
+        // A combined part slanted in the file (roadmap 9.2): the principal frames, the combined
+        // pipeline.
+        for frame in &frames {
+            let rotated = frame.rotate_mesh(mesh);
+            if let Ok((spec, off)) = crate::combined::recognize_combined(&rotated) {
+                let offset = frame.unrotate(off).map(crate::mesh::snap_mm);
+                return Recognition::SlantedCombined { spec: Box::new(spec), frame: frame.clone(), offset };
             }
         }
     }

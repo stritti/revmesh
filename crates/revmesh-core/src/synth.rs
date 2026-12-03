@@ -463,6 +463,67 @@ pub fn prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Mesh {
     Mesh::new(triangles)
 }
 
+/// A quad as two triangles facing `outward` (the desired unit normal's direction).
+fn quad(out: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, outward: Vec3) {
+    let n = crate::mesh::cross(crate::mesh::sub(b, a), crate::mesh::sub(c, a));
+    let (t1, t2) = if crate::mesh::dot(n, outward) >= 0.0 { ([a, b, c], [a, c, d]) } else { ([a, c, b], [a, d, c]) };
+    out.push(t1);
+    out.push(t2);
+}
+
+/// A vertical wall over the plan edge `p`→`q` from `z0` to `z1`, facing outward from the plan.
+fn plan_wall(out: &mut Vec<Triangle>, p: P2, q: P2, z0: f64, z1: f64, offset: Vec3) {
+    let at = |x: f64, y: f64, z: f64| [x + offset[0], y + offset[1], z + offset[2]];
+    let outward = [q[1] - p[1], -(q[0] - p[0]), 0.0];
+    quad(out, at(p[0], p[1], z0), at(q[0], q[1], z0), at(q[0], q[1], z1), at(p[0], p[1], z1), outward);
+}
+
+/// A flat face of the plan polygon `poly` at `z`, facing up (`up`) or down.
+fn plan_face(out: &mut Vec<Triangle>, poly: &[P2], z: f64, up: bool, offset: Vec3) {
+    let at = |p: P2| [p[0] + offset[0], p[1] + offset[1], z + offset[2]];
+    for [a, b, c] in triangulate(poly, &[]) {
+        let t = [at(a), at(b), at(c)];
+        let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+        out.push(if (n[2] > 0.0) == up { t } else { [t[0], t[2], t[1]] });
+    }
+}
+
+/// A vertical wall whose plan is the polygon `profile` in (y, z) at `x`, facing `dir` (±X),
+/// fanned from the first corner (for convex profiles).
+fn x_wall(out: &mut Vec<Triangle>, x: f64, profile: &[P2], dir: f64, offset: Vec3) {
+    let at = |p: P2| [x + offset[0], p[0] + offset[1], p[1] + offset[2]];
+    for i in 1..profile.len() - 1 {
+        let (a, b, c) = (profile[0], profile[i], profile[i + 1]);
+        let t = [at(a), at(b), at(c)];
+        let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+        out.push(if (n[0] > 0.0) == (dir > 0.0) { t } else { [t[0], t[2], t[1]] });
+    }
+}
+
+/// A combined test part: an L plan (60×40, the arm x ∈ [20, 60], y ∈ [0, 15] low), high half
+/// (x ≤ 30) at z = 30, low half at z = 10 — neither axis gives a prism, so the combined
+/// recogniser takes it (roadmap 3.12). Moved by `offset`.
+#[must_use]
+pub fn stepped_l(offset: Vec3) -> Mesh {
+    const L_PLAN: [[f64; 2]; 6] = [[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    const HIGH: [[f64; 2]; 6] = [[0.0, 0.0], [30.0, 0.0], [30.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    const LOW: [[f64; 2]; 4] = [[30.0, 0.0], [60.0, 0.0], [60.0, 15.0], [30.0, 15.0]];
+    let mut t: Vec<Triangle> = Vec::new();
+    plan_face(&mut t, &L_PLAN, 0.0, false, offset);
+    plan_face(&mut t, &LOW, 10.0, true, offset);
+    plan_face(&mut t, &HIGH, 30.0, true, offset);
+    x_wall(&mut t, 0.0, &[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]], -1.0, offset);
+    x_wall(&mut t, 20.0, &[[15.0, 0.0], [40.0, 0.0], [40.0, 30.0], [15.0, 30.0]], 1.0, offset);
+    x_wall(&mut t, 30.0, &[[0.0, 10.0], [15.0, 10.0], [15.0, 30.0], [0.0, 30.0]], 1.0, offset);
+    plan_wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0, offset);
+    plan_wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, 10.0, offset);
+    plan_wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, 10.0, offset);
+    plan_wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, 30.0, offset);
+    Mesh::new(t)
+}
+
 /// A stack of bands — each its counter-clockwise `outline` extruded from `from` to `to` — with
 /// the round `holes` (centre and diameter) right through every band, moved by `offset`. Meshed
 /// as a CAD exporter would: a bottom face and a cap at each band boundary (each shelf the lower

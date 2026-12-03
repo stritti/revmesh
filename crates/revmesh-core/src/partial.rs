@@ -73,7 +73,7 @@ pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
         }
         let Some((plugged, plugs)) = found.plug(mesh, &chosen, with_cap) else { continue };
         match recognize(&plugged) {
-            Recognition::Unrecognized { .. } | Recognition::Slanted { .. } => {}
+            Recognition::Unrecognized { .. } | Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } => {}
             recognition => return Some(Partial { recognition, plugs, plugged }),
         }
     }

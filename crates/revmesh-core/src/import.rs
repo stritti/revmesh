@@ -217,6 +217,20 @@ fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> Impo
         // so the mesh is kept, unless the import's `align` option asks for the part aligned to
         // the axes (roadmap 8.5): the frame's rotation is dropped, the prism is written as a
         // plain Z plate or profile and only translated to where its corner was in the file.
+        Recognition::SlantedCombined { spec, offset, .. } => {
+            if options.align {
+                let aligned = Recognition::Combined { spec: *spec.clone(), offset: *offset };
+                let (design, summary, volume) = recognised_design(&aligned, locale);
+                let mut result = recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale);
+                let summary = result.report.summary.clone();
+                result.report.push(LossItem::new(LossKind::Aligned, body, locale, &[("summary", &summary)]));
+                return result;
+            }
+            let summary = spec.describe_in(locale);
+            let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
+            result.report.push(LossItem::new(LossKind::Slanted, body, locale, &[("summary", &summary)]));
+            return result;
+        }
         Recognition::Slanted { prism, offset, .. } => {
             if options.align {
                 let aligned = match &**prism {
@@ -264,7 +278,9 @@ fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f6
         Recognition::Profile { profile, offset, axis } => (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), volume),
         Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
         Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
-        Recognition::Slanted { .. } | Recognition::Unrecognized { .. } => unreachable!("the caller handles slanted and unrecognised parts"),
+        Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } | Recognition::Unrecognized { .. } => {
+            unreachable!("the caller handles slanted and unrecognised parts")
+        }
     }
 }
 
@@ -1429,5 +1445,30 @@ mod slanted_tests {
         assert!(!result.report.items.iter().any(|i| i.code == "revmesh.slanted"), "no slanted item when aligned");
         // The aligned design rebuilds to the same volume as the mesh (same geometry, re-oriented).
         assert!(result.report.summary.contains("plate"), "{}", result.report.summary);
+    }
+
+    /// Roadmap 9.2: a combined part slanted in the file is found in the principal frame
+    /// (`Recognition::SlantedCombined`) and, with the `align` option, written as a parametric
+    /// intersection of extrusions translated to where its corner was; without the option the
+    /// mesh is kept (`revmesh.slanted`).
+    #[test]
+    fn a_slanted_combined_part_imports_aligned_with_the_align_option() {
+        let rot = rotation([1.0, 2.0, 3.0], 0.7);
+        let slanted = Mesh::new(synth::stepped_l([0.0; 3]).triangles.iter().map(|t| t.map(&rot)).collect());
+        let bytes = stl::write_binary(&slanted);
+        // Default: kept as a mesh, reported as slanted.
+        let result = import(&bytes, "slanted-l.stl", &ImportOptions::default()).expect("imports");
+        assert_eq!(result.design.features.len(), 1, "a mesh body");
+        assert!(result.report.items.iter().any(|i| i.code == "revmesh.slanted"));
+        // With align: a parametric combined design.
+        let options = ImportOptions { align: true, ..ImportOptions::default() };
+        let result = import(&bytes, "slanted-l.stl", &options).expect("imports");
+        let names: Vec<&str> = result.design.features.iter().map(|f| f.name.as_str()).collect();
+        assert!(names.iter().filter(|n| n.starts_with("Extrude")).count() >= 2, "an intersection of extrusions: {names:?}");
+        assert!(
+            result.report.items.iter().any(|i| i.code == "revmesh.aligned"),
+            "{:?}",
+            result.report.items.iter().map(|i| i.code).collect::<Vec<_>>()
+        );
     }
 }
