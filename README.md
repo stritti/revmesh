@@ -70,6 +70,19 @@ package or need a different revmesh — keep both up to date. The
 [SolidCraft version workflow](.github/workflows/solidcraft-version.yml) fails PRs that target an
 older SolidCraft than the latest release, so current revmesh always targets the newest one.
 
+## Quality checks
+
+The community plugin index ([solidcraft-plugins](https://tharje.github.io/solidcraft-plugins/))
+awards its "✓ Quality checked" badge from a checklist that revmesh runs on every pull request and
+release in [CI](.github/workflows/ci.yml): formatting and clippy (native and `wasm32`), unit and
+golden tests, the ≥ 80 % line-coverage gate, the recognition rate measured on the
+Printables/Prusa corpora (posted as a PR comment), the MSRV check, `cargo-deny` and
+`cargo-audit`, the wasm component size check, the end-to-end plugin tests in SolidCraft
+(`cargo xtask plugin-test` and `cargo xtask check` against `solidcraft-cli` `SOLIDCRAFT_VERSION`)
+and the headless CLI example — all rolled up into the required `ci-ok` check. Every release ships
+one zip per package (English and German) under MIT with issues open, and the bug report template
+asks for the mesh file and the import report.
+
 ## Use
 
 1. On the **Insert** ribbon tab, the plugin has its own **revmesh** group with the **stl** button
