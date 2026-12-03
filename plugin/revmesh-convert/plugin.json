@@ -1,7 +1,7 @@
 {
   "id": "revmesh-convert",
   "name": "revmesh-convert",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Converts a mesh body in the open design into an editable parametric history: pick a body, and it is recognised and replaced in place. Install with the revmesh importer. https://github.com/stritti/revmesh",
   "updates": {
     "github": "stritti/revmesh"
