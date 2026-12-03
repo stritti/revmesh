@@ -69,9 +69,9 @@ solidcraft-cli eval out.json                                                 # o
 solidcraft-cli eval script.json --in out.json   # after parameters.change: proves parameters rebuild
 ```
 
-`docs/development.md` covers this and the mesh2cad comparison
-(`scripts/compare-mesh2cad.sh plugin/revmesh/tests/*.stl` — include the table in a PR that adds
-or changes a recogniser).
+`docs/development.md` covers this and the comparison with the reference tools
+(`scripts/compare-mesh2cad.sh plugin/revmesh/tests/*.stl` for mesh2cad — include the table in a
+PR that adds or changes a recogniser).
 
 ## 3. End-to-end in the real host — `cargo xtask plugin-test`
 
@@ -125,7 +125,7 @@ and `cargo doc -p revmesh-core --no-deps` with `-D warnings` on rustdoc.
 
 ## References in this repo
 
-- `docs/architecture.md` ("Testing levels"), `docs/development.md` (examples, fixtures, mesh2cad comparison)
+- `docs/architecture.md` ("Testing levels"), `docs/development.md` (examples, fixtures, comparison with the reference tools)
 - `crates/revmesh-core/src/synth.rs`, `crates/revmesh-core/examples/` (`params.rs`, `plate_stl.rs`, `plate_design.rs`)
 - `plugin/revmesh/tests/` (cases + fixtures), `xtask/src/main.rs` (`plugin-test`)
 - `.github/workflows/ci.yml`, `CONTRIBUTING.md`

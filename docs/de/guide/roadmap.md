@@ -140,8 +140,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Releases.
 2. **Platten** (erledigt in v0.1.0-beta.1): beliebige Kontur aus geraden Seiten mit runden Durchgangsbohrungen und
    verrundeten vertikalen Ecken.
-3. **Parität mit mesh2cad**, ein Erkenner pro Pull Request, jeder mit mesh2cads Ausgabe verglichen
-   (`scripts/compare-mesh2cad.sh`, siehe [Entwicklung](/de/development)):
+3. **Erkenner, gegen die Referenz-Werkzeuge geprüft**, ein Erkenner pro Pull Request, jeder mit
+   mesh2cads Ausgabe als einer der Referenzen verglichen (`scripts/compare-mesh2cad.sh`, siehe [Entwicklung](/de/development)):
    1. (erledigt in v0.1.0-beta.2) Parameternamen, wie mesh2cad sie schreibt (`base_t`, `fillet_r`, `extrude_len`, …),
       und das Teil bleibt an seiner Stelle in der Datei
    2. (erledigt in v0.1.0-beta.2) Bohrungsreihen, -gitter und -lochkreise als SolidCraft-Muster
@@ -172,7 +172,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 4. **Prüfung** (erledigt in v0.1.0-beta.4 als `cargo xtask check`, und zur Importzeit in v0.2.0 über die
    In-Sandbox-Selbstprüfung von Punkt 7.1): das neu aufgebaute Teil mit dem Netz durch SolidCrafts `evaluate` vergleichen (Volumen
    und Abweichung), wie mesh2cad es mit CadQuery tut.
-5. **Nacharbeitbare Skizzen** — jenseits der Parität: jede Skizze vollständig bemaßt und bestimmt, sodass
+5. **Nacharbeitbare Skizzen** — jenseits der Referenzen: jede Skizze vollständig bemaßt und bestimmt, sodass
    sie in SolidCraft nachgearbeitet werden kann. Die Konzepte dahinter und ihre Quellen (Produkte und
    Paper) sind unter [Vergleichbare Werkzeuge → Konzepte aus der Liste, auf revmesh angewendet](/de/guide/comparison#concepts-from-the-list-applied-to-revmesh)
    kartiert:

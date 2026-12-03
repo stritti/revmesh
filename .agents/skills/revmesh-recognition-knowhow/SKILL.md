@@ -7,8 +7,8 @@ description: >-
   concrete algorithms (fixed-seed RANSAC primitives, line/circle fits on loops, dihedral-angle
   segmentation, extrusion cylinders, parametric edges, sketch+constraint representation, topology
   and volume validity gates), what revmesh already implements for each, and the hard rules every
-  recogniser follows (exact-or-nothing, volume within 1%, deterministic, mesh fallback, mesh2cad
-  comparison). Use when adding or changing a recogniser in crates/revmesh-core (plate/, recognize/)
+  recogniser follows (exact-or-nothing, volume within 1%, deterministic, mesh fallback, comparison
+  with the reference tools). Use when adding or changing a recogniser in crates/revmesh-core (plate/, recognize/)
   or a sketch writer in src/design/sketch.rs, or when picking the next roadmap item. Covers
   neutral geometry IR, robust fitting, design intent, fidelity and bounded candidate planning.
 license: MIT
@@ -147,8 +147,8 @@ and per-face deviation in the import report — roadmap 5.4.
   (`plugin/revmesh/tests/*.stl`); regenerate with the documented commands.
 - Coverage gate ≥ 80% lines across the workspace (CI); new code ships with tests — see the
   `solidcraft-plugin-testing` skill.
-- A recogniser PR includes the mesh2cad comparison table: `scripts/compare-mesh2cad.sh`
-  (`docs/development.md`).
+- A recogniser PR includes the comparison table against a reference tool — mesh2cad via
+  `scripts/compare-mesh2cad.sh` (`docs/development.md`).
 
 ## 3. Where to go next
 
