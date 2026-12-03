@@ -139,7 +139,8 @@ pub const SNAP_MOVE_TOL: f64 = 0.005;
 pub fn snap_round(value: f64) -> f64 {
     for &step in &SNAP_STEPS {
         let snapped = (value / step).round() * step;
-        if (snapped - value).abs() <= SNAP_MOVE_TOL.min(0.2 * step) {
+        // Never snap a non-zero value to zero: a 0.004 mm feature is thin but valid.
+        if (snapped - value).abs() <= SNAP_MOVE_TOL.min(0.2 * step) && (snapped != 0.0 || value == 0.0) {
             return (snapped * 1e9).round() / 1e9 + 0.0;
         }
     }
@@ -185,6 +186,11 @@ pub(crate) mod tests {
         assert_eq!(snap_round(5.4975), 5.5);
         // A value more than the move allowance from any step keeps its micrometre snap.
         assert_eq!(snap_round(10.13), 10.13);
+        // A small positive size never snaps to zero: 0.002 skips the zero candidate of the
+        // 0.005 step and keeps its micrometre snap, 0.004 rounds up to 0.005.
+        assert_eq!(snap_round(0.002), 0.002);
+        assert_eq!(snap_round(0.004), 0.005);
+        assert_eq!(snap_round(-0.002), -0.002);
         assert_eq!(snap_round(0.0), 0.0);
         assert_eq!(snap_round(-0.0), 0.0);
         assert_eq!(snap_round(-2.4999), -2.5);
