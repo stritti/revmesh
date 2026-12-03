@@ -1041,7 +1041,7 @@ pub(super) fn pair_polygons(
 /// The holes' diameters rounded to round steps — but a pair whose rounded openings would merge
 /// keeps its micrometre-snapped diameters: two Ø1.996 mm holes 1.999 mm apart have a valid
 /// 0.003 mm wall, which rounding both to Ø2 would remove.
-fn snap_hole_diameters(holes: &mut [HoleSpec]) {
+fn snap_hole_diameters(holes: &mut [HoleSpec], height: f64, tol: f64) {
     let exact: Vec<f64> = holes.iter().map(|h| h.d).collect();
     let rounded: Vec<f64> = exact.iter().map(|&d| snap_round(d)).collect();
     let mut out = rounded.clone();
@@ -1065,7 +1065,12 @@ fn snap_hole_diameters(holes: &mut [HoleSpec]) {
                     if rd > h.d {
                         *d = rd;
                     }
-                    *depth = snap_round(*depth);
+                    // The rounded depth must leave bore under the counterbore's shoulder: a
+                    // 4.996 mm deep counterbore in a 5 mm plate must not become 5 mm.
+                    let rdepth = snap_round(*depth);
+                    if rdepth < height - tol {
+                        *depth = rdepth;
+                    }
                 }
                 HoleHead::Countersink { d, .. } => {
                     let rd = snap_round(*d);
@@ -2253,7 +2258,7 @@ pub(super) fn recognition(
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, mut outline_pockets, .. } = cutouts;
-    snap_hole_diameters(&mut holes);
+    snap_hole_diameters(&mut holes, size[2], tol);
     snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
     // whole plate: from the bottom face it is blind, as deep as the level lies above it. A blind
