@@ -219,12 +219,12 @@ pub struct CombinedSpec {
     /// if any (roadmap 8.4).
     pub bottom_edge: Option<TopEdge>,
     /// Rounds or 45° chamfers on mid-height step edges (horizontal edges of the sharp part at
-    /// 0 < z < size[2]), if any (roadmap 8.4).
+    /// 0 < z < size\[2]), if any (roadmap 8.4).
     pub step_edges: Vec<StepEdge>,
 }
 
 /// A round or 45° chamfer on a mid-height step edge of a combined part (roadmap 8.4): a horizontal
-/// edge of the sharp part at level `z` (0 < z < size[2]) running along `axis` (X or Y) at the plan
+/// edge of the sharp part at level `z` (0 < z < size\[2]) running along `axis` (X or Y) at the plan
 /// coordinate `at` (y for an X edge, x for a Y edge), from `from` to `to` along the axis.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StepEdge {
