@@ -76,11 +76,17 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    rechteckigen Platte sowie Verrundungen oder 45°-Fasen an einigen
    Ober- und Unterkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben und unten,
    mit Kugelachtel an Ecken, die mit gleichem Radius verrundet sind) sind erledigt
-   (**unveröffentlicht**) — 8.4 ist für die Ober- und Unterkanten von Platten/Boxen und die
-   Ober- und Unterkanten kombinierter Teile erledigt; Verrundungen oder Fasen an den Kanten
-   von Stufen in mittlerer Höhe kombinierter Teile bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
+   (**unveröffentlicht**); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
+   eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
+   der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
+   dieser Kante geschrieben (**unveröffentlicht**) — 8.4 ist damit für die Ober- und
+   Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
+   Stufenkanten in mittlerer Höhe kombinierter Teile erledigt. Offen bleibt in 8.4 die
+   Eckenverschmelzung, wo eine so behandelte Kante auf eine vertikale Kante trifft, sowie
+   Behandlungen an in der Draufsicht schrägen Kanten — nach den Zahlen aus 8.3 die häufigste Lücke
    typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
-   oder gefasten Kanten kombinierter Teile), weit vor Splines.
+   oder gefasten Kanten kombinierter Teile); die brauchen das breitere analytische Vokabular
+   von 9.3, weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
    (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
    (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein

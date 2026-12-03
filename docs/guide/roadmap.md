@@ -71,12 +71,15 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    edges and on some of its four bottom edges is recognised as well, and a round or 45°
    chamfer on some of a combined part's top and bottom edges (the Z outline's sides at the top
    and at the bottom, with sphere octant blends at corners rounded with the same radius) is
-   recognised too (**unreleased**) — roadmap 8.4 is done for plates' and boxes' top and bottom
-   edges and for combined parts' top and bottom edges; rounds or chamfers on combined parts'
-   mid-height step edges remain —
-   the most common gap in typical printed parts by 8.3's numbers
+   recognised too (**unreleased**); a round or 45° chamfer on a combined part's mid-height step
+   edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
+   wall) is recognised as well and written as a fillet/chamfer of that edge (**unreleased**) —
+   roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
+   bottom edges, and for combined parts' straight mid-height step edges. What remains of 8.4 is
+   the corner blends where such a treated edge meets a vertical edge, and treatments on edges
+   slanted in plan — the most common gap in typical printed parts by 8.3's numbers
    (item 3: 38 of the 43 unrecognised corpus parts stop at rounded or chamfered edges of
-   combined parts), well ahead of splines.
+   combined parts); those need the wider analytical vocabulary of 9.3, well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the
    import's **Align slanted parts to the axes** option (`align` in the dialog) writes a slanted
    part — a prism (recognised since 6.1) or a combined part found in the principal frame

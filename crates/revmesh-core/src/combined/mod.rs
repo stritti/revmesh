@@ -23,6 +23,7 @@ mod cuts;
 pub(crate) mod edges;
 mod holes;
 pub(crate) mod silhouette;
+mod steps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod volume;
@@ -71,13 +72,26 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
     let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
     let walls = curves::find_curved_walls(&mut facets, size, tol);
-    // A round or 45° chamfer on some top or bottom edges (roadmap 8.4) is a band of facets facing
-    // out of that face off the walls' border there. Try the part with the bands set aside first
-    // (the border loop fed into every silhouette, so the sharp core keeps its full outlines);
-    // when a band turns out to be no such treatment, the plain core path below refuses the part
-    // as before.
-    let top_band = edges::find_band(&facets, size, tol, true);
-    let bottom_band = edges::find_band(&facets, size, tol, false);
+    // A round or 45° chamfer on some edges (roadmap 8.4) is a band of facets facing out of a face
+    // but not flat: at the top or bottom face (the Z outline's edges there, `edges`), or at a
+    // mid-height step edge (`steps`). The candidate facets are clustered by their z range; each
+    // cluster at a face is a top/bottom band, one strictly between the faces a step band. Try the
+    // part with the bands set aside first (the bands' extents fed into every silhouette, so the
+    // sharp core keeps its full outlines and corners); when a band turns out to be no such
+    // treatment, the plain core path below refuses the part as before.
+    let clusters = steps::cluster_bands(&facets, size, tol);
+    let mut top_band: Option<edges::Band> = None;
+    let mut bottom_band: Option<edges::Band> = None;
+    let mut step_bands: Vec<steps::StepBand> = Vec::new();
+    for cl in clusters {
+        if cl.z_hi >= size[2] - tol && size[2] - cl.z_lo > tol {
+            top_band = Some(edges::band_from(&facets, cl.indices));
+        } else if cl.z_lo <= tol && cl.z_hi > tol {
+            bottom_band = Some(edges::band_from(&facets, cl.indices));
+        } else if cl.z_lo > tol && cl.z_hi < size[2] - tol {
+            step_bands.push(steps::StepBand::from_cluster(&facets, cl, tol));
+        }
+    }
     let mut attempts: Vec<(Option<&edges::Band>, Option<&edges::Band>)> = Vec::new();
     match (&top_band, &bottom_band) {
         (Some(t), Some(b)) => {
@@ -89,6 +103,9 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         (None, Some(b)) => attempts.push((None, Some(b))),
         (None, None) => {}
     }
+    if attempts.is_empty() && !step_bands.is_empty() {
+        attempts.push((None, None));
+    }
     for (tb, bb) in attempts {
         let mut drop = vec![false; facets.len()];
         for b in [tb, bb].into_iter().flatten() {
@@ -96,12 +113,25 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
                 drop[i] = true;
             }
         }
+        for b in &step_bands {
+            for &i in &b.indices {
+                drop[i] = true;
+            }
+        }
         let rest: Vec<([Vec3; 3], Vec3)> = facets.iter().zip(&drop).filter(|(_, d)| !**d).map(|(f, _)| *f).collect();
-        if let Ok(out) = recognize_core(mesh, &facets, &rest, tb, bb, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol) {
+        // The silhouettes see the top/bottom bands (their curtains fill them out to the face, as
+        // before) but not the step bands: the sharp core keeps the step corner, and each step
+        // band's bounding box is fed in below to restore it.
+        let sil: Vec<([Vec3; 3], Vec3)> =
+            facets.iter().enumerate().filter(|(i, _)| !step_bands.iter().any(|b| b.indices.contains(i))).map(|(_, f)| *f).collect();
+        let sil_ref = if step_bands.is_empty() { &facets } else { &sil };
+        if let Ok(out) =
+            recognize_core(mesh, sil_ref, &rest, tb, bb, &step_bands, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
+        {
             return Ok(out);
         }
     }
-    recognize_core(mesh, &facets, &facets, None, None, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
+    recognize_core(mesh, &facets, &facets, None, None, &[], &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
 }
 
 /// The combined recognition on `facets` (their corners relative to the box's lowest corner), with
@@ -118,6 +148,7 @@ fn recognize_core(
     facets: &[([Vec3; 3], Vec3)],
     top_band: Option<&edges::Band>,
     bottom_band: Option<&edges::Band>,
+    step_bands: &[steps::StepBand],
     bores: &[holes::Bore],
     chamfers: &[[f64; 2]],
     cones: &[(Axis, ([Vec3; 3], Vec3))],
@@ -179,6 +210,26 @@ fn recognize_core(
                 }
             }
         }
+        // A mid-height step band (roadmap 8.4) is not in `all_facets` (the sharp core keeps the
+        // step), so feed its bounding box in every silhouette's profile: the box's extremal corner
+        // is the sharp step corner, and the outline stays the full one.
+        for b in step_bands {
+            let mut lo = [f64::INFINITY; 2];
+            let mut hi = [f64::NEG_INFINITY; 2];
+            for (t, _) in &b.facets {
+                for p in t {
+                    let r = axis.rotate(*p);
+                    lo[0] = lo[0].min(r[0]);
+                    lo[1] = lo[1].min(r[1]);
+                    hi[0] = hi[0].max(r[0]);
+                    hi[1] = hi[1].max(r[1]);
+                }
+            }
+            if lo[0] < hi[0] && lo[1] < hi[1] {
+                front.push([lo, [hi[0], lo[1]], hi]);
+                front.push([lo, hi, [lo[0], hi[1]]]);
+            }
+        }
         // One boundary (counter-clockwise) and the openings through it (clockwise).
         let rings = silhouette::loops(&front, tol)?;
         let (mut outer, mut openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
@@ -205,8 +256,15 @@ fn recognize_core(
         extrusions.push(Extrusion { axis, outline, cutouts, arcs: Vec::new() });
     }
     // What lies inside the outlines' intersection must be cuts into it.
-    let base =
-        CombinedSpec { size, extrusions: extrusions.clone(), cuts: Vec::new(), holes: Vec::new(), top_edge: None, bottom_edge: None };
+    let base = CombinedSpec {
+        size,
+        extrusions: extrusions.clone(),
+        cuts: Vec::new(),
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
     let inside: Vec<([Vec3; 3], Vec3)> = facets.iter().filter(|(t, n)| !on_boundary(&base, t, *n, tol)).copied().collect();
     let cuts = cuts::find_cuts(&inside, size, tol)?;
     if extrusions.len() < 2 && cuts.is_empty() {
@@ -221,7 +279,7 @@ fn recognize_core(
             arcs: Vec::new(),
         });
     }
-    let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None, bottom_edge: None };
+    let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
     if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol)) {
         return Err(INSIDE);
     }
@@ -229,7 +287,7 @@ fn recognize_core(
     let measured = mesh.volume();
     // The chamfers on the bores' mouths and the tapers under their floors are no outline's: taken
     // out as true cones. A band's volume is taken out once it is verified, below.
-    let has_band = top_band.is_some() || bottom_band.is_some();
+    let has_band = top_band.is_some() || bottom_band.is_some() || !step_bands.is_empty();
     let (found, skip_skin) = (spec.volume() - cones_volume(bores, chamfers, tapers), has_band);
     // Within a skin of the tolerance over the surface, and, for a thin part whose skin is much of
     // it, within the 1% every recognised part's volume keeps. With a band the core's volume is
@@ -250,6 +308,10 @@ fn recognize_core(
     }
     if let Some(b) = bottom_band {
         spec.bottom_edge = edges::verify_band(&spec, b, tol, false)?;
+    }
+    // The mid-height step bands (roadmap 8.4) are verified against the sharp part's step edges now.
+    if !step_bands.is_empty() {
+        spec.step_edges = steps::verify_step_bands(&spec, step_bands, tol)?;
     }
     // CombinedSpec::volume already takes the edge treatments out, so compare directly.
     let rounded = spec.volume();
