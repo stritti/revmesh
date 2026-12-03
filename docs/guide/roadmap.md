@@ -79,8 +79,10 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    combined parts), well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the
    import's **Align slanted parts to the axes** option (`align` in the dialog) writes a slanted
-   prism (recognised since 6.1) as a plain Z plate or profile translated to where its corner
-   was, reported as `revmesh.aligned`; without the option the mesh is kept as before.
+   part — a prism (recognised since 6.1) or a combined part found in the principal frame
+   (9.2, `Recognition::SlantedCombined`) — as a plain Z plate/profile or intersection of
+   extrusions translated to where its corner was, reported as `revmesh.aligned`; without the
+   option the mesh is kept as before.
 6. **A whole closed curve that is no circle or ellipse in one run** (a coarse squircle read as
    one loop), and **curved sides too rough for one spline within the tolerance**, in outlines
    and cut-outs: still mesh-only — see

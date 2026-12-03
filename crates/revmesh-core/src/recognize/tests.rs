@@ -962,6 +962,18 @@ fn x_extruded_plate_becomes_a_yz_profile() {
     assert_eq!(hole["position"], serde_json::json!([71.0, 13.0, 12.0]));
 }
 
+/// A stack fixture rotated slightly about Z is still recognised on the world axes as a stack,
+/// not as a slanted combination: the slanted-frame attempts run only after the world-axis
+/// combined and stack attempts have failed (review finding on #183).
+#[test]
+fn a_slightly_rotated_stack_fixture_stays_a_world_axis_stack() {
+    let steps = crate::stl::parse(include_bytes!("../../../../plugin/revmesh/tests/combined-steps.stl")).expect("parses");
+    let rot = rotation([0.0, 0.0, 1.0], 0.2);
+    let rotated = Mesh::new(steps.triangles.iter().map(|t| t.map(&rot)).collect());
+    let found = recognize(&rotated);
+    assert!(matches!(found, Recognition::Stack { .. }), "a rotated stack fixture must stay a world-axis stack: {found:?}");
+}
+
 /// A plate with a bottom-edge (or top-edge) round or chamfer lying along X must never become a
 /// profile that silently drops the treatment — the treated face is the extrusion's far end only
 /// along Z, so the X/Y attempt refuses the conversion (exact-or-nothing, roadmap 8.4; review

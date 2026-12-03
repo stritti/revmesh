@@ -83,9 +83,11 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    oder gefasten Kanten kombinierter Teile), weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
    (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
-   (`align` im Dialog) schreibt ein schräges Prisma (seit 6.1 erkannt) als einfache Z-Platte
-   oder -Kontur, verschoben an die Stelle, an der seine Ecke in der Datei war, berichtet als
-   `revmesh.aligned`; ohne die Option bleibt das Netz wie bisher.
+   (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein
+   kombiniertes Teil aus dem Hauptachsen-Frame (9.2, `Recognition::SlantedCombined`) — als
+   einfache Z-Platte/-Kontur oder Schnitt von Extrusionen, verschoben an die Stelle, an der
+   seine Ecke in der Datei war, berichtet als `revmesh.aligned`; ohne die Option bleibt das
+   Netz wie bisher.
 6. **Eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist** (ein grob
    facettierter Squircle, als ein Ring gelesen), und **gekrümmte Seiten, die keine Spline
    innerhalb der Toleranz hält**, in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
