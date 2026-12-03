@@ -44,6 +44,8 @@
   "report.simplified.message": "The mesh has {before} triangles, above the recognition limit of {max}; merging facets that lie in one plane brought it down to {after}. Only vertices with a fully flat neighbourhood were merged, so no detail was lost — the surface stays within the recognition tolerance.",
   "report.partial.title": "Partly recognised — {count} features cut from the mesh",
   "report.partial.message": "The part was recognised with the features the recognisers do not know yet left out ({reason}). Each of the {count} is cut from the mesh's own facets ({features}): exact where it is, but not parametric — it stays where it is in the file when you change the part's parameters.",
+  "report.noisy.title": "Noisy scan profile",
+  "report.noisy.message": "{share} of the mesh's edges are neither flat nor right-angle creases — a noisy scan or organic shape; recognition ran unchanged (roadmap 9.1 profile)",
   "report.update.title": "A newer version of revmesh is available",
   "report.update.message": "This import ran with revmesh {current}, but {latest} is out. Install it from https://github.com/stritti/revmesh/releases",
   "convert.body.required": "Pick the mesh body to convert",

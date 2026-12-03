@@ -437,7 +437,11 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Strategie-Review vom 2026-12-02 (Begründung, Evidenz und Referenzen:
    [research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md);
    Konzepte gemappt in [Vergleichbare Werkzeuge → Konzepte aus der Liste, auf revmesh angewendet](/de/guide/comparison#concepts-from-the-list-applied-to-revmesh)):
-   1. rausch-adaptive Vorverarbeitung: das Verteilungsprofil der Diederwinkel benachbarter Facetten
+   1. rausch-adaptive Vorverarbeitung (erster Schritt erledigt, **unveröffentlicht**: jeder Import
+      berechnet jetzt das Diederwinkel-Profil der geteilten Kanten — flach / rechter-Winkel-Knick /
+      Streuung — und meldet einen `revmesh.noisy`-Hinweis, sobald der Streuanteil die
+      Rauschschwelle passiert, unabhängig vom Erkennungsurteil; das Profil ist rein meldend und
+      speist künftig den Dualpfad unten): das Verteilungsprofil der Diederwinkel benachbarter Facetten
       auswerten und den Pfad wählen — gehäuft auf diskreten Werten (saubere CAD-Exporte) auf den
       Roh-Normalen segmentieren und Flächen aus ein oder zwei Facetten erhalten, kontinuierlich
       gestreut (verrauschte Scans) eine Taubin-geglättete Arbeitskopie nur für Normalenschätzung

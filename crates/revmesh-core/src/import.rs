@@ -208,6 +208,18 @@ fn push_units_note(result: &mut ImportResult, file_name: &str, options: &ImportO
 /// (larger meshes are handled — simplified or kept whole — by [`import_mesh_owned`]). The mesh
 /// is borrowed and cloned only in the mesh-body fallbacks, which are unreachable above the gate.
 fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
+    let mut result = import_mesh_mm_inner(mesh, file_name, options);
+    // Roadmap 9.1: the dihedral-angle profile is reported, never acted on — a noisy scan gets a
+    // `revmesh.noisy` note, whatever the recognition verdict was.
+    let profile = crate::noise::dihedral_profile(mesh);
+    if profile.noisy {
+        let share = options.locale.decimal(&format!("{:.0}", profile.scatter_share * 100.0));
+        result.report.push(LossItem::new(LossKind::Noisy, body_name(file_name), options.locale, &[("share", &format!("{share}%"))]));
+    }
+    result
+}
+
+fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
     let body = body_name(file_name);
     let locale = options.locale;
     let found = recognize(mesh);
@@ -1469,6 +1481,62 @@ mod slanted_tests {
             result.report.items.iter().any(|i| i.code == "revmesh.aligned"),
             "{:?}",
             result.report.items.iter().map(|i| i.code).collect::<Vec<_>>()
+        );
+    }
+
+    /// Roadmap 9.1: a noisy scan (shared vertices jittered by 0.2 mm gaussian, fixed seed — the
+    /// mesh2cad benchmark's noise level) gets a `revmesh.noisy` report note whatever the verdict;
+    /// a clean export does not.
+    #[test]
+    fn a_noisy_mesh_is_reported_as_noisy() {
+        let spec = PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes: vec![HoleSpec { x: 30.0, y: 20.0, d: 6.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: vec![],
+            slots: vec![],
+            outline_fillet_rs: vec![],
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let mesh = synth::plate(&spec, 32, [0.0; 3]);
+        let bytes = stl::write_binary(&mesh);
+        let clean = import(&bytes, "clean.stl", &ImportOptions::default()).expect("imports");
+        assert!(!clean.report.items.iter().any(|i| i.code == "revmesh.noisy"));
+
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut moved: std::collections::HashMap<[u64; 3], [f64; 3]> = std::collections::HashMap::new();
+        let noisy_mesh = Mesh::new(
+            mesh.triangles
+                .iter()
+                .map(|t| {
+                    t.map(|p| {
+                        let k = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
+                        *moved.entry(k).or_insert_with(|| {
+                            let (u1, u2) = (next().max(1e-12), next());
+                            let g = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+                            [p[0] + 0.2 * g, p[1] + 0.2 * g, p[2] + 0.2 * g]
+                        })
+                    })
+                })
+                .collect(),
+        );
+        let bytes = stl::write_binary(&noisy_mesh);
+        let noisy = import(&bytes, "noisy.stl", &ImportOptions::default()).expect("imports");
+        assert!(
+            noisy.report.items.iter().any(|i| i.code == "revmesh.noisy"),
+            "{:?}",
+            noisy.report.items.iter().map(|i| i.code).collect::<Vec<_>>()
         );
     }
 }
