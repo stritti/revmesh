@@ -1,5 +1,7 @@
 # Roadmap
 
+**Illustriertes Strategiepapier (PDF):** [Deutsch](/downloads/reverse-engineering-strategy.de.pdf) · [English](/downloads/reverse-engineering-strategy.en.pdf).
+
 Erledigte Punkte tragen das Release, in dem sie erschienen sind (`vX.Y.Z`); Arbeit, die nach dem
 neuesten Release (v0.5.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren Tag,
 sobald release-please das nächste Release (v0.6.0) schneidet. Die Tags liest man aus den

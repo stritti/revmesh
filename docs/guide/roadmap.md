@@ -1,5 +1,7 @@
 # Roadmap
 
+**Illustrated strategy paper (PDF):** [English](/downloads/reverse-engineering-strategy.en.pdf) · [Deutsch](/downloads/reverse-engineering-strategy.de.pdf).
+
 Done items carry the release they shipped in (`vX.Y.Z`); work merged after the latest release
 (v0.5.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.6.0).
 Tags are read from the `chore: release` commits and `CHANGELOG.md` — never invented.
