@@ -2,16 +2,17 @@
 """The pinned roadmap 10.1 baseline (backlog RM-001): one file tying the measured corpus results
 to the exact toolchain, host and fixtures that produced them.
 
-    python3 scripts/baseline.py           # rewrite corpus/baseline.json at the current revision
-    python3 scripts/baseline.py --check   # fail if corpus/baseline.json is stale
+    python3 scripts/baseline.py           # rewrite baseline.json at the current revision
+    python3 scripts/baseline.py --check   # fail if baseline.json is stale
 
-`baseline.json` records the generating git revision (informational only — `--check` ignores it,
-since every commit moves it) and the pinned toolchain channel and its file hash, the SolidCraft
-version CI tests against plus the vendored WIT's hash, the corpus manifests' and the vendored
-fixtures' hashes, and the corpus results with a refusal-reason histogram and the counts of
-recognised / partly recognised / mesh-only parts. CI's `recognition rate` job runs `--check` after
-the `corpus/results.json` check, so the baseline moves with the pull request that changes a result.
-Stdlib only.
+The file lives at the repository root, not in `corpus/`: both `scripts/corpus.py` and the docs
+site's `corpus.data.ts` treat every `corpus/*.json` as a set manifest. `baseline.json` records the
+generating git revision (informational only — `--check` ignores it, since every commit moves it)
+and the pinned toolchain channel and its file hash, the SolidCraft version CI tests against plus
+the vendored WIT's hash, the corpus manifests' and the vendored fixtures' hashes, and the corpus
+results with a refusal-reason histogram and the counts of recognised / partly recognised /
+mesh-only parts. CI's `recognition rate` job runs `--check` after the `corpus/results.json` check,
+so the baseline moves with the pull request that changes a result. Stdlib only.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "corpus"
-BASELINE = CORPUS / "baseline.json"
+BASELINE = ROOT / "baseline.json"
 RESULTS = CORPUS / "results.json"
 
 
@@ -104,7 +105,7 @@ def build() -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="fail if corpus/baseline.json is stale")
+    parser.add_argument("--check", action="store_true", help="fail if baseline.json is stale")
     args = parser.parse_args()
 
     current = build()

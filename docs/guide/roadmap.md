@@ -12,7 +12,7 @@ The existing item 8 corpus work remains a parallel product priority; item 9 reta
 The following gates precede new broad recognisers. No item below is marked shipped.
 
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
-   transaction gates before expanding recognition. The baseline is pinned in `corpus/baseline.json`
+   transaction gates before expanding recognition. The baseline is pinned in `baseline.json`
    (`scripts/baseline.py`, checked in CI, **unreleased**); the fidelity and transaction gates
    (RM-003, RM-022) remain open.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
