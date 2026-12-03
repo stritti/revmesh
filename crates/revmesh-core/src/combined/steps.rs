@@ -400,6 +400,7 @@ fn verify_band_at(
     let unsupported = || Reason::new("reason.combined.step_edge_unsupported");
     // Per candidate edge: the carried range along the axis, the kind, and the band's side in plan.
     let mut carried: Vec<Option<Carried>> = vec![None; candidates.len()];
+    let mut leftover: Vec<(&[Vec3; 3], &Vec3)> = Vec::new();
     for (t, nrm) in &band.facets {
         let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
         let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
@@ -484,7 +485,52 @@ fn verify_band_at(
             }
         }
         if !facet_ok {
-            return Err(TILTED);
+            leftover.push((t, nrm));
+        }
+    }
+    // The facets no strip or cap claimed are corner blends: where a carried step edge ends at a
+    // plan corner (another treated edge or a wall meets it), the round continues around the corner
+    // as a sphere octant of the same radius (roadmap 9.3), centred r away from both edge lines and
+    // the level.
+    for (t, _) in &leftover {
+        let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
+        let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
+        let mut blend_ok = false;
+        'cand: for (ci, c) in candidates.iter().enumerate() {
+            let Some(c0) = &carried[ci] else { continue };
+            if !c0.round && !c0.chamfer {
+                continue;
+            }
+            let along = |p: Vec3| if c.axis == Axis::X { p[0] } else { p[1] };
+            let plan_at = |p: Vec3| if c.axis == Axis::X { p[1] } else { p[0] };
+            let q_along = along([q[0], q[1], h]);
+            let q_across = plan_at([q[0], q[1], h]);
+            for &e in &[c.from, c.to] {
+                for sa in [-1.0, 1.0] {
+                    for sp in [-1.0, 1.0] {
+                        // The sphere centre: r past the end along the edge, r across past the
+                        // wall's line, r past the level into the band.
+                        let centre = if c.axis == Axis::X {
+                            [e + sa * r, c.at + sp * r, h + sz * r]
+                        } else {
+                            [c.at + sp * r, e + sa * r, h + sz * r]
+                        };
+                        let on_sphere = t.iter().all(|p| {
+                            (((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2) + (p[2] - centre[2]).powi(2)).sqrt() - r).abs() <= tol
+                        });
+                        // ... and the facet lies in the corner's quadrant (past the end and past
+                        // the wall's line).
+                        let in_quadrant = sa * (q_along - e) >= -tol && sp * (q_across - c.at) >= -tol;
+                        if on_sphere && in_quadrant {
+                            blend_ok = true;
+                            break 'cand;
+                        }
+                    }
+                }
+            }
+        }
+        if !blend_ok {
+            return Err(TILTED); // no corner blend either: the part is refused as before
         }
     }
     let mut out = Vec::new();

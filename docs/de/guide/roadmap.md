@@ -89,14 +89,15 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    (**unveröffentlicht**); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
    eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
    der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
-   dieser Kante geschrieben (**unveröffentlicht**) — 8.4 ist damit für die Ober- und
+   dieser Kante geschrieben (**unveröffentlicht**); wo eine so behandelte Stufenkante an einer
+   vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
+   (**unveröffentlicht**, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
    Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
-   Stufenkanten in mittlerer Höhe kombinierter Teile erledigt. Offen bleibt in 8.4 die
-   Eckenverschmelzung, wo eine so behandelte Kante auf eine vertikale Kante trifft, sowie
-   Behandlungen an in der Draufsicht schrägen Kanten — nach den Zahlen aus 8.3 die häufigste Lücke
-   typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
-   oder gefasten Kanten kombinierter Teile); die brauchen das breitere analytische Vokabular
-   von 9.3, weit vor Splines.
+   Stufenkanten in mittlerer Höhe kombinierter Teile samt ihren Eckenverschmelzungen erledigt.
+   Offen bleibt in 8.4 die Behandlungen an in der Draufsicht schrägen Kanten — nach den Zahlen
+   aus 8.3 die häufigste Lücke typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten
+   Korpus-Teile stoppen an verrundeten oder gefasten Kanten kombinierter Teile); die brauchen
+   das breitere analytische Vokabular von 9.3, weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
    (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
    (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein
@@ -470,7 +471,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    2. automatische 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung (Unmesh, Detessellates
       `MeshPlacement`), die inverse rigide Transformation nur über eine nachgewiesene Host-Funktion (10.3) — baut
       auf 8.5 auf: schräge Teile werden seit 6.1 erkannt, aber als Netz behalten
-   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion: allgemeine Kugeln
+   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion (erster Abschnitt
+      erledigt, **unveröffentlicht**: Kugelachtel-Eckenverschmelzungen an den Enden von
+      Stufenkanten-Behandlungen in mittlerer Höhe, geprüft als Oktant des eigenen Rundungsradius
+      der Kante und mit der Stufenkante getragen): allgemeine Kugeln
       (kleine verrauschte Teilflächen zu einer Kugelregion verschmolzen) und Kegel
       (Normalenstrahl-, algebraische und konstante-Normalenwinkel-Fits mit robuster nichtlinearer
       Verfeinerung), koaxiale Zylinder-Kegel-Übergänge anhand des Normalen-zu-Achse-Winkels,
