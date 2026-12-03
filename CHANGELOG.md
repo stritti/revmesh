@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/stritti/revmesh/compare/v0.7.0...v0.8.0) (2026-12-03)
+
+
+### Features
+
+* **import:** align slanted parts to the axes as parametric parts (roadmap 8.5) ([#178](https://github.com/stritti/revmesh/issues/178)) ([005f5d9](https://github.com/stritti/revmesh/commit/005f5d9a09a72aacd3dd7566174e4a0ccae99399))
+
 ## [0.7.0](https://github.com/stritti/revmesh/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
