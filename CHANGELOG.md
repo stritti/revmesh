@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.0](https://github.com/stritti/revmesh/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **combined:** circular arc sides in combined parts' outlines (roadmap 8.4) ([#165](https://github.com/stritti/revmesh/issues/165)) ([fcd819f](https://github.com/stritti/revmesh/commit/fcd819ffe9efb78493b42a08968f82629c109c61))
+* **combined:** nut traps, engraved text and broken holes (roadmap 8.3, 8.4) ([#168](https://github.com/stritti/revmesh/issues/168)) ([e3133b3](https://github.com/stritti/revmesh/commit/e3133b3348b9a9960415fbb696ca7b7c8d08c986))
+* **combined:** recognise 45° tapers under blind hole floors (roadmap 8.4) ([#167](https://github.com/stritti/revmesh/issues/167)) ([a8a1fb0](https://github.com/stritti/revmesh/commit/a8a1fb097922cced6eac7040dc00acaa9393f8e3))
+* **combined:** recognise rounds and 45° chamfers on a combined part's bottom edges (roadmap 8.4) ([#175](https://github.com/stritti/revmesh/issues/175)) ([90debee](https://github.com/stritti/revmesh/commit/90debee625d82ba5139b2cf1f0b9165d9de7ad92))
+* **combined:** recognise rounds and 45° chamfers on a combined part's top edges (roadmap 8.4) ([#174](https://github.com/stritti/revmesh/issues/174)) ([92db6e7](https://github.com/stritti/revmesh/commit/92db6e784e1054f5136e66a371dbff20bb969624))
+* **plate:** recognise rounds and 45° chamfers on a plate's bottom edges (roadmap 8.4) ([#177](https://github.com/stritti/revmesh/issues/177)) ([aebe966](https://github.com/stritti/revmesh/commit/aebe9668fb320da95b07949494f2f13d1a32f818))
+* **plate:** recognise rounds and 45° chamfers on a plate's top edges (roadmap 8.4) ([#169](https://github.com/stritti/revmesh/issues/169)) ([03ddeb8](https://github.com/stritti/revmesh/commit/03ddeb87b537f0d8a2480b706e3a41d2cadecc92))
+
+
+### Documentation
+
+* compatibility page generated from the printed-part corpora (roadmap 8.3) ([#171](https://github.com/stritti/revmesh/issues/171)) ([956ea54](https://github.com/stritti/revmesh/commit/956ea5434af357d68de801915fb71a163682e596))
+* **roadmap:** chart the noise-robust reverse-engineering strategy as item 9 ([#176](https://github.com/stritti/revmesh/issues/176)) ([5abae2d](https://github.com/stritti/revmesh/commit/5abae2dc8a5510e84fdbc9459abdd23447984ce0))
+
 ## [0.6.0](https://github.com/stritti/revmesh/compare/v0.5.0...v0.6.0) (2026-12-01)
 
 
