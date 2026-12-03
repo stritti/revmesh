@@ -347,7 +347,8 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
         }
         // The edge's level: at the band's top when the corner is convex (the band hangs below the
         // step's floor), at its bottom when concave (the band rises above it). The sharp part has
-        // a horizontal outline edge at the level; try the top first.
+        // a horizontal outline edge at the level; try the top first, but an unrelated step at the
+        // other level must not veto this one \u2014 refuse the band only after both levels fail.
         let mut done = false;
         let mut last_err = TILTED;
         for &(h, sz) in &[(band.z_hi, -1.0), (band.z_lo, 1.0)] {
@@ -374,15 +375,32 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
     Ok(out)
 }
 
-/// One candidate edge's carried treatment: the range along the edge, whether its facets are a
-/// round or a 45° chamfer, and the band's side in plan (sigma).
+/// One candidate edge's carried treatment: the covered ranges along the edge (a partial
+/// treatment with an internal gap is refused, since the emitted fillet/chamfer selects the
+/// whole edge), whether its facets are a round or a 45° chamfer, and the band's side in plan
+/// (sigma).
 #[derive(Clone)]
 struct Carried {
-    from: f64,
-    to: f64,
+    intervals: Vec<(f64, f64)>,
     round: bool,
     chamfer: bool,
     sigma: f64,
+}
+
+/// The union of `intervals`, merged where they overlap or touch within `tol`.
+fn merge_intervals(mut intervals: Vec<(f64, f64)>, tol: f64) -> Vec<(f64, f64)> {
+    intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::with_capacity(intervals.len());
+    for (lo, hi) in intervals {
+        if let Some(last) = merged.last_mut()
+            && lo <= last.1 + tol
+        {
+            last.1 = last.1.max(hi);
+            continue;
+        }
+        merged.push((lo, hi));
+    }
+    merged
 }
 
 /// One band at level `h` (`sz` = +1 when the band rises above the level, -1 when it hangs below),
@@ -431,15 +449,8 @@ fn verify_band_at(
                     && t.iter().all(|p| (plan_at(*p) - c.at).abs() <= r + tol)
                     && t.iter().all(|p| w(*p) >= -tol && w(*p) <= r + tol)
                 {
-                    let entry = carried[ci].get_or_insert(Carried {
-                        from: f64::INFINITY,
-                        to: f64::NEG_INFINITY,
-                        round: false,
-                        chamfer: false,
-                        sigma: 1.0,
-                    });
-                    entry.from = entry.from.min(amin);
-                    entry.to = entry.to.max(amax);
+                    let entry = carried[ci].get_or_insert(Carried { intervals: Vec::new(), round: false, chamfer: false, sigma: 1.0 });
+                    entry.intervals.push((amin, amax));
                     facet_ok = true;
                     break;
                 }
@@ -471,10 +482,8 @@ fn verify_band_at(
                     || (((u - r) * (u - r) + (w - r) * (w - r)).sqrt() - r).abs() <= tol
             });
             if normal_matches && on_plane || on_round {
-                let entry =
-                    carried[ci].get_or_insert(Carried { from: f64::INFINITY, to: f64::NEG_INFINITY, round: false, chamfer: false, sigma });
-                entry.from = entry.from.min(along_min);
-                entry.to = entry.to.max(along_max);
+                let entry = carried[ci].get_or_insert(Carried { intervals: Vec::new(), round: false, chamfer: false, sigma });
+                entry.intervals.push((along_min, along_max));
                 entry.round |= on_round && !(normal_matches && on_plane);
                 entry.chamfer |= normal_matches && on_plane;
                 facet_ok = true;
@@ -544,14 +553,24 @@ fn verify_band_at(
         }
         let chamfer = c0.chamfer;
         let sigma = c0.sigma;
-        let (mut from, mut to) = (c0.from, c0.to);
+        let merged = merge_intervals(c0.intervals.clone(), tol);
+        let (mut from, mut to) = (
+            merged.first().copied().unwrap_or((f64::INFINITY, f64::NEG_INFINITY)).0,
+            merged.last().copied().unwrap_or((f64::INFINITY, f64::NEG_INFINITY)).1,
+        );
         // The treated range: where the band actually is, clamped to the wall segment.
         from = from.clamp(c.from - r - tol, c.to + r + tol).max(c.from);
         to = to.clamp(c.from - r - tol, c.to + r + tol).min(c.to);
         // A partial treatment is refused: the emitted fillet/chamfer selects the whole edge, so
-        // the band must cover it (within the corner zones at its ends).
+        // the band must cover it (within the corner zones at its ends) with no internal gap.
         if from > c.from + r + tol || to < c.to - r - tol {
             return Err(unsupported());
+        }
+        for w in merged.windows(2) {
+            let (gap_lo, gap_hi) = (w[0].1, w[1].0);
+            if gap_hi - gap_lo > tol && gap_lo < c.to - r - tol && gap_hi > c.from + r + tol {
+                return Err(unsupported());
+            }
         }
         let wall = c.wall;
         // Whether the corner is concave (a round there adds material to the sharp part): probe

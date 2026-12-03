@@ -1632,4 +1632,30 @@ fn a_candidate_wall_must_reach_the_bands_level() {
     let cands = super::steps::candidates_at(&spec, 20.0, 1e-3);
     assert!(cands.iter().any(|c| (c.at - 30.0).abs() <= 1e-9 && c.wall == (1, 5)), "the upper side carries the edge: {cands:?}");
     assert!(cands.iter().all(|c| c.wall != (1, 1)), "the lower side does not reach z = 20: {cands:?}");
+/// A step edge rounded over two disjoint portions with an untreated gap between them must not be
+/// emitted as one whole-edge fillet (which would round the gap too): the band is refused.
+#[test]
+fn a_step_edge_with_an_internal_gap_is_refused() {
+    let mesh = crate::synth::stepped_l_step_edge_gap(3.0, 8, [0.0; 3]);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = &found else { panic!("not combined: {found:?}") };
+    // The two treated portions may surface as two separate cuts, but no step-edge treatment may
+    // span the untreated gap (the emitted fillet would round it too).
+    for s in &spec.step_edges {
+        assert!(s.to <= 40.0 + 1e-6 || s.from >= 50.0 - 1e-6, "a treatment spans the gap: {s:?}");
+    }
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+/// Roadmap 9.3 guard: a band whose facets lie on no step edge, strip, cap or corner blend (here
+/// the corner fixture slanted with the part) is refused as before.
+#[test]
+fn a_slanted_step_corner_is_refused() {
+    let mesh = crate::synth::stepped_l_step_corner(3.0, 8, [0.0; 3]);
+    let rot = |p: [f64; 3]| -> [f64; 3] {
+        let (s, c) = 0.3_f64.sin_cos();
+        [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]
+    };
+    let slanted = crate::mesh::Mesh::new(mesh.triangles.iter().map(|t| t.map(&rot)).collect());
+    assert!(crate::combined::recognize_combined(&slanted).is_err());
 }

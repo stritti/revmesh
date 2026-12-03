@@ -99,13 +99,13 @@ impl CurvedWall {
 }
 
 /// The curved walls among `facets` (taken out of it), along each axis.
-pub(super) fn find_curved_walls(facets: &[Facet], size: [f64; 3], tol: f64, skip: &[bool], taken: &mut [bool]) -> Vec<CurvedWall> {
+pub(super) fn find_curved_walls(facets: &[Facet], size: [f64; 3], tol: f64, skip: Option<&[bool]>, taken: &mut [bool]) -> Vec<CurvedWall> {
     let mut walls = Vec::new();
     let longest = size.into_iter().fold(0.0, f64::max);
     for axis in Axis::ALL {
         let a = axis.index();
         let tilted = |n: Vec3| n[a].abs() > EXACT && n[a].abs() <= WALL_PARALLEL;
-        let candidates: Vec<usize> = (0..facets.len()).filter(|&i| !skip[i] && tilted(facets[i].1)).collect();
+        let candidates: Vec<usize> = (0..facets.len()).filter(|&i| !skip.is_some_and(|s| s[i]) && tilted(facets[i].1)).collect();
         let mut taken_axis = vec![false; facets.len()];
         for group in groups(facets, &candidates) {
             let mut left = group;
@@ -120,7 +120,7 @@ pub(super) fn find_curved_walls(facets: &[Facet], size: [f64; 3], tol: f64, skip
         // Facets more tilted than the candidates, or exactly along the axis, whose corners all lie
         // on a found wall's circle belong to it too (as a bore's narrow facets do).
         for (i, (t, n)) in facets.iter().enumerate() {
-            if skip[i] || taken_axis[i] || n[a].abs() > WALL_ALONG {
+            if skip.is_some_and(|s| s[i]) || taken_axis[i] || n[a].abs() > WALL_ALONG {
                 continue;
             }
             if let Some(w) = walls.iter_mut().filter(|w| w.axis == axis).find(|w| t.iter().all(|&p| on_circle(axis, w.centre, w.r, p, tol)))

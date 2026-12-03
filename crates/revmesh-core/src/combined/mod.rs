@@ -71,15 +71,85 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     let (mut bores, mut facets, _) = holes::find_bores(&all, tol);
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
     let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
-    let walls = curves::find_curved_walls(&mut facets, size, tol);
-    // A round or 45° chamfer on some edges (roadmap 8.4) is a band of facets facing out of a face
-    // but not flat: at the top or bottom face (the Z outline's edges there, `edges`), or at a
-    // mid-height step edge (`steps`). The candidate facets are clustered by their z range; each
-    // cluster at a face is a top/bottom band, one strictly between the faces a step band. Try the
-    // part with the bands set aside first (the bands' extents fed into every silhouette, so the
-    // sharp core keeps its full outlines and corners); when a band turns out to be no such
-    // treatment, the plain core path below refuses the part as before.
-    let clusters = steps::cluster_bands(&facets, size, tol);
+
+    // A mid-height step band (roadmap 8.4/9.3) is found before the curved walls are: a step
+    // edge's round strip is itself a cylinder along the edge, which `curves` would read as an arc
+    // side of an outline. The step bands' facets (strips, corner blends, end caps) are skipped in
+    // the wall search used for the step attempts below, and set aside there.
+    let pre_clusters = steps::cluster_bands(&facets, size, tol);
+    let mut step_bands: Vec<steps::StepBand> = Vec::new();
+    let mut in_step = vec![false; facets.len()];
+    for cl in pre_clusters {
+        if cl.z_lo > tol && cl.z_hi < size[2] - tol {
+            let b = steps::StepBand::from_cluster(&facets, cl, tol);
+            for &i in &b.indices {
+                in_step[i] = true;
+            }
+            step_bands.push(b);
+        }
+    }
+    // The step attempts first, in their own scope: the step bands set aside, the top/bottom bands
+    // (roadmap 8.4) clustered from the remaining facets at the faces, tried first — the bands'
+    // extents fed into every silhouette, so the sharp core keeps its full outlines and corners.
+    // The skipping wall search and its facet copy live only inside this block: at the 335k-triangle
+    // recognition ceiling, holding both full-sized facet paths at once would exceed the plugins'
+    // 128 MiB WASM limit. When a band turns out to be no such treatment, the plain path below
+    // refuses the part as before.
+    if !step_bands.is_empty() {
+        let mut wall_taken_skip = vec![false; facets.len()];
+        let walls_skip = curves::find_curved_walls(&facets, size, tol, Some(&in_step), &mut wall_taken_skip);
+        let facets_skip: Vec<([Vec3; 3], Vec3)> =
+            facets.iter().enumerate().filter(|(i, _)| !in_step[*i] && !wall_taken_skip[*i]).map(|(_, f)| *f).collect();
+        if let Ok(out) = try_attempts(
+            mesh,
+            &facets_skip,
+            &facets_skip,
+            &step_bands,
+            false,
+            &bores,
+            &chamfers,
+            &cones,
+            &tapers,
+            &walls_skip,
+            bounds,
+            size,
+            tol,
+        ) {
+            return Ok(out);
+        }
+    }
+    // The plain path: no step bands (a mid-height cluster may be a curved wall), the walls searched
+    // over all facets, the top/bottom bands clustered from the remaining ones, and as the last
+    // resort no bands at all.
+    let mut wall_taken_full = vec![false; facets.len()];
+    let walls_full = curves::find_curved_walls(&facets, size, tol, None, &mut wall_taken_full);
+    let facets_full: Vec<([Vec3; 3], Vec3)> = facets.iter().enumerate().filter(|(i, _)| !wall_taken_full[*i]).map(|(_, f)| *f).collect();
+    try_attempts(mesh, &facets_full, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol)
+}
+
+/// The band attempts over `facets`: each top/bottom band combination (roadmap 8.4) set aside, the
+/// rest as the sharp core, the silhouettes over all of `all_facets` (a band's curtain fills its
+/// silhouette out to the face, as before). With `plain`, the no-band core is tried as well — for
+/// the step path that only happens when there are no face bands but step bands to verify. The
+/// mid-height `step_bands` (roadmap 8.4/9.3) are passed through to every attempt; the last attempt's
+/// refusal is returned when none succeeds.
+#[allow(clippy::too_many_arguments)] // one recognition's inputs, one result
+fn try_attempts(
+    mesh: &Mesh,
+    all_facets: &[([Vec3; 3], Vec3)],
+    facets: &[([Vec3; 3], Vec3)],
+    step_bands: &[steps::StepBand],
+    plain: bool,
+    bores: &[holes::Bore],
+    chamfers: &[[f64; 2]],
+    cones: &[(Axis, ([Vec3; 3], Vec3))],
+    tapers: &[f64],
+    walls: &[curves::CurvedWall],
+    bounds: crate::mesh::Aabb,
+    size: [f64; 3],
+    tol: f64,
+) -> Result<(CombinedSpec, Vec3), Reason> {
+    let clusters = steps::cluster_bands(facets, size, tol);
     let mut top_band: Option<edges::Band> = None;
     let mut bottom_band: Option<edges::Band> = None;
     let mut step_bands: Vec<steps::StepBand> = Vec::new();
@@ -111,7 +181,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             attempts.push((tb, bb, true));
         }
     }
-    if attempts.is_empty() && !step_bands.is_empty() {
+    if plain || (attempts.is_empty() && !step_bands.is_empty()) {
         attempts.push((None, None, false));
         attempts.push((None, None, true));
     }
@@ -144,7 +214,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         } else {
             facets.iter().enumerate().filter(|(i, _)| !in_step[*i]).map(|(_, f)| *f).collect()
         };
-        let sil_ref = if step_bands.is_empty() { &facets } else { &sil };
+        let sil_ref: &[([Vec3; 3], Vec3)] = if step_bands.is_empty() { facets } else { &sil };
         if let Ok(out) = recognize_core(
             mesh,
             sil_ref,
