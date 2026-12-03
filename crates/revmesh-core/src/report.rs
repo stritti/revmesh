@@ -92,11 +92,14 @@ pub enum LossKind {
     UpdateAvailable,
     /// Recognised with openings the recognisers do not know cut from the mesh's own facets.
     Partial,
+    /// The mesh's dihedral angles scatter continuously — a noisy scan or organic shape, not a
+    /// clean CAD export (roadmap 9.1 profile; informational, never changes the verdict).
+    Noisy,
 }
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
@@ -108,6 +111,7 @@ impl LossKind {
         Self::Simplified,
         Self::UpdateAvailable,
         Self::Partial,
+        Self::Noisy,
     ];
 
     /// The stable code SolidCraft sees (`revmesh.<kind>`).
@@ -125,6 +129,7 @@ impl LossKind {
             Self::Simplified => "revmesh.simplified",
             Self::UpdateAvailable => "revmesh.update_available",
             Self::Partial => "revmesh.partial",
+            Self::Noisy => "revmesh.noisy",
         }
     }
 
@@ -134,7 +139,9 @@ impl LossKind {
     pub fn severity(self) -> Severity {
         match self {
             Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial => Severity::Degraded,
-            Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable | Self::Aligned => Severity::Info,
+            Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable | Self::Aligned | Self::Noisy => {
+                Severity::Info
+            }
         }
     }
 
@@ -152,6 +159,7 @@ impl LossKind {
             Self::Simplified => "report.simplified",
             Self::UpdateAvailable => "report.update",
             Self::Partial => "report.partial",
+            Self::Noisy => "report.noisy",
         }
     }
 }

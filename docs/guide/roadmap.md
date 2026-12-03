@@ -410,7 +410,11 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    strategy review on 2026-12-02 (reasoning, evidence and references:
    [research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md);
    concepts mapped in [Comparable tools → Concepts from the list, applied to revmesh](/guide/comparison#concepts-from-the-list-applied-to-revmesh)):
-   1. noise-adaptive preprocessing: profile the dihedral-angle distribution of neighbouring facets
+   1. noise-adaptive preprocessing (first step done, **unreleased**: every import now computes
+      the dihedral-angle profile of the shared edges — flat / right-angle crease / scatter — and
+      reports a `revmesh.noisy` note when the scatter share passes the noise threshold, whatever
+      the recognition verdict was; the profile is report-only and feeds the dual path below):
+      profile the dihedral-angle distribution of neighbouring facets
       and choose the path — clustered at discrete values (clean CAD exports) segment on raw
       normals and keep faces of one or two facets, continuous (noisy scans) use a Taubin-smoothed
       working copy for normal estimation and region growing only, with the final least-squares

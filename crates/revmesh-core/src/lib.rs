@@ -27,6 +27,7 @@ pub mod geom2d;
 pub mod i18n;
 pub mod import;
 pub mod mesh;
+pub(crate) mod noise;
 pub mod obj;
 pub mod panel;
 pub mod partial;
