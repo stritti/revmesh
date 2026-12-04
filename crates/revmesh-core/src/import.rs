@@ -317,6 +317,7 @@ fn recognised_result(
     locale: Locale,
 ) -> ImportResult {
     let mut report = LossReport::new(summary);
+    report.details.metrics.volume_error = Some(change);
     if change.abs() > SMOOTHING_NOTE {
         report.push(LossItem::new(
             LossKind::Smoothed,
@@ -329,6 +330,7 @@ fn recognised_result(
     // computed in the sandbox for every recognised kind (roadmap 5.4).
     let deviations = crate::recognize::deviations(mesh, found);
     if !deviations.is_empty() {
+        report.details.metrics.surface_deviation_mm = Some(deviations.iter().map(|(_, d)| *d).fold(0.0, f64::max));
         let faces = deviation_list(&deviations, locale);
         report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
     }
