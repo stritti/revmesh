@@ -207,9 +207,10 @@
   "reason.wall.not_vertical": "einige Seitenwände sind nicht senkrecht (Formschrägen, Fasen und schräge Wände werden noch nicht erkannt)",
   "reason.hole.no_floor": "eine Bohrung geht weder gerade durch noch endet sie in einem ebenen Boden (schräge Bohrungen und Bohrspitzen werden noch nicht erkannt)",
   "reason.combined.top_edge_unsupported": "eine Verrundung oder Fase an den Oberkanten eines kombinierten Teils mit diesem Umriss, diesen Eckenverrundungen oder diesen Öffnungen ist noch nicht erkannt",
-  "summary.bottom_round.one": "einer {r} mm Verrundung an einer Unterkante",
-  "summary.bottom_round.other": "einer {r} mm Verrundung an {n} Unterkanten",
-  "summary.bottom_chamfer.one": "einer {r} mm Fase an einer Unterkante",
-  "summary.bottom_chamfer.other": "einer {r} mm Fase an {n} Unterkanten",
-  "reason.combined.bottom_edge_unsupported": "eine Verrundung oder Fase an den Unterkanten eines kombinierten Teils mit diesem Umriss, diesen Eckenverrundungen oder diesen Öffnungen ist noch nicht erkannt"
+  "reason.combined.bottom_edge_unsupported": "eine Verrundung oder Fase an den Unterkanten eines kombinierten Teils mit diesem Umriss, diesen Eckenverrundungen oder diesen Öffnungen ist noch nicht erkannt",
+  "reason.combined.step_edge_unsupported": "eine Rundung oder Fase an einer Mittenstufen-Kante eines kombinierten Teils mit diesem Umriss ist noch nicht erkannt",
+  "summary.step_round.one": "eine Stufenkante gerundet r{r} mm",
+  "summary.step_round.other": "{n} Stufenkanten gerundet r{r} mm",
+  "summary.step_chamfer.one": "eine Stufenkante gefast r{r} mm",
+  "summary.step_chamfer.other": "{n} Stufenkanten gefast r{r} mm"
 }

@@ -207,9 +207,10 @@
   "reason.wall.not_vertical": "some side walls are not vertical (drafts, chamfers and slanted walls are not recognised yet)",
   "reason.hole.no_floor": "a hole neither goes straight through nor ends in a flat floor (slanted holes and drill points are not recognised yet)",
   "reason.combined.top_edge_unsupported": "a round or chamfer on the top edges of a combined part with this outline, these corner rounds or these openings is not recognised yet",
-  "summary.bottom_round.one": "a {r} mm round on one bottom edge",
-  "summary.bottom_round.other": "a {r} mm round on {n} bottom edges",
-  "summary.bottom_chamfer.one": "a {r} mm chamfer on one bottom edge",
-  "summary.bottom_chamfer.other": "a {r} mm chamfer on {n} bottom edges",
-  "reason.combined.bottom_edge_unsupported": "a round or chamfer on the bottom edges of a combined part with this outline, these corner rounds or these openings is not recognised yet"
+  "reason.combined.bottom_edge_unsupported": "a round or chamfer on the bottom edges of a combined part with this outline, these corner rounds or these openings is not recognised yet",
+  "reason.combined.step_edge_unsupported": "a round or chamfer on a mid-height step edge of a combined part with this outline is not recognised yet",
+  "summary.step_round.one": "a step edge rounded r{r} mm",
+  "summary.step_round.other": "{n} step edges rounded r{r} mm",
+  "summary.step_chamfer.one": "a step edge chamfered r{r} mm",
+  "summary.step_chamfer.other": "{n} step edges chamfered r{r} mm"
 }

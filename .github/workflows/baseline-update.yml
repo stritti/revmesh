@@ -1,0 +1,53 @@
+name: Regenerate baseline on dependency updates
+
+# baseline.json (the pinned roadmap 10.1 baseline, RM-001) hashes rust-toolchain.toml among its
+# inputs, and CI's recognition-rate job fails any PR whose baseline.json is stale
+# (python3 scripts/baseline.py --check). Dependabot's rust-toolchain updates change that file
+# but cannot run the generator, so this workflow regenerates baseline.json on dependabot's
+# pull requests and pushes the result to the PR branch, keeping those PRs green.
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: baseline-update-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  regenerate:
+    name: Regenerate baseline.json on dependabot PRs
+    if: startsWith(github.event.pull_request.head.ref, 'dependabot/') || github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Check whether the baseline is stale
+        id: check
+        run: |
+          if python3 scripts/baseline.py --check; then
+            echo "fresh=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "fresh=false" >> "${GITHUB_OUTPUT}"
+          fi
+      - name: Regenerate the baseline
+        if: steps.check.outputs.fresh == 'false'
+        run: python3 scripts/baseline.py
+      - name: Commit and push the regenerated baseline
+        if: steps.check.outputs.fresh == 'false'
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- baseline.json; then
+            echo "baseline.json is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add baseline.json
+          git commit -m "chore: regenerate baseline.json for the dependency update"
+          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"

@@ -484,3 +484,37 @@ fn spline_sided_cut_out_is_recognised() {
         .any(|f| f["type"] == "sketch" && f["sketch"]["curves"].as_array().is_some_and(|cs| cs.iter().any(|c| c["type"] == "spline")));
     assert!(has_spline, "a sketch with a spline curve");
 }
+
+/// Review guard: rounding an elliptical cut-out's semiaxes must not open it through an outer
+/// wall — an ellipse centred at (9.998, 20) with semiaxes 9.996 and 5 in a 40 × 40 × 5 plate has
+/// a valid 0.002 mm wall, so its first semiaxis is not rounded to 10 mm.
+#[test]
+fn a_rounded_elliptical_cut_out_keeps_its_wall_to_the_outline() {
+    use crate::recognize::PlateSpec;
+    let expected = PlateSpec {
+        x: 40.0,
+        y: 40.0,
+        z: 5.0,
+        holes: vec![],
+        slots: vec![],
+        bosses: vec![],
+        side_bosses: vec![],
+        pads: vec![],
+        pockets: vec![],
+        cutouts: vec![CutoutSpec {
+            corners: vec![],
+            arcs: vec![],
+            splines: vec![],
+            fillet_rs: vec![],
+            ellipse: Some(EllipseSpec { centre: [9.998, 20.0], a: 9.996, b: 5.0, angle: 0.0 }),
+        }],
+        outline_fillet_rs: vec![],
+        edge_fillet_r: None,
+        top_edge_fillet: None,
+        bottom_edge_fillet: None,
+    };
+    let mesh = synth::plate(&expected, 48, [0.0; 3]);
+    let (profile, _) = found_profile(&mesh);
+    let e = profile.cutouts[0].ellipse.expect("an elliptical cut-out");
+    assert!((e.a - 9.996).abs() < 1e-3, "the semiaxis rounds to {}, opening the wall: {e:?}", e.a);
+}

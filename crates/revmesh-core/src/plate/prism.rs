@@ -10,10 +10,11 @@ use super::holes::{
 use super::outline::{OutlineShape, outline_shape};
 use super::walls::Walls;
 use super::{AREA_MATCH_REL, CAP_NORMAL_MIN, CHORD_FACET_SPAN, MIN_HOLE_SEGMENTS, NOT_CLOSED, NOT_FLAT, P2, VOLUME_MATCH_REL, tolerance};
-use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, snap_round, sub};
 use crate::reason::Reason;
 use crate::recognize::{
-    ArcSide, Blind, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec, SplineSide,
+    ArcSide, Blind, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PlateSpec, PocketSpec, Prism, ProfileSpec, SlotSpec,
+    SplineSide,
 };
 
 use super::holes::Footprint;
@@ -1037,6 +1038,304 @@ pub(super) fn pair_polygons(
     Ok(pocket_mouths)
 }
 
+/// The holes' diameters rounded to round steps — but a pair whose rounded openings would merge
+/// keeps its micrometre-snapped diameters: two Ø1.996 mm holes 1.999 mm apart have a valid
+/// 0.003 mm wall, which rounding both to Ø2 would remove.
+/// A hole's opening radius: its bore, or its head when the head is wider (a counterbore's or
+/// countersink's diameter, a rim round's reach) — the rounded clearance checks must use it, or
+/// rounding two adjacent counterbore heads can remove the wall between their recesses.
+fn hole_opening_r(h: &HoleSpec) -> f64 {
+    let head = match &h.head {
+        Some(HoleHead::Counterbore { d, .. } | HoleHead::Countersink { d, .. }) => d / 2.0,
+        Some(HoleHead::Round { r, .. }) => h.d / 2.0 + r,
+        None => 0.0,
+    };
+    (h.d / 2.0).max(head)
+}
+
+pub(super) fn snap_hole_diameters(holes: &mut [HoleSpec], height: f64, tol: f64) {
+    let exact: Vec<f64> = holes.iter().map(|h| h.d).collect();
+    let rounded: Vec<f64> = exact.iter().map(|&d| snap_round(d)).collect();
+    let mut out = rounded.clone();
+    // The heads' rounded radii, for the clearance check below.
+    let mut head_out: Vec<f64> = holes
+        .iter()
+        .map(|h| match &h.head {
+            Some(HoleHead::Counterbore { d, .. } | HoleHead::Countersink { d, .. }) => snap_round(*d) / 2.0,
+            Some(HoleHead::Round { r, .. }) => snap_round(*r),
+            None => 0.0,
+        })
+        .collect();
+    for i in 0..holes.len() {
+        for j in (i + 1)..holes.len() {
+            let gap = (holes[i].x - holes[j].x).hypot(holes[i].y - holes[j].y);
+            // Compare the rounded openings, heads included: two Ø2 bores with Ø5.996 counterbore
+            // heads 5.999 mm apart have a valid 0.003 mm wall between the recesses, which rounding
+            // both heads to Ø6 removes.
+            let reach = (out[i] / 2.0).max(head_out[i]) + (out[j] / 2.0).max(head_out[j]);
+            if gap < reach {
+                out[i] = exact[i];
+                out[j] = exact[j];
+                head_out[i] = 0.0;
+                head_out[j] = 0.0;
+            }
+        }
+    }
+    for (i, h) in holes.iter_mut().enumerate() {
+        h.d = out[i];
+        // Round the head too, but a counterbore or countersink must stay wider than its bore: a
+        // Ø6.004 mm head over a Ø5.996 mm bore would round both to Ø6 and erase the shoulder.
+        if let Some(head) = &mut h.head {
+            match head {
+                HoleHead::Counterbore { d, depth, .. } => {
+                    let rd = snap_round(*d);
+                    if rd > h.d && head_out[i] > 0.0 {
+                        *d = rd;
+                    }
+                    // The rounded depth must leave bore under the counterbore's shoulder: a
+                    // 4.996 mm deep counterbore in a 5 mm plate must not become 5 mm.
+                    let rdepth = snap_round(*depth);
+                    if rdepth < height - tol {
+                        *depth = rdepth;
+                    }
+                }
+                HoleHead::Countersink { d, .. } => {
+                    let rd = snap_round(*d);
+                    if rd > h.d && head_out[i] > 0.0 {
+                        *d = rd;
+                    }
+                }
+                HoleHead::Round { r, .. } => {
+                    if head_out[i] > 0.0 {
+                        *r = snap_round(*r);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Cross-type clearance between openings: a rounded pocket or slot must not partially overlap a
+/// rounded hole or another opening — a 19.996 mm wide pocket at (20, 20) beside a Ø1.996 mm hole
+/// at (30.999, 20) has a valid 0.003 mm wall, which rounding both removes. A hole fully inside a
+/// pocket's floor (a nut trap) is fine. On conflict the involved dimensions revert to their
+/// micrometre-snapped originals.
+pub(super) fn snap_cross_clearance(
+    holes: &mut [HoleSpec],
+    exact_hole_d: &[f64],
+    slots: &mut [SlotSpec],
+    exact_slot: &[(f64, f64)],
+    pockets: &mut [PocketSpec],
+    exact_pocket: &[(f64, f64)],
+) {
+    // Partial overlap between a circle and a rectangle (full containment is not an overlap).
+    let circle_rect = |cx: f64, cy: f64, r: f64, lo: [f64; 2], hi: [f64; 2]| {
+        if cx - r >= lo[0] && cx + r <= hi[0] && cy - r >= lo[1] && cy + r <= hi[1] {
+            return false;
+        }
+        let qx = cx.clamp(lo[0], hi[0]);
+        let qy = cy.clamp(lo[1], hi[1]);
+        (cx - qx).hypot(cy - qy) < r
+    };
+    for i in 0..holes.len() {
+        // The hole's full opening, head included: a counterbore's recess must keep its wall to a
+        // neighbouring pocket or slot, not just its bore.
+        let hr = hole_opening_r(&holes[i]);
+        let (hx, hy) = (holes[i].x, holes[i].y);
+        for j in 0..pockets.len() {
+            let p = &pockets[j];
+            let lo = [p.x - p.w / 2.0, p.y - p.l / 2.0];
+            let hi = [p.x + p.w / 2.0, p.y + p.l / 2.0];
+            if circle_rect(hx, hy, hr, lo, hi) {
+                holes[i].d = exact_hole_d[i];
+                pockets[j].w = exact_pocket[j].0;
+                pockets[j].l = exact_pocket[j].1;
+            }
+        }
+        for j in 0..slots.len() {
+            let sl = &slots[j];
+            let reach = sl.len / 2.0 + sl.w / 2.0;
+            if (hx - sl.x).hypot(hy - sl.y) < hr + reach {
+                holes[i].d = exact_hole_d[i];
+                slots[j].len = exact_slot[j].0;
+                slots[j].w = exact_slot[j].1;
+            }
+        }
+    }
+    for i in 0..pockets.len() {
+        let p = &pockets[i];
+        let lo = [p.x - p.w / 2.0, p.y - p.l / 2.0];
+        let hi = [p.x + p.w / 2.0, p.y + p.l / 2.0];
+        for j in 0..slots.len() {
+            let sl = &slots[j];
+            let reach = sl.len / 2.0 + sl.w / 2.0;
+            if circle_rect(sl.x, sl.y, reach, lo, hi) {
+                pockets[i].w = exact_pocket[i].0;
+                pockets[i].l = exact_pocket[i].1;
+                slots[j].len = exact_slot[j].0;
+                slots[j].w = exact_slot[j].1;
+            }
+        }
+    }
+}
+
+/// The slots' lengths and widths rounded to round steps, but never so far that the rounded slot
+/// would reach an outer wall: a slot at x=4.998 with len 7.996 and w 1.996 has 0.002 mm
+/// clearance, which rounding both to 8 and 2 would remove.
+pub(super) fn snap_slot_sizes(slots: &mut [SlotSpec], x: f64, y: f64) {
+    let exact: Vec<(f64, f64)> = slots.iter().map(|s| (s.len, s.w)).collect();
+    let mut out: Vec<(f64, f64)> = exact.iter().map(|&(len, w)| (snap_round(len), snap_round(w))).collect();
+    // Clearance to the outer walls.
+    for i in 0..slots.len() {
+        let s = &slots[i];
+        let reach = out[i].0 / 2.0 + out[i].1 / 2.0;
+        if !(s.x - reach > 0.0 && s.x + reach < x && s.y - reach > 0.0 && s.y + reach < y) {
+            out[i] = exact[i];
+        }
+    }
+    // Separation between slots: two slots 1.999 mm apart with w 1.996 have a valid 0.003 mm wall,
+    // which rounding both widths to 2 mm would remove. (Each slot is taken as a circle of its
+    // reach around its centre — conservative.)
+    for i in 0..slots.len() {
+        for j in (i + 1)..slots.len() {
+            let (a, b) = (&slots[i], &slots[j]);
+            let reach = out[i].0 / 2.0 + out[i].1 / 2.0 + out[j].0 / 2.0 + out[j].1 / 2.0;
+            if (a.x - b.x).hypot(a.y - b.y) < reach {
+                out[i] = exact[i];
+                out[j] = exact[j];
+            }
+        }
+    }
+    for (i, s) in slots.iter_mut().enumerate() {
+        s.len = out[i].0;
+        s.w = out[i].1;
+    }
+}
+
+/// Blind depths rounded to round steps, keeping every floor and every web: each rounded depth
+/// must leave floor under its cavity (a 4.996 mm pocket in a 5 mm plate stays 4.996), and two
+/// cavities opening from opposite faces whose footprints overlap must keep their combined
+/// rounded depths below the body's height, or their floors would meet in a through-opening.
+pub(super) fn snap_blind_depths(
+    holes: &mut [HoleSpec],
+    pockets: &mut [PocketSpec],
+    outline_pockets: &mut [OutlinePocketSpec],
+    height: f64,
+    tol: f64,
+) {
+    let mut bottoms: Vec<bool> = Vec::new();
+    let mut exact: Vec<f64> = Vec::new();
+    let mut boxes: Vec<([f64; 2], [f64; 2])> = Vec::new();
+    for h in holes.iter() {
+        let Some(b) = h.blind else { continue };
+        bottoms.push(b.bottom);
+        exact.push(b.depth);
+        let r = h.d / 2.0;
+        boxes.push(([h.x - r, h.y - r], [h.x + r, h.y + r]));
+    }
+    for p in pockets.iter() {
+        bottoms.push(p.bottom);
+        exact.push(p.depth);
+        boxes.push(([p.x - p.w / 2.0, p.y - p.l / 2.0], [p.x + p.w / 2.0, p.y + p.l / 2.0]));
+    }
+    for p in outline_pockets.iter() {
+        bottoms.push(p.bottom);
+        exact.push(p.depth);
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for c in &p.corners {
+            for k in 0..2 {
+                lo[k] = lo[k].min(c[k]);
+                hi[k] = hi[k].max(c[k]);
+            }
+        }
+        boxes.push((lo, hi));
+    }
+    let mut out: Vec<f64> = exact
+        .iter()
+        .map(|&d| {
+            let r = snap_round(d);
+            if r >= height - tol { d } else { r }
+        })
+        .collect();
+    for i in 0..exact.len() {
+        for j in (i + 1)..exact.len() {
+            if bottoms[i] == bottoms[j]
+                || boxes[i].0[0] > boxes[j].1[0]
+                || boxes[j].0[0] > boxes[i].1[0]
+                || boxes[i].0[1] > boxes[j].1[1]
+                || boxes[j].0[1] > boxes[i].1[1]
+            {
+                continue;
+            }
+            // Rounding must not change whether the two cavities connect: a bore through a step's
+            // floor (3.003 mm deep from the bottom under a 2.004 mm step in a 5.007 mm plate)
+            // stays open, and two blind cavities that did not meet must not be joined into a
+            // through-opening.
+            let was_open = exact[i] + exact[j] >= height - tol;
+            let is_open = out[i] + out[j] >= height - tol;
+            if was_open != is_open {
+                out[i] = exact[i];
+                out[j] = exact[j];
+            }
+        }
+    }
+    let mut k = 0;
+    for h in holes.iter_mut().filter(|h| h.blind.is_some()) {
+        if let Some(b) = &mut h.blind {
+            b.depth = out[k];
+        }
+        k += 1;
+    }
+    for p in pockets.iter_mut() {
+        p.depth = out[k];
+        k += 1;
+    }
+    for p in outline_pockets.iter_mut() {
+        p.depth = out[k];
+        k += 1;
+    }
+}
+
+/// The pockets' widths and lengths rounded to round steps, but never so far that the rounded
+/// footprint would reach an outer wall: a 19.996 mm wide pocket centred at x=10 has a valid
+/// 0.002 mm side wall, which rounding its width to 20 mm would remove.
+pub(super) fn snap_pocket_sizes(pockets: &mut [PocketSpec], x: f64, y: f64) {
+    let exact_w: Vec<f64> = pockets.iter().map(|p| p.w).collect();
+    let exact_l: Vec<f64> = pockets.iter().map(|p| p.l).collect();
+    let mut w: Vec<f64> = exact_w.iter().map(|&v| snap_round(v)).collect();
+    let mut l: Vec<f64> = exact_l.iter().map(|&v| snap_round(v)).collect();
+    // Clearance to the outer walls.
+    for i in 0..pockets.len() {
+        let p = &pockets[i];
+        if !(p.x - w[i] / 2.0 > 0.0 && p.x + w[i] / 2.0 < x && p.y - l[i] / 2.0 > 0.0 && p.y + l[i] / 2.0 < y) {
+            w[i] = exact_w[i];
+            l[i] = exact_l[i];
+        }
+    }
+    // Separation between pockets on the same face: two 19.996 mm wide pockets 20 mm apart have a
+    // valid 0.004 mm wall, which rounding both widths to 20 mm would remove.
+    for i in 0..pockets.len() {
+        for j in (i + 1)..pockets.len() {
+            let (a, b) = (&pockets[i], &pockets[j]);
+            if a.bottom != b.bottom {
+                continue;
+            }
+            let overlap_x = a.x - w[i] / 2.0 < b.x + w[j] / 2.0 && b.x - w[j] / 2.0 < a.x + w[i] / 2.0;
+            let overlap_y = a.y - l[i] / 2.0 < b.y + l[j] / 2.0 && b.y - l[j] / 2.0 < a.y + l[i] / 2.0;
+            if overlap_x && overlap_y {
+                w[i] = exact_w[i];
+                l[i] = exact_l[i];
+                w[j] = exact_w[j];
+                l[j] = exact_l[j];
+            }
+        }
+    }
+    for (i, p) in pockets.iter_mut().enumerate() {
+        p.w = w[i];
+        p.l = l[i];
+    }
+}
+
 /// Each step as a pocket cut from the top face down to the step's level: the step region's
 /// outline (which shares edges with the plate's outline) as an outline pocket, and a blind over
 /// it so the wall checks hold the step's wall and its level's facets.
@@ -1455,6 +1754,14 @@ fn note_deviation(worst: &mut std::collections::BTreeMap<String, f64>, label: &s
 /// is no Z prism. Best effort: any pipeline error yields no report rather than failing the import.
 #[allow(clippy::too_many_lines)] // one sample kind after another, each with its own exclusions
 pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
+    face_deviations_spec(mesh, None)
+}
+
+/// [`face_deviations`], measured against the emitted (rounded) plate spec where one is given:
+/// the top face's deviation is how far the rounded thickness moved it, and a hole's circle is
+/// the rounded diameter, so the report reflects the solid that is actually written.
+#[allow(clippy::too_many_lines)] // the whole deviation pipeline, one pass
+pub(crate) fn face_deviations_spec(mesh: &Mesh, spec: Option<&PlateSpec>) -> Vec<(String, f64)> {
     let run = || -> Result<Vec<(String, f64)>, Reason> {
         let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
         let size = bounds.size();
@@ -1558,13 +1865,23 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         // has no straight side walls: its surface is the rounded envelope around the inner box,
         // measured directly, and only its holes' circles are indexed.
         let slot_sides = slot_sides_of(&cutouts);
+        // The holes' circles as emitted (the rounded diameters), matched to the fitted circles by
+        // centre; without a spec the fitted radii are used.
+        let circles: Vec<(usize, P2, f64)> = match spec {
+            Some(s) => cutouts
+                .circles
+                .iter()
+                .map(|&(n, c, r)| (n, c, s.holes.iter().find(|h| distance(c, [h.x, h.y]) <= tol).map_or(r, |h| h.d / 2.0)))
+                .collect(),
+            None => cutouts.circles.clone(),
+        };
         let walls = if rim.is_some() {
-            Walls::new(&[], &[], &cutouts.circles, &cutouts.slot_arcs, &[], &[], None, &[], &[], &slot_sides, &[], 0, scale, tol)
+            Walls::new(&[], &[], &circles, &cutouts.slot_arcs, &[], &[], None, &[], &[], &slot_sides, &[], 0, scale, tol)
         } else {
             Walls::new(
                 &corners,
                 &radii,
-                &cutouts.circles,
+                &circles,
                 &cutouts.slot_arcs,
                 &side_arcs,
                 &side_splines,
@@ -1586,7 +1903,13 @@ pub(crate) fn face_deviations(mesh: &Mesh) -> Vec<(String, f64)> {
         let mut worst: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
         // The faces themselves lie in their planes by construction.
         if rim.is_none() {
-            note_deviation(&mut worst, "top face", 0.0);
+            // The emitted top face lies at the rounded thickness, not the fitted one; float noise
+            // below the tolerance still reports as zero.
+            let top_dev = spec.map_or(0.0, |s| {
+                let d = (s.z - size[2]).abs();
+                if d > tol { d } else { 0.0 }
+            });
+            note_deviation(&mut worst, "top face", top_dev);
             note_deviation(&mut worst, "bottom face", 0.0);
         }
         // Wall corners and chord middles: their distance to the nearest ideal wall. `faces`
@@ -2028,8 +2351,8 @@ pub(super) fn check_walls(
 fn snap_ellipse(e: EllipseSpec) -> EllipseSpec {
     EllipseSpec {
         centre: e.centre.map(snap_mm),
-        a: snap_mm(e.a),
-        b: snap_mm(e.b),
+        a: snap_round(e.a),
+        b: snap_round(e.b),
         angle: ((e.angle.to_degrees() * 100.0).round() / 100.0).to_radians(),
     }
 }
@@ -2037,14 +2360,25 @@ fn snap_ellipse(e: EllipseSpec) -> EllipseSpec {
 /// The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall checks
 /// above kept the exact fits. An arc's radius must cover half its snapped corners' distance, or
 /// the sketch's Diameter constraint has no solution.
-fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
+fn snap_cutouts(cutouts: &mut [CutoutSpec], size: Vec3) {
     for c in cutouts.iter_mut() {
         c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
         if let Some(e) = c.ellipse {
-            c.ellipse = Some(snap_ellipse(e));
+            let s = snap_ellipse(e);
+            // Rounding a semiaxis must not open the cut-out through an outer wall: an ellipse
+            // 0.002 mm from the edge of a 40 mm plate keeps its fitted semiaxes.
+            let (ca, sa) = (s.angle.cos(), s.angle.sin());
+            let ex = (s.a * s.a * ca * ca + s.b * s.b * sa * sa).sqrt();
+            let ey = (s.a * s.a * sa * sa + s.b * s.b * ca * ca).sqrt();
+            c.ellipse =
+                Some(if s.centre[0] - ex >= 0.0 && s.centre[0] + ex <= size[0] && s.centre[1] - ey >= 0.0 && s.centre[1] + ey <= size[1] {
+                    s
+                } else {
+                    EllipseSpec { a: snap_mm(e.a), b: snap_mm(e.b), ..s }
+                });
         }
         if c.fillet_rs.len() == c.corners.len() {
-            c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_mm(r)).collect();
+            c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_round(r)).collect();
         } else {
             c.fillet_rs.clear();
         }
@@ -2082,13 +2416,18 @@ pub(super) fn recognition(
     bottom_fillet: Option<TopFillet>,
 ) -> Result<Prism, Reason> {
     let tol = tolerance(size[0].max(size[1]).max(size[2]));
-    let z = snap_mm(size[2]);
+    let z = snap_round(size[2]);
     // On a rounded rim the outline's own corner arcs are the leaked rim facets, not a fillet.
     // The output radii snap, one per corner, in the outline's corner order.
-    let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_mm(r)).collect() };
+    let fitted_radii = radii;
+    let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { fitted_radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
-    let PlateCutouts { mut holes, slots, mut cutouts, pockets, outline_pockets, .. } = cutouts;
-    snap_cutouts(&mut cutouts);
+    let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, mut outline_pockets, .. } = cutouts;
+    let exact_hole_d: Vec<f64> = holes.iter().map(|h| h.d).collect();
+    let exact_slot: Vec<(f64, f64)> = slots.iter().map(|s| (s.len, s.w)).collect();
+    let exact_pocket: Vec<(f64, f64)> = pockets.iter().map(|p| (p.w, p.l)).collect();
+    snap_hole_diameters(&mut holes, size[2], tol);
+    snap_cutouts(&mut cutouts, size);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
     // whole plate: from the bottom face it is blind, as deep as the level lies above it. A blind
     // hole already measured beneath the region keeps its own depth. A hole whose counterbore,
@@ -2101,6 +2440,7 @@ pub(super) fn recognition(
             h.blind = Some(Blind { depth: snap_mm(size[2] - p.depth), bottom: true });
         }
     }
+    snap_blind_depths(&mut holes, &mut pockets, &mut outline_pockets, size[2], tol);
     // A rectangle with cut-outs is an outline, as mesh2cad writes it (`extrude_len`, the
     // outline's corners and each cut-out's). The rectangle is the box itself, or — when the rim is
     // rounded — the top face's inner rectangle inset by the radius (rim_fillet checked the shape).
@@ -2129,23 +2469,68 @@ pub(super) fn recognition(
     let (found, volume) = if rectangle {
         // The plate's corners are the box's in the fixed order, so its radii are the outline's
         // reordered to match (the outline may start anywhere).
-        let plate_radii: Vec<f64> = if radii.is_empty() {
-            Vec::new()
-        } else {
+        let plate_radii_of = |rs: &[f64]| -> Vec<f64> {
             box_corners
                 .iter()
                 .map(|q| {
                     corners
                         .iter()
                         .position(|c| (c[0] - q[0]).abs() <= tol && (c[1] - q[1]).abs() <= tol)
-                        .and_then(|i| radii.get(i).copied())
+                        .and_then(|i| rs.get(i).copied())
                         .unwrap_or(0.0)
                 })
                 .collect()
         };
-        let plate = PlateSpec {
-            x: snap_mm(size[0]),
-            y: snap_mm(size[1]),
+        let mut plate_radii: Vec<f64> = if radii.is_empty() { Vec::new() } else { plate_radii_of(&radii) };
+        // Round the extents, but keep the micrometre snap when rounding would push a hole or
+        // slot through an outer wall (a bore 0.003 mm from the edge of a 40.004 mm plate does
+        // not fit into a rounded 40 mm one).
+        let opening_r = |h: &HoleSpec| {
+            let head = match &h.head {
+                Some(HoleHead::Counterbore { d, .. } | HoleHead::Countersink { d, .. }) => d / 2.0,
+                Some(HoleHead::Round { r, .. }) => h.d / 2.0 + r,
+                None => 0.0,
+            };
+            (h.d / 2.0).max(head)
+        };
+        let fits = |x: f64, y: f64| {
+            holes.iter().all(|h| {
+                let r = opening_r(h);
+                h.x - r >= 0.0 && h.x + r <= x && h.y - r >= 0.0 && h.y + r <= y
+            }) && slots.iter().all(|s| {
+                let reach = s.len / 2.0 + s.w / 2.0;
+                s.x - reach >= 0.0 && s.x + reach <= x && s.y - reach >= 0.0 && s.y + reach <= y
+            }) && pockets.iter().all(|p| {
+                // A pocket's footprint counts too: shrinking the plate must not open a pocket
+                // through an outer wall.
+                p.x - p.w / 2.0 >= 0.0 && p.x + p.w / 2.0 <= x && p.y - p.l / 2.0 >= 0.0 && p.y + p.l / 2.0 <= y
+            })
+        };
+        // Adjacent corner fillets must not overlap after rounding: on a side of length L the two
+        // adjoining radii need at most L — a 3.994 mm side with two 1.996 mm fillets must not
+        // become 3.995 mm with two 2 mm fillets.
+        let fillets_ok = |x: f64, y: f64, rs: &[f64]| {
+            if rs.is_empty() {
+                return true;
+            }
+            let lens = [x, y, x, y];
+            (0..4).all(|k| rs[k] + rs[(k + 1) % 4] <= lens[k] + tol)
+        };
+        let (x, y) = {
+            let (rx, ry) = (snap_round(size[0]), snap_round(size[1]));
+            if fits(rx, ry) && fillets_ok(rx, ry, &plate_radii) { (rx, ry) } else { (snap_mm(size[0]), snap_mm(size[1])) }
+        };
+        if (x - snap_round(size[0])).abs() > 1e-9 || (y - snap_round(size[1])).abs() > 1e-9 {
+            // The fitted extents are kept, so the radii keep their fitted values too.
+            plate_radii =
+                if fitted_radii.is_empty() { Vec::new() } else { plate_radii_of(fitted_radii).iter().map(|&r| snap_mm(r)).collect() };
+        }
+        snap_pocket_sizes(&mut pockets, x, y);
+        snap_slot_sizes(&mut slots, x, y);
+        snap_cross_clearance(&mut holes, &exact_hole_d, &mut slots, &exact_slot, &mut pockets, &exact_pocket);
+        let mut plate = PlateSpec {
+            x,
+            y,
             z,
             holes,
             slots,
@@ -2155,15 +2540,44 @@ pub(super) fn recognition(
             side_bosses: Vec::new(),
             cutouts,
             outline_fillet_rs: plate_radii,
-            edge_fillet_r: rim.map(|rim| snap_mm(rim.r)),
-            top_edge_fillet: top_fillet.map(|f| crate::recognize::TopEdgeFillet { r: snap_mm(f.v), edges: f.edges, chamfer: f.chamfer }),
+            edge_fillet_r: rim.map(|rim| snap_round(rim.r)),
+            top_edge_fillet: top_fillet.map(|f| crate::recognize::TopEdgeFillet { r: snap_round(f.v), edges: f.edges, chamfer: f.chamfer }),
             bottom_edge_fillet: bottom_fillet.map(|f| crate::recognize::TopEdgeFillet {
-                r: snap_mm(f.v),
+                r: snap_round(f.v),
                 edges: f.edges,
                 chamfer: f.chamfer,
             }),
         };
+        // A carried top or bottom edge round or chamfer consumes its radius across the face and on
+        // the thickness: revalidate it against the final rounded extents — two opposite rounds on
+        // a 3.994 mm wide plate (emitted 3.995 mm) must not become 2 mm each and overlap.
+        let min_extent = plate.x.min(plate.y).min(plate.z);
+        for (t, f) in [(&mut plate.top_edge_fillet, &top_fillet), (&mut plate.bottom_edge_fillet, &bottom_fillet)] {
+            if let (Some(t), Some(f)) = (t, f)
+                && 2.0 * t.r >= min_extent
+            {
+                t.r = snap_mm(f.v);
+            }
+        }
         let volume = plate.volume();
+        // The all-edge fillet must stay feasible against the rounded extents (twice its radius
+        // below every one), as rim_fillet checked it against the fitted ones; a thin plate's
+        // rounded thickness can push the volume past the 1% gate too (0.104 mm rounds to
+        // 0.1 mm): retry with the micrometre-snapped extents before letting the gate reject.
+        let rim_ok = |p: &PlateSpec| p.edge_fillet_r.is_none_or(|r| 2.0 * r < p.x.min(p.y).min(p.z));
+        let (plate, volume) = if crate::check::volume_matches(volume, mesh_volume) && rim_ok(&plate) {
+            (plate, volume)
+        } else {
+            let exact = PlateSpec {
+                x: snap_mm(size[0]),
+                y: snap_mm(size[1]),
+                z: snap_mm(size[2]),
+                edge_fillet_r: rim.map(|rim| snap_mm(rim.r)),
+                ..plate.clone()
+            };
+            let exact_volume = exact.volume();
+            if crate::check::volume_matches(exact_volume, mesh_volume) && rim_ok(&exact) { (exact, exact_volume) } else { (plate, volume) }
+        };
         (Prism::Plate { plate, offset }, volume)
     } else {
         let mut corners: Vec<P2> = corners.iter().map(|c| c.map(snap_mm)).collect();
@@ -2186,12 +2600,33 @@ pub(super) fn recognition(
         let mut arcs = if side_arcs.iter().any(Option::is_some) { side_arcs } else { Vec::new() };
         // The output parameters snap; the wall checks above kept the exact fitted circles. An
         // arc's diameter must cover the distance between its snapped endpoints, or the sketch's
-        // Diameter constraint has no solution; snapping can shave the radius below it.
+        // Diameter constraint has no solution; snapping can shave the radius below it. A radius
+        // rounded independently of its tangent sides breaks their tangency in the sketch (the
+        // allowance is 1e-3 r, e.g. 0.002 mm at r = 2): keep the fitted radius then.
+        let n = corners.len();
+        let straight: Vec<bool> = arcs.iter().map(Option::is_none).collect();
         for (i, arc) in arcs.iter_mut().enumerate() {
             if let Some(a) = arc {
+                let mut r = snap_round(a.r);
+                for &j in &[(i + n - 1) % n, (i + 1) % n] {
+                    if !straight[j] {
+                        continue;
+                    }
+                    let (p, q) = (corners[j], corners[(j + 1) % n]);
+                    let d = (q[0] - p[0]).hypot(q[1] - p[1]);
+                    if d <= tol {
+                        continue;
+                    }
+                    let dist = ((a.centre[0] - p[0]) * (q[1] - p[1]) - (a.centre[1] - p[1]) * (q[0] - p[0])).abs() / d;
+                    let tangent = (a.r - dist).abs() <= tol;
+                    let stays_tangent = (r - dist).abs() <= 1e-3 * r.max(1.0);
+                    if tangent && !stays_tangent {
+                        r = snap_mm(a.r);
+                    }
+                }
                 a.centre = a.centre.map(snap_mm);
-                a.r = snap_mm(a.r);
-                let chord = distance(corners[i], corners[(i + 1) % corners.len()]);
+                a.r = r;
+                let chord = distance(corners[i], corners[(i + 1) % n]);
                 a.r = a.r.max(chord / 2.0);
             }
         }

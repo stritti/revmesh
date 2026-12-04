@@ -4,7 +4,7 @@
 use super::geometry::{boundary_loops, signed_area};
 use super::holes::{axis_rectangle, drop_collinear, round_hole};
 use super::{CHORD_FACET_SPAN, P2, tolerance};
-use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, snap_round, sub};
 use crate::reason::Reason;
 use crate::recognize::{SideBossSpec, Wall};
 
@@ -94,15 +94,44 @@ pub(crate) fn strip_side_bosses(mesh: &Mesh) -> Option<(Mesh, Vec<SideBossSpec>)
         if found.is_empty() || found.iter().any(|b| !matches!(b.foot, Footprint::Round { .. }) || b.shape != Shape::Straight) {
             continue;
         }
-        for b in &found {
-            let Footprint::Round { centre, r } = b.foot else { continue };
-            let p = unrot([centre[0], centre[1], wall_at]);
-            // The output parameters snap, as the top bosses' do.
-            let at = match wall {
-                Wall::PosX | Wall::NegX => [snap_mm(p[1]), snap_mm(p[2])],
-                Wall::PosY | Wall::NegY => [snap_mm(p[0]), snap_mm(p[2])],
-            };
-            out.push(SideBossSpec { wall, at, d: snap_mm(2.0 * r), h: snap_mm(b.top - wall_at) });
+        // The output parameters snap, as the top bosses' do — but two bosses on the same wall must
+        // stay separated: two Ø1.996 mm bosses 1.999 mm apart have a valid 0.003 mm gap, which
+        // rounding both diameters to Ø2 removes.
+        let fitted: Vec<f64> = found
+            .iter()
+            .map(|b| match b.foot {
+                Footprint::Round { r, .. } => 2.0 * r,
+                _ => 0.0,
+            })
+            .collect();
+        let mut ds: Vec<f64> = fitted.iter().map(|&d| snap_round(d)).collect();
+        let ats: Vec<[f64; 2]> = found
+            .iter()
+            .map(|b| match b.foot {
+                Footprint::Round { centre, .. } => {
+                    let p = unrot([centre[0], centre[1], wall_at]);
+                    match wall {
+                        Wall::PosX | Wall::NegX => [snap_mm(p[1]), snap_mm(p[2])],
+                        Wall::PosY | Wall::NegY => [snap_mm(p[0]), snap_mm(p[2])],
+                    }
+                }
+                _ => [0.0; 2],
+            })
+            .collect();
+        for i in 0..found.len() {
+            for j in (i + 1)..found.len() {
+                let gap = (ats[i][0] - ats[j][0]).hypot(ats[i][1] - ats[j][1]);
+                if gap < ds[i] / 2.0 + ds[j] / 2.0 {
+                    ds[i] = fitted[i];
+                    ds[j] = fitted[j];
+                }
+            }
+        }
+        for (k, b) in found.iter().enumerate() {
+            if !matches!(b.foot, Footprint::Round { .. }) {
+                continue;
+            }
+            out.push(SideBossSpec { wall, at: ats[k], d: ds[k], h: snap_round(b.top - wall_at) });
         }
         current = Mesh::new(stripped.triangles.iter().map(|t| t.map(unrot)).collect());
     }

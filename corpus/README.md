@@ -21,3 +21,11 @@ the `reason` the import reports, and `curved_pct` (`scripts/surface-classes.py`)
 the file whenever a change alters a result; `crates/revmesh-core/tests/printables.rs` and CI's
 `recognition rate` job fail otherwise. The parts are not covered by revmesh's MIT licence: each
 stays its author's, under the licence named in its manifest.
+
+The pinned roadmap 10.1 baseline (backlog RM-001) is `baseline.json` at the repository root — not
+in this folder, because everything in `corpus/` is read as a set manifest. It ties the results above
+to the generating revision, the pinned toolchain (`rust-toolchain.toml`), the SolidCraft version CI
+tests against plus the vendored WIT's hash, and the hashes of the manifests and vendored fixtures,
+with a refusal-reason histogram. Like `results.json` it is generated, never edited:
+`python3 scripts/baseline.py` rewrites it, `python3 scripts/baseline.py --check` (run in CI) fails
+while it is stale.

@@ -29,7 +29,7 @@ pub(crate) mod tests;
 mod to_design;
 
 pub use axis::{Axis, Frame};
-pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion, TopEdge};
+pub use combined::{CombinedHole, CombinedSpec, Cut, Extrusion, StepEdge, TopEdge};
 pub(crate) use combined::{chamfer_volume, taper_volume};
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
@@ -56,9 +56,9 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
             // A side boss's surface is no wall of the plate (roadmap 3.10): strip them before
             // measuring, as the top bosses' surfaces keep the report from running at all.
             if let Some((stripped, _)) = (!plate.side_bosses.is_empty()).then(|| crate::plate::strip_side_bosses(mesh)).flatten() {
-                crate::plate::face_deviations(&stripped)
+                crate::plate::face_deviations_spec(&stripped, Some(plate))
             } else {
-                crate::plate::face_deviations(mesh)
+                crate::plate::face_deviations_spec(mesh, Some(plate))
             }
         }
         Recognition::Profile { axis, .. } => crate::plate::face_deviations(&axis.rotate_mesh(mesh)),

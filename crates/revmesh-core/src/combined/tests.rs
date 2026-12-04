@@ -124,6 +124,7 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
         holes: vec![],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     assert!((base.volume() - (block.volume() - 4.0 * 4.0 * 3.0)).abs() < 1e-9, "{}", base.volume());
     for y in [0.0, -4.5, 7.0] {
@@ -274,6 +275,7 @@ fn volume_of_a_spec() {
         holes: vec![],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     assert!((spec.volume() - 950.0 * 60.0).abs() < 1e-6);
 }
@@ -344,6 +346,7 @@ fn blind_holes_from_the_far_face() {
         }],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     // 2000 less π 1² 4, exactly: the part is as deep all over the hole.
     assert!((spec.volume() - (2000.0 - std::f64::consts::PI * 4.0)).abs() < 1e-9, "{}", spec.volume());
@@ -403,6 +406,7 @@ fn crossing_holes_take_the_crossing_once() {
         ],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     let pi = std::f64::consts::PI;
     let want = 40.0 * 30.0 * 20.0 - pi * 16.0 * 40.0 - pi * 16.0 * 20.0 + 16.0 * 4.0f64.powi(3) / 3.0;
@@ -722,6 +726,7 @@ fn positions_follow_the_base() {
         holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2], taper: 0.0 }],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
     let params = json["params"].as_array().expect("params");
@@ -900,6 +905,7 @@ fn a_curved_wall_off_the_outline_is_refused() {
         holes: vec![],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     let wall = |axis| CurvedWall { axis, centre: [10.0, 10.0], r: 5.0, facets: vec![] };
     // Along an axis without an outline.
@@ -967,6 +973,7 @@ fn a_taper_from_the_high_face_points_down() {
         holes: vec![CombinedHole { axis: Axis::Z, centre: [8.0, 10.0], d: 6.0, from: 4.0, to: 10.0, chamfer: [0.0; 2], taper: 1.0 }],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     let whole = 30.0 * 20.0 * 10.0;
     let hole = std::f64::consts::PI * 9.0 * 6.0;
@@ -1013,6 +1020,7 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
         holes: vec![CombinedHole { axis: Axis::Z, centre: [12.0, 12.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     let hole = std::f64::consts::PI * 10.0;
     let cut = (256.0 - 4.0) * 2.0 - std::f64::consts::PI * 2.0;
@@ -1031,6 +1039,7 @@ fn a_through_hole_in_an_island_is_not_taken_twice() {
         holes: vec![CombinedHole { axis: Axis::Z, centre: [10.0, 10.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
         top_edge: None,
         bottom_edge: None,
+        step_edges: Vec::new(),
     };
     let hole = std::f64::consts::PI * 10.0;
     let cut = (256.0 - 16.0) * 2.0;
@@ -1452,4 +1461,175 @@ fn a_single_quad_bottom_chamfer_is_not_mistaken_for_round_and_chamfer() {
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge chamfer");
     assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+}
+
+/// Roadmap 8.4: a round on a combined part's mid-height step edge is recognised and carried as a
+/// [`StepEdge`] (the stepped L's step at y = 15, z = 10, x from 30 to 60).
+#[test]
+fn recognises_a_step_edge_round_on_a_combined_part() {
+    let mesh = crate::synth::stepped_l_step_edge(3.0, false, 16, [0.0; 3]);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, offset } = found else { panic!("not combined: {found:?}") };
+    assert_eq!(offset, [0.0; 3]);
+    assert_eq!(spec.step_edges.len(), 1, "{:?}", spec.step_edges);
+    let s = &spec.step_edges[0];
+    assert_eq!(s.axis, Axis::X, "{s:?}");
+    assert!((s.z - 10.0).abs() < 1e-6 && (s.at - 15.0).abs() < 1e-6, "{s:?}");
+    assert!((s.from - 30.0).abs() < 1e-6 && (s.to - 60.0).abs() < 1e-6, "{s:?}");
+    assert!(!s.chamfer && !s.concave && (s.r - 3.0).abs() < 1e-6, "{s:?}");
+    // The recognition's volume gate passed; the treatment's strip is the round's.
+    let strip = s.r * s.r * (1.0 - std::f64::consts::FRAC_PI_4) * (s.to - s.from);
+    assert!((spec.volume() + strip - mesh.volume()).abs() < 0.01 * mesh.volume(), "{} + {strip} vs {}", spec.volume(), mesh.volume());
+    assert!(spec.describe().contains("step edge rounded r3 mm"), "{}", spec.describe());
+}
+
+/// Roadmap 8.4: a 45° chamfer on a mid-height step edge, same part.
+#[test]
+fn recognises_a_step_edge_chamfer_on_a_combined_part() {
+    let mesh = crate::synth::stepped_l_step_edge(2.5, true, 2, [0.0; 3]);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    assert_eq!(spec.step_edges.len(), 1, "{:?}", spec.step_edges);
+    let s = &spec.step_edges[0];
+    assert!(s.chamfer && !s.concave && (s.r - 2.5).abs() < 1e-6, "{s:?}");
+    let strip = s.r * s.r / 2.0 * (s.to - s.from);
+    assert!((spec.volume() + strip - mesh.volume()).abs() < 0.01 * mesh.volume(), "{} + {strip} vs {}", spec.volume(), mesh.volume());
+    assert!(spec.describe().contains("step edge chamfered r2.5 mm"), "{}", spec.describe());
+}
+
+/// Roadmap 8.4: the step edge's treatment is written as a fillet of the edge where the wall's side
+/// face meets the floor's side face, driven by a `step_<n>_fillet_r` parameter.
+#[test]
+fn writes_a_step_edge_round_as_a_fillet_feature() {
+    let mesh = crate::synth::stepped_l_step_edge(3.0, false, 16, [0.0; 3]);
+    let Recognition::Combined { spec, .. } = recognize(&mesh) else { panic!("not combined") };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let names: Vec<&str> = json["params"].as_array().expect("params").iter().map(|p| p["name"].as_str().expect("name")).collect();
+    assert!(names.contains(&"step_1_fillet_r"), "{names:?}");
+    let fillets: Vec<&serde_json::Value> =
+        json["features"].as_array().expect("features").iter().filter(|f| f["name"].as_str() == Some("Fillet1")).collect();
+    assert_eq!(fillets.len(), 1, "{}", json["features"]);
+    let edge = fillets[0]["edge_names"][0].as_str().expect("edge name");
+    assert!(edge.contains("|F") && edge.contains(":side:"), "{edge}");
+    assert_eq!(fillets[0]["radius"], serde_json::json!("step_1_fillet_r"), "{}", fillets[0]);
+}
+
+/// Roadmap 8.4 guard: a step-edge band that is slanted with the part (no step edge on the world
+/// axes) is not read as a world-axis step treatment — the part is refused by the combined
+/// recogniser as before (a slanted combined part is the 9.2 path's business).
+#[test]
+fn a_slanted_step_edge_is_not_a_world_axis_step_treatment() {
+    let mesh = crate::synth::stepped_l_step_edge(3.0, false, 16, [0.0; 3]);
+    let rot = |p: [f64; 3]| -> [f64; 3] {
+        let (s, c) = 0.3_f64.sin_cos();
+        [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]
+    };
+    let slanted = crate::mesh::Mesh::new(mesh.triangles.iter().map(|t| t.map(&rot)).collect());
+    assert!(crate::combined::recognize_combined(&slanted).is_err(), "the slanted band is no world-axis step edge");
+}
+
+/// A sharp stepped-L spec (the L plan along Z, the stepped profile along Y), for step-band tests.
+fn stepped_l_spec() -> CombinedSpec {
+    use crate::recognize::Extrusion;
+    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()] };
+    let y = Extrusion {
+        axis: Axis::Y,
+        outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, -10.0], [30.0, -10.0], [30.0, -30.0], [0.0, -30.0]],
+        cutouts: Vec::new(),
+        arcs: vec![None; 6],
+    };
+    CombinedSpec {
+        size: [60.0, 40.0, 30.0],
+        extrusions: vec![z, y],
+        cuts: Vec::new(),
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    }
+}
+
+/// A quarter-cylinder band of radius `r` on the concave step edge x = 30, z = 10 of the stepped L,
+/// spanning y from `y0` to `y1` (`segments` facets across the round), as [`super::steps::StepBand`].
+fn concave_step_band(r: f64, y0: f64, y1: f64, segments: usize) -> super::steps::StepBand {
+    let (cx, cz) = (30.0 + r, 10.0 + r);
+    let mut facets = Vec::new();
+    for k in 0..segments {
+        let t0 = std::f64::consts::PI + std::f64::consts::FRAC_PI_2 * k as f64 / segments as f64;
+        let t1 = std::f64::consts::PI + std::f64::consts::FRAC_PI_2 * (k + 1) as f64 / segments as f64;
+        let p = |t: f64, y: f64| [cx + r * t.cos(), y, cz + r * t.sin()];
+        let (a, b, c, d) = (p(t0, y0), p(t0, y1), p(t1, y1), p(t1, y0));
+        let mx = f64::midpoint(a[0], c[0]);
+        let mz = f64::midpoint(a[2], c[2]);
+        let n = crate::mesh::sub([cx, 0.0, cz], [mx, 0.0, mz]);
+        let n = [n[0] / r, 0.0, n[2] / r];
+        facets.push(([a, b, c], n));
+        facets.push(([a, c, d], n));
+    }
+    super::steps::StepBand { facets, indices: Vec::new(), z_lo: 10.0, z_hi: 10.0 + r }
+}
+
+/// Roadmap 8.4 guard: a candidate wall is clipped to the combined solid's actual edge — the
+/// x = 30 wall spans the box's full Y in plan, but the Z outline ends the step edge at y = 15, so
+/// a band covering exactly that edge is verified (not refused as a partial treatment).
+#[test]
+fn a_step_band_covering_the_actual_edge_is_not_refused_as_partial() {
+    let spec = stepped_l_spec();
+    let band = concave_step_band(3.0, 0.0, 15.0, 8);
+    let edges = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the band verifies");
+    assert_eq!(edges.len(), 1, "{edges:?}");
+    let s = &edges[0];
+    assert_eq!(s.axis, Axis::Y, "{s:?}");
+    assert!((s.z - 10.0).abs() < 1e-6 && (s.at - 30.0).abs() < 1e-6, "{s:?}");
+    assert!((s.from - 0.0).abs() < 1e-6 && (s.to - 15.0).abs() < 1e-6, "{s:?}");
+    assert!(s.concave && !s.chamfer && (s.r - 3.0).abs() < 1e-6, "{s:?}");
+}
+
+/// Roadmap 8.4 guard: an unrelated shelf at the band's upper level must not veto the correct
+/// lower-level hypothesis — the band is verified against the level it actually belongs to.
+#[test]
+fn a_failing_upper_level_hypothesis_falls_through_to_the_lower_one() {
+    use crate::recognize::Extrusion;
+    let mut spec = stepped_l_spec();
+    // An X extrusion whose profile puts an unrelated floor at z = 13 over y in [0, 10].
+    spec.extrusions.push(Extrusion {
+        axis: Axis::X,
+        outline: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [10.0, 30.0], [10.0, 13.0], [0.0, 13.0]],
+        cutouts: Vec::new(),
+        arcs: vec![None; 6],
+    });
+    let band = concave_step_band(3.0, 0.0, 15.0, 8);
+    assert_eq!(band.z_hi, 13.0);
+    let edges = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the lower level verifies");
+    assert_eq!(edges.len(), 1, "{edges:?}");
+    assert!((edges[0].z - 10.0).abs() < 1e-6 && edges[0].concave, "{:?}", edges[0]);
+}
+
+/// Review guard: a candidate wall must reach the band's level — with two vertical sides at the
+/// same plan coordinate but different heights (here x = 30, z = 0..10 and z = 20..30), a band
+/// at z = 20 takes the upper side, not the lower one.
+#[test]
+fn a_candidate_wall_must_reach_the_bands_level() {
+    use crate::recognize::Extrusion;
+    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()] };
+    // The Y profile (x, -z): two vertical sides at x = 30, one z = 0..10, one z = 20..30, with a
+    // floor at z = 20 over x = 30..60.
+    let y = Extrusion {
+        axis: Axis::Y,
+        outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, -10.0], [60.0, -10.0], [60.0, -20.0], [30.0, -20.0], [30.0, -30.0], [0.0, -30.0]],
+        cutouts: Vec::new(),
+        arcs: vec![None; 8],
+    };
+    let spec = CombinedSpec {
+        size: [60.0, 40.0, 30.0],
+        extrusions: vec![z, y],
+        cuts: Vec::new(),
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let cands = super::steps::candidates_at(&spec, 20.0, 1e-3);
+    assert!(cands.iter().any(|c| (c.at - 30.0).abs() <= 1e-9 && c.wall == (1, 5)), "the upper side carries the edge: {cands:?}");
+    assert!(cands.iter().all(|c| c.wall != (1, 1)), "the lower side does not reach z = 20: {cands:?}");
 }

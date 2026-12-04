@@ -885,3 +885,37 @@ fn refuses_stepped_bottom_bosses() {
     }
     assert!(!matches!(crate::recognize::recognize(&mesh), Recognition::Plate { .. }), "{:?}", crate::recognize::recognize(&mesh));
 }
+
+/// Review guard: rounding side bosses' diameters must not join two separate protrusions — two
+/// Ø1.996 mm bosses on the same wall 1.999 mm apart have a valid 0.003 mm gap, so their diameters
+/// are not both rounded to Ø2.
+#[test]
+fn rounded_side_bosses_keep_their_gap() {
+    use crate::recognize::{HoleSpec, PlateSpec, SideBossSpec, Wall};
+    let expected = PlateSpec {
+        x: 60.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![HoleSpec { x: 30.0, y: 20.0, d: 6.0, head: None, blind: None }],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: vec![
+            SideBossSpec { wall: Wall::PosY, at: [20.0, 3.0], d: 1.996, h: 5.0 },
+            SideBossSpec { wall: Wall::PosY, at: [21.999, 3.0], d: 1.996, h: 5.0 },
+        ],
+        slots: vec![],
+        outline_fillet_rs: vec![],
+        edge_fillet_r: None,
+        top_edge_fillet: None,
+        bottom_edge_fillet: None,
+    };
+    let mesh = synth::plate(&expected, 32, [0.0; 3]);
+    let found = crate::recognize::recognize(&mesh);
+    let crate::recognize::Recognition::Plate { plate, .. } = found else { panic!("not a plate: {found:?}") };
+    assert_eq!(plate.side_bosses.len(), 2, "{:?}", plate.side_bosses);
+    for b in &plate.side_bosses {
+        assert!((b.d - 1.996).abs() < 1e-3, "the boss diameter rounds to {}, joining the bosses", b.d);
+    }
+}
