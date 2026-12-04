@@ -2346,11 +2346,22 @@ fn snap_ellipse(e: EllipseSpec) -> EllipseSpec {
 /// The cut-outs' output parameters snap, as the outline's corners and arcs do; the wall checks
 /// above kept the exact fits. An arc's radius must cover half its snapped corners' distance, or
 /// the sketch's Diameter constraint has no solution.
-fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
+fn snap_cutouts(cutouts: &mut [CutoutSpec], size: Vec3) {
     for c in cutouts.iter_mut() {
         c.corners = c.corners.iter().map(|p| p.map(snap_mm)).collect();
         if let Some(e) = c.ellipse {
-            c.ellipse = Some(snap_ellipse(e));
+            let s = snap_ellipse(e);
+            // Rounding a semiaxis must not open the cut-out through an outer wall: an ellipse
+            // 0.002 mm from the edge of a 40 mm plate keeps its fitted semiaxes.
+            let (ca, sa) = (s.angle.cos(), s.angle.sin());
+            let ex = (s.a * s.a * ca * ca + s.b * s.b * sa * sa).sqrt();
+            let ey = (s.a * s.a * sa * sa + s.b * s.b * ca * ca).sqrt();
+            c.ellipse =
+                Some(if s.centre[0] - ex >= 0.0 && s.centre[0] + ex <= size[0] && s.centre[1] - ey >= 0.0 && s.centre[1] + ey <= size[1] {
+                    s
+                } else {
+                    EllipseSpec { a: snap_mm(e.a), b: snap_mm(e.b), ..s }
+                });
         }
         if c.fillet_rs.len() == c.corners.len() {
             c.fillet_rs = c.fillet_rs.iter().map(|&r| snap_round(r)).collect();
@@ -2402,7 +2413,7 @@ pub(super) fn recognition(
     let exact_slot: Vec<(f64, f64)> = slots.iter().map(|s| (s.len, s.w)).collect();
     let exact_pocket: Vec<(f64, f64)> = pockets.iter().map(|p| (p.w, p.l)).collect();
     snap_hole_diameters(&mut holes, size[2], tol);
-    snap_cutouts(&mut cutouts);
+    snap_cutouts(&mut cutouts, size);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
     // whole plate: from the bottom face it is blind, as deep as the level lies above it. A blind
     // hole already measured beneath the region keeps its own depth. A hole whose counterbore,
