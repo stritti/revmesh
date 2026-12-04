@@ -1149,14 +1149,32 @@ fn snap_cross_clearance(
 /// would reach an outer wall: a slot at x=4.998 with len 7.996 and w 1.996 has 0.002 mm
 /// clearance, which rounding both to 8 and 2 would remove.
 fn snap_slot_sizes(slots: &mut [SlotSpec], x: f64, y: f64) {
-    for s in slots.iter_mut() {
-        let len = snap_round(s.len);
-        let w = snap_round(s.w);
-        let reach = len / 2.0 + w / 2.0;
-        if s.x - reach > 0.0 && s.x + reach < x && s.y - reach > 0.0 && s.y + reach < y {
-            s.len = len;
-            s.w = w;
+    let exact: Vec<(f64, f64)> = slots.iter().map(|s| (s.len, s.w)).collect();
+    let mut out: Vec<(f64, f64)> = exact.iter().map(|&(len, w)| (snap_round(len), snap_round(w))).collect();
+    // Clearance to the outer walls.
+    for i in 0..slots.len() {
+        let s = &slots[i];
+        let reach = out[i].0 / 2.0 + out[i].1 / 2.0;
+        if !(s.x - reach > 0.0 && s.x + reach < x && s.y - reach > 0.0 && s.y + reach < y) {
+            out[i] = exact[i];
         }
+    }
+    // Separation between slots: two slots 1.999 mm apart with w 1.996 have a valid 0.003 mm wall,
+    // which rounding both widths to 2 mm would remove. (Each slot is taken as a circle of its
+    // reach around its centre — conservative.)
+    for i in 0..slots.len() {
+        for j in (i + 1)..slots.len() {
+            let (a, b) = (&slots[i], &slots[j]);
+            let reach = out[i].0 / 2.0 + out[i].1 / 2.0 + out[j].0 / 2.0 + out[j].1 / 2.0;
+            if (a.x - b.x).hypot(a.y - b.y) < reach {
+                out[i] = exact[i];
+                out[j] = exact[j];
+            }
+        }
+    }
+    for (i, s) in slots.iter_mut().enumerate() {
+        s.len = out[i].0;
+        s.w = out[i].1;
     }
 }
 
