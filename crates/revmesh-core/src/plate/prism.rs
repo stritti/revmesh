@@ -2524,7 +2524,7 @@ pub(super) fn recognition(
         snap_pocket_sizes(&mut pockets, x, y);
         snap_slot_sizes(&mut slots, x, y);
         snap_cross_clearance(&mut holes, &exact_hole_d, &mut slots, &exact_slot, &mut pockets, &exact_pocket);
-        let plate = PlateSpec {
+        let mut plate = PlateSpec {
             x,
             y,
             z,
@@ -2544,6 +2544,17 @@ pub(super) fn recognition(
                 chamfer: f.chamfer,
             }),
         };
+        // A carried top or bottom edge round or chamfer consumes its radius across the face and on
+        // the thickness: revalidate it against the final rounded extents — two opposite rounds on
+        // a 3.994 mm wide plate (emitted 3.995 mm) must not become 2 mm each and overlap.
+        let min_extent = plate.x.min(plate.y).min(plate.z);
+        for (t, f) in [(&mut plate.top_edge_fillet, &top_fillet), (&mut plate.bottom_edge_fillet, &bottom_fillet)] {
+            if let (Some(t), Some(f)) = (t, f)
+                && 2.0 * t.r >= min_extent
+            {
+                t.r = snap_mm(f.v);
+            }
+        }
         let volume = plate.volume();
         // The all-edge fillet must stay feasible against the rounded extents (twice its radius
         // below every one), as rim_fillet checked it against the fitted ones; a thin plate's

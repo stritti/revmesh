@@ -1365,3 +1365,25 @@ fn rounded_step_floor_bore_keeps_its_passage() {
     assert!((holes[0].blind.expect("still blind").depth - 3.003).abs() < 1e-9, "the bore depth rounds, sealing the passage");
     assert!((outline_pockets[0].depth - 2.004).abs() < 1e-9, "the step depth rounds, sealing the passage");
 }
+
+/// Review guard: a carried top-edge round is revalidated against the rounded extents — a
+/// 40 × 3.994 × 5 mm plate with radius-1.996 mm rounds on the two opposite long top edges must
+/// not be emitted as 3.995 mm wide with two 2 mm rounds (they would overlap).
+#[test]
+fn a_rounded_top_edge_round_keeps_feasible_extents() {
+    use crate::recognize::TopEdgeFillet;
+    let mut expected = spec(&[], None);
+    expected.x = 40.0;
+    expected.y = 3.994;
+    expected.top_edge_fillet = Some(TopEdgeFillet { r: 1.996, edges: [true, false, true, false], chamfer: false });
+    let (plate, _) = found(&synth::plate(&expected, 32, [0.0; 3]));
+    let t = plate.top_edge_fillet.expect("a top-edge round");
+    assert!(
+        2.0 * t.r < plate.y.min(plate.x).min(plate.z) + 1e-3,
+        "an infeasible round r={} on {} x {} x {}",
+        t.r,
+        plate.x,
+        plate.y,
+        plate.z
+    );
+}
