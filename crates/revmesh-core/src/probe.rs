@@ -26,6 +26,23 @@ pub struct ProbeOutcome {
     pub note: String,
 }
 
+impl ProbeOutcome {
+    /// A probe's outcome from an `evaluate.run` reply: a command-level failure arrives as a JSON
+    /// reply with a top-level `error` (per the vendored contract), not as a call error, and must
+    /// be recorded as unsupported — the reply alone does not mean the operation worked.
+    #[must_use]
+    pub fn from_reply(operation: &str, reply: &str) -> Self {
+        let command_error = serde_json::from_str::<serde_json::Value>(reply)
+            .ok()
+            .and_then(|v| v.get("error").and_then(serde_json::Value::as_str).map(str::to_owned))
+            .filter(|e| !e.is_empty());
+        match command_error {
+            Some(error) => Self { operation: operation.to_owned(), supported: false, note: format!("command error: {error}") },
+            None => Self { operation: operation.to_owned(), supported: true, note: reply.chars().take(160).collect() },
+        }
+    }
+}
+
 /// The probe report, carried in the import report's `details.probes`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProbeReport {
@@ -76,5 +93,26 @@ mod tests {
     fn every_evaluate_command_is_probed() {
         assert_eq!(EVALUATE_COMMANDS.len(), 5);
         assert!(EVALUATE_COMMANDS.contains(&"document.inspect"));
+    }
+}
+
+#[cfg(test)]
+mod from_reply_tests {
+    use super::*;
+
+    /// A reply with a top-level `error` is a command-level failure: the operation is recorded
+    /// unsupported, not supported.
+    #[test]
+    fn a_command_level_error_reply_is_not_supported() {
+        let p = ProbeOutcome::from_reply("model.faces", r#"{"error": "unknown command"}"#);
+        assert!(!p.supported, "{p:?}");
+        assert!(p.note.contains("unknown command"), "{p:?}");
+        assert!(ProbeReport::new(vec![p]).all_supported() == false);
+    }
+
+    #[test]
+    fn a_successful_reply_is_supported() {
+        let p = ProbeOutcome::from_reply("document.inspect", r#"{"timeline": []}"#);
+        assert!(p.supported, "{p:?}");
     }
 }

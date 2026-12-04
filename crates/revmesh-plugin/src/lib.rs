@@ -199,11 +199,13 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
                 }
             };
         }
-        let (supported, note) = match &outcome {
-            Ok(reply) => (true, reply.chars().take(160).collect::<String>()),
-            Err(error) => (false, format!("{error:?}")),
+        // A command-level failure arrives as a JSON reply with a top-level `error`, not as a call
+        // error: parse the reply and record it as unsupported (see ProbeOutcome::from_reply).
+        let probe = match &outcome {
+            Ok(reply) => revmesh_core::probe::ProbeOutcome::from_reply(command, reply),
+            Err(error) => revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported: false, note: format!("{error:?}") },
         };
-        probes.push(revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported, note });
+        probes.push(probe);
     }
     evaluate::reset();
     (verdict, Some(revmesh_core::probe::ProbeReport::new(probes)))
