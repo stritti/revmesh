@@ -124,13 +124,14 @@ pub(crate) fn cluster_bands(facets: &[([Vec3; 3], Vec3)], size: [f64; 3], tol: f
 /// A candidate step edge of the sharp `spec`: a plan segment of a wall (an outline side running
 /// vertical) crossed by a floor or ceiling face at level `h`, where the two meet in a horizontal
 /// edge along `axis` from `from` to `to` at the plan coordinate `at`.
-struct Candidate {
+#[derive(Debug)]
+pub(super) struct Candidate {
     axis: Axis,
-    at: f64,
+    pub(super) at: f64,
     from: f64,
     to: f64,
     /// The wall's side face: (extrusion index, outline side).
-    wall: (usize, usize),
+    pub(super) wall: (usize, usize),
     /// The floor's side face, as `wall`.
     floor: (usize, usize),
 }
@@ -196,7 +197,7 @@ fn intersect(a: &[(f64, f64)], b: &[(f64, f64)], tol: f64) -> Vec<(f64, f64)> {
 /// The candidate step edges of `spec` at level `h` (world z), within `tol`: every horizontal
 /// outline side at that level of an X or Y extrusion is a floor (or ceiling) face, and where it
 /// crosses a wall's plan segment the two meet in a step edge.
-fn candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candidate> {
+pub(super) fn candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candidate> {
     // The floors at level h: (plan coordinate span lo..hi across the whole other plan axis,
     // extrusion index, outline side, the floor extrusion's axis).
     let mut floors: Vec<(f64, f64, usize, usize, Axis)> = Vec::new();
@@ -228,12 +229,22 @@ fn candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candidate> {
                 Axis::Z => plan_walls.push(([a[0], a[1]], [b[0], b[1]], ei, i)),
                 Axis::X => {
                     if (a[0] - b[0]).abs() <= tol {
-                        plan_walls.push(([0.0, a[0]], [spec.size[0], a[0]], ei, i));
+                        // Only a side that actually reaches the level meets a floor there: another
+                        // vertical side at the same plan coordinate but a different height must
+                        // not become the edge's wall.
+                        let (zlo, zhi) = (a[1].min(b[1]), a[1].max(b[1]));
+                        if h >= zlo - tol && h <= zhi + tol {
+                            plan_walls.push(([0.0, a[0]], [spec.size[0], a[0]], ei, i));
+                        }
                     }
                 }
                 Axis::Y => {
                     if (a[0] - b[0]).abs() <= tol {
-                        plan_walls.push(([a[0], 0.0], [a[0], spec.size[1]], ei, i));
+                        // As for X, with the profile's second coordinate running along -Z.
+                        let (zlo, zhi) = (-a[1].max(b[1]), -a[1].min(b[1]));
+                        if h >= zlo - tol && h <= zhi + tol {
+                            plan_walls.push(([a[0], 0.0], [a[0], spec.size[1]], ei, i));
+                        }
                     }
                 }
             }

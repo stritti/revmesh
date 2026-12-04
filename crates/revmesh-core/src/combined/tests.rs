@@ -1604,3 +1604,32 @@ fn a_failing_upper_level_hypothesis_falls_through_to_the_lower_one() {
     assert_eq!(edges.len(), 1, "{edges:?}");
     assert!((edges[0].z - 10.0).abs() < 1e-6 && edges[0].concave, "{:?}", edges[0]);
 }
+
+/// Review guard: a candidate wall must reach the band's level — with two vertical sides at the
+/// same plan coordinate but different heights (here x = 30, z = 0..10 and z = 20..30), a band
+/// at z = 20 takes the upper side, not the lower one.
+#[test]
+fn a_candidate_wall_must_reach_the_bands_level() {
+    use crate::recognize::Extrusion;
+    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()] };
+    // The Y profile (x, -z): two vertical sides at x = 30, one z = 0..10, one z = 20..30, with a
+    // floor at z = 20 over x = 30..60.
+    let y = Extrusion {
+        axis: Axis::Y,
+        outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, -10.0], [60.0, -10.0], [60.0, -20.0], [30.0, -20.0], [30.0, -30.0], [0.0, -30.0]],
+        cutouts: Vec::new(),
+        arcs: vec![None; 8],
+    };
+    let spec = CombinedSpec {
+        size: [60.0, 40.0, 30.0],
+        extrusions: vec![z, y],
+        cuts: Vec::new(),
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let cands = super::steps::candidates_at(&spec, 20.0, 1e-3);
+    assert!(cands.iter().any(|c| (c.at - 30.0).abs() <= 1e-9 && c.wall == (1, 5)), "the upper side carries the edge: {cands:?}");
+    assert!(cands.iter().all(|c| c.wall != (1, 1)), "the lower side does not reach z = 20: {cands:?}");
+}

@@ -92,21 +92,30 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
             step_bands.push(steps::StepBand::from_cluster(&facets, cl, tol));
         }
     }
-    let mut attempts: Vec<(Option<&edges::Band>, Option<&edges::Band>)> = Vec::new();
-    match (&top_band, &bottom_band) {
-        (Some(t), Some(b)) => {
-            attempts.push((Some(t), Some(b)));
-            attempts.push((Some(t), None));
-            attempts.push((None, Some(b)));
+    // Each (top, bottom) band combination is tried with the step bands' bounding boxes fed into
+    // the silhouettes first without, then with: a concave band lies outside the sharp core, so
+    // its box would add phantom material (a shelf, a wall), while a convex band whose end caps
+    // were absorbed into it needs its box to restore the sharp corner.
+    let mut attempts: Vec<(Option<&edges::Band>, Option<&edges::Band>, bool)> = Vec::new();
+    let combos: Vec<(Option<&edges::Band>, Option<&edges::Band>)> = match (&top_band, &bottom_band) {
+        (Some(t), Some(b)) => vec![(Some(t), Some(b)), (Some(t), None), (None, Some(b))],
+        (Some(t), None) => vec![(Some(t), None)],
+        (None, Some(b)) => vec![(None, Some(b))],
+        (None, None) => vec![],
+    };
+    for (tb, bb) in combos {
+        if step_bands.is_empty() {
+            attempts.push((tb, bb, false));
+        } else {
+            attempts.push((tb, bb, false));
+            attempts.push((tb, bb, true));
         }
-        (Some(t), None) => attempts.push((Some(t), None)),
-        (None, Some(b)) => attempts.push((None, Some(b))),
-        (None, None) => {}
     }
     if attempts.is_empty() && !step_bands.is_empty() {
-        attempts.push((None, None));
+        attempts.push((None, None, false));
+        attempts.push((None, None, true));
     }
-    for (tb, bb) in attempts {
+    for (tb, bb, feed_boxes) in attempts {
         let mut drop = vec![false; facets.len()];
         for b in [tb, bb].into_iter().flatten() {
             for &i in &b.indices {
@@ -128,15 +137,35 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
                 in_step[i] = true;
             }
         }
-        let sil: Vec<([Vec3; 3], Vec3)> = facets.iter().enumerate().filter(|(i, _)| !in_step[*i]).map(|(_, f)| *f).collect();
+        // Without step bands there is nothing to set aside: keep the facets, no copy (each facet
+        // is 96 bytes, and near the triangle ceiling the copy alone is tens of MiB).
+        let sil: Vec<([Vec3; 3], Vec3)> = if step_bands.is_empty() {
+            Vec::new()
+        } else {
+            facets.iter().enumerate().filter(|(i, _)| !in_step[*i]).map(|(_, f)| *f).collect()
+        };
         let sil_ref = if step_bands.is_empty() { &facets } else { &sil };
-        if let Ok(out) =
-            recognize_core(mesh, sil_ref, &rest, tb, bb, &step_bands, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
-        {
+        if let Ok(out) = recognize_core(
+            mesh,
+            sil_ref,
+            &rest,
+            tb,
+            bb,
+            &step_bands,
+            feed_boxes,
+            &bores,
+            &chamfers,
+            &cones,
+            &tapers,
+            &walls,
+            bounds,
+            size,
+            tol,
+        ) {
             return Ok(out);
         }
     }
-    recognize_core(mesh, &facets, &facets, None, None, &[], &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
+    recognize_core(mesh, &facets, &facets, None, None, &[], true, &bores, &chamfers, &cones, &tapers, &walls, bounds, size, tol)
 }
 
 /// The combined recognition on `facets` (their corners relative to the box's lowest corner), with
@@ -154,6 +183,7 @@ fn recognize_core(
     top_band: Option<&edges::Band>,
     bottom_band: Option<&edges::Band>,
     step_bands: &[steps::StepBand],
+    feed_step_boxes: bool,
     bores: &[holes::Bore],
     chamfers: &[[f64; 2]],
     cones: &[(Axis, ([Vec3; 3], Vec3))],
@@ -217,8 +247,9 @@ fn recognize_core(
         }
         // A mid-height step band (roadmap 8.4) is not in `all_facets` (the sharp core keeps the
         // step), so feed its bounding box in every silhouette's profile: the box's extremal corner
-        // is the sharp step corner, and the outline stays the full one.
-        for b in step_bands {
+        // is the sharp step corner, and the outline stays the full one. Only when asked: a
+        // concave band lies outside the sharp core, and its box would add phantom material.
+        for b in step_bands.iter().filter(|_| feed_step_boxes) {
             let mut lo = [f64::INFINITY; 2];
             let mut hi = [f64::NEG_INFINITY; 2];
             for (t, _) in &b.facets {
