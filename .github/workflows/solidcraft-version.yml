@@ -108,6 +108,9 @@ jobs:
           new_fmt="$(gh api "repos/${SOLIDCRAFT_REPO}/git/trees/v${LATEST}?recursive=1" --jq '.tree[].path' \
             | grep -oE 'crates/doc/src/format/v[0-9]+' | sed 's/.*v//' | sort -n | tail -1)"
           sed -i -E "s/(saves \`)solidcraft\/[0-9]+/\1solidcraft\/${new_fmt}/" docs/design-format.md || true
+          # The pinned baseline hashes the vendored WIT and the CI SOLIDCRAFT_VERSION, so the
+          # update PR must regenerate it or the recognition-rate job's --check fails.
+          python3 scripts/baseline.py
           git add -A
           git commit -m "chore: target SolidCraft v${LATEST}" \
             -m "Re-vendor crates/revmesh-plugin/wit/plugin.wit from the v${LATEST} tag and bump every SolidCraft version reference (CI SOLIDCRAFT_VERSION, NOTICE, docs, crate docs, issue template)."
