@@ -143,7 +143,8 @@ fn mending_plate_is_recognised_with_its_countersinks_through() {
         assert!(params.iter().any(|p| p == param), "{param} in {params:?}");
     }
     for n in 1..=4 {
-        for param in [format!("hole_{n}_d 5.498 mm"), format!("hole_{n}_csk_d 8.49 mm"), format!("hole_{n}_csk_angle 53 deg")] {
+        // The bores' measured 5.4975 mm snaps to the design value 5.5 mm (round-value snapping).
+        for param in [format!("hole_{n}_d 5.5 mm"), format!("hole_{n}_csk_d 8.49 mm"), format!("hole_{n}_csk_angle 53 deg")] {
             assert!(params.contains(&param), "{param} in {params:?}");
         }
     }

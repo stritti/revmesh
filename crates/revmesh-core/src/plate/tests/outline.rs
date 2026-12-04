@@ -736,8 +736,9 @@ fn arc_sides_keep_the_exact_fit_and_only_the_params_snap() {
     let (profile, offset) = found_profile(&mesh);
     assert_eq!(offset, [0.0; 3]);
     let arcs: Vec<ArcSide> = profile.arc_sides().iter().flatten().copied().collect();
-    // Centre and radius snap to 1 um, and the radius covers half the snapped chord (10.001 / 2).
-    assert_eq!(arcs, vec![ArcSide { centre: [5.0, 5.0], r: 5.0005, cw: false }], "the params snap to 1 um");
+    // The centre snaps to 1 um (positions keep the exact fit for the wall checks), the radius to
+    // the coarsest round step (5.00049 is 0.5 um from 5) and covers half the snapped chord.
+    assert_eq!(arcs, vec![ArcSide { centre: [5.0, 5.0], r: 5.0005, cw: false }], "the params snap");
 }
 
 /// A run all the way round one circle reads as a round outline: the run's two farthest corners

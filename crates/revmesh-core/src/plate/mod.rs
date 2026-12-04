@@ -57,7 +57,7 @@ use bosses::{Shape, strip_bosses};
 use holes::Footprint;
 pub(crate) use holes::round_opening;
 use prism::recognize_prism;
-pub(crate) use prism::{face_deviations, walls_deviations};
+pub(crate) use prism::{face_deviations, face_deviations_spec, walls_deviations};
 
 use crate::check::{volume_error, volume_matches};
 use crate::mesh::{Mesh, snap_mm};
@@ -201,6 +201,9 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
         Prism::Profile { profile, .. } => (&mut profile.holes, &profile.bosses, profile.z),
     };
     let plate_top = offset[2] + z;
+    // The emitted thickness is rounded, so a bore's fitted top may sit up to the snap
+    // allowance above it (6.004 mm on a plate emitted as 6 mm): accept that in the validation.
+    let top_tol = tol + crate::mesh::SNAP_MOVE_TOL;
     let mut through_boss = false;
     for b in &bores {
         let hole = HoleSpec {
@@ -214,8 +217,8 @@ pub(crate) fn recognize_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, R
         // every boss.
         match boss_bored_by(&hole, bosses) {
             // A bottom boss's bore comes out of the plate's top face (its free end is the bottom).
-            Some(i) if (b.top - (plate_top + if bosses[i].bottom { 0.0 } else { bosses[i].h })).abs() <= tol => through_boss = true,
-            None if (b.top - plate_top).abs() <= tol
+            Some(i) if (b.top - (plate_top + if bosses[i].bottom { 0.0 } else { bosses[i].h })).abs() <= top_tol => through_boss = true,
+            None if (b.top - plate_top).abs() <= top_tol
                 && bosses.iter().all(|s| (hole.x - s.x).hypot(hole.y - s.y) >= f64::midpoint(s.d, hole.d) - tol) => {}
             _ => return Err(why),
         }
@@ -276,10 +279,19 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
         Prism::Plate { plate, offset } => (*offset, offset[2] + plate.z),
         Prism::Profile { profile, offset } => (*offset, offset[2] + profile.z),
     };
+    let fitted_top = plate.bounds().map_or(top, |b| b.max[2]);
+    // Rounding the plate's thickness upwards must not consume a boss or pad (a 0.002 mm high
+    // boss on a 5.996 mm plate emitted as 6 mm would get a negative height): keep the fitted
+    // thickness then.
+    let plate_scale = plate.bounds().map_or(0.0, |b| {
+        let s = b.size();
+        s[0].max(s[1]).max(s[2])
+    });
+    let consumed = found.iter().any(|b| b.top <= top + tolerance(plate_scale));
     let (mut bosses, mut pads) = (Vec::new(), Vec::new());
     for b in &found {
         let [x, y] = [snap_mm(b.foot.middle()[0] - offset[0]), snap_mm(b.foot.middle()[1] - offset[1])];
-        let h = snap_mm(b.top - top);
+        let h = snap_mm(b.top - if consumed { fitted_top } else { top });
         match b.foot {
             Footprint::Round { .. } => bosses.push(boss_spec(b, [x, y], h)?),
             Footprint::Rect { lo, hi } => pads.push(PadSpec { x, y, w: snap_mm(hi[0] - lo[0]), l: snap_mm(hi[1] - lo[1]), h }),
@@ -291,6 +303,9 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
     pads.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     let volume = match &mut recognised {
         Prism::Plate { plate, .. } => {
+            if consumed {
+                plate.z = snap_mm(fitted_top - offset[2]);
+            }
             (plate.bosses, plate.pads) = (bosses, pads);
             plate.volume()
         }

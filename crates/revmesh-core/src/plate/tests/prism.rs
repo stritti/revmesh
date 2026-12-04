@@ -1267,3 +1267,123 @@ fn the_round_radius_takes_blend_samples_only_in_the_corner_quadrant() {
     let r = round_radius(&f, &between, &corners, &[2.0; 4], 5.0, true, tol);
     assert!((r - 2.0).abs() < 1e-9, "{r}");
 }
+
+/// Review guard (snap to round steps): rounding a hole must compare the openings' heads too —
+/// two Ø2 bores with Ø5.996 counterbores 5.999 mm apart have a valid 0.003 mm wall between the
+/// recesses, which rounding both heads to Ø6 would remove.
+#[test]
+fn rounded_counterbore_heads_keep_their_separating_wall() {
+    use super::super::prism::snap_hole_diameters;
+    use crate::recognize::HoleHead;
+    let head = || Some(HoleHead::Counterbore { d: 5.996, depth: 2.0, bottom: false });
+    let mut holes = vec![
+        HoleSpec { x: 0.0, y: 0.0, d: 1.996, head: head(), blind: None },
+        HoleSpec { x: 5.999, y: 0.0, d: 1.996, head: head(), blind: None },
+    ];
+    snap_hole_diameters(&mut holes, 5.0, 1e-3);
+    for h in &holes {
+        let Some(HoleHead::Counterbore { d, .. }) = &h.head else { panic!("head lost") };
+        assert!((d - 5.996).abs() < 1e-9, "the head rounds to {d}, erasing the wall");
+    }
+}
+
+/// Review guard: a rounded pocket next to a rounded hole must not merge the two cavities — the
+/// 19.996 mm wide pocket at (20, 20) beside the Ø1.996 mm hole at (30.999, 20) keeps its 0.003 mm
+/// wall, so the pocket's width is not rounded to 20 mm.
+#[test]
+fn a_rounded_pocket_keeps_its_wall_to_a_rounded_hole() {
+    use super::super::prism::{snap_cross_clearance, snap_hole_diameters, snap_pocket_sizes};
+    use crate::recognize::{HoleSpec, PocketSpec};
+    let mut pockets = vec![PocketSpec { x: 20.0, y: 20.0, w: 19.996, l: 10.0, depth: 2.0, bottom: false }];
+    let mut holes = vec![HoleSpec { x: 30.999, y: 20.0, d: 1.996, head: None, blind: None }];
+    let mut slots = Vec::new();
+    snap_hole_diameters(&mut holes, 5.0, 1e-3);
+    let exact_hole_d = vec![1.996];
+    let exact_slot: Vec<(f64, f64)> = Vec::new();
+    let exact_pocket = vec![(pockets[0].w, pockets[0].l)];
+    snap_pocket_sizes(&mut pockets, 60.0, 40.0);
+    snap_cross_clearance(&mut holes, &exact_hole_d, &mut slots, &exact_slot, &mut pockets, &exact_pocket);
+    assert!((pockets[0].w - 19.996).abs() < 1e-9, "the pocket rounds to {} wide, merging with the hole", pockets[0].w);
+}
+
+/// Review guard: two adjacent slots' rounded widths must not remove their separating wall.
+#[test]
+fn rounded_slots_keep_their_separating_wall() {
+    use super::super::prism::snap_slot_sizes;
+    use crate::recognize::SlotSpec;
+    let mut slots = vec![
+        SlotSpec { x: 20.0, y: 20.0, len: 8.0, w: 1.996, angle: 0.0 },
+        SlotSpec { x: 20.0, y: 21.999, len: 8.0, w: 1.996, angle: 0.0 },
+    ];
+    snap_slot_sizes(&mut slots, 60.0, 40.0);
+    for s in &slots {
+        assert!((s.w - 1.996).abs() < 1e-9, "the slot rounds to {} wide, merging with its neighbour", s.w);
+    }
+}
+
+/// Review guard: the all-edge fillet radius is revalidated against the rounded extents — a
+/// 40 × 40 × 3.994 mm box with radius 1.996 mm does not become 3.995 mm thick with radius 2 mm
+/// (the fillets would overlap); the fitted dimensions are kept.
+#[test]
+fn a_rounded_box_keeps_feasible_dimensions_when_rounding_the_extents() {
+    let mesh = synth::rounded_box(40.0, 40.0, 3.994, 1.996, 24, [0.0; 3]);
+    let (plate, _) = found(&mesh);
+    assert!((plate.z - 3.994).abs() < 1e-3, "the thickness rounds to {}", plate.z);
+    let r = plate.edge_fillet_r.expect("an edge fillet");
+    assert!(2.0 * r < plate.z.min(plate.x).min(plate.y), "an infeasible fillet r={r} on {} x {} x {}", plate.x, plate.y, plate.z);
+}
+
+/// Review guard: adjacent outline fillets are revalidated against the rounded side lengths — a
+/// 40 × 3.994 × 5 mm plate with four 1.996 mm corner fillets must not be emitted as 3.995 mm wide
+/// with four 2 mm fillets (they would overlap); the fitted dimensions are kept.
+#[test]
+fn rounded_outline_fillets_do_not_overlap_on_a_rounded_side() {
+    let mut expected = spec(&[], None);
+    expected.x = 40.0;
+    expected.y = 3.994;
+    expected.outline_fillet_rs = vec![1.996; 4];
+    let (plate, _) = found(&synth::plate(&expected, 32, [0.0; 3]));
+    assert!((plate.y - 3.994).abs() < 1e-3, "the width rounds to {}", plate.y);
+    for &r in &plate.outline_fillet_rs {
+        let side = plate.y.min(plate.x);
+        assert!(2.0 * r <= side + 1e-3, "an infeasible fillet r={r} on a {side} mm side");
+    }
+}
+
+/// Review guard: rounding a step depth and the bottom-drilled bore depth under it must not seal
+/// the passage — a 3.003 mm bore under a 2.004 mm step in a 5.007 mm plate stays connected, so
+/// neither depth is rounded (2 mm + 3 mm would leave a 0.007 mm membrane).
+#[test]
+fn rounded_step_floor_bore_keeps_its_passage() {
+    use super::super::prism::snap_blind_depths;
+    use crate::recognize::{Blind, HoleSpec, OutlinePocketSpec};
+    let mut holes = vec![HoleSpec { x: 20.0, y: 20.0, d: 2.0, head: None, blind: Some(Blind { depth: 3.003, bottom: true }) }];
+    let mut pockets = Vec::new();
+    let mut outline_pockets =
+        vec![OutlinePocketSpec { corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], depth: 2.004, bottom: false }];
+    snap_blind_depths(&mut holes, &mut pockets, &mut outline_pockets, 5.007, 1e-3);
+    assert!((holes[0].blind.expect("still blind").depth - 3.003).abs() < 1e-9, "the bore depth rounds, sealing the passage");
+    assert!((outline_pockets[0].depth - 2.004).abs() < 1e-9, "the step depth rounds, sealing the passage");
+}
+
+/// Review guard: a carried top-edge round is revalidated against the rounded extents — a
+/// 40 × 3.994 × 5 mm plate with radius-1.996 mm rounds on the two opposite long top edges must
+/// not be emitted as 3.995 mm wide with two 2 mm rounds (they would overlap).
+#[test]
+fn a_rounded_top_edge_round_keeps_feasible_extents() {
+    use crate::recognize::TopEdgeFillet;
+    let mut expected = spec(&[], None);
+    expected.x = 40.0;
+    expected.y = 3.994;
+    expected.top_edge_fillet = Some(TopEdgeFillet { r: 1.996, edges: [true, false, true, false], chamfer: false });
+    let (plate, _) = found(&synth::plate(&expected, 32, [0.0; 3]));
+    let t = plate.top_edge_fillet.expect("a top-edge round");
+    assert!(
+        2.0 * t.r < plate.y.min(plate.x).min(plate.z) + 1e-3,
+        "an infeasible round r={} on {} x {} x {}",
+        t.r,
+        plate.x,
+        plate.y,
+        plate.z
+    );
+}
