@@ -13,11 +13,17 @@ Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 b
 Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
 
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
-   Budget und Cancellation sind begrenzt (**unreleased**, RM-004): die Erkennung probiert höchstens
-   `MAX_CANDIDATES` Kandidaten-Formen und prüft an jeder `control::cancelled`, mit sicherem Abbruch
-   auf das Netz-Fallback (`reason.budget.exhausted`) vor dem harten Host-Limit. Die Fidelity- und
-   Transaktions-Gates (RM-003, RM-022) bleiben offen.
+   Die Fidelity-Gates sind gestärkt (**unreleased**, RM-003): `check_rebuild` misst und prüft die
+   Oberflächenabweichung in beide Richtungen, und eine Fixture mit gleichem Volumen, aber falschem
+   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Budget und Cancellation sind begrenzt
+   (**unreleased**, RM-004): die Erkennung probiert höchstens `MAX_CANDIDATES` Kandidaten-Formen
+   und prüft an jeder `control::cancelled`, mit sicherem Abbruch auf das Netz-Fallback
+   (`reason.budget.exhausted`) vor dem harten Host-Limit. Das Transaktions-Gate (RM-022) bleibt offen.
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
+   Der Vertical Slice des Modellplans ist done (**unreleased**, RM-005): `plan::ModelPlan` (Schema
+   `revmesh.plan/1`) bildet eine erkannte Platte ab und erzeugt das identische Design mit denselben
+   Parameternamen wie der direkte Pfad, per Test bewiesen; die anderen Erkennungsarten und die dünnen
+   Adapter (RM-006) bleiben offen.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.

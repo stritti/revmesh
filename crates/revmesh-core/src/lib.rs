@@ -33,6 +33,7 @@ pub mod obj;
 pub mod panel;
 pub mod partial;
 pub mod patterns;
+pub mod plan;
 pub mod plate;
 pub mod ply;
 pub mod reason;
