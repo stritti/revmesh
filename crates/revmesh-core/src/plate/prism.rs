@@ -1084,6 +1084,67 @@ fn snap_hole_diameters(holes: &mut [HoleSpec], height: f64, tol: f64) {
     }
 }
 
+/// Cross-type clearance between openings: a rounded pocket or slot must not partially overlap a
+/// rounded hole or another opening — a 19.996 mm wide pocket at (20, 20) beside a Ø1.996 mm hole
+/// at (30.999, 20) has a valid 0.003 mm wall, which rounding both removes. A hole fully inside a
+/// pocket's floor (a nut trap) is fine. On conflict the involved dimensions revert to their
+/// micrometre-snapped originals.
+fn snap_cross_clearance(
+    holes: &mut [HoleSpec],
+    exact_hole_d: &[f64],
+    slots: &mut [SlotSpec],
+    exact_slot: &[(f64, f64)],
+    pockets: &mut [PocketSpec],
+    exact_pocket: &[(f64, f64)],
+) {
+    // Partial overlap between a circle and a rectangle (full containment is not an overlap).
+    let circle_rect = |cx: f64, cy: f64, r: f64, lo: [f64; 2], hi: [f64; 2]| {
+        if cx - r >= lo[0] && cx + r <= hi[0] && cy - r >= lo[1] && cy + r <= hi[1] {
+            return false;
+        }
+        let qx = cx.clamp(lo[0], hi[0]);
+        let qy = cy.clamp(lo[1], hi[1]);
+        (cx - qx).hypot(cy - qy) < r
+    };
+    for i in 0..holes.len() {
+        let (hx, hy, hd) = (holes[i].x, holes[i].y, holes[i].d);
+        for j in 0..pockets.len() {
+            let p = &pockets[j];
+            let lo = [p.x - p.w / 2.0, p.y - p.l / 2.0];
+            let hi = [p.x + p.w / 2.0, p.y + p.l / 2.0];
+            if circle_rect(hx, hy, hd / 2.0, lo, hi) {
+                holes[i].d = exact_hole_d[i];
+                pockets[j].w = exact_pocket[j].0;
+                pockets[j].l = exact_pocket[j].1;
+            }
+        }
+        for j in 0..slots.len() {
+            let sl = &slots[j];
+            let reach = sl.len / 2.0 + sl.w / 2.0;
+            if (hx - sl.x).hypot(hy - sl.y) < hd / 2.0 + reach {
+                holes[i].d = exact_hole_d[i];
+                slots[j].len = exact_slot[j].0;
+                slots[j].w = exact_slot[j].1;
+            }
+        }
+    }
+    for i in 0..pockets.len() {
+        let p = &pockets[i];
+        let lo = [p.x - p.w / 2.0, p.y - p.l / 2.0];
+        let hi = [p.x + p.w / 2.0, p.y + p.l / 2.0];
+        for j in 0..slots.len() {
+            let sl = &slots[j];
+            let reach = sl.len / 2.0 + sl.w / 2.0;
+            if circle_rect(sl.x, sl.y, reach, lo, hi) {
+                pockets[i].w = exact_pocket[i].0;
+                pockets[i].l = exact_pocket[i].1;
+                slots[j].len = exact_slot[j].0;
+                slots[j].w = exact_slot[j].1;
+            }
+        }
+    }
+}
+
 /// The slots' lengths and widths rounded to round steps, but never so far that the rounded slot
 /// would reach an outer wall: a slot at x=4.998 with len 7.996 and w 1.996 has 0.002 mm
 /// clearance, which rounding both to 8 and 2 would remove.
@@ -2284,6 +2345,9 @@ pub(super) fn recognition(
     let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, mut outline_pockets, .. } = cutouts;
+    let exact_hole_d: Vec<f64> = holes.iter().map(|h| h.d).collect();
+    let exact_slot: Vec<(f64, f64)> = slots.iter().map(|s| (s.len, s.w)).collect();
+    let exact_pocket: Vec<(f64, f64)> = pockets.iter().map(|p| (p.w, p.l)).collect();
     snap_hole_diameters(&mut holes, size[2], tol);
     snap_cutouts(&mut cutouts);
     // A through hole in a pocket's or step's region goes only up to that level, not through the
@@ -2367,6 +2431,7 @@ pub(super) fn recognition(
         };
         snap_pocket_sizes(&mut pockets, x, y);
         snap_slot_sizes(&mut slots, x, y);
+        snap_cross_clearance(&mut holes, &exact_hole_d, &mut slots, &exact_slot, &mut pockets, &exact_pocket);
         let plate = PlateSpec {
             x,
             y,
