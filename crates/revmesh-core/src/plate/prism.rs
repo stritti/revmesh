@@ -2536,11 +2536,7 @@ pub(super) fn recognition(
                 ..plate.clone()
             };
             let exact_volume = exact.volume();
-            if crate::check::volume_matches(exact_volume, mesh_volume) && rim_ok(&exact) {
-                (exact, exact_volume)
-            } else {
-                (plate, volume)
-            }
+            if crate::check::volume_matches(exact_volume, mesh_volume) && rim_ok(&exact) { (exact, exact_volume) } else { (plate, volume) }
         };
         (Prism::Plate { plate, offset }, volume)
     } else {
