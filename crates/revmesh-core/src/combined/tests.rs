@@ -1527,3 +1527,80 @@ fn a_slanted_step_edge_is_not_a_world_axis_step_treatment() {
     let slanted = crate::mesh::Mesh::new(mesh.triangles.iter().map(|t| t.map(&rot)).collect());
     assert!(crate::combined::recognize_combined(&slanted).is_err(), "the slanted band is no world-axis step edge");
 }
+
+/// A sharp stepped-L spec (the L plan along Z, the stepped profile along Y), for step-band tests.
+fn stepped_l_spec() -> CombinedSpec {
+    use crate::recognize::Extrusion;
+    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()] };
+    let y = Extrusion {
+        axis: Axis::Y,
+        outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, -10.0], [30.0, -10.0], [30.0, -30.0], [0.0, -30.0]],
+        cutouts: Vec::new(),
+        arcs: vec![None; 6],
+    };
+    CombinedSpec {
+        size: [60.0, 40.0, 30.0],
+        extrusions: vec![z, y],
+        cuts: Vec::new(),
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    }
+}
+
+/// A quarter-cylinder band of radius `r` on the concave step edge x = 30, z = 10 of the stepped L,
+/// spanning y from `y0` to `y1` (`segments` facets across the round), as [`super::steps::StepBand`].
+fn concave_step_band(r: f64, y0: f64, y1: f64, segments: usize) -> super::steps::StepBand {
+    let (cx, cz) = (30.0 + r, 10.0 + r);
+    let mut facets = Vec::new();
+    for k in 0..segments {
+        let t0 = std::f64::consts::PI + std::f64::consts::FRAC_PI_2 * k as f64 / segments as f64;
+        let t1 = std::f64::consts::PI + std::f64::consts::FRAC_PI_2 * (k + 1) as f64 / segments as f64;
+        let p = |t: f64, y: f64| [cx + r * t.cos(), y, cz + r * t.sin()];
+        let (a, b, c, d) = (p(t0, y0), p(t0, y1), p(t1, y1), p(t1, y0));
+        let mx = f64::midpoint(a[0], c[0]);
+        let mz = f64::midpoint(a[2], c[2]);
+        let n = crate::mesh::sub([cx, 0.0, cz], [mx, 0.0, mz]);
+        let n = [n[0] / r, 0.0, n[2] / r];
+        facets.push(([a, b, c], n));
+        facets.push(([a, c, d], n));
+    }
+    super::steps::StepBand { facets, indices: Vec::new(), z_lo: 10.0, z_hi: 10.0 + r }
+}
+
+/// Roadmap 8.4 guard: a candidate wall is clipped to the combined solid's actual edge — the
+/// x = 30 wall spans the box's full Y in plan, but the Z outline ends the step edge at y = 15, so
+/// a band covering exactly that edge is verified (not refused as a partial treatment).
+#[test]
+fn a_step_band_covering_the_actual_edge_is_not_refused_as_partial() {
+    let spec = stepped_l_spec();
+    let band = concave_step_band(3.0, 0.0, 15.0, 8);
+    let edges = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the band verifies");
+    assert_eq!(edges.len(), 1, "{edges:?}");
+    let s = &edges[0];
+    assert_eq!(s.axis, Axis::Y, "{s:?}");
+    assert!((s.z - 10.0).abs() < 1e-6 && (s.at - 30.0).abs() < 1e-6, "{s:?}");
+    assert!((s.from - 0.0).abs() < 1e-6 && (s.to - 15.0).abs() < 1e-6, "{s:?}");
+    assert!(s.concave && !s.chamfer && (s.r - 3.0).abs() < 1e-6, "{s:?}");
+}
+
+/// Roadmap 8.4 guard: an unrelated shelf at the band's upper level must not veto the correct
+/// lower-level hypothesis — the band is verified against the level it actually belongs to.
+#[test]
+fn a_failing_upper_level_hypothesis_falls_through_to_the_lower_one() {
+    use crate::recognize::Extrusion;
+    let mut spec = stepped_l_spec();
+    // An X extrusion whose profile puts an unrelated floor at z = 13 over y in [0, 10].
+    spec.extrusions.push(Extrusion {
+        axis: Axis::X,
+        outline: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [10.0, 30.0], [10.0, 13.0], [0.0, 13.0]],
+        cutouts: Vec::new(),
+        arcs: vec![None; 6],
+    });
+    let band = concave_step_band(3.0, 0.0, 15.0, 8);
+    assert_eq!(band.z_hi, 13.0);
+    let edges = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the lower level verifies");
+    assert_eq!(edges.len(), 1, "{edges:?}");
+    assert!((edges[0].z - 10.0).abs() < 1e-6 && edges[0].concave, "{:?}", edges[0]);
+}

@@ -135,6 +135,64 @@ struct Candidate {
     floor: (usize, usize),
 }
 
+/// The intervals where the ring spans the line whose fixed coordinate is `at` — along X (y = `at`)
+/// or along Y (x = `at`) — as `(from, to)` pairs along the moving coordinate. The boundary counts as
+/// inside: the line is probed just to either side, so a tangent corner at `at` still ends the span.
+fn line_intervals(ring: &[[f64; 2]], axis: Axis, at: f64, tol: f64) -> Vec<(f64, f64)> {
+    let (move_i, fix_i) = if axis == Axis::X { (0, 1) } else { (1, 0) };
+    let mut spans: Vec<(f64, f64)> = Vec::new();
+    for &probe in &[at - tol * 0.1, at + tol * 0.1] {
+        let mut crossings: Vec<f64> = Vec::new();
+        let n = ring.len();
+        for i in 0..n {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            if (a[fix_i] - probe) * (b[fix_i] - probe) < 0.0 {
+                let t = (probe - a[fix_i]) / (b[fix_i] - a[fix_i]);
+                crossings.push(a[move_i] + t * (b[move_i] - a[move_i]));
+            }
+        }
+        crossings.sort_by(f64::total_cmp);
+        for c in crossings.chunks(2) {
+            if c.len() == 2 && c[1] - c[0] > tol {
+                spans.push((c[0], c[1]));
+            }
+        }
+    }
+    spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (lo, hi) in spans {
+        if let Some(last) = out.last_mut()
+            && lo <= last.1 + tol
+        {
+            last.1 = last.1.max(hi);
+            continue;
+        }
+        out.push((lo, hi));
+    }
+    out
+}
+
+/// The intervals of a profile ring (profile coordinates, v = z up to sign) at profile height `v`,
+/// along u: where the extrusion's material spans the level.
+fn profile_intervals(ring: &[[f64; 2]], v: f64, tol: f64) -> Vec<(f64, f64)> {
+    line_intervals(ring, Axis::X, v, tol)
+}
+
+/// The overlap of two sorted interval lists.
+fn intersect(a: &[(f64, f64)], b: &[(f64, f64)], tol: f64) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    for &(alo, ahi) in a {
+        for &(blo, bhi) in b {
+            let (lo, hi) = (alo.max(blo), ahi.min(bhi));
+            if hi - lo > tol {
+                out.push((lo, hi));
+            }
+        }
+    }
+    out.sort_by(|x, y| x.0.total_cmp(&y.0));
+    out
+}
+
 /// The candidate step edges of `spec` at level `h` (world z), within `tol`: every horizontal
 /// outline side at that level of an X or Y extrusion is a floor (or ceiling) face, and where it
 /// crosses a wall's plan segment the two meet in a step edge.
@@ -213,7 +271,32 @@ fn candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candidate> {
             if to - from <= tol {
                 continue;
             }
-            out.push(Candidate { axis, at, from, to, wall: (*wi, *si), floor: (ei, fi) });
+            // Clip to the combined solid's actual edge: the wall exists only where it lies inside
+            // every extrusion's outline at this level — another extrusion may shorten a step edge
+            // (e.g. a Y wall spanning the box's full Y while the Z outline ends it early).
+            let mut segs = vec![(from, to)];
+            if let Some(z) = spec.extrusions.iter().find(|e| e.axis == Axis::Z) {
+                segs = intersect(&segs, &line_intervals(&z.outline, axis, at, tol), tol);
+            }
+            for e in &spec.extrusions {
+                let (v, clips_along) = match e.axis {
+                    Axis::Z => continue,
+                    Axis::X => (h, axis == Axis::Y),
+                    Axis::Y => (-h, axis == Axis::X),
+                };
+                let ivs = profile_intervals(&e.outline, v, tol);
+                if clips_along {
+                    segs = intersect(&segs, &ivs, tol);
+                } else if !ivs.iter().any(|&(lo, hi)| at >= lo - tol && at <= hi + tol) {
+                    segs.clear();
+                }
+            }
+            for (from, to) in segs {
+                if to - from <= tol {
+                    continue;
+                }
+                out.push(Candidate { axis, at, from, to, wall: (*wi, *si), floor: (ei, fi) });
+            }
         }
     }
     out
@@ -255,18 +338,26 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
         // step's floor), at its bottom when concave (the band rises above it). The sharp part has
         // a horizontal outline edge at the level; try the top first.
         let mut done = false;
+        let mut last_err = TILTED;
         for &(h, sz) in &[(band.z_hi, -1.0), (band.z_lo, 1.0)] {
             let candidates = candidates_at(spec, h, tol);
             if candidates.is_empty() {
                 continue;
             }
-            let edges = verify_band_at(spec, band, h, sz, r, &candidates, tol)?;
-            out.extend(edges);
-            done = true;
-            break;
+            // An unrelated shelf at the other level must not veto the correct hypothesis: try the
+            // other level too when this one's verification fails, and reject the band only if
+            // neither verifies.
+            match verify_band_at(spec, band, h, sz, r, &candidates, tol) {
+                Ok(edges) => {
+                    out.extend(edges);
+                    done = true;
+                    break;
+                }
+                Err(e) => last_err = e,
+            }
         }
         if !done {
-            return Err(TILTED);
+            return Err(last_err);
         }
     }
     Ok(out)
