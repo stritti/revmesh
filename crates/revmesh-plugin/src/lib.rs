@@ -98,6 +98,11 @@ impl Guest for Importer {
         let mut budget = revmesh_core::budget::Budget::new(revmesh_core::budget::MAX_CANDIDATES, control::cancelled);
         let import::OwnedImport { mut result, mesh: mesh_back } =
             import::import_mesh_owned_with_budget(mesh, &file.name, &options, &mut budget);
+        // An explicit user cancellation must not continue into the self-check, the mesh
+        // fallback or the design write; only internal budget exhaustion falls back to the mesh.
+        if budget.cancelled() {
+            return Err(PluginError::Cancelled);
+        }
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();
