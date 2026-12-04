@@ -2500,6 +2500,10 @@ pub(super) fn recognition(
             }) && slots.iter().all(|s| {
                 let reach = s.len / 2.0 + s.w / 2.0;
                 s.x - reach >= 0.0 && s.x + reach <= x && s.y - reach >= 0.0 && s.y + reach <= y
+            }) && pockets.iter().all(|p| {
+                // A pocket's footprint counts too: shrinking the plate must not open a pocket
+                // through an outer wall.
+                p.x - p.w / 2.0 >= 0.0 && p.x + p.w / 2.0 <= x && p.y - p.l / 2.0 >= 0.0 && p.y + p.l / 2.0 <= y
             })
         };
         // Adjacent corner fillets must not overlap after rounding: on a side of length L the two
