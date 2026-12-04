@@ -279,10 +279,19 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
         Prism::Plate { plate, offset } => (*offset, offset[2] + plate.z),
         Prism::Profile { profile, offset } => (*offset, offset[2] + profile.z),
     };
+    let fitted_top = plate.bounds().map_or(top, |b| b.max[2]);
+    // Rounding the plate's thickness upwards must not consume a boss or pad (a 0.002 mm high
+    // boss on a 5.996 mm plate emitted as 6 mm would get a negative height): keep the fitted
+    // thickness then.
+    let plate_scale = plate.bounds().map_or(0.0, |b| {
+        let s = b.size();
+        s[0].max(s[1]).max(s[2])
+    });
+    let consumed = found.iter().any(|b| b.top <= top + tolerance(plate_scale));
     let (mut bosses, mut pads) = (Vec::new(), Vec::new());
     for b in &found {
         let [x, y] = [snap_mm(b.foot.middle()[0] - offset[0]), snap_mm(b.foot.middle()[1] - offset[1])];
-        let h = snap_mm(b.top - top);
+        let h = snap_mm(b.top - if consumed { fitted_top } else { top });
         match b.foot {
             Footprint::Round { .. } => bosses.push(boss_spec(b, [x, y], h)?),
             Footprint::Rect { lo, hi } => pads.push(PadSpec { x, y, w: snap_mm(hi[0] - lo[0]), l: snap_mm(hi[1] - lo[1]), h }),
@@ -294,6 +303,9 @@ fn recognize_solid_plate(mesh: &Mesh, allow_steps: bool) -> Result<Prism, Reason
     pads.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     let volume = match &mut recognised {
         Prism::Plate { plate, .. } => {
+            if consumed {
+                plate.z = snap_mm(fitted_top - offset[2]);
+            }
             (plate.bosses, plate.pads) = (bosses, pads);
             plate.volume()
         }

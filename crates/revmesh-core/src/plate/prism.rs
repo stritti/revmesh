@@ -2326,7 +2326,7 @@ fn snap_cutouts(cutouts: &mut [CutoutSpec]) {
         for (i, arc) in c.arcs.iter_mut().enumerate() {
             if let Some(a) = arc {
                 a.centre = a.centre.map(snap_mm);
-                a.r = snap_round(a.r);
+                a.r = snap_mm(a.r);
                 let chord = distance(c.corners[i], c.corners[(i + 1) % c.corners.len()]);
                 a.r = a.r.max(chord / 2.0);
             }
