@@ -116,10 +116,11 @@ fn calibration_cube_has_a_counterbore_and_a_pocket() {
 fn angle_bracket_matches_the_authors_scad() {
     assert_part(
         "angle-bracket",
-        "A 30 x 40 x 40 mm part of outlines extruded along X with 2 holes",
-        &["Sketch1", "Extrude1", "Hole1", "Hole2", "Move1"],
+        "A 30 x 40 x 40 mm part of outlines extruded along X with 2 holes and a step edge chamfered r10 mm",
+        &["Sketch1", "Extrude1", "Hole1", "Hole2", "Chamfer1", "Move1"],
         &[
             "extrude_x_len 30 mm",
+            "step_1_chamfer 10 mm",
             "hole_1_d 10 mm",
             // The holes' positions anchor on the part's base (roadmap 8.1): mid-length along X,
             // edge distances across Y and Z.

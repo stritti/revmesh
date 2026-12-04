@@ -123,6 +123,21 @@ pub struct CombinedHole {
     pub taper: f64,
 }
 
+/// In an outline sketched with arc sides the curves are numbered per kind: straight lines l1..
+/// and arcs a1.. (`polygon_sketch_arcs`), so side `i`'s curve id is not always `l<i+1>`.
+fn side_curve(arcs: &[Option<ArcSide>], i: usize) -> String {
+    let mut n_lines = 0;
+    let mut n_arcs = 0;
+    for j in 0..=i {
+        if arcs.get(j).is_some_and(Option::is_some) {
+            n_arcs += 1;
+        } else {
+            n_lines += 1;
+        }
+    }
+    if arcs.get(i).is_some_and(Option::is_some) { format!("a{n_arcs}") } else { format!("l{n_lines}") }
+}
+
 /// The volume a 45° chamfer `c` deep takes from the mouth of a round hole of radius `r`: the cone
 /// from radius `r + c` down to `r`, less the hole's own cylinder there.
 pub(crate) fn chamfer_volume(r: f64, c: f64) -> f64 {
@@ -203,6 +218,38 @@ pub struct CombinedSpec {
     /// A round or 45° chamfer on some of the bottom edges (the Z outline's sides at `z = 0`),
     /// if any (roadmap 8.4).
     pub bottom_edge: Option<TopEdge>,
+    /// Rounds or 45° chamfers on mid-height step edges (horizontal edges of the sharp part at
+    /// 0 < z < size\[2]), if any (roadmap 8.4).
+    pub step_edges: Vec<StepEdge>,
+}
+
+/// A round or 45° chamfer on a mid-height step edge of a combined part (roadmap 8.4): a horizontal
+/// edge of the sharp part at level `z` (0 < z < size\[2]) running along `axis` (X or Y) at the plan
+/// coordinate `at` (y for an X edge, x for a Y edge), from `from` to `to` along the axis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepEdge {
+    /// The edge's direction: X or Y.
+    pub axis: Axis,
+    /// The step's level along Z.
+    pub z: f64,
+    /// The constant plan coordinate: y for an X edge, x for a Y edge.
+    pub at: f64,
+    /// Where the treatment starts and ends along the edge.
+    pub from: f64,
+    /// Where the treatment ends along the edge.
+    pub to: f64,
+    /// The radius (a round) or the leg (a 45° chamfer).
+    pub r: f64,
+    /// Whether it is a 45° chamfer (else a round).
+    pub chamfer: bool,
+    /// Whether the corner is concave: a round there adds material to the sharp part (a chamfer
+    /// never is concave).
+    pub concave: bool,
+    /// The wall's side face: the extrusion's index in [`CombinedSpec::extrusions`] and the
+    /// outline's side, naming the edge as `F<wall>:side:l<i>|F<floor>:side:l<j>` in the design.
+    pub wall: (usize, usize),
+    /// The floor's side face, as `wall`.
+    pub floor: (usize, usize),
 }
 
 impl CombinedSpec {
@@ -278,7 +325,17 @@ impl CombinedSpec {
                 .zip(self.extrusions.iter().find(|e| e.axis == Axis::Z))
                 .map_or(0.0, |(t, z)| crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried))
         };
-        whole - cuts - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge)
+        // A treatment on a mid-height step edge (roadmap 8.4) removes its strip from the sharp
+        // part at a convex corner, and a round adds its fillet at a concave one.
+        let steps: f64 = self
+            .step_edges
+            .iter()
+            .map(|s| {
+                let per_unit = if s.chamfer { s.r * s.r / 2.0 } else { s.r * s.r * (1.0 - std::f64::consts::FRAC_PI_4) };
+                if s.concave && !s.chamfer { per_unit * (s.to - s.from) } else { -per_unit * (s.to - s.from) }
+            })
+            .sum();
+        whole - cuts - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -324,6 +381,27 @@ impl CombinedSpec {
             let n = t.carried.iter().filter(|&&c| c).count();
             let kind = if t.chamfer { format!("{face}_chamfer") } else { format!("{face}_round") };
             let r = locale.decimal(&fmt_number(t.r));
+            parts.push(if n == 1 {
+                locale.format(&format!("summary.{kind}.one"), &[("r", &r)])
+            } else {
+                locale.format(&format!("summary.{kind}.other"), &[("r", &r), ("n", &n.to_string())])
+            });
+        }
+        for chamfer in [false, true] {
+            let edges: Vec<&StepEdge> = self.step_edges.iter().filter(|s| s.chamfer == chamfer).collect();
+            if edges.is_empty() {
+                continue;
+            }
+            let kind = if chamfer { "step_chamfer" } else { "step_round" };
+            let mut rs: Vec<String> = Vec::new();
+            for s in &edges {
+                let r = locale.decimal(&fmt_number(s.r));
+                if !rs.contains(&r) {
+                    rs.push(r);
+                }
+            }
+            let r = rs.join(", ");
+            let n = edges.len();
             parts.push(if n == 1 {
                 locale.format(&format!("summary.{kind}.one"), &[("r", &r)])
             } else {
@@ -395,6 +473,7 @@ impl CombinedSpec {
         // The openings are numbered across the outlines, in design order.
         let mut cutout_n = 0;
         let mut z_extrude_id = 0;
+        let mut extrude_ids: Vec<u32> = Vec::new();
         for (k, e) in self.extrusions.iter().enumerate() {
             let a = e.axis.letter().to_ascii_lowercase();
             // The outline's sketch, dimensioned like a plate's: the outline's driving sides by
@@ -444,14 +523,54 @@ impl CombinedSpec {
             if e.axis == Axis::Z {
                 z_extrude_id = extrude;
             }
+            extrude_ids.push(extrude);
         }
         self.cut_features(&mut b);
         self.hole_features(&mut b, at);
         self.edge_feature(&mut b, at, z_extrude_id, true);
         self.edge_feature(&mut b, at, z_extrude_id, false);
+        self.step_feature(&mut b, at, &extrude_ids);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
+    }
+
+    /// A round or 45° chamfer on a mid-height step edge (roadmap 8.4) as a fillet or chamfer of
+    /// that edge, after the top/bottom edge treatments: the edge is where the wall's side face
+    /// meets the step floor's side face, named `F<wall>:side:l<i>|F<floor>:side:l<j>`.
+    fn step_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude_ids: &[u32]) {
+        for (n, s) in self.step_edges.iter().enumerate() {
+            let (wall_ext, wall_side) = s.wall;
+            let (floor_ext, floor_side) = s.floor;
+            let Some(&wall_id) = extrude_ids.get(wall_ext) else { continue };
+            let Some(&floor_id) = extrude_ids.get(floor_ext) else { continue };
+            let wall_e = &self.extrusions[wall_ext];
+            let floor_e = &self.extrusions[floor_ext];
+            let name = format!(
+                "F{}:side:{}|F{}:side:{}",
+                wall_id,
+                side_curve(&wall_e.arcs, wall_side),
+                floor_id,
+                side_curve(&floor_e.arcs, floor_side)
+            );
+            let mid = f64::midpoint(s.from, s.to);
+            let p = if s.axis == Axis::X { [mid + at[0], s.at + at[1], s.z + at[2]] } else { [s.at + at[0], mid + at[1], s.z + at[2]] };
+            let (param, feature) = if s.chamfer {
+                (format!("step_{}_chamfer", n + 1), format!("Chamfer{}", n + 1))
+            } else {
+                (format!("step_{}_fillet_r", n + 1), format!("Fillet{}", n + 1))
+            };
+            b.param(Param::user(&param, s.r));
+            if s.chamfer {
+                b.feature(
+                    feature,
+                    vec![],
+                    FeatureKind::Chamfer { edge_names: vec![name], edges: vec![p], distance: param.clone(), distance2: None },
+                );
+            } else {
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names: vec![name], edges: vec![p], radius: param });
+            }
+        }
     }
 
     /// A round or 45° chamfer on some of the top edges (`at_top`) or bottom edges (roadmap 8.4)
@@ -475,18 +594,7 @@ impl CombinedSpec {
         let n = z_ext.outline.len();
         // In an outline sketched with arc sides the curves are numbered per kind: straight lines
         // l1.. and arcs a1.. (`polygon_sketch_arcs`), so side `i`'s curve id is not always `l<i+1>`.
-        let side_curve = |i: usize| {
-            let mut n_lines = 0;
-            let mut n_arcs = 0;
-            for j in 0..=i {
-                if z_ext.arcs.get(j).is_some_and(Option::is_some) {
-                    n_arcs += 1;
-                } else {
-                    n_lines += 1;
-                }
-            }
-            if z_ext.arcs.get(i).is_some_and(Option::is_some) { format!("a{n_arcs}") } else { format!("l{n_lines}") }
-        };
+        let side_curve = |i: usize| side_curve(&z_ext.arcs, i);
         let mut edge_names: Vec<String> = Vec::new();
         let mut edges: Vec<Vec3> = Vec::new();
         for i in 0..n {

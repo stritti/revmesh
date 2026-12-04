@@ -490,6 +490,16 @@ fn plan_face(out: &mut Vec<Triangle>, poly: &[P2], z: f64, up: bool, offset: Vec
 
 /// A vertical wall whose plan is the polygon `profile` in (y, z) at `x`, facing `dir` (±X),
 /// fanned from the first corner (for convex profiles).
+/// A face at constant `x` given its (y, z) polygon, triangulated as a polygon (not a fan, so
+/// profiles with an arc notch are exact).
+fn x_face(out: &mut Vec<Triangle>, x: f64, poly: &[P2], dir: f64, offset: Vec3) {
+    let at = |p: P2| [x + offset[0], p[0] + offset[1], p[1] + offset[2]];
+    for [a, b, c] in triangulate(poly, &[]) {
+        let t = [at(a), at(b), at(c)];
+        let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+        out.push(if (n[0] > 0.0) == (dir > 0.0) { t } else { [t[0], t[2], t[1]] });
+    }
+}
 fn x_wall(out: &mut Vec<Triangle>, x: f64, profile: &[P2], dir: f64, offset: Vec3) {
     let at = |p: P2| [x + offset[0], p[0] + offset[1], p[1] + offset[2]];
     for i in 1..profile.len() - 1 {
@@ -521,6 +531,64 @@ pub fn stepped_l(offset: Vec3) -> Mesh {
     plan_wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, 10.0, offset);
     plan_wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, 30.0, offset);
     plan_wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, 30.0, offset);
+    Mesh::new(t)
+}
+
+/// The stepped L of [`stepped_l`] with a round of radius `r` or a 45° chamfer of leg `r`
+/// (`chamfer`) on the mid-height step edge (y = 15, z = 10, x from 30 to 60), `segments` facets
+/// across the round. The end faces at x = 30 and x = 60 carry the treatment's end profile.
+#[must_use]
+pub fn stepped_l_step_edge(r: f64, chamfer: bool, segments: usize, offset: Vec3) -> Mesh {
+    const L_PLAN: [[f64; 2]; 6] = [[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    const HIGH: [[f64; 2]; 6] = [[0.0, 0.0], [30.0, 0.0], [30.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    // The low top shrinks by r in y where the step edge is treated.
+    let low = [[30.0, 0.0], [60.0, 0.0], [60.0, 15.0 - r], [30.0, 15.0 - r]];
+    // The treatment's profile in (y, z): from the wall's tangent (15, 10 - r) to the floor's
+    // tangent (15 - r, 10) — a quarter arc about (15 - r, 10 - r), or one straight leg.
+    let n_seg = if chamfer { 1 } else { segments };
+    let mut band: Vec<P2> = Vec::new();
+    for k in 0..=n_seg {
+        let f = k as f64 / n_seg as f64;
+        band.push(if chamfer {
+            [15.0 - r * f, 10.0 - r + r * f]
+        } else {
+            let phi = std::f64::consts::FRAC_PI_2 * f;
+            [15.0 - r + r * phi.cos(), 10.0 - r + r * phi.sin()]
+        });
+    }
+    let mut t: Vec<Triangle> = Vec::new();
+    plan_face(&mut t, &L_PLAN, 0.0, false, offset);
+    plan_face(&mut t, &low, 10.0, true, offset);
+    plan_face(&mut t, &HIGH, 30.0, true, offset);
+    x_wall(&mut t, 0.0, &[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]], -1.0, offset);
+    x_wall(&mut t, 20.0, &[[15.0, 0.0], [40.0, 0.0], [40.0, 30.0], [15.0, 30.0]], 1.0, offset);
+    // The face at x = 30 (between the high and the low region): the rectangle above the step,
+    // plus the carved corner below it (the band's end profile), each within its own z range.
+    x_face(&mut t, 30.0, &[[0.0, 10.0], [15.0, 10.0], [15.0, 30.0], [0.0, 30.0]], 1.0, offset);
+    let mut notch: Vec<P2> = vec![[15.0, 10.0], [15.0 - r, 10.0]];
+    notch.extend(band.iter().rev().copied());
+    x_face(&mut t, 30.0, &notch, 1.0, offset);
+    // The face at x = 60 (the low block's end): the rectangle below the band, plus the band's end
+    // profile above it.
+    x_face(&mut t, 60.0, &[[0.0, 0.0], [15.0, 0.0], [15.0, 10.0 - r], [0.0, 10.0 - r]], 1.0, offset);
+    let mut top: Vec<P2> = vec![[0.0, 10.0 - r], [15.0, 10.0 - r]];
+    top.extend(band.iter().copied());
+    top.push([0.0, 10.0]);
+    x_face(&mut t, 60.0, &top, 1.0, offset);
+    plan_wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0, offset);
+    // The wall at y = 15 below the step edge stops r short of the floor.
+    plan_wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, 10.0 - r, offset);
+    plan_wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, 30.0, offset);
+    // The treatment's band along x from 30 to 60.
+    let at = |x: f64, y: f64, z: f64| [x + offset[0], y + offset[1], z + offset[2]];
+    for k in 0..n_seg {
+        let (y0, z0) = (band[k][0], band[k][1]);
+        let (y1, z1) = (band[k + 1][0], band[k + 1][1]);
+        let outward = [0.0, f64::midpoint(y0, y1) - (15.0 - r), f64::midpoint(z0, z1) - (10.0 - r)];
+        quad(&mut t, at(30.0, y0, z0), at(30.0, y1, z1), at(60.0, y1, z1), at(60.0, y0, z0), outward);
+    }
     Mesh::new(t)
 }
 

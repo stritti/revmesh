@@ -13,16 +13,7 @@ use crate::mesh::Vec3;
 use crate::reason::Reason;
 use crate::recognize::{ArcSide, Axis, CombinedSpec, Extrusion, TopEdge};
 
-use super::{PARALLEL, TILTED};
-
-/// A facet's normal facing out of the part's `at_top` face but not flat is a candidate band facet
-/// (a round's or a chamfer's strip, or a corner blend, all face up-ish at the top, down-ish at the
-/// bottom). A ramp's slanted face is one too, but it belongs to the sharp part's boundary and
-/// fails the verification below, so the part is refused as before.
-fn is_candidate(n: Vec3, at_top: bool) -> bool {
-    let z = if at_top { n[2] } else { -n[2] };
-    z > PARALLEL && z < 1.0 - PARALLEL
-}
+use super::TILTED;
 
 /// A detected band at the top (`z = size[2]`) or bottom (`z = 0`): the set-aside facets.
 pub(crate) struct Band {
@@ -32,32 +23,11 @@ pub(crate) struct Band {
     pub indices: Vec<usize>,
 }
 
-/// The band of `facets` (their corners relative to the box's lowest corner, `size` the box's
-/// size) at the top face when `at_top`, at the bottom face else, when the out-facing non-flat
-/// facets all sit in one region at that face: `Some` with the band's facets, `None` when there
-/// are no such facets or they leave the one crease.
-pub(crate) fn find_band(facets: &[([Vec3; 3], Vec3)], size: [f64; 3], tol: f64, at_top: bool) -> Option<Band> {
-    let candidates: Vec<usize> = (0..facets.len()).filter(|&i| is_candidate(facets[i].1, at_top)).collect();
-    if candidates.is_empty() {
-        return None;
-    }
-    // The band sits at the face: every candidate facet's nearest corner is the one crease.
-    let zc = candidates
-        .iter()
-        .map(|&i| {
-            facets[i]
-                .0
-                .iter()
-                .map(|p| p[2])
-                .fold(if at_top { f64::INFINITY } else { f64::NEG_INFINITY }, if at_top { f64::min } else { f64::max })
-        })
-        .fold(if at_top { f64::INFINITY } else { f64::NEG_INFINITY }, if at_top { f64::min } else { f64::max });
-    let at_face = if at_top { size[2] - zc } else { zc };
-    let in_band = |z: f64| if at_top { z >= zc - tol } else { z <= zc + tol };
-    if at_face <= tol || !candidates.iter().all(|&i| facets[i].0.iter().all(|p| in_band(p[2]))) {
-        return None;
-    }
-    Some(Band { facets: candidates.iter().map(|&i| facets[i]).collect(), indices: candidates })
+/// The band of the candidate facets `indices` in `facets`: the set-aside facets at one level (the
+/// caller clusters and classifies them — at the top or bottom face for `edges`, at a mid-height
+/// step for `steps`).
+pub(crate) fn band_from(facets: &[([Vec3; 3], Vec3)], indices: Vec<usize>) -> Band {
+    Band { facets: indices.iter().map(|&i| facets[i]).collect(), indices }
 }
 
 /// What a band facet hangs off: side `i` of the Z outline, or a corner (a blend).
