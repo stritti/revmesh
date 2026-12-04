@@ -6,7 +6,7 @@ use crate::design::{Design, DesignBuilder, FeatureKind, MeshData, Operation};
 use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
-use crate::recognize::{Axis, Prism, Recognition, recognize};
+use crate::recognize::{Axis, Prism, Recognition, recognize_with_budget};
 use crate::report::{LossItem, LossKind, LossReport};
 
 /// Volume changes from smoothing facets below this fraction are not worth a line in the report.
@@ -93,9 +93,20 @@ pub struct ImportResult {
 /// Imports the mesh file `file_name` (STL, OBJ or PLY, see [`crate::format`]) whose content is
 /// `bytes`.
 pub fn import(bytes: &[u8], file_name: &str, options: &ImportOptions) -> Result<ImportResult, MeshError> {
+    import_with_budget(bytes, file_name, options, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`import`] with a work/cancellation budget for recognition (RM-004); the plugin passes its
+/// `control::cancelled` so a long import aborts safely before the host's hard limit.
+pub fn import_with_budget(
+    bytes: &[u8],
+    file_name: &str,
+    options: &ImportOptions,
+    budget: &mut crate::budget::Budget,
+) -> Result<ImportResult, MeshError> {
     let mut mesh = format::parse(bytes, file_name)?;
     convert_units(&mut mesh, options.units)?;
-    Ok(import_mesh_owned(mesh, file_name, options).result)
+    Ok(import_mesh_owned_with_budget(mesh, file_name, options, budget).result)
 }
 
 /// Converts inch coordinates to millimetres in place and rejects a conversion that overflows.
@@ -156,7 +167,18 @@ pub struct OwnedImport {
 /// so it recognises what the original would have; the report says the facet merge happened
 /// (`revmesh.simplified`).
 #[must_use]
-pub fn import_mesh_owned(mut mesh: Mesh, file_name: &str, options: &ImportOptions) -> OwnedImport {
+pub fn import_mesh_owned(mesh: Mesh, file_name: &str, options: &ImportOptions) -> OwnedImport {
+    import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`import_mesh_owned`] with a work/cancellation budget for recognition (RM-004).
+#[must_use]
+pub fn import_mesh_owned_with_budget(
+    mut mesh: Mesh,
+    file_name: &str,
+    options: &ImportOptions,
+    budget: &mut crate::budget::Budget,
+) -> OwnedImport {
     let locale = options.locale;
     let body = body_name(file_name);
     let mut note = None;
@@ -177,7 +199,7 @@ pub fn import_mesh_owned(mut mesh: Mesh, file_name: &str, options: &ImportOption
         result.report.push(too_large_item(len, locale, &body));
         (result, None)
     } else {
-        let mut result = import_mesh_mm(&mesh, file_name, options);
+        let mut result = import_mesh_mm_with_budget(&mesh, file_name, options, budget);
         if let Some((before, after)) = note {
             result.report.items.insert(0, simplified_item(before, after, locale, &body));
         }
@@ -207,8 +229,8 @@ fn push_units_note(result: &mut ImportResult, file_name: &str, options: &ImportO
 /// The recognition half of the import, for a mesh at or below [`MAX_RECOGNITION_TRIANGLES`]
 /// (larger meshes are handled — simplified or kept whole — by [`import_mesh_owned`]). The mesh
 /// is borrowed and cloned only in the mesh-body fallbacks, which are unreachable above the gate.
-fn import_mesh_mm(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
-    let mut result = import_mesh_mm_inner(mesh, file_name, options);
+fn import_mesh_mm_with_budget(mesh: &Mesh, file_name: &str, options: &ImportOptions, budget: &mut crate::budget::Budget) -> ImportResult {
+    let mut result = import_mesh_mm_inner(mesh, file_name, options, budget);
     push_noise_note(&mut result, mesh, file_name, options);
     result
 }
@@ -227,10 +249,10 @@ fn push_noise_note(result: &mut ImportResult, mesh: &Mesh, file_name: &str, opti
     }
 }
 
-fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
+fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, budget: &mut crate::budget::Budget) -> ImportResult {
     let body = body_name(file_name);
     let locale = options.locale;
-    let found = recognize(mesh);
+    let found = recognize_with_budget(mesh, budget);
     let recognised = match &found {
         // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it
         // is — but SolidCraft's origin-plane sketches with translate-only moves cannot place it,
@@ -521,6 +543,7 @@ pub fn body_name(file_name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recognize::recognize;
     use crate::report::Severity;
 
     #[test]
