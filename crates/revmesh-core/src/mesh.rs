@@ -196,3 +196,18 @@ pub(crate) mod tests {
         assert_eq!(snap_round(-2.4999), -2.5);
     }
 }
+
+#[cfg(test)]
+mod snap_tests {
+    use super::snap_round;
+
+    /// A positive size never snaps to zero: 0.004 mm is thin but valid, and the first iteration
+    /// must not accept 0 as the nearest multiple of 10.
+    #[test]
+    fn snap_round_never_snaps_a_positive_size_to_zero() {
+        assert_ne!(snap_round(0.004), 0.0);
+        assert!((snap_round(0.004) - 0.005).abs() < 1e-9, "the finer snap keeps the feature: {}", snap_round(0.004));
+        assert_eq!(snap_round(0.0), 0.0);
+        assert_eq!(snap_round(40.004), 40.0);
+    }
+}

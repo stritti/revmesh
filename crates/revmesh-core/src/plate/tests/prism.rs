@@ -1267,3 +1267,68 @@ fn the_round_radius_takes_blend_samples_only_in_the_corner_quadrant() {
     let r = round_radius(&f, &between, &corners, &[2.0; 4], 5.0, true, tol);
     assert!((r - 2.0).abs() < 1e-9, "{r}");
 }
+
+/// Review guard (snap to round steps): rounding a hole must compare the openings' heads too —
+/// two Ø2 bores with Ø5.996 counterbores 5.999 mm apart have a valid 0.003 mm wall between the
+/// recesses, which rounding both heads to Ø6 would remove.
+#[test]
+fn rounded_counterbore_heads_keep_their_separating_wall() {
+    use super::super::prism::snap_hole_diameters;
+    use crate::recognize::HoleHead;
+    let head = || Some(HoleHead::Counterbore { d: 5.996, depth: 2.0, bottom: false });
+    let mut holes = vec![
+        HoleSpec { x: 0.0, y: 0.0, d: 1.996, head: head(), blind: None },
+        HoleSpec { x: 5.999, y: 0.0, d: 1.996, head: head(), blind: None },
+    ];
+    snap_hole_diameters(&mut holes, 5.0, 1e-3);
+    for h in &holes {
+        let Some(HoleHead::Counterbore { d, .. }) = &h.head else { panic!("head lost") };
+        assert!((d - 5.996).abs() < 1e-9, "the head rounds to {d}, erasing the wall");
+    }
+}
+
+/// Review guard: a rounded pocket next to a rounded hole must not merge the two cavities — the
+/// 19.996 mm wide pocket at (20, 20) beside the Ø1.996 mm hole at (30.999, 20) keeps its 0.003 mm
+/// wall, so the pocket's width is not rounded to 20 mm.
+#[test]
+fn a_rounded_pocket_keeps_its_wall_to_a_rounded_hole() {
+    use super::super::prism::{snap_cross_clearance, snap_hole_diameters, snap_pocket_sizes};
+    use crate::recognize::{HoleSpec, PocketSpec};
+    let mut pockets = vec![PocketSpec { x: 20.0, y: 20.0, w: 19.996, l: 10.0, depth: 2.0, bottom: false }];
+    let mut holes = vec![HoleSpec { x: 30.999, y: 20.0, d: 1.996, head: None, blind: None }];
+    let mut slots = Vec::new();
+    snap_hole_diameters(&mut holes, 5.0, 1e-3);
+    let exact_hole_d = vec![1.996];
+    let exact_slot: Vec<(f64, f64)> = Vec::new();
+    let exact_pocket = vec![(pockets[0].w, pockets[0].l)];
+    snap_pocket_sizes(&mut pockets, 60.0, 40.0);
+    snap_cross_clearance(&mut holes, &exact_hole_d, &mut slots, &exact_slot, &mut pockets, &exact_pocket);
+    assert!((pockets[0].w - 19.996).abs() < 1e-9, "the pocket rounds to {} wide, merging with the hole", pockets[0].w);
+}
+
+/// Review guard: two adjacent slots' rounded widths must not remove their separating wall.
+#[test]
+fn rounded_slots_keep_their_separating_wall() {
+    use super::super::prism::snap_slot_sizes;
+    use crate::recognize::SlotSpec;
+    let mut slots = vec![
+        SlotSpec { x: 20.0, y: 20.0, len: 8.0, w: 1.996, angle: 0.0 },
+        SlotSpec { x: 20.0, y: 21.999, len: 8.0, w: 1.996, angle: 0.0 },
+    ];
+    snap_slot_sizes(&mut slots, 60.0, 40.0);
+    for s in &slots {
+        assert!((s.w - 1.996).abs() < 1e-9, "the slot rounds to {} wide, merging with its neighbour", s.w);
+    }
+}
+
+/// Review guard: the all-edge fillet radius is revalidated against the rounded extents — a
+/// 40 × 40 × 3.994 mm box with radius 1.996 mm does not become 3.995 mm thick with radius 2 mm
+/// (the fillets would overlap); the fitted dimensions are kept.
+#[test]
+fn a_rounded_box_keeps_feasible_dimensions_when_rounding_the_extents() {
+    let mesh = synth::rounded_box(40.0, 40.0, 3.994, 1.996, 24, [0.0; 3]);
+    let (plate, _) = found(&mesh);
+    assert!((plate.z - 3.994).abs() < 1e-3, "the thickness rounds to {}", plate.z);
+    let r = plate.edge_fillet_r.expect("an edge fillet");
+    assert!(2.0 * r < plate.z.min(plate.x).min(plate.y), "an infeasible fillet r={r} on {} x {} x {}", plate.x, plate.y, plate.z);
+}
