@@ -2394,7 +2394,8 @@ pub(super) fn recognition(
     let z = snap_round(size[2]);
     // On a rounded rim the outline's own corner arcs are the leaked rim facets, not a fillet.
     // The output radii snap, one per corner, in the outline's corner order.
-    let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { radii.iter().map(|&r| snap_round(r)).collect() };
+    let fitted_radii = radii;
+    let radii: Vec<f64> = if rim.is_some() { Vec::new() } else { fitted_radii.iter().map(|&r| snap_round(r)).collect() };
     let box_corners = [[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]];
     let PlateCutouts { mut holes, mut slots, mut cutouts, mut pockets, mut outline_pockets, .. } = cutouts;
     let exact_hole_d: Vec<f64> = holes.iter().map(|h| h.d).collect();
@@ -2443,20 +2444,19 @@ pub(super) fn recognition(
     let (found, volume) = if rectangle {
         // The plate's corners are the box's in the fixed order, so its radii are the outline's
         // reordered to match (the outline may start anywhere).
-        let plate_radii: Vec<f64> = if radii.is_empty() {
-            Vec::new()
-        } else {
+        let plate_radii_of = |rs: &[f64]| -> Vec<f64> {
             box_corners
                 .iter()
                 .map(|q| {
                     corners
                         .iter()
                         .position(|c| (c[0] - q[0]).abs() <= tol && (c[1] - q[1]).abs() <= tol)
-                        .and_then(|i| radii.get(i).copied())
+                        .and_then(|i| rs.get(i).copied())
                         .unwrap_or(0.0)
                 })
                 .collect()
         };
+        let mut plate_radii: Vec<f64> = if radii.is_empty() { Vec::new() } else { plate_radii_of(&radii) };
         // Round the extents, but keep the micrometre snap when rounding would push a hole or
         // slot through an outer wall (a bore 0.003 mm from the edge of a 40.004 mm plate does
         // not fit into a rounded 40 mm one).
@@ -2477,10 +2477,25 @@ pub(super) fn recognition(
                 s.x - reach >= 0.0 && s.x + reach <= x && s.y - reach >= 0.0 && s.y + reach <= y
             })
         };
+        // Adjacent corner fillets must not overlap after rounding: on a side of length L the two
+        // adjoining radii need at most L — a 3.994 mm side with two 1.996 mm fillets must not
+        // become 3.995 mm with two 2 mm fillets.
+        let fillets_ok = |x: f64, y: f64, rs: &[f64]| {
+            if rs.is_empty() {
+                return true;
+            }
+            let lens = [x, y, x, y];
+            (0..4).all(|k| rs[k] + rs[(k + 1) % 4] <= lens[k] + tol)
+        };
         let (x, y) = {
             let (rx, ry) = (snap_round(size[0]), snap_round(size[1]));
-            if fits(rx, ry) { (rx, ry) } else { (snap_mm(size[0]), snap_mm(size[1])) }
+            if fits(rx, ry) && fillets_ok(rx, ry, &plate_radii) { (rx, ry) } else { (snap_mm(size[0]), snap_mm(size[1])) }
         };
+        if (x - snap_round(size[0])).abs() > 1e-9 || (y - snap_round(size[1])).abs() > 1e-9 {
+            // The fitted extents are kept, so the radii keep their fitted values too.
+            plate_radii =
+                if fitted_radii.is_empty() { Vec::new() } else { plate_radii_of(fitted_radii).iter().map(|&r| snap_mm(r)).collect() };
+        }
         snap_pocket_sizes(&mut pockets, x, y);
         snap_slot_sizes(&mut slots, x, y);
         snap_cross_clearance(&mut holes, &exact_hole_d, &mut slots, &exact_slot, &mut pockets, &exact_pocket);
@@ -2509,8 +2524,8 @@ pub(super) fn recognition(
         // below every one), as rim_fillet checked it against the fitted ones; a thin plate's
         // rounded thickness can push the volume past the 1% gate too (0.104 mm rounds to
         // 0.1 mm): retry with the micrometre-snapped extents before letting the gate reject.
-        let fillet_ok = |p: &PlateSpec| p.edge_fillet_r.is_none_or(|r| 2.0 * r < p.x.min(p.y).min(p.z));
-        let (plate, volume) = if crate::check::volume_matches(volume, mesh_volume) && fillet_ok(&plate) {
+        let rim_ok = |p: &PlateSpec| p.edge_fillet_r.is_none_or(|r| 2.0 * r < p.x.min(p.y).min(p.z));
+        let (plate, volume) = if crate::check::volume_matches(volume, mesh_volume) && rim_ok(&plate) {
             (plate, volume)
         } else {
             let exact = PlateSpec {
@@ -2521,7 +2536,7 @@ pub(super) fn recognition(
                 ..plate.clone()
             };
             let exact_volume = exact.volume();
-            if crate::check::volume_matches(exact_volume, mesh_volume) && fillet_ok(&exact) {
+            if crate::check::volume_matches(exact_volume, mesh_volume) && rim_ok(&exact) {
                 (exact, exact_volume)
             } else {
                 (plate, volume)

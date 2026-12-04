@@ -1332,3 +1332,20 @@ fn a_rounded_box_keeps_feasible_dimensions_when_rounding_the_extents() {
     let r = plate.edge_fillet_r.expect("an edge fillet");
     assert!(2.0 * r < plate.z.min(plate.x).min(plate.y), "an infeasible fillet r={r} on {} x {} x {}", plate.x, plate.y, plate.z);
 }
+
+/// Review guard: adjacent outline fillets are revalidated against the rounded side lengths — a
+/// 40 × 3.994 × 5 mm plate with four 1.996 mm corner fillets must not be emitted as 3.995 mm wide
+/// with four 2 mm fillets (they would overlap); the fitted dimensions are kept.
+#[test]
+fn rounded_outline_fillets_do_not_overlap_on_a_rounded_side() {
+    let mut expected = spec(&[], None);
+    expected.x = 40.0;
+    expected.y = 3.994;
+    expected.outline_fillet_rs = vec![1.996; 4];
+    let (plate, _) = found(&synth::plate(&expected, 32, [0.0; 3]));
+    assert!((plate.y - 3.994).abs() < 1e-3, "the width rounds to {}", plate.y);
+    for &r in &plate.outline_fillet_rs {
+        let side = plate.y.min(plate.x);
+        assert!(2.0 * r <= side + 1e-3, "an infeasible fillet r={r} on a {side} mm side");
+    }
+}
