@@ -106,6 +106,8 @@ jobs:
             echo "::error::corpus/results.json is out of date: run python3 scripts/corpus.py results and commit it"
             exit 1
           fi
+      - name: baseline.json (the pinned roadmap 10.1 baseline, RM-001) is up to date
+        run: python3 scripts/baseline.py --check
 
   msrv:
     name: MSRV

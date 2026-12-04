@@ -12,10 +12,11 @@ The existing item 8 corpus work remains a parallel product priority; item 9 reta
 The following gates precede new broad recognisers. No item below is marked shipped.
 
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
-   transaction gates before expanding recognition. The fidelity gates are strengthened
+   transaction gates before expanding recognition. The baseline is pinned in `baseline.json`
+   (`scripts/baseline.py`, checked in CI, **unreleased**). The fidelity gates are strengthened
    (**unreleased**, RM-003): `check_rebuild` measures and gates the surface deviation in both
-   directions, and an equal-volume wrong-hole fixture proves the volume gate alone is not enough;
-   the transaction gate (RM-022) remains open.
+   directions, and an equal-volume wrong-hole fixture proves the volume gate alone is not enough.
+   The transaction gate (RM-022) remains open.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
    The versioned report is done (**unreleased**, RM-002): `details` with schema `revmesh.report/1`,
    explicit `null` metrics and pinned `revmesh.*` codes, round-trip tested. The model plan's

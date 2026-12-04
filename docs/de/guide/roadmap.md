@@ -13,9 +13,10 @@ Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 b
 Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
 
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
+   Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, **unreleased**).
    Die Fidelity-Gates sind gestärkt (**unreleased**, RM-003): `check_rebuild` misst und prüft die
    Oberflächenabweichung in beide Richtungen, und eine Fixture mit gleichem Volumen, aber falschem
-   Loch zeigt, dass das Volumen-Gate allein nicht reicht; das Transaktions-Gate (RM-022) bleibt offen.
+   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Das Transaktions-Gate (RM-022) bleibt offen.
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
    Der versionierte Bericht ist done (**unreleased**, RM-002): `details` mit Schema
    `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.

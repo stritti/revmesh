@@ -1,0 +1,360 @@
+{
+  "fixtures": {
+    "corpus_manifests": {
+      "corpus/printables-checked.json": "9fb0c4ddd63a6e74b344dc99440ba5027e949e4ba49cb60a0ef1d956c38fc646",
+      "corpus/printables-typical.json": "188d7dfd1dd47ca7cc544698115c04afc3dc333267d1ca4284b9b4c3549c38e5",
+      "corpus/prusa-mk3s.json": "a4a63a08899908b48695f5bad4de90b06fbab336cf4650f586dab707598fd318"
+    },
+    "vendored_stl_count": 7,
+    "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
+  },
+  "host": {
+    "solidcraft_version": "0.54.1",
+    "vendored_wit_sha256": "128a089b2605ea769d5a7011bed228bb64657e3e291f98853dfc4d6c2c882f91"
+  },
+  "results": {
+    "parts": {
+      "printables-checked": {
+        "angle-bracket.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "combined"
+        },
+        "calibration-cube.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "plate"
+        },
+        "flat-mending-plate-4x20x60.stl": {
+          "curved_pct": 0.8,
+          "reason": null,
+          "result": "plate"
+        },
+        "mending-plate.stl": {
+          "curved_pct": 8.4,
+          "reason": null,
+          "result": "plate"
+        },
+        "nema17-extrusion-plate.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "profile"
+        },
+        "nema17-spacer-plate.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "profile"
+        },
+        "tiny-calibration-block.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "plate"
+        }
+      },
+      "printables-typical": {
+        "223022422260-to-2280-m2-adapter-ssd.stl": {
+          "curved_pct": 0.8,
+          "reason": "reason.mesh.not_manifold",
+          "result": "mesh"
+        },
+        "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
+          "curved_pct": 6.0,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "arduino-uno-mounting-plate.stl": {
+          "curved_pct": 1.4,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        },
+        "bambu-lab-p1p-ptfe-tube-bracket.stl": {
+          "curved_pct": 16.2,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "bambu-lab-x1-spacer-for-spoolholder.stl": {
+          "curved_pct": 4.9,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "bike-wall-mount-clip.stl": {
+          "curved_pct": 8.2,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "blum-clip-mounting-plate-jig.stl": {
+          "curved_pct": 1.6,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "cable-organizer-clip-easy-to-open-print-in-place.stl": {
+          "curved_pct": 5.4,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        },
+        "cardboard-spool-adapter.stl": {
+          "curved_pct": 6.7,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "chip-clip-9000-standard-and-easy-open-versions.stl": {
+          "curved_pct": 8.4,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        },
+        "corner-bracket-collection.stl": {
+          "curved_pct": 2.8,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "creality-ender-extruder-knob.stl": {
+          "curved_pct": 35.3,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "creality-space-pi-air-vent-gap-spacer.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "profile"
+        },
+        "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
+          "curved_pct": 4.7,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "filament-clip-v8.stl": {
+          "curved_pct": 9.0,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "filament-clip.stl": {
+          "curved_pct": 0.0,
+          "reason": "reason.outline.rounded_and_arcs",
+          "result": "mesh"
+        },
+        "flashforge-adventurer-5m-enclosure.stl": {
+          "curved_pct": 0.1,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "framework-laptop-16-trackpad-spacer.stl": {
+          "curved_pct": 0.0,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        },
+        "guitar-wall-mount.stl": {
+          "curved_pct": 49.2,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        },
+        "hidden-hinge.stl": {
+          "curved_pct": 4.8,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "hinge-print-in-place-optimized-for-3d-printing.stl": {
+          "curved_pct": 7.0,
+          "reason": "reason.face.no_top_outline",
+          "result": "mesh"
+        },
+        "ikea-lack-enclosure.stl": {
+          "curved_pct": 1.6,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
+          "curved_pct": 1.8,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
+          "curved_pct": 16.3,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "ikea-skadis-spacer.stl": {
+          "curved_pct": 75.1,
+          "reason": "reason.plate.top_edge_unsupported",
+          "result": "mesh"
+        },
+        "knurled-knob.stl": {
+          "curved_pct": 37.1,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
+          "curved_pct": 65.1,
+          "reason": "reason.hole.no_floor",
+          "result": "mesh"
+        },
+        "lboxx-mounting-plate.stl": {
+          "curved_pct": 5.5,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "lego-speed-champions-wall-mount.stl": {
+          "curved_pct": 2.4,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "micro-servo-sg90-round-mounting-plate.stl": {
+          "curved_pct": 5.0,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        },
+        "milwaukee-packout-wall-mount.stl": {
+          "curved_pct": 2.8,
+          "reason": "reason.face.touches",
+          "result": "mesh"
+        },
+        "modular-enclosure-for-3d-printer.stl": {
+          "curved_pct": 0.1,
+          "reason": "reason.plate.not_flat",
+          "result": "mesh"
+        },
+        "new-enclosure-of-flashforge-ad5x.stl": {
+          "curved_pct": 0.0,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "nylock-mod-spacer-tool.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "combined"
+        },
+        "one-hand-multimeter-probe-tweezer-adapter.stl": {
+          "curved_pct": 2.8,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "print-in-place-simple-hinge-no-supports-needed.stl": {
+          "curved_pct": 3.7,
+          "reason": "reason.face.no_top_outline",
+          "result": "mesh"
+        },
+        "professional-ender-3-v2-extruder-motor-knob.stl": {
+          "curved_pct": 16.7,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "remix-bambu-lab-spool-adapter-for-overture-cardb.stl": {
+          "curved_pct": 3.7,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "reversible-hinge.stl": {
+          "curved_pct": 21.7,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "shelf-bracket.stl": {
+          "curved_pct": 0.3,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
+          "curved_pct": 1.2,
+          "reason": "reason.face.no_bottom_outline",
+          "result": "mesh"
+        },
+        "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
+          "curved_pct": 29.4,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "super-simple-universal-controller-wall-mount-ps4.stl": {
+          "curved_pct": 1.6,
+          "reason": "reason.face.several_outlines",
+          "result": "mesh"
+        },
+        "trash-bag-clip.stl": {
+          "curved_pct": 0.0,
+          "reason": "reason.plate.volume",
+          "result": "mesh"
+        },
+        "unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li.stl": {
+          "curved_pct": 2.5,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        }
+      },
+      "prusa-mk3s": {
+        "endstop-block.stl": {
+          "curved_pct": 0.3,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "plug-aligner.stl": {
+          "curved_pct": 0.0,
+          "reason": null,
+          "result": "profile"
+        },
+        "y-belt-holder.stl": {
+          "curved_pct": 0.2,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "y-belt-idler.stl": {
+          "curved_pct": 0.3,
+          "reason": null,
+          "result": "combined"
+        },
+        "y-motor-holder.stl": {
+          "curved_pct": 0.5,
+          "reason": "reason.plate.not_closed",
+          "result": "mesh"
+        },
+        "y-rod-holder.stl": {
+          "curved_pct": 4.5,
+          "reason": "reason.boss.unknown",
+          "result": "mesh"
+        }
+      }
+    },
+    "summary": {
+      "by_result": {
+        "combined": 3,
+        "mesh": 47,
+        "plate": 4,
+        "profile": 4
+      },
+      "per_set": {
+        "printables-checked": {
+          "combined": 1,
+          "plate": 4,
+          "profile": 2
+        },
+        "printables-typical": {
+          "combined": 1,
+          "mesh": 43,
+          "profile": 1
+        },
+        "prusa-mk3s": {
+          "combined": 1,
+          "mesh": 4,
+          "profile": 1
+        }
+      },
+      "refusal_reasons": {
+        "reason.boss.unknown": 8,
+        "reason.face.no_bottom_outline": 1,
+        "reason.face.no_top_outline": 2,
+        "reason.face.several_outlines": 8,
+        "reason.face.touches": 1,
+        "reason.hole.no_floor": 1,
+        "reason.mesh.not_manifold": 1,
+        "reason.outline.rounded_and_arcs": 1,
+        "reason.plate.not_closed": 21,
+        "reason.plate.not_flat": 1,
+        "reason.plate.top_edge_unsupported": 1,
+        "reason.plate.volume": 1
+      },
+      "total": 58
+    }
+  },
+  "revision": "b5429186a6b7a530dc46b0bd266c30429ffdabba",
+  "toolchain": {
+    "channel": "1.100.1",
+    "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
+  }
+}
