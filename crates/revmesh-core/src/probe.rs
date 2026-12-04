@@ -107,7 +107,7 @@ mod from_reply_tests {
         let p = ProbeOutcome::from_reply("model.faces", r#"{"error": "unknown command"}"#);
         assert!(!p.supported, "{p:?}");
         assert!(p.note.contains("unknown command"), "{p:?}");
-        assert!(ProbeReport::new(vec![p]).all_supported() == false);
+        assert!(!ProbeReport::new(vec![p]).all_supported());
     }
 
     #[test]
