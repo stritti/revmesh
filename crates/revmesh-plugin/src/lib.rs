@@ -93,10 +93,13 @@ impl Guest for Importer {
         // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
         let import::OwnedImport { mut result, mesh: mesh_back } = import::import_mesh_owned(mesh, &file.name, &options);
+        let mut probes = None;
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();
-            let check = result.design.write_json(&mut staged).ok().map_or(SelfCheck::Unavailable, |()| self_check(&staged));
+            let (check, probed) =
+                result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
+            probes = probed;
             if let SelfCheck::Failed(reason) = &check {
                 log::log(log::Level::Warn, &format!("the recognised design failed the app's rebuild check: {reason}"));
             }
@@ -113,6 +116,11 @@ impl Guest for Importer {
             }
         } else if let Some(notice) = update {
             result.report.push(notice);
+        }
+        // The capability probes describe the host, not the part: they ride on the final report,
+        // also when the self-check fell back to the mesh body.
+        if let Some(probes) = probes {
+            result.report.details.probes = Some(probes);
         }
         control::progress(0.6, locale.text("progress.writing"));
         let mut out = HostWriter { buffer: Vec::with_capacity(CHUNK), error: None };
@@ -159,10 +167,12 @@ fn read_mesh(file: &source::FileInfo, max_bytes: u64, locale: Locale) -> Result<
 }
 
 /// Stages the serialised design in the app's private sandbox (capability `evaluate@0.2`) in 1 MiB
-/// pieces, runs `document.inspect` on it — which opens the design and evaluates its history — and
-/// discards the session. A design the host cannot read fails the check. Other call errors,
-/// such as exceeding the reply size limit, leave the result unchecked.
-fn self_check(design_json: &[u8]) -> SelfCheck {
+/// pieces, runs the read-only commands the pinned WIT allows on it — probing each host operation
+/// explicitly (roadmap 10.3, RM-007), `document.inspect` first because it opens the design and
+/// evaluates its history — and discards the session. A design the host cannot read fails the
+/// check. Other call errors, such as exceeding the reply size limit, leave the result unchecked.
+/// Returns the check's verdict and the probe report.
+fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>) {
     let mut staged = true;
     for chunk in design_json.chunks(CHUNK) {
         if let Err(error) = evaluate::stage(chunk) {
@@ -173,18 +183,30 @@ fn self_check(design_json: &[u8]) -> SelfCheck {
     }
     if !staged {
         evaluate::reset();
-        return SelfCheck::Unavailable;
+        return (SelfCheck::Unavailable, None);
     }
-    let outcome = evaluate::run("document.inspect", "{}");
-    evaluate::reset();
-    match outcome {
-        Ok(reply) => SelfCheck::from_inspect_reply(&reply),
-        Err(PluginError::InvalidInput(FieldFailure { field, reason })) => SelfCheck::from_invalid_input(&field, reason),
-        Err(error) => {
-            log::log(log::Level::Warn, &format!("the sandbox self-check could not run: {error:?}"));
-            SelfCheck::Unavailable
+    let mut probes = Vec::new();
+    let mut verdict = SelfCheck::Unavailable;
+    for command in revmesh_core::probe::EVALUATE_COMMANDS {
+        let outcome = evaluate::run(command, "{}");
+        if command == "document.inspect" {
+            verdict = match &outcome {
+                Ok(reply) => SelfCheck::from_inspect_reply(reply),
+                Err(PluginError::InvalidInput(FieldFailure { field, reason })) => SelfCheck::from_invalid_input(field, reason.clone()),
+                Err(error) => {
+                    log::log(log::Level::Warn, &format!("the sandbox self-check could not run: {error:?}"));
+                    SelfCheck::Unavailable
+                }
+            };
         }
+        let (supported, note) = match &outcome {
+            Ok(reply) => (true, reply.chars().take(160).collect::<String>()),
+            Err(error) => (false, format!("{error:?}")),
+        };
+        probes.push(revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported, note });
     }
+    evaluate::reset();
+    (verdict, Some(revmesh_core::probe::ProbeReport::new(probes)))
 }
 
 /// Buffers the serialised design and hands it to `design::write` 1 MiB at a time. A host error

@@ -25,7 +25,11 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    Parameternamen wie der direkte Pfad, per Test bewiesen; die anderen Erkennungsarten und die
    dünnen Adapter (RM-006) bleiben offen.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
-   standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
+   standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation. Die Evaluate-Seite
+   ist geprobt (**unreleased**, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos
+   auf dem gestagten Design aus und zeichnet jedes in `details.probes` des Berichts auf (Schema
+   `revmesh.probe/1`), nicht unterstützte Operationen explizit mit der Antwort des Hosts; Platzierungs-
+   und Rollback-Probes (RM-008) bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
 5. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven.
 6. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.

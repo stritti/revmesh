@@ -1,0 +1,80 @@
+//! Host capability probes (roadmap 10.3, RM-007): which operations the pinned host actually
+//! supports, measured and recorded explicitly — an unsupported operation is an explicit
+//! `supported: false` entry with the host's answer, never an assumption. The pinned interface
+//! itself is tied down by `baseline.json`'s `vendored_wit_sha256` and the `solidcraft-version`
+//! workflow; these probes cover the operations the importer runs at runtime, each on a tiny
+//! staged design so the probe measures the host, not the part.
+
+use serde::{Deserialize, Serialize};
+
+/// The schema version of a serialised probe report (the version hook of `revmesh.report/1` and
+/// `revmesh.plan/1`).
+pub const PROBE_SCHEMA: &str = "revmesh.probe/1";
+
+/// The read-only commands the pinned WIT (`evaluate@0.2`) allows on a staged design, probed in
+/// this order. `document.inspect` doubles as the import's sandbox self-check verdict.
+pub const EVALUATE_COMMANDS: [&str; 5] = ["document.inspect", "inspect.measure", "model.edges", "model.faces", "timeline.roll_to"];
+
+/// One probed operation's outcome.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProbeOutcome {
+    /// The operation, e.g. an `evaluate.run` command name.
+    pub operation: String,
+    /// Whether the host ran it on the staged design; `false` is explicit, with `note`.
+    pub supported: bool,
+    /// The host's answer: a short reply summary, or the error for an unsupported operation.
+    pub note: String,
+}
+
+/// The probe report, carried in the import report's `details.probes`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProbeReport {
+    /// Always [`PROBE_SCHEMA`].
+    pub schema: String,
+    /// One outcome per probed operation, in [`EVALUATE_COMMANDS`] order.
+    pub probes: Vec<ProbeOutcome>,
+}
+
+impl ProbeReport {
+    /// A report from the raw outcomes of [`EVALUATE_COMMANDS`].
+    #[must_use]
+    pub fn new(probes: Vec<ProbeOutcome>) -> Self {
+        Self { schema: PROBE_SCHEMA.to_owned(), probes }
+    }
+
+    /// Whether every probed operation is supported.
+    #[must_use]
+    pub fn all_supported(&self) -> bool {
+        self.probes.iter().all(|p| p.supported)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_probe_report_is_versioned_and_round_trips() {
+        let report = ProbeReport::new(vec![
+            ProbeOutcome { operation: "document.inspect".into(), supported: true, note: "ok".into() },
+            ProbeOutcome { operation: "timeline.roll_to".into(), supported: false, note: "unknown command".into() },
+        ]);
+        let json: serde_json::Value = serde_json::to_value(&report).expect("serialises");
+        assert_eq!(json["schema"], PROBE_SCHEMA);
+        assert_eq!(json["probes"][1]["supported"], false, "unsupported is explicit, not absent");
+        assert_eq!(json["probes"][1]["note"], "unknown command");
+        let back: ProbeReport = serde_json::from_value(json).expect("parses back");
+        assert_eq!(back, report);
+        assert!(!report.all_supported());
+        assert!(
+            ProbeReport::new(vec![ProbeOutcome { operation: "document.inspect".into(), supported: true, note: String::new() }])
+                .all_supported()
+        );
+    }
+
+    #[test]
+    fn every_evaluate_command_is_probed() {
+        assert_eq!(EVALUATE_COMMANDS.len(), 5);
+        assert!(EVALUATE_COMMANDS.contains(&"document.inspect"));
+    }
+}

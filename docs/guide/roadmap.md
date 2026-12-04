@@ -24,7 +24,11 @@ The following gates precede new broad recognisers. No item below is marked shipp
    maps a recognised plate and emits the identical design and parameter names as the direct path,
    proven by test; the other recognition kinds and the thin adapters (RM-006) remain open.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
-   original pose by default. Explicit reorientation (8.5) is a different operation.
+   original pose by default. Explicit reorientation (8.5) is a different operation. The evaluate
+   side is probed (**unreleased**, RM-007): the sandbox self-check runs all five `evaluate`
+   commands on the staged design and records each in the report's `details.probes` (schema
+   `revmesh.probe/1`), unsupported operations explicit with the host's answer; placement and
+   rollback probes (RM-008) remain open.
 4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
 5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections.
 6. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
