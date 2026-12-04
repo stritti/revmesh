@@ -368,17 +368,17 @@ fn check(root: &Path) -> Result<(), String> {
         let check = revmesh_core::check::check_rebuild(&source, &rebuilt);
         if check.ok() {
             println!(
-                "ok   {name}: volume error {:+.3}%, deviation {:.4} mm (limit {:.3} mm), SolidCraft measured {eval_volume:.3} mm3",
-                check.volume_error_pct, check.max_deviation, check.deviation_limit
+                "ok   {name}: volume error {:+.3}%, deviation {:.4} mm both ways ({:.4}/{:.4}, limit {:.3} mm), SolidCraft measured {eval_volume:.3} mm3",
+                check.volume_error_pct, check.max_deviation, check.source_to_rebuilt, check.rebuilt_to_source, check.deviation_limit
             );
         } else {
             failures.push(format!(
-                "{name}: volume error {:+.3}%, deviation {:.4} mm over the limit {:.3} mm",
-                check.volume_error_pct, check.max_deviation, check.deviation_limit
+                "{name}: volume error {:+.3}%, deviation {:.4} mm both ways ({:.4}/{:.4}) over the limit {:.3} mm",
+                check.volume_error_pct, check.max_deviation, check.source_to_rebuilt, check.rebuilt_to_source, check.deviation_limit
             ));
             println!(
-                "FAIL {name}: volume error {:+.3}%, deviation {:.4} mm (limit {:.3} mm), SolidCraft measured {eval_volume:.3} mm3",
-                check.volume_error_pct, check.max_deviation, check.deviation_limit
+                "FAIL {name}: volume error {:+.3}%, deviation {:.4} mm both ways ({:.4}/{:.4}, limit {:.3} mm), SolidCraft measured {eval_volume:.3} mm3",
+                check.volume_error_pct, check.max_deviation, check.source_to_rebuilt, check.rebuilt_to_source, check.deviation_limit
             );
         }
     }
