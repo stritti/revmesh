@@ -12,7 +12,10 @@ The existing item 8 corpus work remains a parallel product priority; item 9 reta
 The following gates precede new broad recognisers. No item below is marked shipped.
 
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
-   transaction gates before expanding recognition.
+   transaction gates before expanding recognition. The fidelity gates are strengthened
+   (**unreleased**, RM-003): `check_rebuild` measures and gates the surface deviation in both
+   directions, and an equal-volume wrong-hole fixture proves the volume gate alone is not enough;
+   the transaction gate (RM-022) remains open.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation.

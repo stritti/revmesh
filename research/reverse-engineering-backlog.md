@@ -18,7 +18,7 @@ Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at thi
 |---|---|---|---|---|
 | RM-001 | P0 | Current corpus/host baseline | none | pin revision, toolchain, fixtures, host and results; report refusals and partial outcomes |
 | RM-002 | P0 | Versioned conversion report | 001 | round-trip schema, explicit unknown metrics, stable reason codes |
-| RM-003 | P0 | Fidelity gates | 001 | equal-volume wrong-hole fixture rejected; both distance directions measured |
+| RM-003 | P0 | Fidelity gates | 001 | equal-volume wrong-hole fixture rejected; both distance directions measured — done (**unreleased**, roadmap 10.2): `check_rebuild` reports and gates `source_to_rebuilt`/`rebuilt_to_source` separately, negative fixture in `check.rs` tests |
 | RM-004 | P0 | Budget and cancellation | 001 | bounded candidates, memory and samples; safe abort before host hard limit |
 | RM-005 | P0 | Neutral ModelPlan vertical slice | 002 | existing plate emits equivalent design and names |
 | RM-006 | P0 | Host adapters for both plugins | 005 | no host-specific recognition logic; legacy regression passes |

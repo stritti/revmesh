@@ -268,22 +268,31 @@ fn point_triangle_distance(p: Vec3, t: &[Vec3; 3]) -> f64 {
 pub struct RebuildCheck {
     /// The volume error of the rebuild against the source mesh, in percent.
     pub volume_error_pct: f64,
-    /// The Hausdorff distance of the two surfaces, in mm.
+    /// The Hausdorff distance of the two surfaces, in mm: the worst point on either mesh.
     pub max_deviation: f64,
+    /// The worst distance from the source mesh's surface to the rebuild's, in mm.
+    pub source_to_rebuilt: f64,
+    /// The worst distance from the rebuild's surface to the source mesh's, in mm.
+    pub rebuilt_to_source: f64,
     /// The deviation limit for this part's size, in mm: `max(4 * tol, 0.1)`.
     pub deviation_limit: f64,
 }
 
 impl RebuildCheck {
-    /// Whether the rebuild is within mesh2cad's gate: deviation and volume error.
+    /// Whether the rebuild is within mesh2cad's gate: the volume error and the deviation in both
+    /// directions (the gate is the Hausdorff distance, so the worst of the two directions).
     #[must_use]
     pub fn ok(&self) -> bool {
-        self.max_deviation <= self.deviation_limit && self.volume_error_pct <= MAX_VOLUME_ERROR_PCT
+        self.max_deviation <= self.deviation_limit
+            && self.source_to_rebuilt <= self.deviation_limit
+            && self.rebuilt_to_source <= self.deviation_limit
+            && self.volume_error_pct <= MAX_VOLUME_ERROR_PCT
     }
 }
 
 /// Compares a rebuilt mesh with the source mesh, as mesh2cad scores a rebuilt script: the volume
-/// error in percent and the surface deviation in mm, with the limit for this part's size.
+/// error in percent and the surface deviation in mm in both directions, with the limit for this
+/// part's size.
 #[must_use]
 pub fn check_rebuild(source: &Mesh, rebuilt: &Mesh) -> RebuildCheck {
     let source_volume = source.volume().abs().max(1e-9);
@@ -292,7 +301,13 @@ pub fn check_rebuild(source: &Mesh, rebuilt: &Mesh) -> RebuildCheck {
     let tol = TOL_SHARE * diagonal;
     let deviation_limit = (4.0 * tol).max(MIN_DEVIATION_LIMIT);
     let deviation = hausdorff(source, rebuilt, SAMPLES);
-    RebuildCheck { volume_error_pct, max_deviation: deviation.max, deviation_limit }
+    RebuildCheck {
+        volume_error_pct,
+        max_deviation: deviation.max,
+        source_to_rebuilt: deviation.a_to_b,
+        rebuilt_to_source: deviation.b_to_a,
+        deviation_limit,
+    }
 }
 
 #[cfg(test)]
@@ -389,5 +404,51 @@ mod tests {
         // The x = 60 face lies 6 mm from the bigger box's x = 66 face.
         assert!((bad.max_deviation - 6.0).abs() < 0.5, "{}", bad.max_deviation);
         assert!((bad.volume_error_pct - 10.0).abs() < 1e-9);
+    }
+
+    /// RM-003: a hole in the wrong place keeps the volume exactly, so the volume gate alone
+    /// passes it — the deviation gate in both directions must reject it.
+    #[test]
+    fn an_equal_volume_wrong_hole_is_rejected_by_the_deviation_gate() {
+        let hole = |x: f64| PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes: vec![HoleSpec { x, y: 20.0, d: 10.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: Vec::new(),
+            slots: vec![],
+            outline_fillet_rs: Vec::new(),
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let source = synth::plate(&hole(30.0), 16, [0.0; 3]);
+        let wrong = synth::plate(&hole(40.0), 16, [0.0; 3]);
+        assert!(volume_matches(wrong.volume(), source.volume()), "a moved through hole keeps the volume");
+        let check = check_rebuild(&source, &wrong);
+        assert!(!check.ok(), "the wrong hole is far outside the limit: {check:?}");
+        assert!(check.max_deviation > check.deviation_limit);
+        // Both directions see the wrong wall: the hole's rim sticks out of the other part.
+        assert!(check.source_to_rebuilt > check.deviation_limit && check.rebuilt_to_source > check.deviation_limit);
+        // The right rebuild passes both gates.
+        let right = check_rebuild(&source, &synth::plate(&hole(30.0), 16, [0.0; 3]));
+        assert!(right.ok(), "{right:?}");
+    }
+
+    /// RM-003: the two directions are measured separately — a small box inside a big one is close
+    /// one way and far the other.
+    #[test]
+    fn both_deviation_directions_are_measured() {
+        let outer = block(60.0, 40.0, 6.0, [0.0; 3]);
+        // A thin plate lying on the outer box's bottom face: inside it.
+        let inner = block(10.0, 10.0, 0.5, [25.0, 15.0, 0.0]);
+        let d = hausdorff(&outer, &inner, 500);
+        assert!(d.a_to_b > 1.0, "outer points are far from the inner plate: {}", d.a_to_b);
+        assert!(d.b_to_a <= 0.5 + 1e-9, "every inner point is within its 0.5 mm height of the outer surface: {}", d.b_to_a);
+        assert!((d.max - d.a_to_b).abs() < 1e-12, "the Hausdorff distance is the worse direction");
     }
 }
