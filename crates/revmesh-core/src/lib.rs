@@ -18,6 +18,7 @@
 //! Parts of the recognition are ported from [mesh2cad](https://github.com/emirmrkaljevic/mesh2cad)
 //! (MIT licensed); see `NOTICE` at the repository root.
 
+pub mod budget;
 pub mod check;
 pub(crate) mod combined;
 pub mod convert;
