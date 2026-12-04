@@ -21,8 +21,10 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.
    Der Vertical Slice des Modellplans ist done (**unreleased**, RM-005): `plan::ModelPlan` (Schema
    `revmesh.plan/1`) bildet eine erkannte Platte ab und erzeugt das identische Design mit denselben
-   Parameternamen wie der direkte Pfad, per Test bewiesen; die anderen Erkennungsarten und die
-   dünnen Adapter (RM-006) bleiben offen.
+   Parameternamen wie der direkte Pfad, per Test bewiesen. Der Platten-Adapter ist eingebaut
+   (**unreleased**, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
+   durch den Plan, sodass dort keine host-spezifische Erkennungslogik bleibt; die anderen
+   Erkennungsarten folgen mit ihren Adaptern.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
