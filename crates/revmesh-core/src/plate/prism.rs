@@ -1173,13 +1173,39 @@ fn snap_blind_depths(holes: &mut [HoleSpec], pockets: &mut [PocketSpec], outline
 /// footprint would reach an outer wall: a 19.996 mm wide pocket centred at x=10 has a valid
 /// 0.002 mm side wall, which rounding its width to 20 mm would remove.
 fn snap_pocket_sizes(pockets: &mut [PocketSpec], x: f64, y: f64) {
-    for p in pockets.iter_mut() {
-        let w = snap_round(p.w);
-        let l = snap_round(p.l);
-        if p.x - w / 2.0 > 0.0 && p.x + w / 2.0 < x && p.y - l / 2.0 > 0.0 && p.y + l / 2.0 < y {
-            p.w = w;
-            p.l = l;
+    let exact_w: Vec<f64> = pockets.iter().map(|p| p.w).collect();
+    let exact_l: Vec<f64> = pockets.iter().map(|p| p.l).collect();
+    let mut w: Vec<f64> = exact_w.iter().map(|&v| snap_round(v)).collect();
+    let mut l: Vec<f64> = exact_l.iter().map(|&v| snap_round(v)).collect();
+    // Clearance to the outer walls.
+    for i in 0..pockets.len() {
+        let p = &pockets[i];
+        if !(p.x - w[i] / 2.0 > 0.0 && p.x + w[i] / 2.0 < x && p.y - l[i] / 2.0 > 0.0 && p.y + l[i] / 2.0 < y) {
+            w[i] = exact_w[i];
+            l[i] = exact_l[i];
         }
+    }
+    // Separation between pockets on the same face: two 19.996 mm wide pockets 20 mm apart have a
+    // valid 0.004 mm wall, which rounding both widths to 20 mm would remove.
+    for i in 0..pockets.len() {
+        for j in (i + 1)..pockets.len() {
+            let (a, b) = (&pockets[i], &pockets[j]);
+            if a.bottom != b.bottom {
+                continue;
+            }
+            let overlap_x = a.x - w[i] / 2.0 < b.x + w[j] / 2.0 && b.x - w[j] / 2.0 < a.x + w[i] / 2.0;
+            let overlap_y = a.y - l[i] / 2.0 < b.y + l[j] / 2.0 && b.y - l[j] / 2.0 < a.y + l[i] / 2.0;
+            if overlap_x && overlap_y {
+                w[i] = exact_w[i];
+                l[i] = exact_l[i];
+                w[j] = exact_w[j];
+                l[j] = exact_l[j];
+            }
+        }
+    }
+    for (i, p) in pockets.iter_mut().enumerate() {
+        p.w = w[i];
+        p.l = l[i];
     }
 }
 
