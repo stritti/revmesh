@@ -27,9 +27,19 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+      - name: Check whether the baseline is stale
+        id: check
+        run: |
+          if python3 scripts/baseline.py --check; then
+            echo "fresh=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "fresh=false" >> "${GITHUB_OUTPUT}"
+          fi
       - name: Regenerate the baseline
+        if: steps.check.outputs.fresh == 'false'
         run: python3 scripts/baseline.py
       - name: Commit and push the regenerated baseline
+        if: steps.check.outputs.fresh == 'false'
         run: |
           set -euo pipefail
           if git diff --quiet -- baseline.json; then
