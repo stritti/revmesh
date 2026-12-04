@@ -13,17 +13,19 @@ Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 b
 Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
 
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
+   Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, **unreleased**).
    Die Fidelity-Gates sind gestärkt (**unreleased**, RM-003): `check_rebuild` misst und prüft die
    Oberflächenabweichung in beide Richtungen, und eine Fixture mit gleichem Volumen, aber falschem
-   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Budget und Cancellation sind begrenzt
-   (**unreleased**, RM-004): die Erkennung probiert höchstens `MAX_CANDIDATES` Kandidaten-Formen
-   und prüft an jeder `control::cancelled`, mit sicherem Abbruch auf das Netz-Fallback
-   (`reason.budget.exhausted`) vor dem harten Host-Limit. Das Transaktions-Gate (RM-022) bleibt offen.
+   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Das Transaktions-Gate (RM-022) bleibt offen.
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
+   Der versionierte Bericht ist done (**unreleased**, RM-002): `details` mit Schema
+   `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.
    Der Vertical Slice des Modellplans ist done (**unreleased**, RM-005): `plan::ModelPlan` (Schema
    `revmesh.plan/1`) bildet eine erkannte Platte ab und erzeugt das identische Design mit denselben
-   Parameternamen wie der direkte Pfad, per Test bewiesen; die anderen Erkennungsarten und die dünnen
-   Adapter (RM-006) bleiben offen.
+   Parameternamen wie der direkte Pfad, per Test bewiesen. Der Platten-Adapter ist eingebaut
+   (**unreleased**, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
+   durch den Plan, sodass dort keine host-spezifische Erkennungslogik bleibt; die anderen
+   Erkennungsarten folgen mit ihren Adaptern.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
@@ -86,11 +88,18 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    rechteckigen Platte sowie Verrundungen oder 45°-Fasen an einigen
    Ober- und Unterkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben und unten,
    mit Kugelachtel an Ecken, die mit gleichem Radius verrundet sind) sind erledigt
-   (**unveröffentlicht**) — 8.4 ist für die Ober- und Unterkanten von Platten/Boxen und die
-   Ober- und Unterkanten kombinierter Teile erledigt; Verrundungen oder Fasen an den Kanten
-   von Stufen in mittlerer Höhe kombinierter Teile bleiben — nach den Zahlen aus 8.3 die häufigste Lücke
-   typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
-   oder gefasten Kanten kombinierter Teile), weit vor Splines.
+   (**unveröffentlicht**); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
+   eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
+   der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
+   dieser Kante geschrieben (**unveröffentlicht**); wo eine so behandelte Stufenkante an einer
+   vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
+   (**unveröffentlicht**, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
+   Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
+   Stufenkanten in mittlerer Höhe kombinierter Teile samt ihren Eckenverschmelzungen erledigt.
+   Offen bleibt in 8.4 die Behandlungen an in der Draufsicht schrägen Kanten — nach den Zahlen
+   aus 8.3 die häufigste Lücke typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten
+   Korpus-Teile stoppen an verrundeten oder gefasten Kanten kombinierter Teile); die brauchen
+   das breitere analytische Vokabular von 9.3, weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
    (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
    (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein
@@ -464,7 +473,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    2. automatische 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung (Unmesh, Detessellates
       `MeshPlacement`), die inverse rigide Transformation nur über eine nachgewiesene Host-Funktion (10.3) — baut
       auf 8.5 auf: schräge Teile werden seit 6.1 erkannt, aber als Netz behalten
-   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion: allgemeine Kugeln
+   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion (erster Abschnitt
+      erledigt, **unveröffentlicht**: Kugelachtel-Eckenverschmelzungen an den Enden von
+      Stufenkanten-Behandlungen in mittlerer Höhe, geprüft als Oktant des eigenen Rundungsradius
+      der Kante und mit der Stufenkante getragen): allgemeine Kugeln
       (kleine verrauschte Teilflächen zu einer Kugelregion verschmolzen) und Kegel
       (Normalenstrahl-, algebraische und konstante-Normalenwinkel-Fits mit robuster nichtlinearer
       Verfeinerung), koaxiale Zylinder-Kegel-Übergänge anhand des Normalen-zu-Achse-Winkels,

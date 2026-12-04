@@ -12,18 +12,19 @@ The existing item 8 corpus work remains a parallel product priority; item 9 reta
 The following gates precede new broad recognisers. No item below is marked shipped.
 
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
-   transaction gates before expanding recognition. The fidelity gates are strengthened
+   transaction gates before expanding recognition. The baseline is pinned in `baseline.json`
+   (`scripts/baseline.py`, checked in CI, **unreleased**). The fidelity gates are strengthened
    (**unreleased**, RM-003): `check_rebuild` measures and gates the surface deviation in both
    directions, and an equal-volume wrong-hole fixture proves the volume gate alone is not enough.
-   Budget and cancellation are bounded (**unreleased**, RM-004): recognition tries at most
-   `MAX_CANDIDATES` candidate shapes and checks `control::cancelled` at each, aborting to the
-   mesh fallback (`reason.budget.exhausted`) before the host's hard limit. The transaction gate
-   (RM-022) remains open.
+   The transaction gate (RM-022) remains open.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
-   The model plan's vertical slice is done (**unreleased**, RM-005): `plan::ModelPlan` (schema
-   `revmesh.plan/1`) maps a recognised plate and emits the identical design and parameter names as
-   the direct path, proven by test; the other recognition kinds and the thin adapters (RM-006)
-   remain open.
+   The versioned report is done (**unreleased**, RM-002): `details` with schema `revmesh.report/1`,
+   explicit `null` metrics and pinned `revmesh.*` codes, round-trip tested. The model plan's
+   vertical slice is done (**unreleased**, RM-005): `plan::ModelPlan` (schema `revmesh.plan/1`)
+   maps a recognised plate and emits the identical design and parameter names as the direct path,
+   proven by test. The plate adapter is in place (**unreleased**, RM-006): the shared import path —
+   both plugins use it — routes plates through the plan, so no host-specific recognition logic
+   remains there; the other recognition kinds follow with their adapters.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation.
 4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
@@ -81,12 +82,16 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    edges and on some of its four bottom edges is recognised as well, and a round or 45°
    chamfer on some of a combined part's top and bottom edges (the Z outline's sides at the top
    and at the bottom, with sphere octant blends at corners rounded with the same radius) is
-   recognised too (**unreleased**) — roadmap 8.4 is done for plates' and boxes' top and bottom
-   edges and for combined parts' top and bottom edges; rounds or chamfers on combined parts'
-   mid-height step edges remain —
-   the most common gap in typical printed parts by 8.3's numbers
+   recognised too (**unreleased**); a round or 45° chamfer on a combined part's mid-height step
+   edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
+   wall) is recognised as well and written as a fillet/chamfer of that edge (**unreleased**) —
+   roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
+   bottom edges, and for combined parts' straight mid-height step edges; where such a treated
+   step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
+   with it (**unreleased**, roadmap 9.3's first slice). What remains of 8.4 is treatments on
+   edges slanted in plan — the most common gap in typical printed parts by 8.3's numbers
    (item 3: 38 of the 43 unrecognised corpus parts stop at rounded or chamfered edges of
-   combined parts), well ahead of splines.
+   combined parts); those need the wider analytical vocabulary of 9.3, well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the
    import's **Align slanted parts to the axes** option (`align` in the dialog) writes a slanted
    part — a prism (recognised since 6.1) or a combined part found in the principal frame
@@ -436,15 +441,17 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    2. automatic 3-2-1 / principal-axis alignment before recognition (Unmesh, Detessellate's
       `MeshPlacement`), the inverse rigid transform applied only through a proven host capability (10.3) — builds on 8.5:
       slanted parts are recognised since 6.1 but kept a mesh
-   3. a wider analytical vocabulary and stable intersection construction: general spheres (small
-      noisy patches merged into one spherical region) and cones (normal-ray, algebraic and
-      constant-normal-angle fits with robust non-linear refinement), coaxial cylinder-cone
-      transitions split by the normal-to-axis angle, narrow partial fillets between two planes
-      (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical surface
-      intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane) instead of raw
-      triangle borders — a single noisy vertex where cone and bore wall touch is enough to collapse
-      a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back to 16,342 facets in
-      2 of 3 seeds)
+   3. a wider analytical vocabulary and stable intersection construction (first slice done,
+      **unreleased**: sphere-octant corner blends at the ends of mid-height step-edge treatments,
+      verified as an octant of the step edge's own round radius and carried with it): general
+      spheres (small noisy patches merged into one spherical region) and cones (normal-ray,
+      algebraic and constant-normal-angle fits with robust non-linear refinement), coaxial
+      cylinder-cone transitions split by the normal-to-axis angle, narrow partial fillets between
+      two planes (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical
+      surface intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane)
+      instead of raw triangle borders — a single noisy vertex where cone and bore wall touch is
+      enough to collapse a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back
+      to 16,342 facets in 2 of 3 seeds)
    4. SolidCraft-native features under the WASM budget (128 MiB RAM, 120 s deadline, 10¹¹ fuel):
       revolve (a coaxial run of cylinders, cones, ring faces and perpendicular planes as one
       half-section sketch), shell (opposite parallel faces at constant normal distance, with a
