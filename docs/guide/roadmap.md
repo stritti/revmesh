@@ -86,9 +86,10 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
    wall) is recognised as well and written as a fillet/chamfer of that edge (**unreleased**) —
    roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
-   bottom edges, and for combined parts' straight mid-height step edges. What remains of 8.4 is
-   the corner blends where such a treated edge meets a vertical edge, and treatments on edges
-   slanted in plan — the most common gap in typical printed parts by 8.3's numbers
+   bottom edges, and for combined parts' straight mid-height step edges; where such a treated
+   step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
+   with it (**unreleased**, roadmap 9.3's first slice). What remains of 8.4 is treatments on
+   edges slanted in plan — the most common gap in typical printed parts by 8.3's numbers
    (item 3: 38 of the 43 unrecognised corpus parts stop at rounded or chamfered edges of
    combined parts); those need the wider analytical vocabulary of 9.3, well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the
@@ -440,15 +441,17 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    2. automatic 3-2-1 / principal-axis alignment before recognition (Unmesh, Detessellate's
       `MeshPlacement`), the inverse rigid transform applied only through a proven host capability (10.3) — builds on 8.5:
       slanted parts are recognised since 6.1 but kept a mesh
-   3. a wider analytical vocabulary and stable intersection construction: general spheres (small
-      noisy patches merged into one spherical region) and cones (normal-ray, algebraic and
-      constant-normal-angle fits with robust non-linear refinement), coaxial cylinder-cone
-      transitions split by the normal-to-axis angle, narrow partial fillets between two planes
-      (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical surface
-      intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane) instead of raw
-      triangle borders — a single noisy vertex where cone and bore wall touch is enough to collapse
-      a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back to 16,342 facets in
-      2 of 3 seeds)
+   3. a wider analytical vocabulary and stable intersection construction (first slice done,
+      **unreleased**: sphere-octant corner blends at the ends of mid-height step-edge treatments,
+      verified as an octant of the step edge's own round radius and carried with it): general
+      spheres (small noisy patches merged into one spherical region) and cones (normal-ray,
+      algebraic and constant-normal-angle fits with robust non-linear refinement), coaxial
+      cylinder-cone transitions split by the normal-to-axis angle, narrow partial fillets between
+      two planes (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical
+      surface intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane)
+      instead of raw triangle borders — a single noisy vertex where cone and bore wall touch is
+      enough to collapse a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back
+      to 16,342 facets in 2 of 3 seeds)
    4. SolidCraft-native features under the WASM budget (128 MiB RAM, 120 s deadline, 10¹¹ fuel):
       revolve (a coaxial run of cylinders, cones, ring faces and perpendicular planes as one
       half-section sketch), shell (opposite parallel faces at constant normal distance, with a

@@ -500,6 +500,16 @@ fn x_face(out: &mut Vec<Triangle>, x: f64, poly: &[P2], dir: f64, offset: Vec3) 
         out.push(if (n[0] > 0.0) == (dir > 0.0) { t } else { [t[0], t[2], t[1]] });
     }
 }
+/// A face at constant `y` given its (x, z) polygon, triangulated as a polygon (not a fan, so
+/// profiles with an arc notch are exact), facing `dir` (±Y).
+fn y_face(out: &mut Vec<Triangle>, y: f64, poly: &[P2], dir: f64, offset: Vec3) {
+    let at = |p: P2| [p[0] + offset[0], y + offset[1], p[1] + offset[2]];
+    for [a, b, c] in triangulate(poly, &[]) {
+        let t = [at(a), at(b), at(c)];
+        let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+        out.push(if (n[1] > 0.0) == (dir > 0.0) { t } else { [t[0], t[2], t[1]] });
+    }
+}
 fn x_wall(out: &mut Vec<Triangle>, x: f64, profile: &[P2], dir: f64, offset: Vec3) {
     let at = |p: P2| [x + offset[0], p[0] + offset[1], p[1] + offset[2]];
     for i in 1..profile.len() - 1 {
@@ -901,4 +911,172 @@ pub(crate) fn triangulate(outline: &[P2], holes: &[Vec<P2>]) -> Vec<[P2; 3]> {
     }
     out.push([poly[0], poly[1], poly[2]]);
     out
+}
+
+/// A stepped L whose mid-height step edge at y = 15 is rounded only over x ∈ [30, 40] and
+/// x ∈ [50, 60] — an internal gap the recogniser must refuse to treat as one whole-edge round
+/// (the emitted fillet selects the whole edge). Moved by `offset`.
+#[must_use]
+pub fn stepped_l_step_edge_gap(r: f64, segments: usize, offset: Vec3) -> Mesh {
+    const L_PLAN: [[f64; 2]; 6] = [[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    const HIGH: [[f64; 2]; 6] = [[0.0, 0.0], [30.0, 0.0], [30.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    const H: f64 = 10.0;
+    // The treatment's profile in (y, z): a quarter arc about (15 - r, 10 - r).
+    let mut band: Vec<P2> = Vec::new();
+    for k in 0..=segments {
+        let phi = std::f64::consts::FRAC_PI_2 * (k as f64 / segments as f64);
+        band.push([15.0 - r + r * phi.cos(), 10.0 - r + r * phi.sin()]);
+    }
+    // The low top at z = 10: inset by r in y over the treated portions, full in the gap.
+    let low =
+        [[30.0, 0.0], [60.0, 0.0], [60.0, 15.0 - r], [50.0, 15.0 - r], [50.0, 15.0], [40.0, 15.0], [40.0, 15.0 - r], [30.0, 15.0 - r]];
+    let mut t: Vec<Triangle> = Vec::new();
+    plan_face(&mut t, &L_PLAN, 0.0, false, offset);
+    plan_face(&mut t, &low, H, true, offset);
+    plan_face(&mut t, &HIGH, 30.0, true, offset);
+    x_wall(&mut t, 0.0, &[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]], -1.0, offset);
+    x_wall(&mut t, 20.0, &[[15.0, 0.0], [40.0, 0.0], [40.0, 30.0], [15.0, 30.0]], 1.0, offset);
+    x_wall(&mut t, 30.0, &[[0.0, H], [15.0, H], [15.0, 30.0], [0.0, 30.0]], 1.0, offset);
+    // The notch faces at the treated portions' ends (the carved corner square minus the band's
+    // end disk), facing into the carved side.
+    let mut notch: Vec<P2> = vec![[15.0, H], [15.0 - r, H]];
+    notch.extend(band.iter().rev().copied());
+    x_face(&mut t, 30.0, &notch, 1.0, offset);
+    x_face(&mut t, 40.0, &notch, -1.0, offset);
+    x_face(&mut t, 50.0, &notch, 1.0, offset);
+    // The face at x = 60 (the low block's end): the rectangle below the band, plus the band's end
+    // profile above it.
+    x_face(&mut t, 60.0, &[[0.0, 0.0], [15.0, 0.0], [15.0, H - r], [0.0, H - r]], 1.0, offset);
+    let mut top: Vec<P2> = vec![[0.0, H - r], [15.0, H - r]];
+    top.extend(band.iter().copied());
+    top.push([0.0, H]);
+    x_face(&mut t, 60.0, &top, 1.0, offset);
+    plan_wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, H, offset);
+    // The wall at y = 15: below the band over the treated portions, full height in the gap.
+    plan_wall(&mut t, [40.0, 15.0], [30.0, 15.0], 0.0, H - r, offset);
+    plan_wall(&mut t, [50.0, 15.0], [40.0, 15.0], 0.0, H, offset);
+    plan_wall(&mut t, [60.0, 15.0], [50.0, 15.0], 0.0, H - r, offset);
+    plan_wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, 30.0, offset);
+    // The treatment's bands along x over the two treated portions.
+    let at = |x: f64, y: f64, z: f64| [x + offset[0], y + offset[1], z + offset[2]];
+    for &(from, to) in &[(30.0, 40.0), (50.0, 60.0)] {
+        for k in 0..segments {
+            let (y0, z0) = (band[k][0], band[k][1]);
+            let (y1, z1) = (band[k + 1][0], band[k + 1][1]);
+            let outward = [0.0, f64::midpoint(y0, y1) - (15.0 - r), f64::midpoint(z0, z1) - (H - r)];
+            quad(&mut t, at(from, y0, z0), at(from, y1, z1), at(to, y1, z1), at(to, y0, z0), outward);
+        }
+    }
+    Mesh::new(t)
+}
+
+/// The stepped L of [`stepped_l`] with a round of radius `r` on the mid-height step edge around
+/// the low block's corner at (60, 15): strips along y = 15 (x from 30 to 60 - r) and along
+/// x = 60 (y from 0 to 15 - r), a sphere-octant blend at the corner, and mitre end caps at
+/// x = 30 and y = 0. `segments` facets across each strip and the blend.
+#[must_use]
+pub fn stepped_l_step_corner(r: f64, segments: usize, offset: Vec3) -> Mesh {
+    const H: f64 = 10.0;
+    const L_PLAN: [[f64; 2]; 6] = [[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    const HIGH: [[f64; 2]; 6] = [[0.0, 0.0], [30.0, 0.0], [30.0, 15.0], [20.0, 15.0], [20.0, 40.0], [0.0, 40.0]];
+    let mut t: Vec<Triangle> = Vec::new();
+    plan_face(&mut t, &L_PLAN, 0.0, false, offset);
+    plan_face(&mut t, &HIGH, 30.0, true, offset);
+    // The low block's top at z = 10: inset by r on the two treated sides (the blend meets it at
+    // the single point (60 - r, 15 - r, 10)).
+    let cx = 60.0 - r;
+    let cy = 15.0 - r;
+    plan_face(&mut t, &[[30.0, 0.0], [cx, 0.0], [cx, cy], [30.0, cy]], H, true, offset);
+    // The untouched walls.
+    x_wall(&mut t, 0.0, &[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]], -1.0, offset);
+    x_wall(&mut t, 20.0, &[[15.0, 0.0], [40.0, 0.0], [40.0, 30.0], [15.0, 30.0]], 1.0, offset);
+    x_wall(&mut t, 30.0, &[[0.0, H], [15.0, H], [15.0, 30.0], [0.0, 30.0]], 1.0, offset);
+    plan_wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, 30.0, offset);
+    // The y = 0 wall of the low block, with the x = 60 strip's carved corner (the square minus
+    // the strip's end disk) left open for the strip's own end arc.
+    {
+        let mut wall: Vec<P2> = vec![[30.0, 0.0], [60.0, 0.0], [60.0, H - r]];
+        for k in 1..=segments {
+            let a = std::f64::consts::FRAC_PI_2 * (k as f64 / segments as f64);
+            wall.push([60.0 - r + r * a.cos(), H - r + r * a.sin()]);
+        }
+        wall.push([30.0, H]);
+        y_face(&mut t, 0.0, &wall, -1.0, offset);
+    }
+    plan_wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, 30.0, offset);
+    plan_wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, 30.0, offset);
+    // The walls below the treated step edges stop r short of the floor.
+    plan_wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, H - r, offset);
+    plan_wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, H - r, offset);
+    // At x = 30 the low block borders the high one below the step (interior, no face); where the
+    // y = 15 strip's end disk is carved, the corner square minus the disk is a boundary facing -X.
+    {
+        let mut notch: Vec<P2> = vec![[15.0, H - r], [15.0, H], [15.0 - r, H]];
+        for k in (1..segments).rev() {
+            let a = std::f64::consts::FRAC_PI_2 * (k as f64 / segments as f64);
+            notch.push([15.0 - r + r * a.cos(), H - r + r * a.sin()]);
+        }
+        x_face(&mut t, 30.0, &notch, 1.0, offset);
+    }
+    // The strips: quarter cylinders along X at (y = 15 - r, z = H - r) and along Y at
+    // (x = 60 - r, z = H - r), from the wall's tangent to the floor's tangent.
+    let at = |x: f64, y: f64, z: f64| [x + offset[0], y + offset[1], z + offset[2]];
+    let strip = |t: &mut Vec<Triangle>, axis_x: bool, fixed: f64, from: f64, to: f64, outward_sign: f64| {
+        for k in 0..segments {
+            let (f0, f1) = (k as f64 / segments as f64, (k + 1) as f64 / segments as f64);
+            let phi = |f: f64| std::f64::consts::FRAC_PI_2 * f;
+            // Corner centre in the across-z plane, tangent points at phi = 0 and pi/2.
+            let (a0, a1) = (fixed - r + r * phi(f0).cos(), H - r + r * phi(f0).sin());
+            let (b0, b1) = (fixed - r + r * phi(f1).cos(), H - r + r * phi(f1).sin());
+            let (p0, p1) = if axis_x { ((from, a0, a1), (to, a0, a1)) } else { ((a0, from, a1), (a0, to, a1)) };
+            let (q0, q1) = if axis_x { ((from, b0, b1), (to, b0, b1)) } else { ((b0, from, b1), (b0, to, b1)) };
+            let outward = if axis_x {
+                [0.0, outward_sign * f64::midpoint(a0, b0) - (fixed - r), f64::midpoint(a1, b1) - (H - r)]
+            } else {
+                [outward_sign * f64::midpoint(a0, b0) - (fixed - r), 0.0, f64::midpoint(a1, b1) - (H - r)]
+            };
+            quad(t, at(p0.0, p0.1, p0.2), at(q0.0, q0.1, q0.2), at(q1.0, q1.1, q1.2), at(p1.0, p1.1, p1.2), outward);
+        }
+    };
+    strip(&mut t, true, 15.0, 30.0, 60.0 - r, 1.0);
+    strip(&mut t, false, 60.0, 0.0, 15.0 - r, 1.0);
+    // The corner blend's bottom: at z = H - r the carved corner square minus the sphere's disk.
+    {
+        let mut corner: Vec<P2> = vec![[60.0, 15.0 - r], [60.0, 15.0], [60.0 - r, 15.0]];
+        for k in (1..segments).rev() {
+            let a = std::f64::consts::FRAC_PI_2 * (k as f64 / segments as f64);
+            corner.push([60.0 - r + r * a.cos(), 15.0 - r + r * a.sin()]);
+        }
+        plan_face(&mut t, &corner, H - r, true, offset);
+    }
+    // The corner blend: the sphere octant about (60 - r, 15 - r, H - r), x >= 60 - r etc.
+    let centre = [60.0 - r + offset[0], 15.0 - r + offset[1], H - r + offset[2]];
+    let uv = |i: usize, j: usize| {
+        let u = std::f64::consts::FRAC_PI_2 * (i as f64 / segments as f64);
+        let v = std::f64::consts::FRAC_PI_2 * (j as f64 / segments as f64);
+        [centre[0] + r * u.sin() * v.cos(), centre[1] + r * u.sin() * v.sin(), centre[2] + r * u.cos()]
+    };
+    for i in 1..segments {
+        for j in 0..segments {
+            let (a, b, c, d) = (uv(i, j), uv(i + 1, j), uv(i + 1, j + 1), uv(i, j + 1));
+            let outward = [
+                f64::midpoint(f64::midpoint(a[0], b[0]), f64::midpoint(c[0], d[0])) - centre[0],
+                f64::midpoint(f64::midpoint(a[1], b[1]), f64::midpoint(c[1], d[1])) - centre[1],
+                f64::midpoint(f64::midpoint(a[2], b[2]), f64::midpoint(c[2], d[2])) - centre[2],
+            ];
+            quad(&mut t, a, b, c, d, outward);
+        }
+    }
+    // The fan from the top point uv(0, *) to the first row closes the octant.
+    let top = uv(0, 0);
+    for j in 0..segments {
+        let (a, b) = (uv(1, j), uv(1, j + 1));
+        let n = crate::mesh::cross(crate::mesh::sub(a, top), crate::mesh::sub(b, top));
+        let outward = [n[0], n[1], n[2]];
+        let t1 = if crate::mesh::dot(n, outward) >= 0.0 { [top, a, b] } else { [top, b, a] };
+        t.push(t1);
+    }
+    Mesh::new(t)
 }
