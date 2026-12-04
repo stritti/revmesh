@@ -500,7 +500,8 @@ fn verify_band_at(
     // The facets no strip or cap claimed are corner blends: where a carried step edge ends at a
     // plan corner (another treated edge or a wall meets it), the round continues around the corner
     // as a sphere octant of the same radius (roadmap 9.3), centred r away from both edge lines and
-    // the level.
+    // the level. Which candidate ends carry a blend is retained for the volume.
+    let mut blend_ends: Vec<[bool; 2]> = vec![[false; 2]; candidates.len()];
     for (t, _) in &leftover {
         let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
         let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
@@ -532,6 +533,7 @@ fn verify_band_at(
                         let in_quadrant = sa * (q_along - e) >= -tol && sp * (q_across - c.at) >= -tol;
                         if on_sphere && in_quadrant {
                             blend_ok = true;
+                            blend_ends[ci][usize::from((e - c.from).abs() > tol)] = true;
                             break 'cand;
                         }
                     }
@@ -593,6 +595,7 @@ fn verify_band_at(
             concave,
             wall,
             floor: c.floor,
+            blends: blend_ends[ci],
         });
     }
     Ok(out)

@@ -250,6 +250,9 @@ pub struct StepEdge {
     pub wall: (usize, usize),
     /// The floor's side face, as `wall`.
     pub floor: (usize, usize),
+    /// Whether a sphere-octant corner blend continues the round past each end (the `from` end,
+    /// the `to` end) where the edge turns a plan corner (roadmap 9.3); only rounds blend.
+    pub blends: [bool; 2],
 }
 
 impl CombinedSpec {
@@ -326,7 +329,30 @@ impl CombinedSpec {
                 .map_or(0.0, |(t, z)| crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried))
         };
         // A treatment on a mid-height step edge (roadmap 8.4) removes its strip from the sharp
-        // part at a convex corner, and a round adds its fillet at a concave one.
+        // part at a convex corner, and a round adds its fillet at a concave one. Where a round
+        // turns a plan corner, the sphere-octant blend removes (convex) or adds (concave) the
+        // corner cube minus the octant, r^3 (1 - pi/6) — counted once per corner, though two
+        // treated edges may share it.
+        let mut corners: Vec<[f64; 3]> = Vec::new();
+        let mut blends = 0.0;
+        for s in &self.step_edges {
+            if s.chamfer {
+                continue; // a chamfer's corner is a mitre, no blend
+            }
+            for (k, &b) in s.blends.iter().enumerate() {
+                if !b {
+                    continue;
+                }
+                let along = if k == 0 { s.from } else { s.to };
+                let corner = if s.axis == Axis::X { [along, s.at, s.z] } else { [s.at, along, s.z] };
+                if corners.iter().any(|c| (0..3).all(|i| (c[i] - corner[i]).abs() <= 1e-6)) {
+                    continue;
+                }
+                corners.push(corner);
+                let v = s.r * s.r * s.r * (1.0 - std::f64::consts::FRAC_PI_6);
+                blends += if s.concave { v } else { -v };
+            }
+        }
         let steps: f64 = self
             .step_edges
             .iter()
@@ -335,7 +361,7 @@ impl CombinedSpec {
                 if s.concave && !s.chamfer { per_unit * (s.to - s.from) } else { -per_unit * (s.to - s.from) }
             })
             .sum();
-        whole - cuts - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps
+        whole - cuts - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.

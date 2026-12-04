@@ -1659,3 +1659,16 @@ fn a_slanted_step_corner_is_refused() {
     let slanted = crate::mesh::Mesh::new(mesh.triangles.iter().map(|t| t.map(&rot)).collect());
     assert!(crate::combined::recognize_combined(&slanted).is_err());
 }
+
+/// Roadmap 9.3: the sphere-octant corner blend's volume (the corner cube minus the octant) is
+/// included in the spec's volume, once per corner — a large blend must not fail the 1% gate
+/// (the strip-only sum was off by r^3 (1 - pi/6) at r = 9 mm, about 1.08%).
+#[test]
+fn a_step_edge_corner_blend_counts_in_the_volume() {
+    let mesh = crate::synth::stepped_l_step_corner(9.0, 32, [0.0; 3]);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    assert_eq!(spec.step_edges.len(), 2, "{:?}", spec.step_edges);
+    assert!(spec.step_edges.iter().any(|s| s.blends.iter().any(|&b| b)), "a blend is recorded: {:?}", spec.step_edges);
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
