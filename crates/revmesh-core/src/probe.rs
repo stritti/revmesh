@@ -15,6 +15,27 @@ pub const PROBE_SCHEMA: &str = "revmesh.probe/1";
 /// this order. `document.inspect` doubles as the import's sandbox self-check verdict.
 pub const EVALUATE_COMMANDS: [&str; 5] = ["document.inspect", "inspect.measure", "model.edges", "model.faces", "timeline.roll_to"];
 
+/// The arguments for one probed command: the body-scoped topology commands `model.edges` and
+/// `model.faces` need the staged design's body by name (`{"body": "..."}`), the others take none.
+#[must_use]
+pub fn args_for(command: &str, body: Option<&str>) -> String {
+    match (command, body) {
+        (("model.edges" | "model.faces"), Some(b)) => {
+            let name = serde_json::to_string(b).unwrap_or_else(|_| "\"?\"".to_owned());
+            format!("{{\"body\": {name}}}")
+        }
+        _ => "{}".to_owned(),
+    }
+}
+
+/// The first body name in a serialised design's JSON (the first feature's `body_names`), for the
+/// topology probes' `body` argument.
+#[must_use]
+pub fn first_body_name(design_json: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(design_json).ok()?;
+    v.get("features")?.get(0)?.get("body_names")?.get(0)?.as_str().map(str::to_owned)
+}
+
 /// One probed operation's outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProbeOutcome {
@@ -114,5 +135,26 @@ mod from_reply_tests {
     fn a_successful_reply_is_supported() {
         let p = ProbeOutcome::from_reply("document.inspect", r#"{"timeline": []}"#);
         assert!(p.supported, "{p:?}");
+    }
+}
+
+#[cfg(test)]
+mod args_tests {
+    use super::*;
+
+    #[test]
+    fn topology_probes_take_the_body_name() {
+        assert_eq!(args_for("model.faces", Some("bracket")), "{\"body\": \"bracket\"}");
+        assert_eq!(args_for("model.edges", Some("a\"b")), "{\"body\": \"a\\\"b\"}");
+        assert_eq!(args_for("model.faces", None), "{}");
+        assert_eq!(args_for("document.inspect", Some("bracket")), "{}");
+    }
+
+    #[test]
+    fn the_first_body_name_comes_from_the_design_json() {
+        let json = br#"{"features": [{"id": 1, "name": "Extrude1", "body_names": ["bracket"]}]}"#;
+        assert_eq!(first_body_name(json).as_deref(), Some("bracket"));
+        assert_eq!(first_body_name(br#"{"features": []}"#), None);
+        assert_eq!(first_body_name(b"not json"), None);
     }
 }
