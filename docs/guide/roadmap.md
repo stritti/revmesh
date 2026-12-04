@@ -22,7 +22,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
    explicit `null` metrics and pinned `revmesh.*` codes, round-trip tested. The model plan's
    vertical slice is done (**unreleased**, RM-005): `plan::ModelPlan` (schema `revmesh.plan/1`)
    maps a recognised plate and emits the identical design and parameter names as the direct path,
-   proven by test; the other recognition kinds and the thin adapters (RM-006) remain open.
+   proven by test. The plate adapter is in place (**unreleased**, RM-006): the shared import path —
+   both plugins use it — routes plates through the plan, so no host-specific recognition logic
+   remains there; the other recognition kinds follow with their adapters.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation. The evaluate
    side is probed (**unreleased**, RM-007): the sandbox self-check runs all five `evaluate`
