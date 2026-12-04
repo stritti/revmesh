@@ -1216,7 +1216,13 @@ pub(super) fn snap_slot_sizes(slots: &mut [SlotSpec], x: f64, y: f64) {
 /// must leave floor under its cavity (a 4.996 mm pocket in a 5 mm plate stays 4.996), and two
 /// cavities opening from opposite faces whose footprints overlap must keep their combined
 /// rounded depths below the body's height, or their floors would meet in a through-opening.
-fn snap_blind_depths(holes: &mut [HoleSpec], pockets: &mut [PocketSpec], outline_pockets: &mut [OutlinePocketSpec], height: f64, tol: f64) {
+pub(super) fn snap_blind_depths(
+    holes: &mut [HoleSpec],
+    pockets: &mut [PocketSpec],
+    outline_pockets: &mut [OutlinePocketSpec],
+    height: f64,
+    tol: f64,
+) {
     let mut bottoms: Vec<bool> = Vec::new();
     let mut exact: Vec<f64> = Vec::new();
     let mut boxes: Vec<([f64; 2], [f64; 2])> = Vec::new();
@@ -1253,13 +1259,21 @@ fn snap_blind_depths(holes: &mut [HoleSpec], pockets: &mut [PocketSpec], outline
         .collect();
     for i in 0..exact.len() {
         for j in (i + 1)..exact.len() {
-            if bottoms[i] != bottoms[j]
-                && boxes[i].0[0] <= boxes[j].1[0]
-                && boxes[j].0[0] <= boxes[i].1[0]
-                && boxes[i].0[1] <= boxes[j].1[1]
-                && boxes[j].0[1] <= boxes[i].1[1]
-                && out[i] + out[j] >= height - tol
+            if bottoms[i] == bottoms[j]
+                || boxes[i].0[0] > boxes[j].1[0]
+                || boxes[j].0[0] > boxes[i].1[0]
+                || boxes[i].0[1] > boxes[j].1[1]
+                || boxes[j].0[1] > boxes[i].1[1]
             {
+                continue;
+            }
+            // Rounding must not change whether the two cavities connect: a bore through a step's
+            // floor (3.003 mm deep from the bottom under a 2.004 mm step in a 5.007 mm plate)
+            // stays open, and two blind cavities that did not meet must not be joined into a
+            // through-opening.
+            let was_open = exact[i] + exact[j] >= height - tol;
+            let is_open = out[i] + out[j] >= height - tol;
+            if was_open != is_open {
                 out[i] = exact[i];
                 out[j] = exact[j];
             }

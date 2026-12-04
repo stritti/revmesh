@@ -1349,3 +1349,19 @@ fn rounded_outline_fillets_do_not_overlap_on_a_rounded_side() {
         assert!(2.0 * r <= side + 1e-3, "an infeasible fillet r={r} on a {side} mm side");
     }
 }
+
+/// Review guard: rounding a step depth and the bottom-drilled bore depth under it must not seal
+/// the passage — a 3.003 mm bore under a 2.004 mm step in a 5.007 mm plate stays connected, so
+/// neither depth is rounded (2 mm + 3 mm would leave a 0.007 mm membrane).
+#[test]
+fn rounded_step_floor_bore_keeps_its_passage() {
+    use super::super::prism::snap_blind_depths;
+    use crate::recognize::{Blind, HoleSpec, OutlinePocketSpec};
+    let mut holes = vec![HoleSpec { x: 20.0, y: 20.0, d: 2.0, head: None, blind: Some(Blind { depth: 3.003, bottom: true }) }];
+    let mut pockets = Vec::new();
+    let mut outline_pockets =
+        vec![OutlinePocketSpec { corners: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], depth: 2.004, bottom: false }];
+    snap_blind_depths(&mut holes, &mut pockets, &mut outline_pockets, 5.007, 1e-3);
+    assert!((holes[0].blind.expect("still blind").depth - 3.003).abs() < 1e-9, "the bore depth rounds, sealing the passage");
+    assert!((outline_pockets[0].depth - 2.004).abs() < 1e-9, "the step depth rounds, sealing the passage");
+}
