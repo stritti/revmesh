@@ -20,7 +20,7 @@ pub const EVALUATE_COMMANDS: [&str; 5] = ["document.inspect", "inspect.measure",
 #[must_use]
 pub fn args_for(command: &str, body: Option<&str>) -> String {
     match (command, body) {
-        (("model.edges" | "model.faces"), Some(b)) => {
+        ("model.edges" | "model.faces", Some(b)) => {
             let name = serde_json::to_string(b).unwrap_or_else(|_| "\"?\"".to_owned());
             format!("{{\"body\": {name}}}")
         }
