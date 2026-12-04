@@ -141,6 +141,7 @@
   "reason.boss.unknown": "auf der Oberseite steht etwas, das weder ein gerader runder Zapfen noch ein rechteckiger Block ist (andere Formen auf der Oberseite werden noch nicht erkannt)",
   "reason.box.rounded_other_axis": "ein rundum verrundeter Quader entlang einer anderen Achse",
   "reason.box.rounded_with_cutouts": "ein rundum verrundeter Quader mit Ausschnitten wird noch nicht erkannt",
+  "reason.budget.exhausted": "Erkennung nach zu vielen Kandidaten-Formen oder auf Wunsch abgebrochen (das Teil bleibt ein Netz)",
   "reason.combined.coarse_holes": "es ist keine Kombination von Extrusionen: mit runden Bohrungen fasst es {found} mm³, das Netz {measured} mm³ (seine Bohrungen sind zu grob facettiert)",
   "reason.combined.cuts_overlap": "es ist keine Kombination von Extrusionen: zwei seiner Schnitte überlappen sich",
   "reason.combined.curved": "es ist keine Kombination von Extrusionen: eine gekrümmte Seite ist keine Bogenseite eines Umrisses ohne Öffnungen (andere gekrümmte Seiten werden noch nicht erkannt)",

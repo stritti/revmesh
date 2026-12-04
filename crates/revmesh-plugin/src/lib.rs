@@ -92,7 +92,12 @@ impl Guest for Importer {
         // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
         // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
-        let import::OwnedImport { mut result, mesh: mesh_back } = import::import_mesh_owned(mesh, &file.name, &options);
+        // Bounded candidates and cancellation (RM-004): recognition stops safely — the mesh is
+        // kept — when the candidate budget is spent or the host cancelled, before the hard
+        // fuel/deadline limit.
+        let mut budget = revmesh_core::budget::Budget::new(revmesh_core::budget::MAX_CANDIDATES, control::cancelled);
+        let import::OwnedImport { mut result, mesh: mesh_back } =
+            import::import_mesh_owned_with_budget(mesh, &file.name, &options, &mut budget);
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();

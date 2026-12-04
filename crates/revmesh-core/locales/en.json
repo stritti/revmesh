@@ -141,6 +141,7 @@
   "reason.boss.unknown": "something stands on the top face that is neither a straight round boss nor a rectangular pad (other shapes on the top face are not recognised yet)",
   "reason.box.rounded_other_axis": "a box with all edges rounded along another axis",
   "reason.box.rounded_with_cutouts": "a box with all edges rounded and cut-outs is not recognised yet",
+  "reason.budget.exhausted": "recognition stopped after too many candidate shapes or was cancelled (the part is kept as a mesh)",
   "reason.combined.coarse_holes": "it is not a combination of extrusions: with its holes round it holds {found} mm³, the mesh {measured} mm³ (its holes are too coarsely faceted)",
   "reason.combined.cuts_overlap": "it is not a combination of extrusions: two of its cuts overlap",
   "reason.combined.curved": "it is not a combination of extrusions: a curved side is no arc side of an outline without openings (other curved sides are not recognised yet)",

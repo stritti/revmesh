@@ -557,7 +557,14 @@ fn closed_loops(mesh: &Mesh, tol: f64) -> Result<(), Reason> {
 /// (each but the first on the mesh rotated, see [`Axis`]), then an intersection of extrusions.
 #[must_use]
 pub fn recognize(mesh: &Mesh) -> Recognition {
-    recognize_with(mesh, MAX_ROTATED_TRIANGLES)
+    recognize_with_budget(mesh, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`recognize`] with a work/cancellation budget (RM-004): each candidate shape spends one unit,
+/// and when the budget is spent or the run cancelled the recognition stops with
+/// `reason.budget.exhausted` — the mesh is kept, the safe fallback.
+pub fn recognize_with_budget(mesh: &Mesh, budget: &mut crate::budget::Budget) -> Recognition {
+    recognize_with(mesh, MAX_ROTATED_TRIANGLES, budget)
 }
 
 impl Recognition {
@@ -634,7 +641,7 @@ fn in_axis_frame(mesh: &Mesh, axis: Axis) -> Cow<'_, Mesh> {
     if axis == Axis::Z { Cow::Borrowed(mesh) } else { Cow::Owned(axis.rotate_mesh(mesh)) }
 }
 
-fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
+fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget) -> Recognition {
     // Topology gate (roadmap 6.6, ComplexGen's closed face loops): every edge must belong to
     // exactly two facets, in opposite directions, so the recognised faces close into loops.
     // Refused before any axis is tried; a twisted or non-manifold fake never reaches the
@@ -649,6 +656,9 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
     }
     let mut reason: Option<Reason> = None;
     for axis in axes_to_try(mesh, max_rotated_triangles) {
+        if !budget.spend(1) {
+            return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+        }
         let source = in_axis_frame(mesh, axis);
         match crate::plate::recognize_plate(&source, axis == Axis::Z) {
             Ok(Prism::Plate { plate, offset }) => {
@@ -700,6 +710,9 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
         let frames = axis::prism_axes(mesh, tolerance(scale));
         // A prism wins over a combination in the same frame, as on the world axes.
         for frame in &frames {
+            if !budget.spend(1) {
+                return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+            }
             let rotated = frame.rotate_mesh(mesh);
             if let Ok(prism) = crate::plate::recognize_plate(&rotated, false) {
                 let offset = frame.unrotate(prism.offset()).map(crate::mesh::snap_mm);
@@ -709,6 +722,9 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
     }
     // The prisms' reason stays the one reported: a part that is no intersection of extrusions
     // either is most often a prism with something the recognisers do not know yet.
+    if !budget.spend(1) {
+        return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+    }
     if let Ok((spec, offset)) = crate::combined::recognize_combined(mesh) {
         return Recognition::Combined { spec, offset };
     }
@@ -717,6 +733,9 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
     // first of Z, X and Y on a tie.
     let mut best: Option<Recognition> = None;
     for axis in axes_to_try(mesh, max_rotated_triangles) {
+        if !budget.spend(1) {
+            return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+        }
         let source = in_axis_frame(mesh, axis);
         if let Ok((spec, offset)) = crate::stack::recognize_stack(&source) {
             let fewer = match &best {
@@ -733,6 +752,9 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize) -> Recognition {
         // pipeline — deferred until the world-axis combined and stack attempts have failed, so
         // a part representable on the world axes keeps its exact placement (review finding).
         for frame in axis::prism_axes(mesh, tolerance(scale)) {
+            if !budget.spend(1) {
+                return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+            }
             let rotated = frame.rotate_mesh(mesh);
             if let Ok((spec, off)) = crate::combined::recognize_combined(&rotated) {
                 let offset = frame.unrotate(off).map(crate::mesh::snap_mm);

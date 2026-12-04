@@ -12,7 +12,10 @@ The existing item 8 corpus work remains a parallel product priority; item 9 reta
 The following gates precede new broad recognisers. No item below is marked shipped.
 
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
-   transaction gates before expanding recognition.
+   transaction gates before expanding recognition. Budget and cancellation are bounded
+   (**unreleased**, RM-004): recognition tries at most `MAX_CANDIDATES` candidate shapes and checks
+   `control::cancelled` at each, aborting to the mesh fallback (`reason.budget.exhausted`) before
+   the host's hard limit. The fidelity and transaction gates (RM-003, RM-022) remain open.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation.

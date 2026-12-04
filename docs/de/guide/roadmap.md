@@ -13,6 +13,10 @@ Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 b
 Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
 
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
+   Budget und Cancellation sind begrenzt (**unreleased**, RM-004): die Erkennung probiert höchstens
+   `MAX_CANDIDATES` Kandidaten-Formen und prüft an jeder `control::cancelled`, mit sicherem Abbruch
+   auf das Netz-Fallback (`reason.budget.exhausted`) vor dem harten Host-Limit. Die Fidelity- und
+   Transaktions-Gates (RM-003, RM-022) bleiben offen.
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation.
