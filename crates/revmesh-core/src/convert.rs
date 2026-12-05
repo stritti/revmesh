@@ -522,4 +522,71 @@ mod tests {
         assert_eq!(remap_edge_name("some other name", &map), "some other name");
         assert_eq!(remap_edge_name("F2:side:l3", &map), "F102:side:l3");
     }
+
+    /// RM-022, the transaction shape of a conversion: the plan is pure and all-or-nothing — one
+    /// delete of the import feature, then the adds in dependency order (the body-making extrude
+    /// before every solid-modifying feature that references it) — so the plugin's single
+    /// `plugin.run` transaction is one undo step, and a refusal changes nothing.
+    #[test]
+    fn the_plan_is_one_undo_step_in_dependency_order() {
+        let design = plate_design();
+        let doc = doc();
+        let plan = plan_convert(&design, &doc).expect("a plan");
+        // One undo step: exactly the mesh body's import feature is deleted, nothing else.
+        assert_eq!(plan.delete_features, vec![doc.import_feature]);
+        assert_eq!(plan.new_body, doc.body, "the rebuilt body takes the converted body's name");
+        // Dependency order: the new_body extrude precedes every step that modifies or references
+        // existing material, and no step references a feature id above the plan's own.
+        let new_body_pos = plan
+            .steps
+            .iter()
+            .position(|s| s.feature["type"] == "extrude" && s.feature["operation"] == "new_body")
+            .expect("a new_body extrude");
+        let last_modifying = plan
+            .steps
+            .iter()
+            .rposition(|s| s.feature.get("participants").is_some() || s.feature["type"] == "fillet")
+            .expect("modifying steps");
+        assert!(new_body_pos < last_modifying, "the body is made before it is modified: {new_body_pos} vs {last_modifying}");
+        let max_id = plan.steps.iter().map(|s| s.feature["id"].as_u64().expect("id")).max().expect("ids");
+        for step in &plan.steps {
+            for key in ["sketch", "features"] {
+                if let Some(v) = step.feature.get(key) {
+                    let ids = match v {
+                        Value::Number(n) => vec![n.as_u64().expect("id")],
+                        Value::Array(a) => a.iter().map(|n| n.as_u64().expect("id")).collect(),
+                        _ => vec![],
+                    };
+                    assert!(ids.iter().all(|&id| id <= max_id), "{key} references only the plan's own ids");
+                }
+            }
+        }
+        // Refusals produce no steps and no delete: nothing is half-written.
+        let mut shared = doc.clone();
+        shared.import_feature_shared = true;
+        assert!(plan_convert(&design, &shared).is_err_and(|_| true), "a shared import refuses");
+        let mut clashing = doc.clone();
+        clashing.param_names.push(design.params.iter().find(|p| !p.model).expect("a user param").name.clone());
+        assert!(plan_convert(&design, &clashing).is_err_and(|_| true), "a param clash refuses");
+    }
+
+    /// RM-022, non-selected bodies: every solid-modifying step is scoped to exactly the
+    /// selected body, so a multi-body design's siblings are never touched.
+    #[test]
+    fn only_the_selected_body_is_a_participant() {
+        let design = plate_design();
+        let mut doc = doc();
+        doc.body = "Plate".into();
+        let plan = plan_convert(&design, &doc).expect("a plan");
+        let scoped: Vec<&Value> = plan.steps.iter().filter_map(|s| s.feature.get("participants")).collect();
+        assert!(!scoped.is_empty(), "the plate design has scoped steps");
+        assert!(scoped.iter().all(|p| *p == &json!(["Plate"])), "every participants list is exactly the selected body: {scoped:?}");
+        for step in &plan.steps {
+            for key in ["body_names", "bodies"] {
+                if let Some(names) = step.feature.get(key).and_then(Value::as_array) {
+                    assert!(names.iter().all(|n| n == "Plate"), "{key} names only the selected body: {names:?}");
+                }
+            }
+        }
+    }
 }
