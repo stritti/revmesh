@@ -628,7 +628,7 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
     }
 }
 
-/// From this stage of the combined recogniser on ([`crate::combined::STAGES`], "cuts"), its
+/// From this stage of the combined recogniser on (`combined::STAGES`, "cuts"), its
 /// refusal is reported instead of a generic one of the plate recogniser's.
 const COMBINED_REPORT_STAGE: usize = 3;
 
@@ -637,7 +637,7 @@ const GENERIC_PLATE_REASONS: [&str; 4] =
     ["reason.plate.not_closed", "reason.face.several_outlines", "reason.face.no_top_outline", "reason.face.no_bottom_outline"];
 
 /// How far the combined recogniser got on a part (the real-corpus report, roadmap 8.3): the
-/// stage it stopped at ([`crate::combined::STAGES`], 0-based), its name, the number of stages,
+/// stage it stopped at (`combined::STAGES`, 0-based), its name, the number of stages,
 /// and the refusal; `None` refusal and the last stage + 1 when it recognised the part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CombinedProgress {

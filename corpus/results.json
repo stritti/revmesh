@@ -144,7 +144,7 @@
     },
     "framework-laptop-16-trackpad-spacer.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
+      "reason": "reason.boss.unknown",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "curved_pct": 0.0
@@ -340,7 +340,7 @@
     },
     "modular-enclosure-for-3d-printer.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
+      "reason": "reason.plate.not_flat",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "curved_pct": 0.1
