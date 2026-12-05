@@ -206,7 +206,35 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
         probes.push(revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported, note });
     }
     evaluate::reset();
-    (verdict, Some(revmesh_core::probe::ProbeReport::new(probes)))
+    let placement = placement_probe();
+    (verdict, Some(revmesh_core::probe::ProbeReport::new(probes, placement)))
+}
+
+/// RM-008: probes whether the host can place a body at an arbitrary pose — stages the minimal
+/// rotated-move design from the core and asks the host to open it. A translate-only move answers
+/// unsupported, explicitly, and slanted parts keep their pose-or-refuse behaviour (kept as a mesh;
+/// the import's `align` option is the separate, explicit reorientation). The plugin crate holds no
+/// JSON dependency, so building and interpreting the probe design stays in the core.
+fn placement_probe() -> revmesh_core::probe::ProbeOutcome {
+    let probe_json = revmesh_core::probe::placement_probe_design();
+    let mut staged = true;
+    for chunk in probe_json.as_bytes().chunks(CHUNK) {
+        if evaluate::stage(chunk).is_err() {
+            staged = false;
+            break;
+        }
+    }
+    if !staged {
+        evaluate::reset();
+        return revmesh_core::probe::placement_outcome(Err("the probe design could not be staged"));
+    }
+    let outcome = evaluate::run("document.inspect", "{}");
+    evaluate::reset();
+    let reply = match outcome {
+        Ok(reply) => Ok(reply),
+        Err(error) => Err(format!("{error:?}")),
+    };
+    revmesh_core::probe::placement_outcome(reply.as_deref().map_err(|e| e.as_str()))
 }
 
 /// Buffers the serialised design and hands it to `design::write` 1 MiB at a time. A host error
