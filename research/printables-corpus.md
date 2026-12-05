@@ -59,6 +59,12 @@ planes → silhouettes → cuts → extrusions → volume → holes and arcs →
 | edge bands (where the rounds and chamfers are verified) | 1 |
 | recognised | 2 |
 
+Silhouette chaining now tolerates redundant duplicate boundary pieces (two nearly identical
+edges whose quantised dedup cells differ): a leftover that cannot be chained is accepted when it
+lies within `2 * eps` of an already chained ring, otherwise the silhouette still refuses open.
+That moved two corpus parts further (shelf-bracket to holes_and_arcs, the Platsa enclosure to
+cuts); neither is recognised yet — the next blockers are holes inside outlines and arcs.
+
 So the edge-band removal works (27 of the 43 get past the tilted faces with the bands set aside),
 but only one part reaches the check where the round and chamfer work applies: each part has a
 chain of blockers, and with all-or-nothing recognition a change that clears one link shows

@@ -166,18 +166,45 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
 
 /// The directed pieces joined end to start into closed loops.
 pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
-    let mut rings = Vec::new();
+    /// Whether every point of `ring` lies within `tol` of the already chained `rings` — a
+    /// leftover piece that duplicates a chained span (two nearly identical boundary edges
+    /// whose quantised dedup cells differ) is redundant, not an open silhouette. The dedup
+    /// grid is `eps`, so duplicates can sit up to about `2 * eps` off the chained span.
+    fn covered(ring: &[P2], rings: &[Vec<P2>], tol: f64) -> bool {
+        ring.iter().all(|p| rings.iter().any(|r| (0..r.len()).any(|i| segment_distance(*p, r[i], r[(i + 1) % r.len()]) <= tol)))
+    }
+    let mut rings: Vec<Vec<P2>> = Vec::new();
+    let mut stuck: Vec<Vec<P2>> = Vec::new();
     while let Some((start, mut end)) = pieces.pop() {
         let mut ring = vec![start];
-        while dist(end, start) > eps {
+        let mut closed = false;
+        loop {
+            // Close only when nothing left can extend: a short boundary piece whose
+            // neighbours match each other within eps must still be chained in, or the
+            // ring closes over it and the piece is left orphaned.
+            if dist(end, start) <= eps && !pieces.iter().any(|(a, _)| dist(*a, end) <= eps) {
+                closed = true;
+                break;
+            }
             let Some(k) = pieces.iter().position(|(a, _)| dist(*a, end) <= eps) else {
-                return Err(Reason::new("reason.combined.silhouette_open"));
+                // Cannot extend and cannot close: collect it and decide at the end, when
+                // all real rings are known — a leftover that duplicates a chained span
+                // is redundant, not an open silhouette.
+                ring.push(end);
+                break;
             };
             let (a, b) = pieces.swap_remove(k);
             ring.push(a);
             end = b;
         }
-        rings.push(ring);
+        if closed {
+            rings.push(ring);
+        } else {
+            stuck.push(ring);
+        }
+    }
+    if stuck.iter().any(|r| !covered(r, &rings, 2.0 * eps)) {
+        return Err(Reason::new("reason.combined.silhouette_open"));
     }
     Ok(rings)
 }

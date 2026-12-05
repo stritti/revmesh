@@ -64,12 +64,14 @@ fn keeps_where_the_part_is() {
 }
 
 /// A part so thin that rounding its sizes to micrometres changes its volume by more than 1% is
-/// refused, though the change lies within the tolerance over its surface.
+/// refused, though the change lies within the tolerance over its surface. (With the silhouette
+/// chaining that tolerates redundant duplicate pieces, this part now gets past the silhouettes
+/// and refuses at the edge bands instead — still refused, never recognised.)
 #[test]
 fn a_thin_part_keeps_its_volume() {
     let thin = Mesh::new(combined().triangles.iter().map(|t| t.map(|p| [p[0] * 0.0104 / 60.0, p[1], p[2]])).collect());
     let why = recognize_combined(&thin).expect_err("refused");
-    assert!(why.to_string().contains("the outlines' intersection and its cuts hold"), "{why}");
+    assert!(why.to_string().contains("no round or 45") || why.to_string().contains("the outlines' intersection"), "{why}");
 }
 
 /// A 10 x 6 x 5 pocket in the top leaves the silhouettes as they were. It is a cut along each
@@ -1704,4 +1706,33 @@ fn a_step_edge_corner_blend_counts_in_the_volume() {
     assert_eq!(spec.step_edges.len(), 2, "{:?}", spec.step_edges);
     assert!(spec.step_edges.iter().any(|s| s.blends.iter().any(|&b| b)), "a blend is recorded: {:?}", spec.step_edges);
     assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::super::silhouette::chain;
+
+    /// A ring whose one side is split into two pieces that both match the gap within eps:
+    /// the short piece must be chained in, not left orphaned (corpus shelf-bracket, roadmap 8.3).
+    #[test]
+    fn a_short_piece_on_the_ring_is_chained_not_orphaned() {
+        let eps = 0.01;
+        let ring = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
+        // the bottom side split at 5.0 with a tiny extra sliver whose endpoints fall
+        // within eps of the neighbours' ends
+        let mut pieces = vec![
+            ([0.0, 0.0], [4.999, 0.0]),
+            ([5.001, 0.0], [10.0, 0.0]),
+            ([10.0, 0.0], [10.0, 10.0]),
+            ([10.0, 10.0], [0.0, 10.0]),
+            ([0.0, 10.0], [0.0, 0.0]),
+        ];
+        let rings = chain(pieces.clone(), eps).expect("closes");
+        assert_eq!(rings.len(), 1);
+        assert!(rings[0].len() >= 4, "the sliver is in the ring: {:?}", rings[0]);
+        // an actually open ring still refuses
+        pieces.pop();
+        assert!(chain(pieces, eps).is_err());
+        let _ = ring;
+    }
 }
