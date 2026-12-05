@@ -36,6 +36,7 @@ pub mod patterns;
 pub mod plan;
 pub mod plate;
 pub mod ply;
+pub mod probe;
 pub mod reason;
 pub mod recognize;
 pub mod report;
