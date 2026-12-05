@@ -37,7 +37,7 @@ Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at thi
 | RM-019 | P1 | Revolve reconstruction | 007,017 | validated shaft/stepped bore and non-axisymmetric remainder |
 | RM-020 | P1 | Candidate selection | 003,018 | bounded alternatives; hard validity gates precede scoring |
 | RM-021 | P1 | Graded fallbacks | 003,005 | valid solid or explicit partial/reference result; no overlapping fake solids |
-| RM-022 | P0 | In-place transaction safety | 003,007 | rollback, undo, dependency and non-selected body tests — done (**unreleased**, roadmap 10.1): core tests pin the plan's atomic shape (one delete, dependency-ordered adds, refusals write nothing, participants scoped to the selected body), plugin-test fixtures cover shared-import refusal with unchanged model and sibling preservation |
+| RM-022 | P0 | In-place transaction safety | 003,007 | rollback, undo, dependency and non-selected body tests — **open**: core tests pin the plan's atomic shape (one delete, dependency-ordered adds, refusals write nothing, participants scoped to the selected body) and plugin-test fixtures cover shared-import refusal with unchanged model and sibling preservation (**unreleased**, roadmap 10.1), but rollback after `timeline.delete` and single-step undo after a successful conversion remain unexercised — keep open until pinned-host tests cover a failed write with restoration plus one undo |
 | RM-023 | P1 | Extend existing Mesh bodies panel | 002,021 | profile, tolerance, reasons, explicit approximate/pose confirmation |
 | RM-024 | P0 | Automated parameter rebuild tests | 001,005 | dimension/position relationships survive edits |
 | RM-025 | P1 | Curated benchmark tracks | 001 | pinned seeds, checksums, model licences and clean/noisy references |
