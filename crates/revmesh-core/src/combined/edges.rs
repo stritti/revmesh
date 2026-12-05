@@ -123,11 +123,12 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     if r <= tol {
         return Err(BAND);
     }
-    // Which sides carry the band, and whether every band facet is a round or every one a chamfer.
+    // Which sides carry the band, and whether every band facet is a round or every one a chamfer
+    // (all at one angle, measured from the face).
     let mut carried = vec![false; n];
     let mut any = false;
     let mut any_round = false;
-    let mut any_chamfer = false;
+    let mut chamfer_angle: Option<f64> = None;
     for (t, nrm) in &band.facets {
         if t.iter().any(|p| s * (p[2] - edge_z) < -r - tol) {
             return Err(BAND); // beyond the crease: no band at this face
@@ -153,22 +154,35 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             if !beside {
                 continue;
             }
-            // A chamfer's strip is one 45° plane through the edge: the normal is the outward
-            // horizontal plus 1/√2 away from the face, and every corner lies in that plane
-            // (u + s·w = -r with `u` the plan offset along the outward normal and `w` the depth
-            // from the face). A round's middle facet can have the same 45° normal, but its
-            // corners lie on the cylinder, not in the plane.
-            let half = std::f64::consts::FRAC_1_SQRT_2;
-            let chamfer_n = [outward[0] * half, outward[1] * half, s * half];
-            let normal_matches =
-                (nrm[0] - chamfer_n[0]).abs() <= 1e-2 && (nrm[1] - chamfer_n[1]).abs() <= 1e-2 && (nrm[2] - chamfer_n[2]).abs() <= 1e-2;
-            let on_plane = t.iter().all(|p| (dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol);
-            if normal_matches && on_plane {
-                facet_chamfer = true;
-                carried[i] = true;
-                // A verified chamfer plane is not also a round: a single-quad chamfer's corners
-                // lie on the tangent boundaries, which also satisfy the cylinder test below.
-                continue;
+            // A chamfer's strip is one plane through the band's two tangent points at the
+            // facet's own angle φ from the face (roadmap 8.4: any angle, not only 45°): with `u`
+            // the plan offset along the outward normal and `W` the signed depth from the face,
+            // the plane is u·tan φ + W = -r (`r` the band's depth; at 45° the leg equals the
+            // depth and this is u + W = -r). A round's facet can share the normal, but its
+            // corners lie on the cylinder, not in that plane.
+            let m = nrm[0] * outward[0] + nrm[1] * outward[1];
+            if m > 0.5 {
+                // The strip plane's angle from the face (horizontal): the normal is that
+                // angle's complement, so atan2 of the horizontal over the vertical part.
+                let angle = m.atan2(s * nrm[2]).to_degrees();
+                // A real chamfer's plane is well off the vertical (a round's facets near the top
+                // tangent have near-horizontal normals, i.e. plane angles near 90°).
+                if angle > 5.0 && angle < 85.0 {
+                    let tan = angle.to_radians().tan();
+                    let on_plane = t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol);
+                    if on_plane {
+                        match chamfer_angle {
+                            Some(prev) if (prev - angle).abs() > 1.0 => return Err(unsupported()),
+                            None => chamfer_angle = Some(angle),
+                            _ => {}
+                        }
+                        facet_chamfer = true;
+                        carried[i] = true;
+                        // A verified chamfer plane is not also a round: a chamfer's corners lie on
+                        // the tangent boundaries, which also satisfy the cylinder test below.
+                        continue;
+                    }
+                }
             }
             // The radial distance to the quarter cylinder's axis, in the plane across the edge.
             let on_round = t.iter().all(|p| {
@@ -187,7 +201,6 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         }
         if facet_chamfer {
             any = true;
-            any_chamfer = true;
         }
         if !facet_round && !facet_chamfer && !matches!(off_of(z_ext, q), Off::Corner) {
             return Err(BAND); // no side's strip, not a corner blend
@@ -196,10 +209,10 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     if !any {
         return Err(BAND);
     }
-    if any_round && any_chamfer {
+    if any_round && chamfer_angle.is_some() {
         return Err(unsupported()); // one band, both a round and a chamfer
     }
-    let chamfer = any_chamfer;
+    let chamfer = chamfer_angle;
     // With arc sides in the outline a rounded corner is one arc side between two straight ones
     // (`with_arcs`), not an arc at every corner. Carried straight sides never share a corner
     // unless every straight side is carried; then every arc side is a corner blend and must have
@@ -319,9 +332,18 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
 /// carried the cross-section at depth `t` is the outline eroded by `g(t)`: sharp corners mitre
 /// (overlap `g(t)²·tan(turn/2)` per corner, the turn signed), corners rounded with radius `v`
 /// blend as sphere octants (Steiner: `π·g(t)²` all round).
-pub(crate) fn edge_removed(v: f64, chamfer: bool, outline: &Extrusion, carried: &[bool]) -> f64 {
-    let per_unit = if chamfer { v * v / 2.0 } else { v * v * (1.0 - std::f64::consts::FRAC_PI_4) };
-    let i2 = if chamfer { v * v * v / 3.0 } else { v * v * v * (5.0 / 3.0 - std::f64::consts::PI / 2.0) };
+pub(crate) fn edge_removed(v: f64, chamfer: Option<f64>, outline: &Extrusion, carried: &[bool]) -> f64 {
+    // A chamfer at angle φ from the face removes ½·leg·depth per unit length; `v` is the band's
+    // depth, the horizontal leg is v / tan φ, so the cross-section is v² / (2 tan φ).
+    let cot = chamfer.map(|deg| deg.to_radians().tan().recip());
+    let per_unit = match cot {
+        Some(c) => v * v / 2.0 * c,
+        None => v * v * (1.0 - std::f64::consts::FRAC_PI_4),
+    };
+    let i2 = match cot {
+        Some(c) => v * v * v / 3.0 * c,
+        None => v * v * v * (5.0 / 3.0 - std::f64::consts::PI / 2.0),
+    };
     let n = outline.outline.len();
     let side_len = |i: usize| -> f64 {
         let (a, b) = (outline.outline[i], outline.outline[(i + 1) % n]);

@@ -39,6 +39,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
    so slanted parts keep pose-or-refuse (the mesh is kept) and the import's `align` option stays
    the separate, explicitly tested reorientation; rollback probes remain open.
 4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
+   Top/bottom edge chamfers at **any angle** (not only 45°) are recognised now (**unreleased**, roadmap 8.4):
+   the band verification takes the strip plane's own angle (5°–85° from the face) and the design emits the
+   two legs (`distance`/`distance2`); volume and 45° behaviour unchanged, tested at 60° end to end.
 5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections.
 6. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 7. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points.

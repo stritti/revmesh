@@ -191,10 +191,10 @@ impl CombinedHole {
 /// (sphere octant blends).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopEdge {
-    /// The radius (a round) or the leg (a 45° chamfer).
+    /// The radius (a round) or the horizontal leg (a chamfer).
     pub r: f64,
-    /// Whether it is a 45° chamfer (else a round).
-    pub chamfer: bool,
+    /// A chamfer's angle from the face in degrees (`Some`), else a round (`None`, roadmap 8.4).
+    pub chamfer: Option<f64>,
     /// Per side of the Z outline, from corner `i` to corner `i + 1`.
     pub carried: Vec<bool>,
 }
@@ -405,7 +405,7 @@ impl CombinedSpec {
         for (t, face) in [(&self.top_edge, "top"), (&self.bottom_edge, "bottom")] {
             let Some(t) = t else { continue };
             let n = t.carried.iter().filter(|&&c| c).count();
-            let kind = if t.chamfer { format!("{face}_chamfer") } else { format!("{face}_round") };
+            let kind = if t.chamfer.is_some() { format!("{face}_chamfer") } else { format!("{face}_round") };
             let r = locale.decimal(&fmt_number(t.r));
             parts.push(if n == 1 {
                 locale.format(&format!("summary.{kind}.one"), &[("r", &r)])
@@ -609,12 +609,19 @@ impl CombinedSpec {
         let Some(t) = t else { return };
         let Some(z_ext) = self.extrusions.iter().find(|e| e.axis == Axis::Z) else { return };
         let face = if at_top { "top" } else { "bottom" };
-        let (param, feature) = if t.chamfer {
+        let (param, feature) = if t.chamfer.is_some() {
             (format!("{face}_chamfer"), if at_top { "ChamferTop1" } else { "ChamferStart1" })
         } else {
             (format!("{face}_fillet_r"), if at_top { "FilletTop1" } else { "FilletStart1" })
         };
         b.param(Param::user(&param, t.r));
+        // `t.r` is the band's depth (the chamfer's leg along the side face); the leg along the
+        // top face is r / tan φ. A chamfer not at 45° has two different legs, so the second goes
+        // out as `distance2`.
+        let leg_param = t.chamfer.and_then(|deg| (deg - 45.0).abs().gt(&1e-6).then(|| (format!("{face}_chamfer_leg"), deg)));
+        if let Some((lp, deg)) = &leg_param {
+            b.param(Param::user(lp, crate::mesh::snap_mm(t.r / deg.to_radians().tan())));
+        }
         let edge_z = if at_top { at[2] + self.size[2] } else { at[2] };
         let cap = if at_top { "top" } else { "start" };
         let n = z_ext.outline.len();
@@ -631,8 +638,17 @@ impl CombinedSpec {
             edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", side_curve(i)));
             edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
         }
-        if t.chamfer {
-            b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.clone(), distance2: None });
+        if t.chamfer.is_some() {
+            b.feature(
+                feature,
+                vec![],
+                FeatureKind::Chamfer {
+                    edge_names,
+                    edges,
+                    distance: leg_param.as_ref().map_or_else(|| param.clone(), |(lp, _)| lp.clone()),
+                    distance2: leg_param.as_ref().map(|_| param.clone()),
+                },
+            );
         } else {
             b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param });
         }

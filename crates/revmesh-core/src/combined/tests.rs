@@ -1135,14 +1135,24 @@ fn x_wall(out: &mut Vec<[Vec3; 3]>, x: f64, profile: &[P2], dir: f64, fan: bool)
 /// neither axis gives a prism — with a round of radius `r` (or a 45° chamfer when `chamfer`) on
 /// the top edge along y = 40 over the arm (x in [0, 20], a full side of the Z outline).
 fn stepped_l_top_edge(r: f64, chamfer: bool, segments: usize) -> Mesh {
+    stepped_l_top_edge_impl(r, chamfer.then_some(45.0), segments)
+}
+
+/// The same with a chamfer at `angle` degrees from the face (roadmap 8.4's general angles);
+/// `None` is a round.
+fn stepped_l_top_edge_impl(r: f64, angle: Option<f64>, segments: usize) -> Mesh {
     let mut t: Vec<[Vec3; 3]> = Vec::new();
     let top = 30.0;
+    let depth = match angle {
+        Some(a) => r * a.to_radians().tan(),
+        None => r,
+    };
     // The band's profile in (y, z) at the treated edge y = 40: from the top tangent (40 - r, top)
-    // to the wall tangent (40, top - r) — a quarter circle (round) or the 45° line (chamfer).
+    // to the wall tangent (40, top - depth) — a quarter circle (round) or the chamfer's line.
     let band = |i: usize| -> P2 {
-        if chamfer {
+        if let Some(a) = angle {
             let f = i as f64 / segments as f64;
-            [40.0 - r + r * f, top - r * f]
+            [40.0 - r + r * f, top - r * a.to_radians().tan() * f]
         } else {
             let th = std::f64::consts::FRAC_PI_2 * i as f64 / segments as f64;
             [40.0 - r + r * th.sin(), top - r + r * th.cos()]
@@ -1160,16 +1170,16 @@ fn stepped_l_top_edge(r: f64, chamfer: bool, segments: usize) -> Mesh {
     face(&mut t, &high_top, top, true);
     // The end face at x = 0 (the arm's cross-section) and the wall at x = 20 (y in [15, 40]),
     // both with the band's corner; the step wall at x = 30 is a plain rectangle.
-    x_wall(&mut t, 0.0, &section, -1.0, chamfer);
+    x_wall(&mut t, 0.0, &section, -1.0, angle.is_some());
     let mut arm_side: Vec<P2> = vec![[15.0, 0.0], [40.0, 0.0]];
     arm_side.extend((0..=segments).rev().map(band));
     arm_side.push([15.0, top]);
-    x_wall(&mut t, 20.0, &arm_side, 1.0, chamfer);
+    x_wall(&mut t, 20.0, &arm_side, 1.0, angle.is_some());
     let step: Vec<P2> = vec![[0.0, 10.0], [15.0, 10.0], [15.0, top], [0.0, top]];
     x_wall(&mut t, 30.0, &step, 1.0, true);
     // The outer walls, split where the height changes; the treated edge y = 40, x in [0, 20] is
     // the band, below it a plain wall.
-    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, top - r); // under the band
+    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, top - depth); // under the band
     wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, top);
     wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0);
     wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, 10.0);
@@ -1207,13 +1217,13 @@ fn recognises_a_top_edge_round_on_a_combined_part() {
     let Recognition::Combined { spec, offset } = found else { panic!("not combined: {found:?}") };
     assert_eq!(offset, [0.0; 3]);
     let t = spec.top_edge.as_ref().expect("a top-edge round");
-    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(t.carried[treated_side(&spec)]);
     // The volume gate passed inside recognize; the treatment's volume is the strips'.
     let sharp = crate::combined::edges::edge_removed(
         3.0,
-        false,
+        None,
         spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline"),
         &t.carried,
     );
@@ -1232,9 +1242,45 @@ fn recognises_a_top_edge_chamfer_on_a_combined_part() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
-    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
     assert!(t.carried[treated_side(&spec)]);
     assert!(spec.describe().contains("2.5 mm chamfer on one top edge"), "{}", spec.describe());
+}
+
+/// A chamfer at an angle other than 45° (roadmap 8.4): recognised with its angle, and written
+/// with the side-face leg as `distance2`.
+#[test]
+fn recognises_a_chamfer_at_a_general_angle() {
+    let mesh = stepped_l_top_edge_impl(2.5, Some(60.0), 1);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
+    let angle = t.chamfer.expect("a chamfer, not a round");
+    assert!((angle - 60.0).abs() < 1.0, "angle {angle}");
+    // `r` is the band's depth; the horizontal leg is r / tan(60°) = 2.5.
+    let depth = 2.5 * (60.0_f64).to_radians().tan();
+    assert!((t.r - depth).abs() < 1e-3, "{t:?}");
+    let design = spec.to_design("part");
+    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid");
+    let chamfer = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "chamfer").expect("a chamfer feature");
+    assert!(chamfer["distance2"].is_string(), "distance2 set for a non-45° chamfer: {chamfer}");
+    // distance/distance2 name parameters; their exprs are the legs: top-face leg (2.5) and
+    // side-face depth (4.33).
+    let param_expr = |name: &str| {
+        json["params"]
+            .as_array()
+            .expect("params")
+            .iter()
+            .find(|p| p["name"] == name)
+            .unwrap_or_else(|| panic!("param {name}"))
+            .get("expr")
+            .and_then(|e| e.as_str())
+            .expect("expr")
+    };
+    let num = |name: &str| param_expr(name).strip_suffix(" mm").expect("mm").parse::<f64>().expect("number");
+    let d = num(chamfer["distance"].as_str().expect("name"));
+    let d2 = num(chamfer["distance2"].as_str().expect("name"));
+    assert!((d - 2.5).abs() < 0.01 && (d2 - depth).abs() < 0.01, "distance {d}, distance2 {d2}");
 }
 
 #[test]
@@ -1305,7 +1351,7 @@ fn a_top_edge_round_on_a_y_parallel_edge_is_recognised() {
     let found = recognize(&rotated);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge round");
-    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(crate::check::volume_matches(spec.volume(), rotated.volume()));
 }
@@ -1320,7 +1366,7 @@ fn a_round_with_a_45_degree_facet_normal_is_not_mistaken_for_a_chamfer() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge round");
-    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
 }
 
 /// A 45° chamfer strip tessellated as a single quad: all its corners lie on the tangent
@@ -1332,7 +1378,7 @@ fn a_single_quad_chamfer_is_not_mistaken_for_round_and_chamfer() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
-    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
 }
 
 /// The combined test part with a round of radius `r` (or a 45° chamfer when `chamfer`) on the
@@ -1400,13 +1446,13 @@ fn recognises_a_bottom_edge_round_on_a_combined_part() {
     assert_eq!(offset, [0.0; 3]);
     assert!(spec.top_edge.is_none(), "no top band: {:?}", spec.top_edge);
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge round");
-    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(t.carried[treated_side(&spec)]);
     // The volume gate passed inside recognize; the treatment's volume is the strips'.
     let sharp = crate::combined::edges::edge_removed(
         3.0,
-        false,
+        None,
         spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline"),
         &t.carried,
     );
@@ -1425,7 +1471,7 @@ fn recognises_a_bottom_edge_chamfer_on_a_combined_part() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge chamfer");
-    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
     assert!(t.carried[treated_side(&spec)]);
     assert!(spec.describe().contains("2.5 mm chamfer on one bottom edge"), "{}", spec.describe());
 }
@@ -1493,7 +1539,7 @@ fn a_single_quad_bottom_chamfer_is_not_mistaken_for_round_and_chamfer() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge chamfer");
-    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
 }
 
 /// Roadmap 8.4: a round on a combined part's mid-height step edge is recognised and carried as a
