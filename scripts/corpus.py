@@ -10,8 +10,9 @@ Each set is a manifest `corpus/<set>.json`: the directory its files live in, and
 source, author and licence. Parts with a `download` URL and a `sha256` are not committed (licence
 or size): `fetch` downloads them into the manifest's `dir` (under target/) and checks each hash.
 
-`results` runs the `recognition_rate` example (`--json`) on every set and adds each part's share
-of doubly curved surface (scripts/surface-classes.py's `curved`), then writes
+`results` runs the `recognition_rate` example (`--json`) on every set — each part's result and
+reported reason, and how far the combined recogniser got (`stage`, with the `blocker` that
+stopped it) — and adds each part's share of doubly curved surface (scripts/surface-classes.py's `curved`), then writes
 `corpus/results.json`. The docs' compatibility page is generated from the manifests and that
 file, and `crates/revmesh-core/tests/printables.rs` checks the vendored set against it, so a
 recogniser change that changes a part's result updates it in the same pull request:
@@ -98,7 +99,13 @@ def measure(manifest: dict) -> dict[str, dict]:
         if rate is None:
             sys.exit(f"{part['file']} is in the manifest but not in {manifest['dir']}")
         _, shares = _surface.classes(directory / part["file"])
-        results[part["file"]] = {"result": rate["result"], "reason": rate["reason"], "curved_pct": round(shares["curved"], 1)}
+        results[part["file"]] = {
+            "result": rate["result"],
+            "reason": rate["reason"],
+            "stage": rate["stage"],
+            "blocker": rate["blocker"],
+            "curved_pct": round(shares["curved"], 1),
+        }
     return results
 
 
@@ -109,6 +116,14 @@ LABELS = {
     "printables-typical": "Typical printed parts",
 }
 PAGE = "https://stritti.github.io/revmesh/guide/compatibility"
+# The combined recogniser's stages in pipeline order (crates/revmesh-core/src/combined/mod.rs STAGES).
+STAGES = ["faces", "planes", "silhouettes", "cuts", "extrusions", "volume", "holes_and_arcs", "edge_bands", "final_volume", "recognised"]
+
+
+def stage_rank(result: dict | None) -> int | None:
+    """The index of the part's combined stage, None when not recorded (older results)."""
+    stage = (result or {}).get("stage")
+    return STAGES.index(stage) if stage in STAGES else None
 
 
 def kind(result: str) -> str:
@@ -123,6 +138,7 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
     """The PR comment's Markdown: counts per set at `head` with their change against `base`."""
     lines = ["<!-- revmesh-corpus -->", "## Real printed parts", ""]
     changed = []
+    moved = []
     rows = []
     totals = {"parts": 0, "full": 0, "partial": 0, "dfull": 0, "dpartial": 0}
     for name in sorted(set(base) | set(head), key=lambda n: list(LABELS).index(n) if n in LABELS else 99):
@@ -142,6 +158,11 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
         totals["dpartial"] += count["partial"] - was["partial"]
         for file in sorted(set(now) | set(before)):
             old, new = before.get(file), now.get(file)
+            a, b = stage_rank(old), stage_rank(new)
+            if a is not None and b is not None and (a, (old or {}).get("blocker")) != (b, (new or {}).get("blocker")):
+                arrow = "⬆️" if b > a else "⬇️" if b < a else "↔️"
+                show_stage = lambda r: f"{r['stage']}" + (f" (`{r['blocker']}`)" if r.get("blocker") else "")
+                moved.append((b - a, f"| {arrow} | {LABELS.get(name, name)} | `{file}` | {show_stage(old)} | {show_stage(new)} |"))
             if old and new and (old["result"], old["reason"]) == (new["result"], new["reason"]):
                 continue
             better = old and new and ["mesh", "partial", "full"].index(kind(new["result"])) - ["mesh", "partial", "full"].index(kind(old["result"]))
@@ -175,6 +196,23 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
         ]
     else:
         lines += ["No part's result changed.", ""]
+    if moved:
+        closer = sum(d > 0 for d, _ in moved)
+        back = sum(d < 0 for d, _ in moved)
+        lines += [
+            f"<details{' open' if len(moved) <= 10 else ''}><summary>Combined recogniser: {closer} part(s) got further, "
+            f"{back} fell back, {len(moved) - closer - back} stopped elsewhere at the same stage</summary>",
+            "",
+            "How far the combined recogniser gets on each part (stages: " + " → ".join(STAGES) + "): "
+            "progress towards recognition that the all-or-nothing result does not show yet.",
+            "",
+            "| | Set | File | main | this PR |",
+            "|---|---|---|---|---|",
+            *(row for _, row in sorted(moved, key=lambda m: -m[0])),
+            "",
+            "</details>",
+            "",
+        ]
     if committed is not None and committed != head:
         lines += [
             "❌ `corpus/results.json` in this PR does not match what the recognisers give: run "

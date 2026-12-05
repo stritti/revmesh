@@ -49,6 +49,44 @@ const SIDE_COS: f64 = 0.9999;
 
 const TILTED: Reason = Reason::new("reason.combined.tilted");
 const INSIDE: Reason = Reason::new("reason.combined.inside");
+/// A set-aside band of facets along an edge is no round or 45° chamfer of the sharp part's edges.
+const BAND: Reason = Reason::new("reason.combined.edge_band");
+
+/// The combined recogniser's stages in pipeline order, each with the refusal reasons it gives:
+/// how far a refused part got. Every attempt (with and without the edge bands set aside) stops at
+/// some stage, and the furthest one is the part's real blocker — the attempt that got furthest
+/// explains the most of the part. The real-corpus report records it, so a change that moves
+/// parts closer to recognition shows even while each still has a blocker left (all-or-nothing
+/// recognition would hide it).
+pub(crate) const STAGES: [(&str, &[&str]); 9] = [
+    ("faces", &["reason.mesh.empty", "reason.combined.tilted"]),
+    ("planes", &["reason.combined.too_many_planes"]),
+    ("silhouettes", &["reason.combined.too_many_edges", "reason.combined.silhouette_open", "reason.combined.silhouette_not_one"]),
+    ("cuts", &["reason.combined.too_many_inside", "reason.combined.inside", "reason.combined.cuts_overlap"]),
+    ("extrusions", &["reason.combined.not_two_axes"]),
+    ("volume", &["reason.combined.volume"]),
+    ("holes_and_arcs", &["reason.combined.hole", "reason.combined.curved"]),
+    (
+        "edge_bands",
+        &[
+            "reason.combined.edge_band",
+            "reason.combined.top_edge_unsupported",
+            "reason.combined.bottom_edge_unsupported",
+            "reason.combined.step_edge_unsupported",
+        ],
+    ),
+    ("final_volume", &["reason.combined.coarse_holes"]),
+];
+
+/// The index in [`STAGES`] of the stage that refuses with `reason` (0 for an unknown one).
+pub(crate) fn stage(reason: &Reason) -> usize {
+    STAGES.iter().position(|(_, ids)| ids.contains(&reason.id())).unwrap_or(0)
+}
+
+/// Of two refusals the one from the later stage; on a tie `later` (the later attempt's, as before).
+fn furthest(earlier: Reason, later: Reason) -> Reason {
+    if stage(&earlier) > stage(&later) { earlier } else { later }
+}
 
 /// The combined extrusion `mesh` is, its bounding box's lowest corner at the origin, and where
 /// that corner was. `Err` carries the reason in the user's words.
@@ -95,15 +133,15 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     // recognition ceiling, holding both full-sized facet paths at once would exceed the plugins'
     // 128 MiB WASM limit. When a band turns out to be no such treatment, the plain path below
     // refuses the part as before.
+    let mut step_refusal: Option<Reason> = None;
     if !step_bands.is_empty() {
         let mut wall_taken_skip = vec![false; facets.len()];
         let walls_skip = curves::find_curved_walls(&facets, size, tol, Some(&in_step), &mut wall_taken_skip);
         let facets_skip: Vec<([Vec3; 3], Vec3)> =
             facets.iter().enumerate().filter(|(i, _)| !in_step[*i] && !wall_taken_skip[*i]).map(|(_, f)| *f).collect();
-        if let Ok(out) =
-            try_attempts(mesh, &facets_skip, &step_bands, false, &bores, &chamfers, &cones, &tapers, &walls_skip, bounds, size, tol)
-        {
-            return Ok(out);
+        match try_attempts(mesh, &facets_skip, &step_bands, false, &bores, &chamfers, &cones, &tapers, &walls_skip, bounds, size, tol) {
+            Ok(out) => return Ok(out),
+            Err(why) => step_refusal = Some(why),
         }
     }
     // The plain path: no step bands (a mid-height cluster may be a curved wall), the walls searched
@@ -113,14 +151,15 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     let walls_full = curves::find_curved_walls(&facets, size, tol, None, &mut wall_taken_full);
     let facets_full: Vec<([Vec3; 3], Vec3)> = facets.iter().enumerate().filter(|(i, _)| !wall_taken_full[*i]).map(|(_, f)| *f).collect();
     try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol)
+        .map_err(|why| step_refusal.map_or(why.clone(), |s| furthest(s, why)))
 }
 
 /// The band attempts over `facets`: each top/bottom band combination (roadmap 8.4) set aside, the
 /// rest as the sharp core, the silhouettes over all of `all_facets` (a band's curtain fills its
 /// silhouette out to the face, as before). With `plain`, the no-band core is tried as well — for
 /// the step path that only happens when there are no face bands but step bands to verify. The
-/// mid-height `step_bands` (roadmap 8.4/9.3) are passed through to every attempt; the last attempt's
-/// refusal is returned when none succeeds.
+/// mid-height `step_bands` (roadmap 8.4/9.3) are passed through to every attempt; when none
+/// succeeds, the refusal of the attempt that got furthest ([`STAGES`]) is returned.
 #[allow(clippy::too_many_arguments)] // one recognition's inputs, one result
 fn try_attempts(
     mesh: &Mesh,
@@ -171,6 +210,7 @@ fn try_attempts(
         attempts.push((None, None, false));
         attempts.push((None, None, true));
     }
+    let mut refusal: Option<Reason> = None;
     for (tb, bb, feed_boxes) in attempts {
         let mut drop = vec![false; facets.len()];
         for b in [tb, bb].into_iter().flatten() {
@@ -182,13 +222,14 @@ fn try_attempts(
         // The step bands' facets are already out of `facets` (the step path passes the filtered
         // copy), so the silhouettes see the sharp core plus the face bands' curtains only; the
         // step bands' bounding boxes are fed in below only when the attempt asks for it.
-        if let Ok(out) =
-            recognize_core(mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, bounds, size, tol)
+        match recognize_core(mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, bounds, size, tol)
         {
-            return Ok(out);
+            Ok(out) => return Ok(out),
+            Err(why) => refusal = Some(refusal.map_or(why.clone(), |r| furthest(r, why))),
         }
     }
     recognize_core(mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, bounds, size, tol)
+        .map_err(|why| refusal.map_or(why.clone(), |r| furthest(r, why)))
 }
 
 /// The combined recognition on `facets` (their corners relative to the box's lowest corner), with

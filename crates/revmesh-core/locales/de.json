@@ -209,6 +209,7 @@
   "reason.combined.top_edge_unsupported": "eine Verrundung oder Fase an den Oberkanten eines kombinierten Teils mit diesem Umriss, diesen Eckenverrundungen oder diesen Öffnungen ist noch nicht erkannt",
   "reason.combined.bottom_edge_unsupported": "eine Verrundung oder Fase an den Unterkanten eines kombinierten Teils mit diesem Umriss, diesen Eckenverrundungen oder diesen Öffnungen ist noch nicht erkannt",
   "reason.combined.step_edge_unsupported": "eine Rundung oder Fase an einer Mittenstufen-Kante eines kombinierten Teils mit diesem Umriss ist noch nicht erkannt",
+  "reason.combined.edge_band": "ein Flächenband entlang einer Kante ist keine Rundung und keine 45°-Fase der Kanten des Teils (andere Kantenformen werden noch nicht erkannt)",
   "summary.step_round.one": "eine Stufenkante gerundet r{r} mm",
   "summary.step_round.other": "{n} Stufenkanten gerundet r{r} mm",
   "summary.step_chamfer.one": "eine Stufenkante gefast r{r} mm",

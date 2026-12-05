@@ -39,6 +39,35 @@ tried first); asking the plate, combined and stack recognisers one by one shows 
 - Knurled knobs and organic hooks will stay meshes for a long time: their surfaces are no
   extrusions with rounded edges.
 
+## Why the rate stood still (2026-12-05)
+
+Between 2026-12-02 and 2026-12-05 six recogniser changes merged (rounds and chamfers on combined
+parts' top, bottom and step edges, corner blends, value snapping, slanted combined parts), and
+not one corpus part changed its result. The reason the import reported hid why: it was the plate
+recogniser's (mostly `plate.not_closed`), and the combined recogniser's own was its last attempt's
+(the one without edge bands, so `combined.tilted`). Taking instead the attempt that got furthest
+through the combined pipeline (`STAGES` in `crates/revmesh-core/src/combined/mod.rs`: faces →
+planes → silhouettes → cuts → extrusions → volume → holes and arcs → edge bands → final volume):
+
+| furthest stage | parts |
+|---|---|
+| faces (doubly curved or slanted surface left after the bands) | 16 |
+| silhouettes (`silhouette_open`, `too_many_edges`, `silhouette_not_one`) | 11 |
+| cuts (`inside`, `cuts_overlap`: pockets, steps, holes inside the outlines) | 9 |
+| planes (more than 256) | 4 |
+| extrusions (one outline only: a prism the plate recogniser refuses) | 2 |
+| edge bands (where the rounds and chamfers are verified) | 1 |
+| recognised | 2 |
+
+So the edge-band removal works (27 of the 43 get past the tilted faces with the bands set aside),
+but only one part reaches the check where the round and chamfer work applies: each part has a
+chain of blockers, and with all-or-nothing recognition a change that clears one link shows
+nowhere. Ignoring tilted residue up to 2 % of the surface flips no part either. Since then
+`corpus/results.json` records each part's `stage` and `blocker`, the import reports the combined
+refusal when it got past the silhouettes and the plate's reason only says "no plate", and every
+PR's corpus comment lists the parts that got further. The recogniser work goes part by part,
+with each fixture derived from a corpus part, the near misses without curved surface first.
+
 To see what kind of surface stops a part,
 `python3 scripts/surface-classes.py target/corpus/printables/*.stl` splits each part's surface by
 facet area into planes square to an axis, planes along one, curves along one, slanted planes and
