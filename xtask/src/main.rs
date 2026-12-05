@@ -214,16 +214,39 @@ fn default_cli() -> String {
 
 /// Rebuilds the design at `design_path` in SolidCraft after setting `param` to `value + 1 unit`
 /// (`unit` `"mm"` or `"deg"`). `Ok(false)` when the rebuild reports a feature error.
+/// Rebuilds `design_path` after changing `param` to `value + 1 unit` (roadmap 10.2, RM-024).
+/// `Ok(false)` when the rebuild reports a feature error — the exit code, or a feature's `error`
+/// in the reply (a dependent dimension that broke is caught here, not only by the exit code).
 fn eval_after_param_change(cli: &str, param: &str, value: f64, unit: &str, design_path: &Path, script_path: &Path) -> Result<bool, String> {
     let mut changes = serde_json::Map::new();
     changes.insert(param.to_string(), serde_json::json!(format!("{} {}", value + 1.0, unit)));
     let script = serde_json::json!({ "commands": [{ "command": "parameters.change", "params": { "changes": changes } }] });
     fs::write(script_path, script.to_string()).map_err(|e| format!("{}: {e}", script_path.display()))?;
+    let eval_out = script_path.with_extension("eval.json");
     let out = Command::new(cli)
-        .args(["eval", &script_path.to_string_lossy(), "--in", &design_path.to_string_lossy(), "--quiet"])
+        .args([
+            "eval",
+            &script_path.to_string_lossy(),
+            "--in",
+            &design_path.to_string_lossy(),
+            "--json-out",
+            &eval_out.to_string_lossy(),
+            "--quiet",
+        ])
         .output()
         .map_err(|e| format!("running {cli} eval: {e}"))?;
-    Ok(out.status.success())
+    if !out.status.success() {
+        return Ok(false);
+    }
+    let reply: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&eval_out).map_err(|e| format!("{}: {e}", eval_out.display()))?)
+            .map_err(|e| format!("{}: {e}", eval_out.display()))?;
+    let failed = reply.get("error").and_then(|e| e.as_str()).as_ref().is_some_and(|e| !e.is_empty())
+        || reply
+            .get("timeline")
+            .and_then(|t| t.as_array())
+            .is_some_and(|features| features.iter().any(|f| f.get("error").and_then(|e| e.as_str()).is_some_and(|e| !e.is_empty())));
+    Ok(!failed)
 }
 
 /// The user parameters that drive sketch sides — plain `"<n> mm"` values named `outline_*`,
@@ -269,6 +292,34 @@ fn driving_angles(params: &[revmesh_core::design::Param]) -> Vec<(String, f64)> 
             }
         })
         .collect()
+}
+
+/// RM-024: rebuilds the imported design after each driving parameter is bumped by 1 (mm/deg) and
+/// fails when the rebuild reports a feature error — a dependent dimension or position that broke
+/// under the edit (an over-constrained sketch) is caught here, not only when the user edits in
+/// SolidCraft. The relationships themselves (holes and patterns anchored on the base) are pinned
+/// by the native expression tests.
+fn check_param_rebuilds(
+    cli: &str,
+    imported: &revmesh_core::ImportResult,
+    name: &str,
+    stem: &str,
+    design_path: &Path,
+    out: &Path,
+) -> Result<Vec<String>, String> {
+    let mut failures = Vec::new();
+    for (param, value, unit) in driving_lengths(&imported.design.params)
+        .into_iter()
+        .map(|(p, v)| (p, v, "mm"))
+        .chain(driving_angles(&imported.design.params).into_iter().map(|(p, v)| (p, v, "deg")))
+    {
+        let script_path = out.join(format!("{stem}-change.json"));
+        if !eval_after_param_change(cli, &param, value, unit, design_path, &script_path)? {
+            failures.push(format!("{name}: rebuild after changing {param} reported a feature error"));
+            println!("FAIL {name}: eval after changing {param} failed");
+        }
+    }
+    Ok(failures)
 }
 
 /// Checks every plugin test fixture's rebuild against the source mesh, the way mesh2cad checks
@@ -335,22 +386,7 @@ fn check(root: &Path) -> Result<(), String> {
                 .map_err(|e| format!("{}: {e}", eval_path.display()))?;
         let eval_volume = eval["total"]["volume_mm3"].as_f64().unwrap_or(f64::NAN);
 
-        // Rebuild after parameter changes too: bump each driving sketch-side length by 1 mm and
-        // each driving angle by 1 deg (the first extrude/box length when there are none), each
-        // change rebuilt from the original
-        // design, so a dimension that is dependent on the others (an over-constrained sketch)
-        // fails here as well, not only when the user edits it in SolidCraft.
-        for (param, value, unit) in driving_lengths(&imported.design.params)
-            .into_iter()
-            .map(|(p, v)| (p, v, "mm"))
-            .chain(driving_angles(&imported.design.params).into_iter().map(|(p, v)| (p, v, "deg")))
-        {
-            let script_path = out.join(format!("{stem}-change.json"));
-            if !eval_after_param_change(&cli, &param, value, unit, &design_path, &script_path)? {
-                failures.push(format!("{name}: rebuild after changing {param} reported a feature error"));
-                println!("FAIL {name}: eval after changing {param} failed");
-            }
-        }
+        failures.extend(check_param_rebuilds(&cli, &imported, &name, &stem, &design_path, &out)?);
 
         // Export the rebuilt part and compare it with the source mesh.
         let rebuilt_path = out.join(format!("{stem}-rebuilt.stl"));
