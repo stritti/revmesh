@@ -171,18 +171,29 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
 
 /// The directed pieces joined end to start into closed loops.
 pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
+    /// At most this many samples per leftover segment: a longer piece is refused as not
+    /// covered instead of being sampled to exhaustion, bounding the work well under the host's
+    /// fuel and deadline limits.
+    const MAX_COVER_SAMPLES: f64 = 256.0;
+
     /// Whether every point along `ring`'s segments lies within `tol` of the already chained
     /// `rings` — a leftover piece that duplicates a chained span (two nearly identical boundary
     /// edges whose quantised dedup cells differ) is redundant, not an open silhouette. Checking
     /// only the endpoints would accept a diagonal whose ends sit on the boundary but whose
-    /// middle lies far from it, so each segment is sampled at half the tolerance. The dedup
-    /// grid is `eps`, so duplicates can sit up to about `2 * eps` off the chained span.
+    /// middle lies far from it, so each segment is sampled at half the tolerance, bounded by
+    /// [`MAX_COVER_SAMPLES`]. Only the chain's real consecutive segments are checked: a stuck
+    /// chain is open, and wrapping its last vertex back to the first would test an invented
+    /// closing chord that was never in the input. The dedup grid is `eps`, so duplicates can
+    /// sit up to about `2 * eps` off the chained span.
     fn covered(ring: &[P2], rings: &[Vec<P2>], tol: f64) -> bool {
         let near_boundary = |p: P2| rings.iter().any(|r| (0..r.len()).any(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) <= tol));
         let step = tol / 2.0;
-        (0..ring.len()).all(|i| {
-            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
-            let len = dist(a, b).max(step);
+        ring.windows(2).all(|w| {
+            let (a, b) = (w[0], w[1]);
+            let len = dist(a, b);
+            if len / step > MAX_COVER_SAMPLES {
+                return false;
+            }
             let mut t = 0.0;
             loop {
                 if !near_boundary(lerp(a, b, t)) {
@@ -191,7 +202,7 @@ pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>,
                 if t >= 1.0 {
                     return true;
                 }
-                t = (t + step / len).min(1.0);
+                t = (t + step / len.max(step)).min(1.0);
             }
         })
     }

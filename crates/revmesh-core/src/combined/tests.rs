@@ -1754,17 +1754,36 @@ mod chain_tests {
     #[test]
     fn a_leftover_is_covered_along_its_whole_segment_not_only_at_its_ends() {
         let eps = 0.01;
-        let square = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
         // the chain closes over the square, leaving the diagonal stuck
         let mut pieces = square.clone();
-        pieces.push(([0.0, 0.0], [10.0, 10.0]));
-        let why = chain(pieces, eps).expect_err("the diagonal's midpoint is 5 from the boundary");
+        pieces.push(([0.0, 0.0], [1.0, 1.0]));
+        let why = chain(pieces, eps).expect_err("the diagonal's midpoint is far from the boundary");
         assert_eq!(why.id(), "reason.combined.silhouette_open");
         // a piece that really duplicates a chained span is still accepted as redundant (its
         // ends sit mid-side, so chaining never picks it up and it stays a leftover)
         let mut pieces = square;
-        pieces.push(([2.0, 0.005], [8.0, 0.005]));
+        pieces.push(([0.2, 0.005], [0.8, 0.005]));
         let rings = chain(pieces, eps).expect("a duplicate of the bottom side is redundant");
         assert_eq!(rings.len(), 1);
+    }
+
+    /// A stuck chain is open: only its real consecutive segments are coverage-checked, never an
+    /// invented chord from its last vertex back to its first — two redundant pieces chained
+    /// together along adjacent sides are accepted regardless of their input order.
+    #[test]
+    fn an_open_leftover_chain_is_checked_segment_by_segment_without_a_closing_chord() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        // both leftovers duplicate chained spans (bottom side, right side), but the chord from
+        // the chain's end back to its start would cross the square's middle
+        let bottom = ([0.2, 0.015], [0.985, 0.015]);
+        let right = ([0.985, 0.015], [0.985, 0.8]);
+        for leftovers in [vec![right, bottom], vec![bottom, right]] {
+            let mut pieces = square.clone();
+            pieces.extend(leftovers);
+            let rings = chain(pieces, eps).expect("both leftovers duplicate chained spans");
+            assert_eq!(rings.len(), 1);
+        }
     }
 }
