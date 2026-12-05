@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.9.0](https://github.com/stritti/revmesh/compare/v0.8.0...v0.9.0) (2026-12-05)
+
+
+### Features
+
+* **check:** gate the rebuild deviation in both directions (roadmap 10.2, RM-003) ([#198](https://github.com/stritti/revmesh/issues/198)) ([e34a3d6](https://github.com/stritti/revmesh/commit/e34a3d6905332ce8460ab4e0e7ad1358a4223007))
+* **ci:** pin the roadmap 10.1 baseline (RM-001) ([#196](https://github.com/stritti/revmesh/issues/196)) ([ac0f4ca](https://github.com/stritti/revmesh/commit/ac0f4ca3b58fedcc295e748b90d0d67591a58ac5))
+* **corpus:** record how far the combined recogniser gets on each part (roadmap 8.3) ([#206](https://github.com/stritti/revmesh/issues/206)) ([04726a3](https://github.com/stritti/revmesh/commit/04726a3d0433a6523fd1006282226293c3a36ea1))
+* **import:** report the dihedral-angle noise profile (revmesh.noisy, roadmap 9.1) ([#185](https://github.com/stritti/revmesh/issues/185)) ([17b4e8b](https://github.com/stritti/revmesh/commit/17b4e8b8a1251b10c8f4c65d9ce04f28f7857ea2))
+* **import:** route plates through the neutral ModelPlan (roadmap 10.2, RM-006) ([#201](https://github.com/stritti/revmesh/issues/201)) ([a8a6908](https://github.com/stritti/revmesh/commit/a8a6908cf7efc490ccc99e01ced8eef894e63f85))
+* **plan:** CAD-neutral ModelPlan vertical slice for plates (roadmap 10.2, RM-005) ([#200](https://github.com/stritti/revmesh/issues/200)) ([3af9f1a](https://github.com/stritti/revmesh/commit/3af9f1a88c89775ee19265fdf8f1518ec349052a))
+* **probe:** probe arbitrary placement explicitly (roadmap 10.3, RM-008) ([#205](https://github.com/stritti/revmesh/issues/205)) ([f423d9c](https://github.com/stritti/revmesh/commit/f423d9c094d39d4d64e223a862a618fe81fe2266))
+* **probe:** probe the host's evaluate commands explicitly (roadmap 10.3, RM-007) ([#202](https://github.com/stritti/revmesh/issues/202)) ([a0a4e52](https://github.com/stritti/revmesh/commit/a0a4e52fccbbbc3902bd23508823f63e05dbe0cf))
+* **recognize:** bound candidates and honour cancellation mid-recognition (roadmap 10.2, RM-004) ([#199](https://github.com/stritti/revmesh/issues/199)) ([a07f30b](https://github.com/stritti/revmesh/commit/a07f30bd48ffdd88d1cf6fd9519101acd7802edb))
+* **recognize:** recognise rounds and 45° chamfers on combined parts' mid-height step edges (roadmap 8.4) ([#188](https://github.com/stritti/revmesh/issues/188)) ([e0e97be](https://github.com/stritti/revmesh/commit/e0e97be5d0e8c75d4bd5038ac2b7b46378826094))
+* **recognize:** recognise slanted combined parts in the principal frame, alignable via the import option (roadmap 9.2) ([#183](https://github.com/stritti/revmesh/issues/183)) ([855b68b](https://github.com/stritti/revmesh/commit/855b68bddef6e4de59c17efcde95a7d0fb1f9a58))
+* **recognize:** Snap recognised values to round steps within 0.005 mm (ported from stl-rebuild-solidcraft) ([#187](https://github.com/stritti/revmesh/issues/187)) ([99338df](https://github.com/stritti/revmesh/commit/99338df56ac151c473fa2ee7f23e2fce9af6e710))
+* **recognize:** sphere-octant corner blends at step-edge ends (roadmap 9.3, first slice) ([#189](https://github.com/stritti/revmesh/issues/189)) ([791775f](https://github.com/stritti/revmesh/commit/791775f794450e51604045ac8a4ae4a195a33340))
+* **recognize:** write a box rounded all over along X or Y as a profile (roadmap 8.3) ([#207](https://github.com/stritti/revmesh/issues/207)) ([574e814](https://github.com/stritti/revmesh/commit/574e814fc6f88d522db3f87f651522b60e3bf9c3))
+* **report:** version the import report's details (roadmap 10.2, RM-002) ([#197](https://github.com/stritti/revmesh/issues/197)) ([9ad925a](https://github.com/stritti/revmesh/commit/9ad925a4278ab119fec87d69b2497b2057ea2d02))
+* **xtask:** verify parameter edits drive the rebuild (roadmap 10.2, RM-024) ([#208](https://github.com/stritti/revmesh/issues/208)) ([5793460](https://github.com/stritti/revmesh/commit/5793460e6837a8f674acc8ff44224cef6a1a0084))
+
+
+### Documentation
+
+* add solidcraft-plugin-landscape agent skill ([#191](https://github.com/stritti/revmesh/issues/191)) ([7dc9cac](https://github.com/stritti/revmesh/commit/7dc9cac0094622ce4c0de9a9cbcae447d26abd30))
+* first solidcraft-plugin-landscape snapshot (2026-12-03) ([#192](https://github.com/stritti/revmesh/issues/192)) ([1333ef2](https://github.com/stritti/revmesh/commit/1333ef2e63669419fced3a5596602e5896102cda))
+* note that plugins cannot access the app's configured AI ([#190](https://github.com/stritti/revmesh/issues/190)) ([43a19cb](https://github.com/stritti/revmesh/commit/43a19cb6b7e4416880d59cfb23c15786d3de9b8b))
+* plugin-landscape implementation deep dive (2026-12-03) ([#194](https://github.com/stritti/revmesh/issues/194)) ([5630ec7](https://github.com/stritti/revmesh/commit/5630ec76772385af236cc54c693d5f2b3310edc1))
+* publish bilingual reverse-engineering strategy ([#182](https://github.com/stritti/revmesh/issues/182)) ([f907c10](https://github.com/stritti/revmesh/commit/f907c10e4927347b9dda6f35064a1b6bd33786b2))
+* publish the CI quality gates in the README ([#193](https://github.com/stritti/revmesh/issues/193)) ([a6ca2d7](https://github.com/stritti/revmesh/commit/a6ca2d79cc61b00dd1e9f6e3808144c3a5138572))
+* refine reverse engineering strategy and roadmap ([#179](https://github.com/stritti/revmesh/issues/179)) ([f953194](https://github.com/stritti/revmesh/commit/f9531943c46f4e37b48f8b754e0fcf66e414c7d3))
+* treat mesh2cad as one reference among others ([#186](https://github.com/stritti/revmesh/issues/186)) ([1a8c451](https://github.com/stritti/revmesh/commit/1a8c451c2c59ae6a9d33622034befc7262dbd2f7))
+
 ## [0.8.0](https://github.com/stritti/revmesh/compare/v0.7.0...v0.8.0) (2026-12-03)
 
 
