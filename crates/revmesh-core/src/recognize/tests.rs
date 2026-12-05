@@ -2,7 +2,7 @@ use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
     SplineSide, TopEdgeFillet,
 };
-use super::{Axis, Prism, Recognition, classify, recognize, recognize_with, recognize_with_budget};
+use super::{Axis, Prism, Recognition, classify, combined_progress, recognize, recognize_with, recognize_with_budget};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -2843,6 +2843,40 @@ fn classify_applies_the_importers_size_policy() {
     let n = curved.triangles.len();
     assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
     assert_eq!(classify(&curved), ("mesh", Some("revmesh.too_large")), "simplification cannot get below the limit: kept as a mesh");
+}
+
+/// Roadmap 8.3 review: `combined_progress` applies the importer's size ceilings before measuring —
+/// above `MAX_SIMPLIFY_TRIANGLES` (or still above `MAX_RECOGNITION_TRIANGLES` after the one
+/// lossless simplification) it records the size blocker instead of running the combined
+/// recogniser on an input the import never attempts.
+#[test]
+fn combined_progress_applies_the_importers_size_ceilings() {
+    let tri = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let big = Mesh::new(vec![tri; crate::import::MAX_SIMPLIFY_TRIANGLES + 1]);
+    let progress = combined_progress(&big);
+    assert_eq!(progress.blocker, Some("revmesh.too_large"));
+    assert_eq!(progress.stage, 0, "no recognition stage is entered: {progress:?}");
+
+    let subdivide = |mesh: &Mesh| -> Mesh {
+        Mesh::new(
+            mesh.triangles
+                .iter()
+                .flat_map(|&[a, b, c]| {
+                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|k| f64::midpoint(a[k], b[k]));
+                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
+                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+                })
+                .collect(),
+        )
+    };
+    let dense = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+    let n = dense.triangles.len();
+    assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
+    // Simplified losslessly below the recognition ceiling, so recognition actually runs: the
+    // blocker is the recogniser's refusal, not the size ceiling.
+    let progress = combined_progress(&dense);
+    assert_ne!(progress.blocker, Some("revmesh.too_large"), "the size ceiling is not hit after simplifying: {progress:?}");
+    assert!(progress.stage > 0 || progress.blocker.is_none(), "recognition ran: {progress:?}");
 }
 
 /// A plate with a round or 45° chamfer on some top edges (roadmap 8.4) writes `top_fillet_r` /

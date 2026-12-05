@@ -665,9 +665,20 @@ impl CombinedProgress {
 #[must_use]
 pub fn combined_progress(mesh: &Mesh) -> CombinedProgress {
     let of = crate::combined::STAGES.len();
+    // The importer's size ceilings apply first, exactly as `classify` applies them: above
+    // MAX_SIMPLIFY_TRIANGLES the mesh is kept as a mesh straight away, and a mesh that still
+    // exceeds MAX_RECOGNITION_TRIANGLES after the one lossless simplification is too — record
+    // the size blocker instead of running recognition on an input the import never attempts.
+    let size_blocked = || CombinedProgress { stage: 0, name: crate::combined::STAGES[0].0, of, blocker: Some("revmesh.too_large") };
+    if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
+        return size_blocked();
+    }
     let simplified;
     let mesh = if mesh.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
         simplified = crate::simplify::simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
+        if simplified.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+            return size_blocked();
+        }
         &simplified
     } else {
         mesh
