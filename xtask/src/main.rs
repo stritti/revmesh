@@ -319,14 +319,18 @@ fn check_param_rebuilds(
     out: &Path,
 ) -> Result<Vec<String>, String> {
     let mut failures = Vec::new();
-    // The sketch-side lengths plus the part's overall size (base_*/extrude_*), so the
+    // The sketch-side lengths plus the part's overall sizes (base_x/base_y/base_z, extrude_*_len —
+    // not the position params base_cx/base_cy/base_z0, which translate the part), so the
     // volume-must-move gate below also fires on parts whose driving list is all outline sides.
     let mut lengths = driving_lengths(&imported.design.params);
+    let is_size = |name: &str| {
+        matches!(name, "base_x" | "base_y" | "base_z") || (name.starts_with("extrude_") && name.ends_with("_len")) || name == "extrude_len"
+    };
     let size: Vec<(String, f64)> = imported
         .design
         .params
         .iter()
-        .filter(|p| !p.model && (p.name.starts_with("base_") || p.name.starts_with("extrude_")))
+        .filter(|p| !p.model && is_size(&p.name))
         .filter_map(|p| p.expr.strip_suffix(" mm")?.parse::<f64>().ok().map(|v| (p.name.clone(), v)))
         .filter(|(name, _)| !lengths.iter().any(|(n, _)| n == name))
         .collect();
@@ -347,7 +351,7 @@ fn check_param_rebuilds(
                 // size (base_*/extrude_*) must move the volume: a sketch side of a combined
                 // intersection can be absorbed by the other axes without changing it, so for
                 // those a clean rebuild is the whole check.
-                let moves_volume = param.starts_with("base_") || param.starts_with("extrude_");
+                let moves_volume = is_size(&param);
                 if unit == "mm"
                     && moves_volume
                     && eval_volume.is_finite()
