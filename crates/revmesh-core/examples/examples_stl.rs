@@ -48,6 +48,7 @@ fn plate(x: f64, y: f64, z: f64, holes: Vec<HoleSpec>, fillet: Option<f64>) -> P
 fn profile(corners: Vec<[f64; 2]>, z: f64, holes: Vec<HoleSpec>, fillet: Option<f64>) -> ProfileSpec {
     let n = corners.len();
     ProfileSpec {
+        edge_fillet_r: None,
         corners,
         z,
         holes,

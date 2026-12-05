@@ -1387,3 +1387,21 @@ fn a_rounded_top_edge_round_keeps_feasible_extents() {
         plate.z
     );
 }
+
+/// A box rounded all over whose holes run along Y (a printed bar lying on its side, as the
+/// modular enclosure's corpus part): Z finds no plate, Y does, and the profile keeps the rounding
+/// as `edge_fillet_r` — written as a fillet of all twelve edges — instead of refusing the part.
+#[test]
+fn rounded_box_along_y_is_a_profile_with_every_edge_rounded() {
+    let along_z = synth::rounded_box_with_holes(12.0, 50.0, 6.0, 0.5, &[(6.0, 10.0, 3.0), (6.0, 40.0, 3.0)], 8, 32);
+    let mesh = Mesh { triangles: along_z.triangles.iter().map(|t| t.map(|p| Axis::Y.unrotate(p))).collect() };
+    let Recognition::Profile { profile, axis, .. } = recognize(&mesh) else { panic!("a profile along Y: {:?}", reason(&mesh)) };
+    assert_eq!(axis, Axis::Y);
+    assert_eq!(profile.edge_fillet_r, Some(0.5));
+    assert_eq!(profile.holes.len(), 2);
+    assert!(crate::check::volume_matches(profile.volume(), mesh.volume()), "{} vs {}", profile.volume(), mesh.volume());
+    let design = serde_json::to_string(&profile.to_design_on("bar", [0.0; 3], axis)).expect("serialises");
+    assert!(design.contains("\"edge_fillet_r\""), "the rounding is a parameter");
+    assert!(design.contains("EdgeFillet1"), "the twelve edges are filleted");
+    assert_eq!(design.matches("|F2:top").count() + design.matches("|F2:start").count(), 8, "four edges at each cap");
+}

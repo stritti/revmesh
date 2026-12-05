@@ -730,17 +730,14 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate:
                 if axis == Axis::Z {
                     return Recognition::Plate { plate, offset };
                 }
-                if plate.edge_fillet_r.is_some() || plate.top_edge_fillet.is_some() || plate.bottom_edge_fillet.is_some() {
-                    // A box rounded all over is written as a Z plate (mesh2cad's box vocabulary
-                    // is a Z extrusion's), and a top- or bottom-edge round or chamfer has no
-                    // profile representation either (the treated face is the extrusion's far
-                    // end only along Z); Z was tried first and would have found it. Refuse the
-                    // conversion, so the feature is not silently filled in (exact-or-nothing
-                    // recognition).
+                if plate.top_edge_fillet.is_some() || plate.bottom_edge_fillet.is_some() {
+                    // A top- or bottom-edge round or chamfer has no profile representation (the
+                    // treated face is the extrusion's far end only along Z); Z was tried first
+                    // and would have found it. Refuse the conversion, so the feature is not
+                    // silently filled in (exact-or-nothing recognition). A box rounded all over
+                    // is kept: the profile writes it as a fillet of all twelve edges.
                     if reason.is_none() {
-                        reason = Some(Reason::new(if plate.edge_fillet_r.is_some() {
-                            "reason.box.rounded_other_axis"
-                        } else if plate.top_edge_fillet.is_some() {
+                        reason = Some(Reason::new(if plate.top_edge_fillet.is_some() {
                             "reason.plate.top_edge_other_axis"
                         } else {
                             "reason.plate.bottom_edge_other_axis"

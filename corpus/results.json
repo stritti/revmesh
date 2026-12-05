@@ -221,7 +221,7 @@
     },
     "filament-clip.stl": {
       "result": "mesh",
-      "reason": "reason.outline.rounded_and_arcs",
+      "reason": "reason.plate.not_flat",
       "stage": "extrusions",
       "blocker": "reason.combined.not_two_axes",
       "curved_pct": 0.0
@@ -339,10 +339,10 @@
       "curved_pct": 0.1
     },
     "modular-enclosure-for-3d-printer.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.not_flat",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "result": "profile",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
       "curved_pct": 0.1
     },
     "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {

@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "rounded-bar-y.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 6, "loss_report": {"summary": "A 12 x 50 x 6 mm plate with a 4-sided outline, 2 holes and 0.5 mm rounded edges"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 3500.751478}},
+    "tolerance": 1e-4
+  }
+}

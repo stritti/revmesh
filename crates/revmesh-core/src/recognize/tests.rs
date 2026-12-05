@@ -200,6 +200,7 @@ fn cut_outs_are_cut_after_the_fillet() {
     assert!((spec.volume() - (60.0 * 40.0 - 50.0) * 6.0).abs() < 1e-9);
     assert_eq!(spec.describe(), "A 60 x 40 x 6 mm plate with 1 cut-out");
     let ell = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![HoleSpec { x: 7.5, y: 30.0, d: 5.0, head: None, blind: None }],
@@ -227,6 +228,7 @@ fn cut_outs_are_cut_after_the_fillet() {
 #[test]
 fn outline_and_cutout_sides_are_dimensioned() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [30.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -334,6 +336,7 @@ fn outline_and_cutout_sides_are_dimensioned() {
 #[test]
 fn orthogonal_outline_skips_the_dependent_sides() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -385,6 +388,7 @@ fn dimensioned_angle_picks_the_longest_slanted_side() {
 #[test]
 fn slanted_side_below_the_x_axis_keeps_its_direction() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [40.0, 30.0]],
         z: 5.0,
@@ -443,6 +447,7 @@ fn dimensioned_sides_for_angle_releases_a_leg_of_a_right_triangle() {
 #[test]
 fn right_triangle_releases_a_leg_length_for_the_angle() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0]],
         z: 5.0,
         holes: vec![],
@@ -496,6 +501,7 @@ fn right_triangle_releases_a_leg_length_for_the_angle() {
 #[test]
 fn thin_triangle_keeps_slanted_length_precision() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [100.0, 0.0], [50.0, 0.1]],
         z: 5.0,
         holes: vec![],
@@ -524,6 +530,7 @@ fn thin_triangle_keeps_slanted_length_precision() {
 #[test]
 fn outline_pockets_get_their_own_sketch_and_cut() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         arcs: vec![],
         splines: Vec::new(),
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
@@ -580,6 +587,7 @@ fn outline_pockets_get_their_own_sketch_and_cut() {
 #[test]
 fn outline_arc_sides_become_sketch_arcs() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
@@ -654,6 +662,7 @@ fn outline_arc_sides_become_sketch_arcs() {
 #[test]
 fn stadium_straight_sides_do_not_drive_beside_arc_sides() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 10.0], [40.0, 10.0], [40.0, 30.0], [0.0, 30.0]],
         z: 4.0,
@@ -812,6 +821,7 @@ fn plate_volume_matches_solidcraft() {
 #[test]
 fn describes_profiles() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![HoleSpec { x: 7.5, y: 30.0, d: 5.0, head: None, blind: None }],
@@ -841,6 +851,7 @@ fn describes_profiles() {
 #[test]
 fn profile_volume_counts_inside_and_outside_corners() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![HoleSpec { x: 7.5, y: 30.0, d: 5.0, head: None, blind: None }],
@@ -866,6 +877,7 @@ fn profile_volume_counts_inside_and_outside_corners() {
 #[test]
 fn profile_fillet_comes_before_the_holes() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![HoleSpec { x: 16.0, y: 16.0, d: 0.4, head: None, blind: None }],
@@ -1056,6 +1068,7 @@ fn oversized_mesh_skips_rotated_attempts() {
 #[test]
 fn y_extruded_profile_uses_the_xz_plane() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 10.0], [10.0, 10.0], [10.0, 25.0], [0.0, 25.0]],
         z: 50.0,
         holes: vec![HoleSpec { x: 5.0, y: 20.0, d: 4.0, head: None, blind: None }],
@@ -1153,6 +1166,7 @@ fn mixed_corner_radii_write_one_fillet_per_radius_group() {
     assert_eq!(fillets[3]["radius"], "fillet_r_4");
 
     let ell = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -1234,6 +1248,7 @@ fn sharp_corners_get_no_fillet_group() {
     assert_eq!(fillets[1]["edge_names"], serde_json::json!(["F2:side:l2|F2:side:l3"]));
 
     let ell = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -1439,6 +1454,7 @@ fn y_extrusion_negates_the_second_profile_coordinate_in_expressions() {
             .collect::<Vec<_>>()
     };
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]],
         z: 50.0,
         holes: holes(20.0, 15.0),
@@ -1555,6 +1571,7 @@ fn drafted_and_chamfered_bosses_in_the_design() {
 #[test]
 fn arc_side_extrema_count_towards_the_reported_size() {
     let bulge = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
@@ -1572,6 +1589,7 @@ fn arc_side_extrema_count_towards_the_reported_size() {
     };
     assert_eq!(bulge.size(), [60.0, 70.0], "the semicircle's top at y = 70 bounds the report");
     let stadium = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 10.0], [40.0, 10.0], [40.0, 30.0], [0.0, 30.0]],
         z: 4.0,
@@ -1605,6 +1623,7 @@ fn chord_arc_junctions_get_no_tangent_constraint() {
     let r = 30.0;
     let (a, b) = ([r * (PI / 12.0).cos(), r * (PI / 12.0).sin()], [r * (PI / 12.0).cos(), -r * (PI / 12.0).sin()]);
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![a, b],
         z: 5.0,
@@ -1636,6 +1655,7 @@ fn a_round_outline_becomes_two_arcs_about_one_centre() {
     let r = 25.0;
     let centre = [25.0, 25.0];
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[centre[0] + r, centre[1]], [centre[0] - r, centre[1]]],
         z: 6.0,
@@ -1685,6 +1705,7 @@ fn a_round_outline_becomes_two_arcs_about_one_centre() {
 fn concentric_arc_sides_keep_their_own_diameters() {
     let centre = [0.0, 0.0];
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[-10.0, 0.0], [-5.0, 0.0], [5.0, 0.0], [10.0, 0.0]],
         z: 4.0,
@@ -1770,6 +1791,7 @@ fn a_counterbore_opening_on_a_step_level_is_drilled_from_the_level() {
     use super::spec::{Blind, HoleHead};
     let step = |depth: f64| OutlinePocketSpec { corners: vec![[30.0, 0.0], [60.0, 0.0], [60.0, 40.0], [30.0, 40.0]], depth, bottom: false };
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 6.0,
         holes: vec![HoleSpec {
@@ -1814,6 +1836,7 @@ fn a_counterbore_opening_on_a_step_level_is_drilled_from_the_level() {
 fn a_headed_hole_beside_a_step_edge_is_drilled_from_the_top_face() {
     use super::spec::HoleHead;
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 6.0,
         holes: vec![HoleSpec {
@@ -1856,6 +1879,7 @@ fn a_headed_hole_beside_a_step_edge_is_drilled_from_the_top_face() {
 fn a_rounded_rim_on_a_step_level_fillets_the_pockets_start_edge() {
     use super::spec::{Blind, HoleHead};
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 6.0,
         holes: vec![HoleSpec {
@@ -1906,6 +1930,7 @@ fn a_rounded_rim_on_a_step_level_fillets_the_pockets_start_edge() {
 fn arc_sided_cut_out_gets_its_own_arc_sketch() {
     // A 20 x 20 square whose top side bulges out as a radius-10 semicircle about [20, 30].
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -1989,6 +2014,7 @@ fn arc_sided_cut_out_gets_its_own_arc_sketch() {
 #[test]
 fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -2041,6 +2067,7 @@ fn a_straight_cut_out_beside_an_arc_sided_one_gets_its_own_sketch() {
 #[test]
 fn a_d_shaped_cut_out_becomes_one_arc_and_a_chord() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -2092,6 +2119,7 @@ fn a_concave_arc_side_is_emitted_with_swapped_endpoints() {
     // A 60 x 40 plate with a radius-5 semicircular notch in its top edge, from [50, 40] to
     // [40, 40] about [45, 40].
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [50.0, 40.0], [40.0, 40.0], [0.0, 40.0]],
         z: 5.0,
@@ -2135,6 +2163,7 @@ fn a_concave_arc_side_is_emitted_with_swapped_endpoints() {
 fn a_concave_arc_side_in_a_cut_out_is_emitted_swapped() {
     // A 20 x 20 square whose top side is an arc about [20, 40] bulging down into the opening.
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -2185,6 +2214,7 @@ fn a_concave_arc_side_in_a_cut_out_is_emitted_swapped() {
 #[test]
 fn a_rounded_corner_cut_out_is_cut_sharp_then_filleted() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -2381,6 +2411,7 @@ fn axis_aligned_rotations_are_not_slanted() {
 #[test]
 fn a_slanted_profile_is_recognised_in_its_own_frame() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -2436,6 +2467,7 @@ fn a_one_degree_tilted_plate_is_slanted() {
 #[test]
 fn an_elliptical_outline_becomes_an_ellipse_curve() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![],
         arcs: Vec::new(),
         splines: Vec::new(),
@@ -2509,6 +2541,7 @@ fn an_elliptical_outline_becomes_an_ellipse_curve() {
 #[test]
 fn an_elliptical_cut_out_gets_its_own_sketch_and_cut() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
         arcs: Vec::new(),
         splines: Vec::new(),
@@ -2606,6 +2639,7 @@ fn profile_positions_follow_the_base() {
     // A 2 x 2 grid of Ø4 holes on 30 x 20, centred on the 80 x 50 outline.
     holes.extend([[25.0, 15.0], [55.0, 15.0], [25.0, 35.0], [55.0, 35.0]].map(|[x, y]| hole(x, y, 4.0)));
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
         z: 5.0,
         holes,
@@ -2654,6 +2688,7 @@ fn profile_positions_follow_the_base() {
 fn a_centred_grid_on_a_y_profile_stays_centred() {
     let hole = |x: f64, y: f64, d: f64| HoleSpec { x, y, d, head: None, blind: None };
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]],
         z: 50.0,
         // A 2 x 2 grid of Ø4 holes on 20 x 20, centred on the 40 x 30 outline.
@@ -2683,6 +2718,7 @@ fn a_centred_grid_on_a_y_profile_stays_centred() {
 #[test]
 fn cutouts_anchor_on_the_base() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],
@@ -2718,6 +2754,7 @@ fn cutouts_anchor_on_the_base() {
 #[test]
 fn cutout_spline_fit_points_anchor_on_the_base() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![],

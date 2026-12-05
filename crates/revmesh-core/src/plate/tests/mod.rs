@@ -38,6 +38,7 @@ fn spec(holes: &[(f64, f64, f64)], r: Option<f64>) -> PlateSpec {
 /// An L: 60 along X and 15 deep, with a 15 wide leg up to 40, one hole in each arm.
 fn ell(r: Option<f64>) -> ProfileSpec {
     ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![

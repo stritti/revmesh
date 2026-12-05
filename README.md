@@ -172,7 +172,7 @@ corner is simply one more straight side, so it comes over exactly. The rebuilt p
 the mesh's volume within 1%, otherwise the mesh is kept. The import report notes how much the
 volume changed because round facets became true circles. Not recognised yet (kept as a mesh, with the
 reason): a whole closed curve that is no circle or ellipse in one run, curved sides too rough
-for one spline within the tolerance, rounded corners mixed with arc sides,
+for one spline within the tolerance,
 blind or slanted slots, corners rounded almost all the way along their sides,
 steps along X or Y, pockets with curved sides, holes that meet a boss without coming out of its free end, pads on the bottom face, other shapes on the top face,
 shaped bosses or pads on a side wall, a counterbore, countersink or

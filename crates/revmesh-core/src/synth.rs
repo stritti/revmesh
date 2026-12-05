@@ -862,6 +862,55 @@ fn crosses(a: P2, b: P2, ring: &[P2]) -> bool {
     })
 }
 
+/// [`rounded_box`] with round through holes along Z (each `(x, y, d)`, faceted with
+/// `hole_segments` corners) cut through its top and bottom caps, which must lie clear of the
+/// rounds: the caps are the inner rectangle with the holes' loops, the rim as in
+/// [`rounded_box`], the holes' walls vertical.
+///
+/// # Panics
+///
+/// As [`rounded_box`].
+#[must_use]
+pub fn rounded_box_with_holes(x: f64, y: f64, z: f64, r: f64, holes: &[(f64, f64, f64)], segments: usize, hole_segments: usize) -> Mesh {
+    let n = segments.max(1);
+    let corners = [[r, r], [x - r, r], [x - r, y - r], [r, y - r]];
+    let mut ring: Vec<P2> = Vec::with_capacity(4 * n);
+    for i in 0..4 {
+        let (p, q) = (corners[i], corners[(i + 1) % 4]);
+        for j in 0..n {
+            #[allow(clippy::cast_precision_loss)]
+            let t = j as f64 / n as f64;
+            ring.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+        }
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let openings: Vec<Vec<P2>> = holes
+        .iter()
+        .map(|&(hx, hy, d)| {
+            (0..hole_segments)
+                .map(|k| 2.0 * PI * k as f64 / hole_segments as f64)
+                .map(|a| [hx + d / 2.0 * a.cos(), hy + d / 2.0 * a.sin()])
+                .collect()
+        })
+        .collect();
+    let mut mesh = rounded_box(x, y, z, r, segments, [0.0; 3]);
+    // The top and bottom caps come first in rounded_box's triangles; replace them with holed ones.
+    mesh.triangles.drain(..2 * (4 * n - 2));
+    for [a, b, c] in triangulate(&ring, &openings) {
+        mesh.triangles.push([[a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z]]);
+        mesh.triangles.push([[a[0], a[1], 0.0], [c[0], c[1], 0.0], [b[0], b[1], 0.0]]);
+    }
+    for opening in &openings {
+        let rev: Vec<P2> = opening.iter().rev().copied().collect();
+        for i in 0..rev.len() {
+            let (a, b) = (rev[i], rev[(i + 1) % rev.len()]);
+            mesh.triangles.push([[a[0], a[1], 0.0], [b[0], b[1], 0.0], [b[0], b[1], z]]);
+            mesh.triangles.push([[a[0], a[1], 0.0], [b[0], b[1], z], [a[0], a[1], z]]);
+        }
+    }
+    mesh
+}
+
 /// Ear clipping, after bridging each hole into the outline from its rightmost corner.
 pub(crate) fn triangulate(outline: &[P2], holes: &[Vec<P2>]) -> Vec<[P2; 3]> {
     let n = outline.len();
