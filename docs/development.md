@@ -15,7 +15,10 @@ the rebuilt part.
 
 `cargo xtask check` does all of that for every fixture in `plugin/revmesh/tests` and compares the
 rebuilt part with the source mesh: `solidcraft-cli eval` for feature errors and volume, the
-re-export for the surface deviation (Hausdorff, `check.rs`), gated as mesh2cad gates its scripts
+re-export for the surface deviation (Hausdorff, `check.rs`), gated as mesh2cad gates its scripts.
+Each driving parameter is also bumped by 1 (mm/deg) and rebuilt: the rebuild must report no feature
+error, and a length change must move the measured volume — a dead parameter means a
+dimension/position relationship did not survive the edit (roadmap 10.2, RM-024)
 (see `docs/architecture.md`, testing level 3).
 
 ## Texts and translations

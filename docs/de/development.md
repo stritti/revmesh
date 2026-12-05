@@ -15,7 +15,10 @@ aufgebaute Teil.
 
 `cargo xtask check` macht das für jede Fixture in `plugin/revmesh/tests` und vergleicht das neu aufgebaute
 Teil mit dem Quell-Netz: `solidcraft-cli eval` für Feature-Fehler und Volumen, der Re-Export für die
-Oberflächenabweichung (Hausdorff, `check.rs`), gegated wie mesh2cad seine Skripte gate (siehe
+Oberflächenabweichung (Hausdorff, `check.rs`), gegated wie mesh2cad seine Skripte gate. Jeder treibende
+Parameter wird außerdem um 1 (mm/deg) erhöht und neu aufgebaut: Der Rebuild darf keinen Feature-Fehler
+melden, und eine Längenänderung muss das gemessene Volumen bewegen — ein toter Parameter heißt, dass
+eine Maß-/Positionsbeziehung die Änderung nicht überlebt hat (Roadmap 10.2, RM-024)
 `docs/architecture.md`, Testebene 3).
 
 ## Texte und Übersetzungen
