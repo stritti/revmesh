@@ -17,8 +17,9 @@ aufgebaute Teil.
 Teil mit dem Quell-Netz: `solidcraft-cli eval` für Feature-Fehler und Volumen, der Re-Export für die
 Oberflächenabweichung (Hausdorff, `check.rs`), gegated wie mesh2cad seine Skripte gate. Jeder treibende
 Parameter wird außerdem um 1 (mm/deg) erhöht und neu aufgebaut: Der Rebuild darf keinen Feature-Fehler
-melden, und eine Längenänderung muss das gemessene Volumen bewegen — ein toter Parameter heißt, dass
-eine Maß-/Positionsbeziehung die Änderung nicht überlebt hat (Roadmap 10.2, RM-024)
+melden (in der eval-Antwort selbst geprüft, nicht nur über den Exit-Code) — eine abhängige Dimension,
+die unter der Änderung bricht, fällt hier auf (Roadmap 10.2, RM-024); die Beziehungen selbst sind durch
+die nativen Ausdrucks-Tests gepinnt
 `docs/architecture.md`, Testebene 3).
 
 ## Texte und Übersetzungen

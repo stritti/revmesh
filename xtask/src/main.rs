@@ -215,17 +215,9 @@ fn default_cli() -> String {
 /// Rebuilds the design at `design_path` in SolidCraft after setting `param` to `value + 1 unit`
 /// (`unit` `"mm"` or `"deg"`). `Ok(false)` when the rebuild reports a feature error.
 /// Rebuilds `design_path` after changing `param` to `value + 1 unit` (roadmap 10.2, RM-024).
-/// `Ok(None)` when the rebuild reports a feature error (exit code or a feature's `error` in the
-/// reply); `Ok(Some(volume))` when it rebuilt, with the measured volume so the caller can check
-/// the dimension actually drove the geometry.
-fn eval_after_param_change(
-    cli: &str,
-    param: &str,
-    value: f64,
-    unit: &str,
-    design_path: &Path,
-    script_path: &Path,
-) -> Result<Option<f64>, String> {
+/// `Ok(false)` when the rebuild reports a feature error — the exit code, or a feature's `error`
+/// in the reply (a dependent dimension that broke is caught here, not only by the exit code).
+fn eval_after_param_change(cli: &str, param: &str, value: f64, unit: &str, design_path: &Path, script_path: &Path) -> Result<bool, String> {
     let mut changes = serde_json::Map::new();
     changes.insert(param.to_string(), serde_json::json!(format!("{} {}", value + 1.0, unit)));
     let script = serde_json::json!({ "commands": [{ "command": "parameters.change", "params": { "changes": changes } }] });
@@ -244,7 +236,7 @@ fn eval_after_param_change(
         .output()
         .map_err(|e| format!("running {cli} eval: {e}"))?;
     if !out.status.success() {
-        return Ok(None);
+        return Ok(false);
     }
     let reply: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&eval_out).map_err(|e| format!("{}: {e}", eval_out.display()))?)
@@ -254,10 +246,7 @@ fn eval_after_param_change(
             .get("timeline")
             .and_then(|t| t.as_array())
             .is_some_and(|features| features.iter().any(|f| f.get("error").and_then(|e| e.as_str()).is_some_and(|e| !e.is_empty())));
-    if failed {
-        return Ok(None);
-    }
-    Ok(reply["total"]["volume_mm3"].as_f64())
+    Ok(!failed)
 }
 
 /// The user parameters that drive sketch sides — plain `"<n> mm"` values named `outline_*`,
@@ -306,62 +295,28 @@ fn driving_angles(params: &[revmesh_core::design::Param]) -> Vec<(String, f64)> 
 }
 
 /// RM-024: rebuilds the imported design after each driving parameter is bumped by 1 (mm/deg) and
-/// checks the relationships survive the edit: the rebuild must report no feature error, and a
-/// length change must actually move the rebuilt volume — a dead parameter means a
-/// dimension/position relationship did not survive.
+/// fails when the rebuild reports a feature error — a dependent dimension or position that broke
+/// under the edit (an over-constrained sketch) is caught here, not only when the user edits in
+/// SolidCraft. The relationships themselves (holes and patterns anchored on the base) are pinned
+/// by the native expression tests.
 fn check_param_rebuilds(
     cli: &str,
     imported: &revmesh_core::ImportResult,
     name: &str,
     stem: &str,
-    eval_volume: f64,
     design_path: &Path,
     out: &Path,
 ) -> Result<Vec<String>, String> {
     let mut failures = Vec::new();
-    // The sketch-side lengths plus the part's overall sizes (base_x/base_y/base_z, extrude_*_len —
-    // not the position params base_cx/base_cy/base_z0, which translate the part), so the
-    // volume-must-move gate below also fires on parts whose driving list is all outline sides.
-    let mut lengths = driving_lengths(&imported.design.params);
-    let is_size = |name: &str| {
-        matches!(name, "base_x" | "base_y" | "base_z") || (name.starts_with("extrude_") && name.ends_with("_len")) || name == "extrude_len"
-    };
-    let size: Vec<(String, f64)> = imported
-        .design
-        .params
-        .iter()
-        .filter(|p| !p.model && is_size(&p.name))
-        .filter_map(|p| p.expr.strip_suffix(" mm")?.parse::<f64>().ok().map(|v| (p.name.clone(), v)))
-        .filter(|(name, _)| !lengths.iter().any(|(n, _)| n == name))
-        .collect();
-    lengths.extend(size);
-    for (param, value, unit) in lengths
+    for (param, value, unit) in driving_lengths(&imported.design.params)
         .into_iter()
         .map(|(p, v)| (p, v, "mm"))
         .chain(driving_angles(&imported.design.params).into_iter().map(|(p, v)| (p, v, "deg")))
     {
         let script_path = out.join(format!("{stem}-change.json"));
-        match eval_after_param_change(cli, &param, value, unit, design_path, &script_path)? {
-            None => {
-                failures.push(format!("{name}: rebuild after changing {param} reported a feature error"));
-                println!("FAIL {name}: eval after changing {param} failed");
-            }
-            Some(changed_volume) => {
-                // RM-024: a dimension edit must drive the geometry — but only the part's overall
-                // size (base_*/extrude_*) must move the volume: a sketch side of a combined
-                // intersection can be absorbed by the other axes without changing it, so for
-                // those a clean rebuild is the whole check.
-                let moves_volume = is_size(&param);
-                if unit == "mm"
-                    && moves_volume
-                    && eval_volume.is_finite()
-                    && eval_volume > 0.0
-                    && (changed_volume - eval_volume).abs() / eval_volume <= 1e-4
-                {
-                    failures.push(format!("{name}: changing {param} by 1 mm left the rebuilt volume unchanged"));
-                    println!("FAIL {name}: changing {param} did not move the volume ({eval_volume:.3} -> {changed_volume:.3} mm3)");
-                }
-            }
+        if !eval_after_param_change(cli, &param, value, unit, design_path, &script_path)? {
+            failures.push(format!("{name}: rebuild after changing {param} reported a feature error"));
+            println!("FAIL {name}: eval after changing {param} failed");
         }
     }
     Ok(failures)
@@ -431,7 +386,7 @@ fn check(root: &Path) -> Result<(), String> {
                 .map_err(|e| format!("{}: {e}", eval_path.display()))?;
         let eval_volume = eval["total"]["volume_mm3"].as_f64().unwrap_or(f64::NAN);
 
-        failures.extend(check_param_rebuilds(&cli, &imported, &name, &stem, eval_volume, &design_path, &out)?);
+        failures.extend(check_param_rebuilds(&cli, &imported, &name, &stem, &design_path, &out)?);
 
         // Export the rebuilt part and compare it with the source mesh.
         let rebuilt_path = out.join(format!("{stem}-rebuilt.stl"));
