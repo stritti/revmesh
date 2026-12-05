@@ -319,7 +319,19 @@ fn check_param_rebuilds(
     out: &Path,
 ) -> Result<Vec<String>, String> {
     let mut failures = Vec::new();
-    for (param, value, unit) in driving_lengths(&imported.design.params)
+    // The sketch-side lengths plus the part's overall size (base_*/extrude_*), so the
+    // volume-must-move gate below also fires on parts whose driving list is all outline sides.
+    let mut lengths = driving_lengths(&imported.design.params);
+    let size: Vec<(String, f64)> = imported
+        .design
+        .params
+        .iter()
+        .filter(|p| !p.model && (p.name.starts_with("base_") || p.name.starts_with("extrude_")))
+        .filter_map(|p| p.expr.strip_suffix(" mm")?.parse::<f64>().ok().map(|v| (p.name.clone(), v)))
+        .filter(|(name, _)| !lengths.iter().any(|(n, _)| n == name))
+        .collect();
+    lengths.extend(size);
+    for (param, value, unit) in lengths
         .into_iter()
         .map(|(p, v)| (p, v, "mm"))
         .chain(driving_angles(&imported.design.params).into_iter().map(|(p, v)| (p, v, "deg")))
@@ -331,7 +343,13 @@ fn check_param_rebuilds(
                 println!("FAIL {name}: eval after changing {param} failed");
             }
             Some(changed_volume) => {
+                // RM-024: a dimension edit must drive the geometry — but only the part's overall
+                // size (base_*/extrude_*) must move the volume: a sketch side of a combined
+                // intersection can be absorbed by the other axes without changing it, so for
+                // those a clean rebuild is the whole check.
+                let moves_volume = param.starts_with("base_") || param.starts_with("extrude_");
                 if unit == "mm"
+                    && moves_volume
                     && eval_volume.is_finite()
                     && eval_volume > 0.0
                     && (changed_volume - eval_volume).abs() / eval_volume <= 1e-4
