@@ -1735,4 +1735,36 @@ mod chain_tests {
         assert!(chain(pieces, eps).is_err());
         let _ = ring;
     }
+
+    /// Two separate closed contours touching at one vertex must not be chained into a single
+    /// self-touching ring: the merged ring is rejected, the outlines stay separate.
+    #[test]
+    fn contours_touching_at_a_vertex_are_not_merged() {
+        let eps = 0.01;
+        let square_a = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        let square_b = vec![([1.0, 1.0], [2.0, 1.0]), ([2.0, 1.0], [2.0, 2.0]), ([2.0, 2.0], [1.0, 2.0]), ([1.0, 2.0], [1.0, 1.0])];
+        let mut pieces = square_a;
+        pieces.extend(square_b);
+        let why = chain(pieces, eps).expect_err("a ring visiting [1,1] twice is not simple");
+        assert_eq!(why.id(), "reason.combined.silhouette_self_touching");
+    }
+
+    /// A leftover whose endpoints lie on a chained ring but whose middle does not (a diagonal
+    /// across a square) is not redundant: it must refuse, not be silently discarded.
+    #[test]
+    fn a_leftover_is_covered_along_its_whole_segment_not_only_at_its_ends() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
+        // the chain closes over the square, leaving the diagonal stuck
+        let mut pieces = square.clone();
+        pieces.push(([0.0, 0.0], [10.0, 10.0]));
+        let why = chain(pieces, eps).expect_err("the diagonal's midpoint is 5 from the boundary");
+        assert_eq!(why.id(), "reason.combined.silhouette_open");
+        // a piece that really duplicates a chained span is still accepted as redundant (its
+        // ends sit mid-side, so chaining never picks it up and it stays a leftover)
+        let mut pieces = square;
+        pieces.push(([2.0, 0.005], [8.0, 0.005]));
+        let rings = chain(pieces, eps).expect("a duplicate of the bottom side is redundant");
+        assert_eq!(rings.len(), 1);
+    }
 }
