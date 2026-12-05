@@ -2635,6 +2635,7 @@ pub(super) fn recognition(
             spline.pts = spline.pts.iter().map(|p| p.map(snap_mm)).collect();
         }
         let profile = ProfileSpec {
+            edge_fillet_r: None,
             corners,
             arcs,
             splines,

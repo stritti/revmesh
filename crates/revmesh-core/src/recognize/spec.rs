@@ -389,9 +389,9 @@ impl PlateSpec {
             outline_pockets: Vec::new(),
             cutouts: self.cutouts,
             outline_fillet_rs: self.outline_fillet_rs,
-            // A box rounded all over is a Z plate (mesh2cad's box vocabulary is a Z
-            // extrusion's); recognize() tries Z first and never converts it to a profile.
-            // Side bosses only attach in the Z frame, so they are always empty here.
+            // A box rounded all over along X or Y keeps its rounding (written as a fillet of all
+            // twelve edges). Side bosses only attach in the Z frame, so they are always empty here.
+            edge_fillet_r: self.edge_fillet_r,
             arcs: Vec::new(),
             splines: Vec::new(),
 
@@ -684,6 +684,10 @@ pub struct ProfileSpec {
     /// One radius per vertical corner edge, parallel to `corners`, inside and outside corners
     /// alike, `0.0` for a sharp corner; empty when every corner is sharp.
     pub outline_fillet_rs: Vec<f64>,
+    /// The radius every edge is rounded with when the outline is a rectangle rounded all over (a
+    /// box along X or Y; mesh2cad's `edge_fillet_r`), `None` otherwise. Set only with a
+    /// four-corner outline and no corner rounds.
+    pub edge_fillet_r: Option<f64>,
 }
 
 impl ProfileSpec {
@@ -738,7 +742,7 @@ impl ProfileSpec {
                 self.pockets.len() + self.outline_pockets.len(),
             ],
             &self.outline_fillet_rs,
-            None,
+            self.edge_fillet_r,
             None,
             None,
             self.ellipse.is_some(),
@@ -808,7 +812,12 @@ impl ProfileSpec {
         let bosses: f64 = self.bosses.iter().map(BossSpec::volume).sum();
         let cutouts: f64 = self.cutouts.iter().map(CutoutSpec::area).sum();
         let outline_pockets: f64 = self.outline_pockets.iter().map(|p| polygon_area(&p.corners) * p.depth).sum();
-        (area - slots - cutouts) * self.z - holes - outline_pockets + bosses + blocks(&self.pads, &self.pockets)
+        // A box rounded all over: what its twelve rounded edges and eight corners take off.
+        let rounded = self.edge_fillet_r.map_or(0.0, |r| {
+            let [x, y] = self.size();
+            crate::plate::edge_fillet_removed(x, y, self.z, r)
+        });
+        (area - slots - cutouts) * self.z - rounded - holes - outline_pockets + bosses + blocks(&self.pads, &self.pockets)
     }
 }
 

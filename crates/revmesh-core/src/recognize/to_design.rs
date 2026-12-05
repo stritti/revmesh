@@ -570,6 +570,9 @@ impl ProfileSpec {
         boss_params(&mut b, &self.bosses, &pl);
         block_params(&mut b, &self.pads, &self.pockets, &pl);
         let fillet_groups = radius_groups(&self.outline_fillet_rs);
+        if let Some(r) = self.edge_fillet_r {
+            b.param(Param::user("edge_fillet_r", r));
+        }
         if fillet_groups.len() == 1 {
             b.param(Param::user("outline_fillet_r", fillet_groups[0].0));
         } else {
@@ -601,6 +604,25 @@ impl ProfileSpec {
             },
         );
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate: base_translate(axis, at, "extrude_0") });
+        if self.edge_fillet_r.is_some() && self.corners.len() == 4 {
+            // A box rounded all over along X or Y: all twelve edges, as the Z plate's
+            // `edge_fillet_r` (see `PlateSpec::to_design_at`) — the four along the axis between
+            // the sides l1..l4 (side l<i> runs from corner i-1 to corner i), and each side's edge
+            // at the extrusion's far cap (`top`) and on the sketch plane (`start`).
+            let (corners, len) = (&self.corners, self.z);
+            let side = |a: usize, b: usize| format!("F{extrude}:side:l{a}|F{extrude}:side:l{b}");
+            let mut edge_names = vec![side(1, 4), side(1, 2), side(2, 3), side(3, 4)];
+            let mut edges: Vec<Vec3> = corners.iter().map(|p| axis.world(at, p[0], p[1], len / 2.0)).collect();
+            for i in 1..=4 {
+                let (from, to) = (corners[i - 1], corners[i % 4]);
+                let mid = [f64::midpoint(from[0], to[0]), f64::midpoint(from[1], to[1])];
+                edge_names.push(format!("F{extrude}:side:l{i}|F{extrude}:top"));
+                edges.push(axis.world(at, mid[0], mid[1], len));
+                edge_names.push(format!("F{extrude}:side:l{i}|F{extrude}:start"));
+                edges.push(axis.world(at, mid[0], mid[1], 0.0));
+            }
+            b.feature("EdgeFillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into() });
+        }
         if !fillet_groups.is_empty() {
             let n = self.corners.len();
             for (g, (_, idxs)) in fillet_groups.iter().enumerate() {

@@ -79,16 +79,18 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    slanted corner clip (one) and a segmented extrusion with embossed text (one), no part on a
    single gap (**unreleased**). A third set, 45 typical printed parts chosen by search on
    Printables (CC0 / CC BY, downloaded by `scripts/corpus.py`, see
-   `research/printables-corpus.md`), gives the order of the recogniser work below: 2 of 45
-   recognised. The corpus records per part how far the combined recogniser gets (`stage` and
-   `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's corpus
-   comment lists the parts that got further): with the edge bands set aside, 27 of the other 43
-   get past the faces tilted to every axis and stop at silhouettes that do not close (11), at
-   faces inside the outlines (pockets, steps, holes: 9), at too many planes (4) or at a single
-   extrusion (2); only one reaches the edge-band check where item 4's rounds and chamfers are
-   verified, and 16 stop at doubly curved surface (**unreleased**). Every part has a chain of
-   blockers, so the recogniser work goes part by part, the six near misses without curved
-   surface first.
+   `research/printables-corpus.md`), gives the order of the recogniser work below: 3 of 45
+   recognised (the modular enclosure's bar since a box rounded all over is written along X or
+   Y too, **unreleased**). The corpus records per part how far the combined recogniser gets
+   (`stage` and `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's
+   corpus comment lists the parts that got further): with the edge bands set aside, 26 of the
+   other 42 get past the faces tilted to every axis and stop at silhouettes that do not close
+   (11), at faces inside the outlines (pockets, steps, holes: 8), at too many planes (4) or at a
+   single extrusion (2); only one reaches the edge-band check where item 4's rounds and
+   chamfers are verified, and 16 stop at doubly curved surface (**unreleased**). Every part has
+   a chain of blockers, so the recogniser work goes part by part; the five other near misses
+   without curved surface each need a larger new piece (pockets with rounded inner corners,
+   stacked outlines with a hole inside, 45° faces inside the outlines).
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes
    right through a boss, countersinks through the whole plate, bosses on the bottom face, 45°
    chamfers on the mouths of a combined part's holes (the most common gap in the Prusa parts,
@@ -106,7 +108,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    bottom edges, and for combined parts' straight mid-height step edges; where such a treated
    step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
    with it (**unreleased**, roadmap 9.3's first slice). What remains of 8.4 is treatments on
-   edges slanted in plan and doubly curved blends (16 of the 43 unrecognised corpus parts stop
+   edges slanted in plan and doubly curved blends (16 of the 42 unrecognised corpus parts stop
    there first, item 3); those need the wider analytical vocabulary of 9.3, well ahead of
    splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the

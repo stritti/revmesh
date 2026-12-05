@@ -224,6 +224,7 @@ fn concave_arc_cut_out_is_recognised() {
 #[test]
 fn a_spec_with_a_rounded_cut_out_round_trips_through_a_mesh() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
         z: 6.0,
         holes: vec![],
@@ -271,6 +272,7 @@ fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
         ellipse: None,
     };
     let spec = |c: CutoutSpec| ProfileSpec {
+        edge_fillet_r: None,
         corners: outline.clone(),
         z: 6.0,
         holes: vec![],
@@ -394,6 +396,7 @@ fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
         ellipse: None,
     };
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]],
         z: 6.0,
         holes: vec![],

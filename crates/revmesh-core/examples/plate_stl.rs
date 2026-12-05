@@ -13,6 +13,9 @@
 //!   with a through hole along X, placed away from the origin (a part standing upright);
 //! - `rounded-box`: `plugin/revmesh/tests/rounded-box.stl`, a 60 x 40 x 30 mm box with all
 //!   twelve edges rounded with 5 mm (mesh2cad's `edge_fillet_r`);
+//! - `rounded-bar-y`: `plugin/revmesh/tests/rounded-bar-y.stl`, a 12 x 6 mm bar 50 mm long
+//!   along Y with all twelve edges rounded with 0.5 mm and two Ø3 holes along Y — a printed bar
+//!   lying on its side (the modular enclosure of the Printables corpus), a profile along Y;
 //! - `stadium`: `plugin/revmesh/tests/stadium.stl`, a 40 x 20 rectangle with a radius-10
 //!   semicircle arc side at each end;
 //! - `cutout-arc`: `plugin/revmesh/tests/cutout-arc.stl`, a 70 x 40 x 6 mm plate with a
@@ -46,6 +49,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- patterns > plugin/revmesh/tests/plate-patterns.stl
 //! cargo run -p revmesh-core --example plate_stl -- x-plate > plugin/revmesh/tests/x-plate.stl
 //! cargo run -p revmesh-core --example plate_stl -- rounded-box > plugin/revmesh/tests/rounded-box.stl
+//! cargo run -p revmesh-core --example plate_stl -- rounded-bar-y > plugin/revmesh/tests/rounded-bar-y.stl
 //! cargo run -p revmesh-core --example plate_stl -- stadium > plugin/revmesh/tests/stadium.stl
 //! cargo run -p revmesh-core --example plate_stl -- cutout-arc > plugin/revmesh/tests/cutout-arc.stl
 //! cargo run -p revmesh-core --example plate_stl -- ellipse > plugin/revmesh/tests/ellipse.stl
@@ -118,6 +122,7 @@ fn plate() -> PlateSpec {
 /// The bracket in `l-bracket.stl`.
 fn bracket() -> ProfileSpec {
     ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
         z: 5.0,
         holes: vec![
@@ -192,6 +197,7 @@ fn inside_hole() -> ProfileSpec {
 /// each end.
 fn stadium() -> ProfileSpec {
     ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 10.0], [40.0, 10.0], [40.0, 30.0], [0.0, 30.0]],
         z: 4.0,
@@ -218,6 +224,7 @@ fn stadium() -> ProfileSpec {
 /// bulges out as a radius-8 semicircle.
 fn cutout_arc() -> ProfileSpec {
     ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
         z: 6.0,
         holes: vec![],
@@ -246,6 +253,7 @@ fn cutout_arc() -> ProfileSpec {
 /// (40, 25), its major axis turned 20° from X, 6 mm thick.
 fn ellipse() -> ProfileSpec {
     ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![],
         arcs: Vec::new(),
         splines: Vec::new(),
@@ -266,6 +274,7 @@ fn ellipse() -> ProfileSpec {
 /// cut-out about its centre.
 fn ellipse_cutout() -> ProfileSpec {
     ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [70.0, 0.0], [70.0, 40.0], [0.0, 40.0]],
         arcs: Vec::new(),
         splines: Vec::new(),
@@ -400,6 +409,22 @@ fn boss_bottom() -> PlateSpec {
     PlateSpec { bosses: vec![boss(40.0, 28.0, 10.0, 5.0, false), boss(15.0, 20.0, 12.0, 8.0, true)], ..boss_hole() }
 }
 
+/// The bar in `rounded-bar-y.stl`: a 12 x 50 x 6 mm box rounded all over with 0.5 mm and two Ø3
+/// holes, built along Z and turned so its holes run along Y. Its volume: the box less the
+/// rounding (`edge_fillet_removed`) and the holes, as `ProfileSpec::volume` gives it.
+fn rounded_bar_y() -> (Mesh, String, f64) {
+    let holes = [(6.0, 10.0, 3.0), (6.0, 40.0, 3.0)];
+    let along_z = synth::rounded_box_with_holes(12.0, 50.0, 6.0, 0.5, &holes, 24, 48);
+    let mesh = Mesh { triangles: along_z.triangles.iter().map(|t| t.map(|p| Axis::Y.unrotate(p))).collect() };
+    let Some((describe, volume)) = (match revmesh_core::recognize::recognize(&mesh) {
+        revmesh_core::recognize::Recognition::Profile { profile, .. } => Some((profile.describe(), profile.volume())),
+        _ => None,
+    }) else {
+        panic!("the bar is a profile along Y")
+    };
+    (mesh, describe, volume)
+}
+
 /// The box in `rounded-box.stl`: 60 x 40 x 30 mm with all twelve edges rounded with 5 mm.
 fn rounded_box() -> (PlateSpec, revmesh_core::mesh::Vec3) {
     (
@@ -506,6 +531,8 @@ fn main() -> std::io::Result<()> {
             spec.describe(),
             spec.volume(),
         )
+    } else if which.as_deref() == Some("rounded-bar-y") {
+        rounded_bar_y()
     } else if let Some((spec, offset)) = match which.as_deref() {
         Some("bracket") => Some((bracket(), [20.0, 10.0, 0.0])),
         Some("inside-hole") => Some((inside_hole(), [0.0; 3])),

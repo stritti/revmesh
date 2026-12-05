@@ -85,16 +85,19 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    nur einer Lücke (**unveröffentlicht**). Ein dritter Satz, 45 typische Druckteile, per Suche
    auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/corpus.py`,
    siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
-   2 von 45 erkannt. Der Korpus hält pro Teil fest, wie weit der Kombi-Erkenner kommt (`stage`
-   und `blocker` in `corpus/results.json`, der weiteste seiner Versuche; der Korpus-Kommentar
-   jedes PRs listet die Teile, die weiter kamen): mit beiseitegelegten Kantenbändern kommen 27
-   der übrigen 43 an den zu jeder Achse geneigten Flächen vorbei und stoppen an Silhouetten, die
-   sich nicht schließen (11), an Flächen innerhalb der Umrisse (Taschen, Stufen, Bohrungen: 9),
-   an zu vielen Ebenen (4) oder an nur einer Extrusion (2); nur eines erreicht die Prüfung der
-   Kantenbänder, an der die Verrundungen und Fasen aus Punkt 4 greifen, und 16 stoppen an
-   doppelt gekrümmter Fläche (**unveröffentlicht**). Jedes Teil hat eine Kette von Blockern,
-   deshalb geht die Erkenner-Arbeit Teil für Teil vor, zuerst die sechs knappen Fehlschläge ohne
-   gekrümmte Fläche.
+   3 von 45 erkannt (der Riegel des Modular-Enclosure, seit eine rundum verrundete Box auch
+   entlang X oder Y geschrieben wird, **unveröffentlicht**). Der Korpus hält pro Teil fest, wie
+   weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
+   seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): mit
+   beiseitegelegten Kantenbändern kommen 26 der übrigen 42 an den zu jeder Achse geneigten
+   Flächen vorbei und stoppen an Silhouetten, die sich nicht schließen (11), an Flächen
+   innerhalb der Umrisse (Taschen, Stufen, Bohrungen: 8), an zu vielen Ebenen (4) oder an nur
+   einer Extrusion (2); nur eines erreicht die Prüfung der Kantenbänder, an der die
+   Verrundungen und Fasen aus Punkt 4 greifen, und 16 stoppen an doppelt gekrümmter Fläche
+   (**unveröffentlicht**). Jedes Teil hat eine Kette von Blockern, deshalb geht die
+   Erkenner-Arbeit Teil für Teil vor; die fünf übrigen knappen Fehlschläge ohne gekrümmte
+   Fläche brauchen je einen größeren neuen Baustein (Taschen mit verrundeten Innenecken,
+   gestapelte Umrisse mit innenliegender Bohrung, 45°-Flächen innerhalb der Umrisse).
 4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
    Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
    45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
@@ -116,7 +119,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
    Stufenkanten in mittlerer Höhe kombinierter Teile samt ihren Eckenverschmelzungen erledigt.
    Offen bleiben in 8.4 die Behandlungen an in der Draufsicht schrägen Kanten und doppelt
-   gekrümmte Übergänge (16 der 43 nicht erkannten Korpus-Teile stoppen zuerst dort, Punkt 3);
+   gekrümmte Übergänge (16 der 42 nicht erkannten Korpus-Teile stoppen zuerst dort, Punkt 3);
    die brauchen das breitere analytische Vokabular von 9.3, weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
    (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**

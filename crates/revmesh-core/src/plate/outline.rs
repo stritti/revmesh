@@ -69,7 +69,23 @@ pub(crate) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Re
         CurvedSides::Whole(shape) => return Ok(shape),
     };
     if !arcs.is_empty() && (!arc_sides.is_empty() || !spline_sides.is_empty()) {
-        return Err(Reason::new("reason.outline.rounded_and_arcs"));
+        // Rounded corners next to curved sides (a U-shaped clip: rounded inner corners, a
+        // semicircular end): each rounded corner becomes an arc side of its own, from its first
+        // to its last facet corner, as the combined recogniser reads them. The corner's radius
+        // stays the arc's; the sides it joined end at its tangent points.
+        let mut sides = arc_sides;
+        for &(first, last, r) in &arcs {
+            let run: Vec<P2> = (first..=last).map(|k| ring.at(k)).collect();
+            let Some((centre, fitted)) = fit_circle(&run) else {
+                return Err(Reason::new("reason.outline.rounded_and_arcs"));
+            };
+            if (fitted - r).abs() > tol {
+                return Err(Reason::new("reason.outline.rounded_and_arcs"));
+            }
+            sides.push((first % n, last % n, centre, r, ring.turn(first + 1) < 0.0));
+        }
+        sides.sort_by_key(|s| s.0);
+        return ring.corners(&[], &sides, &spline_sides);
     }
     ring.corners(&arcs, &arc_sides, &spline_sides)
 }

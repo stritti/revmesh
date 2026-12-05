@@ -52,6 +52,7 @@ fn recognises_an_offset_l_from_a_single_precision_file() {
 #[test]
 fn recognises_slanted_sides() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         corners: vec![[0.0, 0.0], [50.0, 0.0], [60.0, 20.0], [25.0, 35.0], [0.0, 20.0]],
         z: 4.0,
         holes: vec![HoleSpec { x: 25.0, y: 15.0, d: 8.0, head: None, blind: None }],
@@ -135,6 +136,7 @@ fn recognises_a_profile_with_only_some_corners_rounded() {
 #[test]
 fn recognises_an_arc_side_in_the_outline() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
@@ -165,6 +167,7 @@ fn recognises_an_arc_side_in_the_outline() {
 #[test]
 fn recognises_a_stadium_outline_as_two_arc_sides() {
     let shape = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 10.0], [40.0, 10.0], [40.0, 30.0], [0.0, 30.0]],
         z: 4.0,
@@ -190,6 +193,7 @@ fn recognises_a_stadium_outline_as_two_arc_sides() {
     let (profile, offset) = found_profile(&reread);
     assert_eq!(offset, [-10.0, 10.0, 0.0]);
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[10.0, 0.0], [50.0, 0.0], [50.0, 20.0], [10.0, 20.0]],
         z: 4.0,
@@ -221,6 +225,7 @@ fn chamfered_corners_make_an_eight_sided_outline() {
     assert_eq!(
         profile,
         ProfileSpec {
+            edge_fillet_r: None,
             corners,
             z: 5.0,
             holes: vec![],
@@ -472,6 +477,7 @@ fn short_sides_between_large_rounds() {
 #[test]
 fn arc_run_starts_after_a_sharp_junction() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [90.0, 40.0], [30.0, 40.0]],
         z: 5.0,
@@ -499,6 +505,7 @@ fn arc_run_starts_after_a_sharp_junction() {
 #[test]
 fn arc_sides_meeting_at_a_sharp_corner_are_fitted_independently() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [20.0, 0.0], [10.0, 20.0]],
         z: 4.0,
@@ -532,6 +539,7 @@ fn arc_sides_meeting_at_a_sharp_corner_are_fitted_independently() {
 fn chord_and_arc_close_a_two_corner_outline() {
     let (cx, cy, r) = (20.0, 20.0, 20.0);
     let shape = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[cx + r, cy], [cx, cy + r]],
         z: 4.0,
@@ -551,6 +559,7 @@ fn chord_and_arc_close_a_two_corner_outline() {
     let (profile, offset) = found_profile(&mesh);
     assert_eq!(offset, [cx, cy, 0.0]);
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[r, 0.0], [0.0, r]],
         z: 4.0,
@@ -575,6 +584,7 @@ fn chord_and_arc_close_a_two_corner_outline() {
 #[test]
 fn banded_arc_walls_pass_the_wall_checks() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
         z: 5.0,
@@ -600,6 +610,7 @@ fn banded_arc_walls_pass_the_wall_checks() {
 #[test]
 fn arc_radius_covers_its_snapped_chord() {
     let spec = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0008, 0.0], [60.0008, 40.0], [0.0, 40.0]],
         z: 5.0,
@@ -659,6 +670,7 @@ fn a_concave_arc_side_is_recognised() {
 #[test]
 fn a_spec_with_a_concave_arc_side_round_trips_through_a_mesh() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [51.0, 100.0], [49.0, 100.0], [0.0, 100.0]],
         z: 4.0,
@@ -690,6 +702,7 @@ fn a_spec_with_a_concave_arc_side_round_trips_through_a_mesh() {
 #[test]
 fn adjoining_short_straight_sides_are_trimmed_from_the_arc_fit() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 5.0], [0.0, 5.0]],
         z: 4.0,
@@ -813,6 +826,7 @@ fn a_spline_side_in_the_outline_is_recognised() {
         ],
     };
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 30.0], [0.0, 30.0]],
         z: 5.0,
@@ -863,6 +877,7 @@ fn a_spline_side_in_the_outline_is_recognised() {
 #[test]
 fn a_spline_side_is_written_as_a_driven_spline_curve() {
     let expected = ProfileSpec {
+        edge_fillet_r: None,
         outline_pockets: vec![],
         corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 30.0], [0.0, 30.0]],
         z: 5.0,
@@ -895,4 +910,25 @@ fn a_spline_side_is_written_as_a_driven_spline_curve() {
     // The side's endpoints are the sketch's corner points.
     assert_eq!(sketch["points"][pts[0].as_u64().expect("an index") as usize]["pos"], serde_json::json!([60.0, 30.0]));
     assert_eq!(sketch["points"][pts[2].as_u64().expect("an index") as usize]["pos"], serde_json::json!([0.0, 30.0]));
+}
+
+/// Rounded corners next to an arc side (a clip's U: a semicircular end, the other end's corners
+/// rounded) are no longer refused: each rounded corner becomes an arc side of its own, as the
+/// combined recogniser reads them, and the outline's area stays exact.
+#[test]
+fn rounded_corners_beside_an_arc_side_become_arc_sides() {
+    let arc = |c: P2, r: f64, from: f64, to: f64, n: usize| -> Vec<P2> {
+        (0..n).map(|i| from + (to - from) * i as f64 / n as f64).map(|a| [c[0] + r * a.cos(), c[1] + r * a.sin()]).collect::<Vec<P2>>()
+    };
+    let mut outline: Vec<P2> = vec![[10.0, 0.0]];
+    outline.extend(arc([37.0, 3.0], 3.0, -PI / 2.0, 0.0, 12));
+    outline.extend(arc([37.0, 17.0], 3.0, 0.0, PI / 2.0, 12));
+    outline.extend(arc([10.0, 10.0], 10.0, PI / 2.0, 1.5 * PI, 32));
+    let mesh = synth::prism(&outline, &[], 5.0, [0.0; 3]);
+    let (profile, _) = found_profile(&mesh);
+    let arcs: Vec<ArcSide> = profile.arc_sides().iter().flatten().copied().collect();
+    assert_eq!(arcs.len(), 3, "the semicircle and two corner arcs: {arcs:?}");
+    assert!(arcs.iter().any(|a| (a.r - 10.0).abs() < 1e-2) && arcs.iter().filter(|a| (a.r - 3.0).abs() < 1e-2).count() == 2);
+    assert!(profile.outline_fillet_rs.iter().all(|&r| r == 0.0), "no corner rounds left: {:?}", profile.outline_fillet_rs);
+    assert!(crate::check::volume_matches(profile.volume(), mesh.volume()), "{} vs {}", profile.volume(), mesh.volume());
 }

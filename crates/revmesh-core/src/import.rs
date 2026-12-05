@@ -766,6 +766,7 @@ mod tests {
         spec.edge_fillet_r = None;
         assert_eq!(spec.describe_in(Locale::De), "Eine 60 x 40 x 5 mm Platte");
         let profile = ProfileSpec {
+            edge_fillet_r: None,
             corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
             z: 5.0,
             holes: vec![],
@@ -1099,6 +1100,7 @@ mod tests {
     fn profile_import_keeps_its_place() {
         use crate::recognize::{HoleSpec, ProfileSpec};
         let spec = ProfileSpec {
+            edge_fillet_r: None,
             corners: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 15.0], [15.0, 15.0], [15.0, 40.0], [0.0, 40.0]],
             z: 5.0,
             holes: vec![HoleSpec { x: 7.5, y: 30.0, d: 5.0, head: None, blind: None }],
@@ -1311,6 +1313,26 @@ mod tests {
         let volume = expect["model"]["total"]["volume_mm3"].as_f64().expect("volume");
         assert!((plate.volume() - volume).abs() < 1e-6 * volume, "{} vs {volume}", plate.volume());
         let fillet = result.design.features.iter().find(|f| f.name == "Fillet1").expect("a fillet");
+        let crate::design::FeatureKind::Fillet { edge_names, .. } = &fillet.kind else { panic!("not a fillet") };
+        assert_eq!(edge_names.len(), 12, "all twelve edges are filleted");
+    }
+
+    /// Keeps the rounded bar's plugin fixture (a box rounded all over, its holes along Y) and its
+    /// expectations in step: a profile along Y with every edge rounded.
+    #[test]
+    fn plugin_test_rounded_bar_y_fixture() {
+        let case: serde_json::Value =
+            serde_json::from_str(include_str!("../../../plugin/revmesh/tests/rounded-bar-y.json")).expect("valid case");
+        let bytes = include_bytes!("../../../plugin/revmesh/tests/rounded-bar-y.stl");
+        let result = import(bytes, "rounded-bar-y.stl", &ImportOptions::default()).expect("imports");
+        let Recognition::Profile { profile, axis, .. } = recognize(&stl::parse(bytes).expect("parses")) else { panic!("not a profile") };
+        assert_eq!((axis, profile.edge_fillet_r), (Axis::Y, Some(0.5)));
+        let expect = &case["expect"];
+        assert_eq!(result.design.features.len() as u64, expect["reply"]["features"].as_u64().expect("count"));
+        assert_eq!(result.report.summary, expect["reply"]["loss_report"]["summary"].as_str().expect("summary"));
+        let volume = expect["model"]["total"]["volume_mm3"].as_f64().expect("volume");
+        assert!((profile.volume() - volume).abs() < 1e-6 * volume, "{} vs {volume}", profile.volume());
+        let fillet = result.design.features.iter().find(|f| f.name == "EdgeFillet1").expect("the edge fillet");
         let crate::design::FeatureKind::Fillet { edge_names, .. } = &fillet.kind else { panic!("not a fillet") };
         assert_eq!(edge_names.len(), 12, "all twelve edges are filleted");
     }
