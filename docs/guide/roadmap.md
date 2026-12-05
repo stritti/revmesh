@@ -22,7 +22,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
    explicit `null` metrics and pinned `revmesh.*` codes, round-trip tested. The model plan's
    vertical slice is done (**unreleased**, RM-005): `plan::ModelPlan` (schema `revmesh.plan/1`)
    maps a recognised plate and emits the identical design and parameter names as the direct path,
-   proven by test; the other recognition kinds and the thin adapters (RM-006) remain open.
+   proven by test. The plate adapter is in place (**unreleased**, RM-006): the shared import path —
+   both plugins use it — routes plates through the plan, so no host-specific recognition logic
+   remains there; the other recognition kinds follow with their adapters.
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation. The evaluate
    side is probed (**unreleased**, RM-007): the sandbox self-check runs all five `evaluate`
@@ -91,9 +93,10 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
    wall) is recognised as well and written as a fillet/chamfer of that edge (**unreleased**) —
    roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
-   bottom edges, and for combined parts' straight mid-height step edges. What remains of 8.4 is
-   the corner blends where such a treated edge meets a vertical edge, and treatments on edges
-   slanted in plan — the most common gap in typical printed parts by 8.3's numbers
+   bottom edges, and for combined parts' straight mid-height step edges; where such a treated
+   step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
+   with it (**unreleased**, roadmap 9.3's first slice). What remains of 8.4 is treatments on
+   edges slanted in plan — the most common gap in typical printed parts by 8.3's numbers
    (item 3: 38 of the 43 unrecognised corpus parts stop at rounded or chamfered edges of
    combined parts); those need the wider analytical vocabulary of 9.3, well ahead of splines.
 5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the
@@ -263,7 +266,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       the proper rotation `Frame` taking that axis to +Z; when no principal axis fits,
       `recognize` runs the Z pipeline in that frame and returns
       `Recognition::Slanted { prism, frame, offset }`.
-      Recognition-side only: SolidCraft 0.54.1's origin-plane sketches and translate-only moves
+      Recognition-side only: SolidCraft 0.55.0's origin-plane sketches and translate-only moves
       cannot place a slanted prism at the pinned version, so the import keeps the mesh and
       reports what was recognised (`revmesh.slanted`); writing it parametrically needs
       construction planes or a newer pin)
@@ -419,7 +422,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.54 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.55 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
@@ -445,15 +448,17 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    2. automatic 3-2-1 / principal-axis alignment before recognition (Unmesh, Detessellate's
       `MeshPlacement`), the inverse rigid transform applied only through a proven host capability (10.3) — builds on 8.5:
       slanted parts are recognised since 6.1 but kept a mesh
-   3. a wider analytical vocabulary and stable intersection construction: general spheres (small
-      noisy patches merged into one spherical region) and cones (normal-ray, algebraic and
-      constant-normal-angle fits with robust non-linear refinement), coaxial cylinder-cone
-      transitions split by the normal-to-axis angle, narrow partial fillets between two planes
-      (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical surface
-      intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane) instead of raw
-      triangle borders — a single noisy vertex where cone and bore wall touch is enough to collapse
-      a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back to 16,342 facets in
-      2 of 3 seeds)
+   3. a wider analytical vocabulary and stable intersection construction (first slice done,
+      **unreleased**: sphere-octant corner blends at the ends of mid-height step-edge treatments,
+      verified as an octant of the step edge's own round radius and carried with it): general
+      spheres (small noisy patches merged into one spherical region) and cones (normal-ray,
+      algebraic and constant-normal-angle fits with robust non-linear refinement), coaxial
+      cylinder-cone transitions split by the normal-to-axis angle, narrow partial fillets between
+      two planes (mesh2cad 0.11.0–0.34.0), and sharp edges / circle contours from analytical
+      surface intersections (plane ∩ cylinder, plane ∩ sphere, plane ∩ cone, triple-plane)
+      instead of raw triangle borders — a single noisy vertex where cone and bore wall touch is
+      enough to collapse a B-rep build (mesh2cad's `countersunk_plate` at 0.2 mm noise falls back
+      to 16,342 facets in 2 of 3 seeds)
    4. SolidCraft-native features under the WASM budget (128 MiB RAM, 120 s deadline, 10¹¹ fuel):
       revolve (a coaxial run of cylinders, cones, ring faces and perpendicular planes as one
       half-section sketch), shell (opposite parallel faces at constant normal distance, with a

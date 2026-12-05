@@ -1,7 +1,7 @@
 //! # revmesh-plugin
 //!
 //! The SolidCraft side of revmesh: a WebAssembly component in the `importer-plugin` world of
-//! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.54.1). It reads the file
+//! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.55.0). It reads the file
 //! SolidCraft hands it, lets [`revmesh_core`] do the work, and writes the design back.
 //!
 //! Memory is the tight budget (128 MiB by default), so nothing is held twice: the STL is parsed
@@ -92,8 +92,22 @@ impl Guest for Importer {
         // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
         // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
+<<<<<<< HEAD
         let import::OwnedImport { mut result, mesh: mesh_back } = import::import_mesh_owned(mesh, &file.name, &options);
         let mut probes = None;
+=======
+        // Bounded candidates and cancellation (RM-004): recognition stops safely — the mesh is
+        // kept — when the candidate budget is spent or the host cancelled, before the hard
+        // fuel/deadline limit.
+        let mut budget = revmesh_core::budget::Budget::new(revmesh_core::budget::MAX_CANDIDATES, control::cancelled);
+        let import::OwnedImport { mut result, mesh: mesh_back } =
+            import::import_mesh_owned_with_budget(mesh, &file.name, &options, &mut budget);
+        // An explicit user cancellation must not continue into the self-check, the mesh
+        // fallback or the design write; only internal budget exhaustion falls back to the mesh.
+        if budget.cancelled() {
+            return Err(PluginError::Cancelled);
+        }
+>>>>>>> origin/main
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();
@@ -199,11 +213,17 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
                 }
             };
         }
-        let (supported, note) = match &outcome {
-            Ok(reply) => (true, reply.chars().take(160).collect::<String>()),
-            Err(error) => (false, format!("{error:?}")),
+        // A command failure arrives as a successful call with a JSON error reply, not as a call
+        // error: interpret the reply in the core so an error reply is recorded unsupported.
+        let probe = match &outcome {
+            Ok(reply) => revmesh_core::probe::ProbeOutcome::from_reply(command, reply),
+            Err(error) => revmesh_core::probe::ProbeOutcome {
+                operation: command.to_owned(),
+                supported: false,
+                note: format!("{error:?}"),
+            },
         };
-        probes.push(revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported, note });
+        probes.push(probe);
     }
     evaluate::reset();
     let placement = placement_probe();

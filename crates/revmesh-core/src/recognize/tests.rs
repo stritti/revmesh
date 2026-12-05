@@ -2,7 +2,7 @@ use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
     SplineSide, TopEdgeFillet,
 };
-use super::{Axis, Prism, Recognition, classify, recognize, recognize_with};
+use super::{Axis, Prism, Recognition, classify, recognize, recognize_with, recognize_with_budget};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -1042,10 +1042,12 @@ fn oversized_mesh_skips_rotated_attempts() {
     };
     let mesh = Axis::X.unrotate_mesh(&synth::plate(&spec, 32, [3.0, 7.0, 11.0]));
     // Within the limit the rotated attempt runs and finds the YZ profile.
-    let Recognition::Profile { axis, .. } = recognize_with(&mesh, usize::MAX) else { panic!("not a profile") };
+    let Recognition::Profile { axis, .. } = recognize_with(&mesh, usize::MAX, &mut crate::budget::Budget::unlimited()) else {
+        panic!("not a profile")
+    };
     assert_eq!(axis, Axis::X);
     // Above the limit only Z is tried, so the part is not recognised along X.
-    let found = recognize_with(&mesh, 0);
+    let found = recognize_with(&mesh, 0, &mut crate::budget::Budget::unlimited());
     assert!(!matches!(found, Recognition::Profile { axis: Axis::X, .. }), "rotated attempt ran: {found:?}");
 }
 
@@ -1296,7 +1298,7 @@ fn a_through_countersink_writes_a_countersink_hole() {
     assert_eq!(hole["depth"], serde_json::Value::Null, "a through hole has no depth");
 }
 
-/// The design the spike opened in SolidCraft 0.54: a plate with a centred hole and rounded
+/// The design the spike opened in SolidCraft 0.55: a plate with a centred hole and rounded
 /// corners. The golden file was opened in SolidCraft and rebuilt without errors or warnings
 /// after changing `base_x` and `hole_1_d`.
 #[test]
@@ -2943,4 +2945,19 @@ fn plate_design_with_bottom_edge_round_and_chamfer() {
     );
     let params = json["params"].as_array().expect("params");
     assert!(params.iter().any(|p| p["name"] == "bottom_chamfer" && p["expr"] == "1.5 mm"));
+}
+
+/// RM-004: a spent or cancelled budget stops recognition at the next candidate with a safe
+/// fallback (the mesh is kept), instead of running into the host's hard limit.
+#[test]
+fn a_spent_budget_stops_recognition_with_the_budget_reason() {
+    let mesh = block(60.0, 40.0, 6.0, [0.0; 3]);
+    assert!(matches!(recognize(&mesh), Recognition::Plate { .. }), "the box recognises without a budget");
+    let spent = recognize_with_budget(&mesh, &mut crate::budget::Budget::new(0, || false));
+    let Recognition::Unrecognized { reason } = spent else { panic!("a spent budget keeps the mesh: {spent:?}") };
+    assert_eq!(reason.id(), "reason.budget.exhausted");
+    let cancelled = recognize_with_budget(&mesh, &mut crate::budget::Budget::new(crate::budget::MAX_CANDIDATES, || true));
+    assert!(matches!(cancelled, Recognition::Unrecognized { .. }), "a cancelled run keeps the mesh: {cancelled:?}");
+    // The corpus classifier is not budgeted: it measures what recognition does.
+    assert_eq!(classify(&mesh).0, "plate");
 }

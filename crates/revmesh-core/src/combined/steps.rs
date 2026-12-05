@@ -347,7 +347,8 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
         }
         // The edge's level: at the band's top when the corner is convex (the band hangs below the
         // step's floor), at its bottom when concave (the band rises above it). The sharp part has
-        // a horizontal outline edge at the level; try the top first.
+        // a horizontal outline edge at the level; try the top first, but an unrelated step at the
+        // other level must not veto this one \u2014 refuse the band only after both levels fail.
         let mut done = false;
         let mut last_err = TILTED;
         for &(h, sz) in &[(band.z_hi, -1.0), (band.z_lo, 1.0)] {
@@ -374,15 +375,32 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
     Ok(out)
 }
 
-/// One candidate edge's carried treatment: the range along the edge, whether its facets are a
-/// round or a 45° chamfer, and the band's side in plan (sigma).
+/// One candidate edge's carried treatment: the covered ranges along the edge (a partial
+/// treatment with an internal gap is refused, since the emitted fillet/chamfer selects the
+/// whole edge), whether its facets are a round or a 45° chamfer, and the band's side in plan
+/// (sigma).
 #[derive(Clone)]
 struct Carried {
-    from: f64,
-    to: f64,
+    intervals: Vec<(f64, f64)>,
     round: bool,
     chamfer: bool,
     sigma: f64,
+}
+
+/// The union of `intervals`, merged where they overlap or touch within `tol`.
+fn merge_intervals(mut intervals: Vec<(f64, f64)>, tol: f64) -> Vec<(f64, f64)> {
+    intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::with_capacity(intervals.len());
+    for (lo, hi) in intervals {
+        if let Some(last) = merged.last_mut()
+            && lo <= last.1 + tol
+        {
+            last.1 = last.1.max(hi);
+            continue;
+        }
+        merged.push((lo, hi));
+    }
+    merged
 }
 
 /// One band at level `h` (`sz` = +1 when the band rises above the level, -1 when it hangs below),
@@ -400,6 +418,7 @@ fn verify_band_at(
     let unsupported = || Reason::new("reason.combined.step_edge_unsupported");
     // Per candidate edge: the carried range along the axis, the kind, and the band's side in plan.
     let mut carried: Vec<Option<Carried>> = vec![None; candidates.len()];
+    let mut leftover: Vec<(&[Vec3; 3], &Vec3)> = Vec::new();
     for (t, nrm) in &band.facets {
         let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
         let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
@@ -430,15 +449,8 @@ fn verify_band_at(
                     && t.iter().all(|p| (plan_at(*p) - c.at).abs() <= r + tol)
                     && t.iter().all(|p| w(*p) >= -tol && w(*p) <= r + tol)
                 {
-                    let entry = carried[ci].get_or_insert(Carried {
-                        from: f64::INFINITY,
-                        to: f64::NEG_INFINITY,
-                        round: false,
-                        chamfer: false,
-                        sigma: 1.0,
-                    });
-                    entry.from = entry.from.min(amin);
-                    entry.to = entry.to.max(amax);
+                    let entry = carried[ci].get_or_insert(Carried { intervals: Vec::new(), round: false, chamfer: false, sigma: 1.0 });
+                    entry.intervals.push((amin, amax));
                     facet_ok = true;
                     break;
                 }
@@ -470,10 +482,8 @@ fn verify_band_at(
                     || (((u - r) * (u - r) + (w - r) * (w - r)).sqrt() - r).abs() <= tol
             });
             if normal_matches && on_plane || on_round {
-                let entry =
-                    carried[ci].get_or_insert(Carried { from: f64::INFINITY, to: f64::NEG_INFINITY, round: false, chamfer: false, sigma });
-                entry.from = entry.from.min(along_min);
-                entry.to = entry.to.max(along_max);
+                let entry = carried[ci].get_or_insert(Carried { intervals: Vec::new(), round: false, chamfer: false, sigma });
+                entry.intervals.push((along_min, along_max));
                 entry.round |= on_round && !(normal_matches && on_plane);
                 entry.chamfer |= normal_matches && on_plane;
                 facet_ok = true;
@@ -484,7 +494,54 @@ fn verify_band_at(
             }
         }
         if !facet_ok {
-            return Err(TILTED);
+            leftover.push((t, nrm));
+        }
+    }
+    // The facets no strip or cap claimed are corner blends: where a carried step edge ends at a
+    // plan corner (another treated edge or a wall meets it), the round continues around the corner
+    // as a sphere octant of the same radius (roadmap 9.3), centred r away from both edge lines and
+    // the level. Which candidate ends carry a blend is retained for the volume.
+    let mut blend_ends: Vec<[bool; 2]> = vec![[false; 2]; candidates.len()];
+    for (t, _) in &leftover {
+        let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
+        let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
+        let mut blend_ok = false;
+        'cand: for (ci, c) in candidates.iter().enumerate() {
+            let Some(c0) = &carried[ci] else { continue };
+            if !c0.round && !c0.chamfer {
+                continue;
+            }
+            let along = |p: Vec3| if c.axis == Axis::X { p[0] } else { p[1] };
+            let plan_at = |p: Vec3| if c.axis == Axis::X { p[1] } else { p[0] };
+            let q_along = along([q[0], q[1], h]);
+            let q_across = plan_at([q[0], q[1], h]);
+            for &e in &[c.from, c.to] {
+                for sa in [-1.0, 1.0] {
+                    for sp in [-1.0, 1.0] {
+                        // The sphere centre: r past the end along the edge, r across past the
+                        // wall's line, r past the level into the band.
+                        let centre = if c.axis == Axis::X {
+                            [e + sa * r, c.at + sp * r, h + sz * r]
+                        } else {
+                            [c.at + sp * r, e + sa * r, h + sz * r]
+                        };
+                        let on_sphere = t.iter().all(|p| {
+                            (((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2) + (p[2] - centre[2]).powi(2)).sqrt() - r).abs() <= tol
+                        });
+                        // ... and the facet lies in the corner's quadrant (past the end and past
+                        // the wall's line).
+                        let in_quadrant = sa * (q_along - e) >= -tol && sp * (q_across - c.at) >= -tol;
+                        if on_sphere && in_quadrant {
+                            blend_ok = true;
+                            blend_ends[ci][usize::from((e - c.from).abs() > tol)] = true;
+                            break 'cand;
+                        }
+                    }
+                }
+            }
+        }
+        if !blend_ok {
+            return Err(TILTED); // no corner blend either: the part is refused as before
         }
     }
     let mut out = Vec::new();
@@ -498,14 +555,24 @@ fn verify_band_at(
         }
         let chamfer = c0.chamfer;
         let sigma = c0.sigma;
-        let (mut from, mut to) = (c0.from, c0.to);
+        let merged = merge_intervals(c0.intervals.clone(), tol);
+        let (mut from, mut to) = (
+            merged.first().copied().unwrap_or((f64::INFINITY, f64::NEG_INFINITY)).0,
+            merged.last().copied().unwrap_or((f64::INFINITY, f64::NEG_INFINITY)).1,
+        );
         // The treated range: where the band actually is, clamped to the wall segment.
         from = from.clamp(c.from - r - tol, c.to + r + tol).max(c.from);
         to = to.clamp(c.from - r - tol, c.to + r + tol).min(c.to);
         // A partial treatment is refused: the emitted fillet/chamfer selects the whole edge, so
-        // the band must cover it (within the corner zones at its ends).
+        // the band must cover it (within the corner zones at its ends) with no internal gap.
         if from > c.from + r + tol || to < c.to - r - tol {
             return Err(unsupported());
+        }
+        for w in merged.windows(2) {
+            let (gap_lo, gap_hi) = (w[0].1, w[1].0);
+            if gap_hi - gap_lo > tol && gap_lo < c.to - r - tol && gap_hi > c.from + r + tol {
+                return Err(unsupported());
+            }
         }
         let wall = c.wall;
         // Whether the corner is concave (a round there adds material to the sharp part): probe
@@ -528,6 +595,7 @@ fn verify_band_at(
             concave,
             wall,
             floor: c.floor,
+            blends: blend_ends[ci],
         });
     }
     Ok(out)

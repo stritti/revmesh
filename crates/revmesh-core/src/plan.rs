@@ -1,8 +1,10 @@
-//! The CAD-neutral model plan (roadmap 10.2, RM-005): recognition's neutral intermediate
+//! The CAD-neutral model plan (roadmap 10.2, RM-005/RM-006): recognition's neutral intermediate
 //! representation between the mesh and the design writer. Vertical slice: plates only.
-//! [`ModelPlan::from_recognition`] maps a recognised plate, and [`ModelPlan::to_design`] emits
-//! the same design with the same feature and parameter names as the direct path, so the seam is
-//! proven before the other recognition kinds move over (RM-006's thin adapters).
+//! [`ModelPlan::from_recognition`] maps a recognised plate, [`ModelPlan::to_design`] emits the
+//! same design with the same feature and parameter names as the direct path, and the import
+//! routes plates through it — both plugins share that import path, so the plan is the single
+//! adapter and no host-specific recognition logic remains. The other recognition kinds move over
+//! with their adapters later.
 
 use crate::design::Design;
 use crate::mesh::Vec3;
@@ -91,5 +93,31 @@ mod tests {
         // Kinds not moved over yet have no plan.
         let tetra = crate::mesh::tests::tetrahedron(10.0);
         assert!(ModelPlan::from_recognition(&recognize(&tetra)).is_none());
+    }
+
+    /// RM-006: the import itself routes plates through the plan — both plugins share the import
+    /// path, so this is the one adapter, with no host-specific recognition logic.
+    #[test]
+    fn the_import_routes_plates_through_the_plan() {
+        let spec = PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes: vec![HoleSpec { x: 30.0, y: 20.0, d: 10.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: Vec::new(),
+            slots: vec![],
+            outline_fillet_rs: Vec::new(),
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let mesh = synth::plate(&spec, 24, [0.0; 3]);
+        let result = crate::import::import_mesh(&mesh, "plate.stl", &crate::ImportOptions::default());
+        let plan = ModelPlan::from_recognition(&recognize(&mesh)).expect("a plate has a plan");
+        assert_eq!(result.design.to_json(), plan.to_design("").to_json(), "the import's design is the plan's design");
     }
 }

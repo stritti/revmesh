@@ -33,7 +33,7 @@ The project distinguishes three input classes: clean CAD tessellations, function
 
 **Design intent:** A mesh does not uniquely determine the original feature history. revmesh therefore generates a plausible, geometrically validated history. For example, equally sized holes may share one parameter when the measurements and tolerance support that choice.
 
-**Planning baseline:** The strategy builds on the snapshot reviewed in PR #179. Since then, axis alignment for slanted imported parts (roadmap 8.5) and revmesh v0.8.0 have landed on `main`. The current SolidCraft pin is v0.54.1. Further alignment and host capabilities discussed here are planning goals; the versioned roadmap and current project state remain authoritative.
+**Planning baseline:** The strategy builds on the snapshot reviewed in PR #179. Since then, axis alignment for slanted imported parts (roadmap 8.5) and revmesh v0.8.0 have landed on `main`. The current SolidCraft pin is v0.55.0. Further alignment and host capabilities discussed here are planning goals; the versioned roadmap and current project state remain authoritative.
 
 ## 2. Target architecture
 
@@ -163,7 +163,7 @@ An independent agent can receive unresolved regions, dimensions, reports and opt
 
 mesh2cad is an algorithmic reference. Code reused under MIT requires provenance and licence notices. Unmesh is a conceptual reference; verify licensing before reusing code from other projects. Dataset models retain their individual terms; the licence of the collection does not automatically apply. Review AI weights and training data separately.
 
-**Project sources:** [revmesh repository](https://github.com/stritti/revmesh) · [PR #179](https://github.com/stritti/revmesh/pull/179) · [Roadmap](https://stritti.github.io/revmesh/guide/roadmap) · [Backlog at the reviewed commit](https://github.com/stritti/revmesh/blob/1c00aabf57588097514a00d5aa17922cf3fe211e/research/reverse-engineering-backlog.md) · [SolidCraft plugin contract](https://github.com/tangency-labs/solidcraft/blob/v0.54.1/docs/plugins.md) · [Kernel evaluation #3992](https://github.com/tangency-labs/solidcraft/issues/3992).
+**Project sources:** [revmesh repository](https://github.com/stritti/revmesh) · [PR #179](https://github.com/stritti/revmesh/pull/179) · [Roadmap](https://stritti.github.io/revmesh/guide/roadmap) · [Backlog at the reviewed commit](https://github.com/stritti/revmesh/blob/1c00aabf57588097514a00d5aa17922cf3fe211e/research/reverse-engineering-backlog.md) · [SolidCraft plugin contract](https://github.com/tangency-labs/solidcraft/blob/v0.55.0/docs/plugins.md) · [Kernel evaluation #3992](https://github.com/tangency-labs/solidcraft/issues/3992).
 
 **Method references:** [mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) · [Parry3D](https://docs.rs/parry3d-f64/) · [Efficient RANSAC, Schnabel et al.](https://doi.org/10.1111/j.1467-8659.2007.01016.x) · [ABC Dataset](https://deep-geometry.github.io/abc-dataset/) · [Fusion 360 Gallery](https://github.com/AutodeskAILab/Fusion360GalleryDataset) · [Thingi10K](https://ten-thousand-models.appspot.com/). These references inform later implementation checks; they do not establish current revmesh benchmark results.
 

@@ -60,21 +60,39 @@ pub fn placement_probe_design() -> String {
 }
 
 /// The placement probe's outcome from the staged design's `document.inspect` reply, or from the
-/// call's error. Unsupported is explicit, with the host's answer as the note.
+/// call's error. A failed command is a top-level `error`, and a timeline feature that failed to
+/// evaluate — the rotated `move` itself — carries its own `error` without a top-level one (the
+/// same reply shape as [`crate::import::SelfCheck::from_inspect_reply`]); either failure means
+/// unsupported, explicitly, with the host's answer as the note.
 #[must_use]
 pub fn placement_outcome(reply: Result<&str, &str>) -> ProbeOutcome {
     let (supported, note) = match reply {
         Ok(reply) => match serde_json::from_str::<serde_json::Value>(reply) {
-            Ok(v) => match v.get("error").and_then(|e| e.as_str()).filter(|e| !e.is_empty()) {
-                Some(reason) => (false, reason.to_owned()),
-                None => (true, "the host opened a move with a rotation".to_owned()),
-            },
+            Ok(v) => {
+                if let Some(reason) = v.get("error").and_then(|e| e.as_str()).filter(|e| !e.is_empty()) {
+                    (false, reason.to_owned())
+                } else if let Some(feature) = v
+                    .get("timeline")
+                    .and_then(|t| t.as_array())
+                    .and_then(|features| {
+                        features.iter().find(|f| f.get("error").and_then(|e| e.as_str).is_some_and(|e| !e.is_empty()))
+                    })
+                {
+                    let name = feature.get("name").and_then(|n| n.as_str()).unwrap_or("?");
+                    let reason = feature.get("error").and_then(|e| e.as_str()).unwrap_or("failed");
+                    (false, format!("feature `{name}`: {reason}"))
+                } else {
+                    (true, "the host opened a move with a rotation".to_owned())
+                }
+            }
             Err(_) => (false, reply.chars().take(160).collect::<String>()),
         },
         Err(error) => (false, error.to_owned()),
     };
     ProbeOutcome { operation: PLACEMENT_PROBE.to_owned(), supported, note }
 }
+
+
 
 /// One probed operation's outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,6 +130,23 @@ impl ProbeReport {
     }
 }
 
+impl ProbeOutcome {
+    /// One evaluate command's outcome from its reply. The pinned WIT documents that command
+    /// failures arrive as successful calls whose reply is a JSON `{"error": "..."}` object, not
+    /// as call errors — an error reply is an unsupported operation, not a supported one.
+    #[must_use]
+    pub fn from_reply(operation: &str, reply: &str) -> Self {
+        let command_error = serde_json::from_str::<serde_json::Value>(reply)
+            .ok()
+            .and_then(|v| v.get("error").and_then(serde_json::Value::as_str).map(str::to_owned))
+            .filter(|e| !e.is_empty());
+        match command_error {
+            Some(error) => Self { operation: operation.to_owned(), supported: false, note: format!("command error: {error}") },
+            None => Self { operation: operation.to_owned(), supported: true, note: reply.chars().take(160).collect() },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +180,27 @@ mod tests {
     fn every_evaluate_command_is_probed() {
         assert_eq!(EVALUATE_COMMANDS.len(), 5);
         assert!(EVALUATE_COMMANDS.contains(&"document.inspect"));
+    }
+
+    #[test]
+    fn a_command_error_reply_is_unsupported_not_supported() {
+        let outcome = ProbeOutcome::from_reply("inspect.measure", r#"{"error": "unknown command"}"#);
+        assert!(!outcome.supported);
+        assert!(outcome.note.contains("unknown command"));
+        assert_eq!(outcome.operation, "inspect.measure");
+        let outcome = ProbeOutcome::from_reply("document.inspect", r#"{"timeline": []}"#);
+        assert!(outcome.supported);
+    }
+
+    #[test]
+    fn a_failed_timeline_feature_fails_the_placement_probe() {
+        let reply = r#"{"timeline": [{"id": 1, "name": "Move1", "type": "Move", "error": "cannot rotate a mesh body"}]}"#;
+        let outcome = placement_outcome(Ok(reply));
+        assert!(!outcome.supported, "a failed move must not certify rotation support");
+        assert_eq!(outcome.note, "feature `Move1`: cannot rotate a mesh body");
+        let ok = placement_outcome(Ok(r#"{"timeline": [{"id": 1, "name": "Move1", "type": "Move", "error": null}]}"#));
+        assert!(ok.supported);
+        let failed = placement_outcome(Ok(r#"{"error": "cannot open"}"#));
+        assert!(!failed.supported);
     }
 }

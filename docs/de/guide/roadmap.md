@@ -22,8 +22,10 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.
    Der Vertical Slice des Modellplans ist done (**unreleased**, RM-005): `plan::ModelPlan` (Schema
    `revmesh.plan/1`) bildet eine erkannte Platte ab und erzeugt das identische Design mit denselben
-   Parameternamen wie der direkte Pfad, per Test bewiesen; die anderen Erkennungsarten und die
-   dünnen Adapter (RM-006) bleiben offen.
+   Parameternamen wie der direkte Pfad, per Test bewiesen. Der Platten-Adapter ist eingebaut
+   (**unreleased**, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
+   durch den Plan, sodass dort keine host-spezifische Erkennungslogik bleibt; die anderen
+   Erkennungsarten folgen mit ihren Adaptern.
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation. Die Evaluate-Seite
    ist geprobt (**unreleased**, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos
@@ -97,14 +99,15 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    (**unveröffentlicht**); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
    eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
    der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
-   dieser Kante geschrieben (**unveröffentlicht**) — 8.4 ist damit für die Ober- und
+   dieser Kante geschrieben (**unveröffentlicht**); wo eine so behandelte Stufenkante an einer
+   vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
+   (**unveröffentlicht**, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
    Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
-   Stufenkanten in mittlerer Höhe kombinierter Teile erledigt. Offen bleibt in 8.4 die
-   Eckenverschmelzung, wo eine so behandelte Kante auf eine vertikale Kante trifft, sowie
-   Behandlungen an in der Draufsicht schrägen Kanten — nach den Zahlen aus 8.3 die häufigste Lücke
-   typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten Korpus-Teile stoppen an verrundeten
-   oder gefasten Kanten kombinierter Teile); die brauchen das breitere analytische Vokabular
-   von 9.3, weit vor Splines.
+   Stufenkanten in mittlerer Höhe kombinierter Teile samt ihren Eckenverschmelzungen erledigt.
+   Offen bleibt in 8.4 die Behandlungen an in der Draufsicht schrägen Kanten — nach den Zahlen
+   aus 8.3 die häufigste Lücke typischer Druckteile (Punkt 3: 38 der 43 nicht erkannten
+   Korpus-Teile stoppen an verrundeten oder gefasten Kanten kombinierter Teile); die brauchen
+   das breitere analytische Vokabular von 9.3, weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
    (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
    (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein
@@ -283,7 +286,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       und liefert die eigentliche Drehung `Frame`, die diese Achse auf +Z bringt; wenn keine
       Hauptachse passt, läuft `recognize` die Z-Pipeline in diesem Frame und liefert
       `Recognition::Slanted { prism, frame, offset }`.
-      Nur auf Erkennungsseite: SolidCraft 0.54.1s Skizzen auf Ursprungsebenen und
+      Nur auf Erkennungsseite: SolidCraft 0.55.0s Skizzen auf Ursprungsebenen und
       translate-only-Verschiebungen können ein schräges Prisma in der gepinnten Version nicht
       platzieren, daher behält der Import das Netz und meldet, was erkannt wurde (`revmesh.slanted`);
       parametrisches Schreiben braucht Konstruktionsebenen oder einen neueren Pin)
@@ -450,7 +453,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
-      gelistet; SolidCraft 0.54 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      gelistet; SolidCraft 0.55 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
       Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
       Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
@@ -478,7 +481,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    2. automatische 3-2-1- / Hauptachsen-Ausrichtung vor der Erkennung (Unmesh, Detessellates
       `MeshPlacement`), die inverse rigide Transformation nur über eine nachgewiesene Host-Funktion (10.3) — baut
       auf 8.5 auf: schräge Teile werden seit 6.1 erkannt, aber als Netz behalten
-   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion: allgemeine Kugeln
+   3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion (erster Abschnitt
+      erledigt, **unveröffentlicht**: Kugelachtel-Eckenverschmelzungen an den Enden von
+      Stufenkanten-Behandlungen in mittlerer Höhe, geprüft als Oktant des eigenen Rundungsradius
+      der Kante und mit der Stufenkante getragen): allgemeine Kugeln
       (kleine verrauschte Teilflächen zu einer Kugelregion verschmolzen) und Kegel
       (Normalenstrahl-, algebraische und konstante-Normalenwinkel-Fits mit robuster nichtlinearer
       Verfeinerung), koaxiale Zylinder-Kegel-Übergänge anhand des Normalen-zu-Achse-Winkels,
