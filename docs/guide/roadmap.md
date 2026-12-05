@@ -16,7 +16,11 @@ The following gates precede new broad recognisers. No item below is marked shipp
    (`scripts/baseline.py`, checked in CI, **unreleased**). The fidelity gates are strengthened
    (**unreleased**, RM-003): `check_rebuild` measures and gates the surface deviation in both
    directions, and an equal-volume wrong-hole fixture proves the volume gate alone is not enough.
-   The transaction gate (RM-022) remains open.
+   The transaction gate is pinned by tests (**unreleased**, RM-022): the convert plan is pure and
+   all-or-nothing — one delete of the import feature, then the adds in dependency order — so one
+   `plugin.run` transaction is one undo step, refusals write nothing, and every solid-modifying
+   step is scoped to the selected body only (non-selected bodies and shared-import dependencies
+   covered by plugin-test fixtures).
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
    The versioned report is done (**unreleased**, RM-002): `details` with schema `revmesh.report/1`,
    explicit `null` metrics and pinned `revmesh.*` codes, round-trip tested. The model plan's
