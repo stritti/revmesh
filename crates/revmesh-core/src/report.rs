@@ -31,11 +31,13 @@ pub struct ReportDetails {
     pub schema: String,
     /// The measured metrics, unknown ones explicit `null`.
     pub metrics: ReportMetrics,
+    /// The host capability probes (roadmap 10.3, RM-007), when they ran; explicit `null` when not.
+    pub probes: Option<crate::probe::ProbeReport>,
 }
 
 impl Default for ReportDetails {
     fn default() -> Self {
-        Self { schema: REPORT_SCHEMA.to_owned(), metrics: ReportMetrics::default() }
+        Self { schema: REPORT_SCHEMA.to_owned(), metrics: ReportMetrics::default(), probes: None }
     }
 }
 
@@ -272,6 +274,8 @@ mod tests {
         // An unmeasured metric is an explicit null, not a missing key.
         assert!(json["details"]["metrics"].get("surface_deviation_mm").is_some());
         assert_eq!(json["details"]["metrics"]["surface_deviation_mm"], serde_json::Value::Null);
+        // Probes that did not run are an explicit null, not a missing key.
+        assert_eq!(json["details"]["probes"], serde_json::Value::Null);
         let back: ReportDetails = serde_json::from_str(&json["details"].to_string()).expect("details parse back");
         assert_eq!(back, report.details);
         assert_eq!(back.schema, REPORT_SCHEMA);
