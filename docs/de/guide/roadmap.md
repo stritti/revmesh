@@ -35,8 +35,12 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation. Die Evaluate-Seite
    ist geprobt (**unreleased**, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos
    auf dem gestagten Design aus und zeichnet jedes in `details.probes` des Berichts auf (Schema
-   `revmesh.probe/1`), nicht unterstützte Operationen explizit mit der Antwort des Hosts; Platzierungs-
-   und Rollback-Probes (RM-008) bleiben offen.
+   `revmesh.probe/1`), nicht unterstützte Operationen explizit mit der Antwort des Hosts. Der
+   Placement-Probe ist ebenfalls drin (**unreleased**, RM-008): `details.probes.placement` zeichnet
+   auf, ob ein `move` eine Rotation tragen kann; bei den translate-only Moves des gepinnten Hosts
+   ist das explizit unsupported, sodass schräge Teile Pose-erhalten-oder-ablehnen bleiben (das Netz
+   bleibt) und die `align`-Option die separate, explizit getestete Neuausrichtung bleibt; Rollback-Probes
+   bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
 5. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven.
 6. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
