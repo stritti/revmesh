@@ -16,11 +16,13 @@ pub const PROBE_SCHEMA: &str = "revmesh.probe/1";
 pub const EVALUATE_COMMANDS: [&str; 5] = ["document.inspect", "inspect.measure", "model.edges", "model.faces", "timeline.roll_to"];
 
 /// The placement probe (RM-008): whether a `move` feature can carry a rotation, i.e. whether the
-/// host can place a body at an arbitrary pose. Probed by staging a minimal design whose move has a
-/// `rotation` field and asking the host to open it.
+/// host can place a body at an arbitrary pose. Probed by staging a minimal design whose move has
+/// the pinned host's real `axis`/`angle` fields and asking the host to open it.
 pub const PLACEMENT_PROBE: &str = "move.rotation";
 
-/// The placement probe's staged design: a minimal plate whose `move` carries a `rotation` field.
+/// The placement probe's staged design: a minimal plate whose `move` carries the pinned host's
+/// rotation fields — SolidCraft saves a transform as a Move feature's translation, axis/angle and
+/// origin, so the probe rotates about Z with `axis`/`angle` rather than an Euler-style property.
 /// Built here, in the core, because the plugin crate holds no JSON dependency — it only stages
 /// this string and reads the reply.
 ///
@@ -52,7 +54,10 @@ pub fn placement_probe_design() -> String {
     if let Some(features) = v.get_mut("features").and_then(|f| f.as_array_mut()) {
         for f in features.iter_mut() {
             if f.get("type").and_then(|t| t.as_str()) == Some("move") {
-                f.as_object_mut().expect("a feature is an object").insert("rotation".into(), serde_json::json!(["0", "0", "45 deg"]));
+                let f = f.as_object_mut().expect("a feature is an object");
+                f.insert("axis".into(), serde_json::json!(["0", "0", "1"]));
+                f.insert("angle".into(), serde_json::json!("45 deg"));
+                f.insert("origin".into(), serde_json::json!(["0", "0", "0"]));
             }
         }
     }
@@ -61,9 +66,11 @@ pub fn placement_probe_design() -> String {
 
 /// The placement probe's outcome from the staged design's `document.inspect` reply, or from the
 /// call's error. A failed command is a top-level `error`, and a timeline feature that failed to
-/// evaluate — the rotated `move` itself — carries its own `error` without a top-level one (the
-/// same reply shape as [`crate::import::SelfCheck::from_inspect_reply`]); either failure means
-/// unsupported, explicitly, with the host's answer as the note.
+/// evaluate — the rotated `move` itself, i.e. the host cannot carry the rotation — carries its own
+/// `error` without a top-level one (the same reply shape as
+/// [`crate::import::SelfCheck::from_inspect_reply`]); either failure means unsupported,
+/// explicitly, with the host's answer as the note. A rebuilt timeline without errors is the pose
+/// verification: the move with `axis`/`angle` actually evaluated.
 #[must_use]
 pub fn placement_outcome(reply: Result<&str, &str>) -> ProbeOutcome {
     let (supported, note) =
