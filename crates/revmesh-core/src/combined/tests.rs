@@ -1,6 +1,7 @@
 use super::recognize_combined;
 
 use crate::mesh::Mesh;
+use crate::reason::Reason;
 use crate::recognize::{Axis, CombinedSpec, Recognition, recognize};
 use crate::stl;
 
@@ -185,11 +186,41 @@ fn boxes_and_prisms_are_no_combination() {
     assert!(matches!(recognize(&block), Recognition::Plate { .. }));
 }
 
-/// A facet tilted to every axis is no side of an extrusion along one.
+/// A facet tilted to every axis is no side of an extrusion along one. The attempt without bands
+/// stops at the tilted faces; the one that sets them aside as a top band gets further, to the
+/// lone base outline, and that furthest refusal is the one returned.
 #[test]
 fn tilted_faces_are_refused() {
     let tetra = crate::mesh::tests::tetrahedron(10.0);
-    assert_eq!(recognize_combined(&tetra), Err(super::TILTED));
+    assert_eq!(recognize_combined(&tetra), Err(Reason::new("reason.combined.not_two_axes")));
+}
+
+/// Of the attempts' refusals the one from the later stage is kept; on a tie the later attempt's.
+#[test]
+fn the_furthest_refusal_is_kept() {
+    let (tilted, inside) = (super::TILTED, super::INSIDE);
+    assert_eq!(super::furthest(inside.clone(), tilted.clone()), inside);
+    assert_eq!(super::furthest(tilted.clone(), inside.clone()), inside);
+    let silhouette = Reason::new("reason.combined.silhouette_open");
+    assert_eq!(super::furthest(Reason::new("reason.combined.too_many_edges"), silhouette.clone()), silhouette);
+    assert!(super::stage(&super::BAND) > super::stage(&inside));
+    assert_eq!(super::stage(&Reason::new("reason.combined.coarse_holes")), super::STAGES.len() - 1);
+}
+
+/// Every refusal the combined recogniser gives belongs to one of its stages.
+#[test]
+fn every_combined_refusal_has_a_stage() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/combined");
+    let staged: Vec<&str> = super::STAGES.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
+    for entry in std::fs::read_dir(dir).expect("reads") {
+        let text = std::fs::read_to_string(entry.expect("entry").path()).expect("a source file reads");
+        for part in text.split("Reason::new(\"").skip(1) {
+            let id = part.split_once('"').expect("closed").0;
+            if id.starts_with("reason.combined.") {
+                assert!(staged.contains(&id), "{id} has no stage in combined::STAGES");
+            }
+        }
+    }
 }
 
 /// A prism with an opening is one outline with a cut-out, no combination (the prisms find it).

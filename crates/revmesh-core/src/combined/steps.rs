@@ -12,7 +12,7 @@ use crate::mesh::Vec3;
 use crate::reason::Reason;
 use crate::recognize::{Axis, CombinedSpec, StepEdge};
 
-use super::{PARALLEL, TILTED};
+use super::{BAND, PARALLEL};
 
 /// A detected band at a mid-height level: the set-aside facets, and the band's z range.
 pub(crate) struct StepBand {
@@ -343,14 +343,14 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
     for band in bands {
         let r = band.z_hi - band.z_lo;
         if r <= tol {
-            return Err(TILTED);
+            return Err(BAND);
         }
         // The edge's level: at the band's top when the corner is convex (the band hangs below the
         // step's floor), at its bottom when concave (the band rises above it). The sharp part has
         // a horizontal outline edge at the level; try the top first, but an unrelated step at the
         // other level must not veto this one \u2014 refuse the band only after both levels fail.
         let mut done = false;
-        let mut last_err = TILTED;
+        let mut last_err = BAND;
         for &(h, sz) in &[(band.z_hi, -1.0), (band.z_lo, 1.0)] {
             let candidates = candidates_at(spec, h, tol);
             if candidates.is_empty() {
@@ -425,7 +425,7 @@ fn verify_band_at(
         // The depth into the band: within [0, r] past the level.
         let w = |p: Vec3| sz * (p[2] - h);
         if t.iter().any(|p| w(*p) < -tol || w(*p) > r + tol) {
-            return Err(TILTED);
+            return Err(BAND);
         }
         let mut facet_ok = false;
         for (ci, c) in candidates.iter().enumerate() {
@@ -541,7 +541,7 @@ fn verify_band_at(
             }
         }
         if !blend_ok {
-            return Err(TILTED); // no corner blend either: the part is refused as before
+            return Err(BAND); // no corner blend either: the part is refused as before
         }
     }
     let mut out = Vec::new();

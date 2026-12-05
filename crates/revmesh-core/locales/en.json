@@ -209,6 +209,7 @@
   "reason.combined.top_edge_unsupported": "a round or chamfer on the top edges of a combined part with this outline, these corner rounds or these openings is not recognised yet",
   "reason.combined.bottom_edge_unsupported": "a round or chamfer on the bottom edges of a combined part with this outline, these corner rounds or these openings is not recognised yet",
   "reason.combined.step_edge_unsupported": "a round or chamfer on a mid-height step edge of a combined part with this outline is not recognised yet",
+  "reason.combined.edge_band": "a band of faces along an edge is no round or 45° chamfer of the part's edges (other edge shapes are not recognised yet)",
   "summary.step_round.one": "a step edge rounded r{r} mm",
   "summary.step_round.other": "{n} step edges rounded r{r} mm",
   "summary.step_chamfer.one": "a step edge chamfered r{r} mm",
