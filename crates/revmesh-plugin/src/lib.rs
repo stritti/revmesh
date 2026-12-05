@@ -92,10 +92,6 @@ impl Guest for Importer {
         // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
         // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
-<<<<<<< HEAD
-        let import::OwnedImport { mut result, mesh: mesh_back } = import::import_mesh_owned(mesh, &file.name, &options);
-        let mut probes = None;
-=======
         // Bounded candidates and cancellation (RM-004): recognition stops safely — the mesh is
         // kept — when the candidate budget is spent or the host cancelled, before the hard
         // fuel/deadline limit.
@@ -107,7 +103,7 @@ impl Guest for Importer {
         if budget.cancelled() {
             return Err(PluginError::Cancelled);
         }
->>>>>>> origin/main
+        let mut probes = None;
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.55, locale.text("progress.checking"));
             let mut staged = Vec::new();
@@ -217,11 +213,7 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
         // error: interpret the reply in the core so an error reply is recorded unsupported.
         let probe = match &outcome {
             Ok(reply) => revmesh_core::probe::ProbeOutcome::from_reply(command, reply),
-            Err(error) => revmesh_core::probe::ProbeOutcome {
-                operation: command.to_owned(),
-                supported: false,
-                note: format!("{error:?}"),
-            },
+            Err(error) => revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported: false, note: format!("{error:?}") },
         };
         probes.push(probe);
     }

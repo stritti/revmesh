@@ -66,33 +66,28 @@ pub fn placement_probe_design() -> String {
 /// unsupported, explicitly, with the host's answer as the note.
 #[must_use]
 pub fn placement_outcome(reply: Result<&str, &str>) -> ProbeOutcome {
-    let (supported, note) = match reply {
-        Ok(reply) => match serde_json::from_str::<serde_json::Value>(reply) {
-            Ok(v) => {
-                if let Some(reason) = v.get("error").and_then(|e| e.as_str()).filter(|e| !e.is_empty()) {
-                    (false, reason.to_owned())
-                } else if let Some(feature) = v
-                    .get("timeline")
-                    .and_then(|t| t.as_array())
-                    .and_then(|features| {
-                        features.iter().find(|f| f.get("error").and_then(|e| e.as_str).is_some_and(|e| !e.is_empty()))
-                    })
-                {
-                    let name = feature.get("name").and_then(|n| n.as_str()).unwrap_or("?");
-                    let reason = feature.get("error").and_then(|e| e.as_str()).unwrap_or("failed");
-                    (false, format!("feature `{name}`: {reason}"))
-                } else {
-                    (true, "the host opened a move with a rotation".to_owned())
+    let (supported, note) =
+        match reply {
+            Ok(reply) => match serde_json::from_str::<serde_json::Value>(reply) {
+                Ok(v) => {
+                    if let Some(reason) = v.get("error").and_then(|e| e.as_str()).filter(|e| !e.is_empty()) {
+                        (false, reason.to_owned())
+                    } else if let Some(feature) = v.get("timeline").and_then(|t| t.as_array()).and_then(|features| {
+                        features.iter().find(|f| f.get("error").and_then(|e| e.as_str()).is_some_and(|e| !e.is_empty()))
+                    }) {
+                        let name = feature.get("name").and_then(|n| n.as_str()).unwrap_or("?");
+                        let reason = feature.get("error").and_then(|e| e.as_str()).unwrap_or("failed");
+                        (false, format!("feature `{name}`: {reason}"))
+                    } else {
+                        (true, "the host opened a move with a rotation".to_owned())
+                    }
                 }
-            }
-            Err(_) => (false, reply.chars().take(160).collect::<String>()),
-        },
-        Err(error) => (false, error.to_owned()),
-    };
+                Err(_) => (false, reply.chars().take(160).collect::<String>()),
+            },
+            Err(error) => (false, error.to_owned()),
+        };
     ProbeOutcome { operation: PLACEMENT_PROBE.to_owned(), supported, note }
 }
-
-
 
 /// One probed operation's outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
