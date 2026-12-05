@@ -16,7 +16,12 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, **unreleased**).
    Die Fidelity-Gates sind gestärkt (**unreleased**, RM-003): `check_rebuild` misst und prüft die
    Oberflächenabweichung in beide Richtungen, und eine Fixture mit gleichem Volumen, aber falschem
-   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Das Transaktions-Gate (RM-022) bleibt offen.
+   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Das Transaktions-Gate ist per Tests gepinnt
+   (**unreleased**, RM-022): der Convert-Plan ist rein und atomar — ein Delete des Import-Features,
+   dann die Adds in Abhängigkeitsreihenfolge — sodass eine `plugin.run`-Transaktion ein Undo-Schritt
+   ist, Verweigerungen nichts schreiben und jeder volumenverändernde Schritt nur auf den gewählten
+   Body scoped ist (Nicht-gewählte Bodies und Shared-Import-Abhängigkeiten über Plugin-Test-Fixtures
+   abgedeckt).
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
    Der versionierte Bericht ist done (**unreleased**, RM-002): `details` mit Schema
    `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.
