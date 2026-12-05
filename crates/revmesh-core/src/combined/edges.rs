@@ -13,7 +13,7 @@ use crate::mesh::Vec3;
 use crate::reason::Reason;
 use crate::recognize::{ArcSide, Axis, CombinedSpec, Extrusion, TopEdge};
 
-use super::TILTED;
+use super::BAND;
 
 /// A detected band at the top (`z = size[2]`) or bottom (`z = 0`): the set-aside facets.
 pub(crate) struct Band {
@@ -105,7 +105,7 @@ fn off_of(e: &Extrusion, q: P2) -> Off {
 pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bool) -> Result<Option<TopEdge>, Reason> {
     let unsupported =
         || Reason::new(if at_top { "reason.combined.top_edge_unsupported" } else { "reason.combined.bottom_edge_unsupported" });
-    let z_ext = spec.extrusions.iter().find(|e| e.axis == Axis::Z).ok_or(TILTED)?;
+    let z_ext = spec.extrusions.iter().find(|e| e.axis == Axis::Z).ok_or(BAND)?;
     let size = spec.size;
     // The face the band hangs off, and the sign of the depth away from it (+1 down from the top).
     let edge_z = if at_top { size[2] } else { 0.0 };
@@ -121,7 +121,7 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         band.facets.iter().map(|(t, _)| extremum(t)).fold(f64::NEG_INFINITY, f64::max) - edge_z
     };
     if r <= tol {
-        return Err(TILTED);
+        return Err(BAND);
     }
     // Which sides carry the band, and whether every band facet is a round or every one a chamfer.
     let mut carried = vec![false; n];
@@ -130,7 +130,7 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     let mut any_chamfer = false;
     for (t, nrm) in &band.facets {
         if t.iter().any(|p| s * (p[2] - edge_z) < -r - tol) {
-            return Err(TILTED); // beyond the crease: no band at this face
+            return Err(BAND); // beyond the crease: no band at this face
         }
         let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
         let q = [plan.iter().map(|p| p[0]).sum::<f64>() / 3.0, plan.iter().map(|p| p[1]).sum::<f64>() / 3.0];
@@ -190,11 +190,11 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             any_chamfer = true;
         }
         if !facet_round && !facet_chamfer && !matches!(off_of(z_ext, q), Off::Corner) {
-            return Err(TILTED); // no side's strip, not a corner blend
+            return Err(BAND); // no side's strip, not a corner blend
         }
     }
     if !any {
-        return Err(TILTED);
+        return Err(BAND);
     }
     if any_round && any_chamfer {
         return Err(unsupported()); // one band, both a round and a chamfer

@@ -7,9 +7,13 @@
 //! cargo run -q -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables
 //! ```
 //!
-//! With `--json` before the directory it prints `{"<file>": {"result": …, "reason": …}}` instead,
-//! which `scripts/corpus.py results` collects into `corpus/results.json` for the docs'
-//! compatibility page.
+//! With `--json` before the directory it prints
+//! `{"<file>": {"result": …, "reason": …, "stage": …, "blocker": …}}` instead, which
+//! `scripts/corpus.py results` collects into `corpus/results.json` for the docs' compatibility
+//! page. `stage` is how far the combined recogniser got ("faces", "planes", "silhouettes",
+//! "cuts", …, "recognised"; see `recognize::combined_progress`) and `blocker` the refusal that
+//! stopped it there: a change that moves a part past a stage shows, even while the part still has
+//! a blocker left.
 
 use std::process::ExitCode;
 
@@ -32,30 +36,49 @@ fn main() -> ExitCode {
         eprintln!("{dir}: no mesh files");
         return ExitCode::FAILURE;
     }
-    let mut rows: Vec<(String, &'static str, Option<&'static str>)> = Vec::new();
+    let mut rows: Vec<(String, &'static str, Option<&'static str>, recognize::CombinedProgress)> = Vec::new();
     for path in &files {
         let name = path.file_name().expect("file name").to_string_lossy().into_owned();
         let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let mesh = format::parse(&bytes, &name).unwrap_or_else(|e| panic!("{name}: {e}"));
         let (verdict, reason) = recognize::classify(&mesh);
-        rows.push((name, verdict, reason));
+        // A part another recogniser took is recognised, whatever the combined one makes of it.
+        let progress = if reason.is_none() && verdict != "slanted" {
+            recognize::CombinedProgress::recognised()
+        } else {
+            recognize::combined_progress(&mesh)
+        };
+        rows.push((name, verdict, reason, progress));
     }
     if json {
-        let map: serde_json::Map<String, serde_json::Value> =
-            rows.iter().map(|(name, verdict, reason)| (name.clone(), serde_json::json!({ "result": verdict, "reason": reason }))).collect();
+        let map: serde_json::Map<String, serde_json::Value> = rows
+            .iter()
+            .map(|(name, verdict, reason, progress)| {
+                (
+                    name.clone(),
+                    serde_json::json!({ "result": verdict, "reason": reason, "stage": progress.name, "blocker": progress.blocker }),
+                )
+            })
+            .collect();
         println!("{}", serde_json::to_string_pretty(&map).expect("serialises"));
         return ExitCode::SUCCESS;
     }
-    println!("| file | result |");
-    println!("|---|---|");
+    println!("| file | result | combined stage |");
+    println!("|---|---|---|");
     let mut counts: std::collections::BTreeMap<&'static str, usize> = std::collections::BTreeMap::new();
     let mut reasons: std::collections::BTreeMap<&'static str, usize> = std::collections::BTreeMap::new();
-    for (name, verdict, reason) in &rows {
+    let mut stages: std::collections::BTreeMap<usize, (&'static str, usize)> = std::collections::BTreeMap::new();
+    for (name, verdict, reason, progress) in &rows {
         let result = match reason {
             Some(id) => format!("{verdict} (`{id}`)"),
             None => (*verdict).to_owned(),
         };
-        println!("| {name} | {result} |");
+        let stage = match progress.blocker {
+            Some(id) => format!("{}/{} {} (`{id}`)", progress.stage, progress.of, progress.name),
+            None => progress.name.to_owned(),
+        };
+        println!("| {name} | {result} | {stage} |");
+        stages.entry(progress.stage).or_insert((progress.name, 0)).1 += 1;
         *counts.entry(verdict).or_default() += 1;
         if let Some(id) = reason {
             *reasons.entry(id).or_default() += 1;
@@ -80,5 +103,7 @@ fn main() -> ExitCode {
         let breakdown = reasons.iter().map(|(id, n)| format!("`{id}` × {n}")).collect::<Vec<_>>().join(", ");
         println!("refusal reasons (partial or mesh): {breakdown}");
     }
+    let ladder = stages.values().map(|(name, n)| format!("{name} × {n}")).collect::<Vec<_>>().join(", ");
+    println!("furthest combined stage: {ladder}");
     ExitCode::SUCCESS
 }

@@ -628,6 +628,70 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
     }
 }
 
+/// From this stage of the combined recogniser on (`combined::STAGES`, "cuts"), its
+/// refusal is reported instead of a generic one of the plate recogniser's.
+const COMBINED_REPORT_STAGE: usize = 3;
+
+/// The plate recogniser's refusals that only say a part is no plate, not which feature is missing.
+const GENERIC_PLATE_REASONS: [&str; 4] =
+    ["reason.plate.not_closed", "reason.face.several_outlines", "reason.face.no_top_outline", "reason.face.no_bottom_outline"];
+
+/// How far the combined recogniser got on a part (the real-corpus report, roadmap 8.3): the
+/// stage it stopped at (`combined::STAGES`, 0-based), its name, the number of stages,
+/// and the refusal; `None` refusal and the last stage + 1 when it recognised the part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CombinedProgress {
+    /// 0-based index of the stage reached; `of` when the part was recognised.
+    pub stage: usize,
+    /// The stage's name ("faces", "planes", …, "recognised").
+    pub name: &'static str,
+    /// The number of stages.
+    pub of: usize,
+    /// The refusal's catalog id, `None` when recognised.
+    pub blocker: Option<&'static str>,
+}
+
+impl CombinedProgress {
+    /// The progress of a recognised part.
+    #[must_use]
+    pub fn recognised() -> Self {
+        let of = crate::combined::STAGES.len();
+        Self { stage: of, name: "recognised", of, blocker: None }
+    }
+}
+
+/// The combined recogniser's progress on `mesh` (see [`CombinedProgress`]), on the mesh the
+/// import recognises (simplified above the recognition ceiling, as [`classify`] does).
+#[must_use]
+pub fn combined_progress(mesh: &Mesh) -> CombinedProgress {
+    let of = crate::combined::STAGES.len();
+    // The importer's size ceilings apply first, exactly as `classify` applies them: above
+    // MAX_SIMPLIFY_TRIANGLES the mesh is kept as a mesh straight away, and a mesh that still
+    // exceeds MAX_RECOGNITION_TRIANGLES after the one lossless simplification is too — record
+    // the size blocker instead of running recognition on an input the import never attempts.
+    let size_blocked = || CombinedProgress { stage: 0, name: crate::combined::STAGES[0].0, of, blocker: Some("revmesh.too_large") };
+    if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
+        return size_blocked();
+    }
+    let simplified;
+    let mesh = if mesh.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+        simplified = crate::simplify::simplify_lossless(mesh.clone(), crate::import::MAX_RECOGNITION_TRIANGLES);
+        if simplified.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
+            return size_blocked();
+        }
+        &simplified
+    } else {
+        mesh
+    };
+    match crate::combined::recognize_combined(mesh) {
+        Ok(_) => CombinedProgress::recognised(),
+        Err(why) => {
+            let stage = crate::combined::stage(&why);
+            CombinedProgress { stage, name: crate::combined::STAGES[stage].0, of, blocker: Some(why.id()) }
+        }
+    }
+}
+
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
 fn axes_to_try(mesh: &Mesh, max_rotated_triangles: usize) -> impl Iterator<Item = Axis> {
@@ -725,8 +789,21 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate:
     if !budget.spend(1) {
         return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
     }
-    if let Ok((spec, offset)) = crate::combined::recognize_combined(mesh) {
-        return Recognition::Combined { spec, offset };
+    let combined_refusal = match crate::combined::recognize_combined(mesh) {
+        Ok((spec, offset)) => return Recognition::Combined { spec, offset },
+        Err(why) => why,
+    };
+    // A part the combined recogniser read as outlines along the axes (it got past the
+    // silhouettes) is refused for a concrete missing feature. Where the plate recogniser only
+    // says the part is no plate at all (`plate.not_closed`, no or several face outlines), the
+    // combined refusal says more, so it is the one reported. Not when the combined recogniser
+    // found an outline along one axis only: that part is a prism, and the plate's reason is apt.
+    let generic = reason.as_ref().is_none_or(|r| GENERIC_PLATE_REASONS.contains(&r.id()));
+    if generic
+        && crate::combined::stage(&combined_refusal) >= COMBINED_REPORT_STAGE
+        && combined_refusal.id() != "reason.combined.not_two_axes"
+    {
+        reason = Some(combined_refusal);
     }
     // As mesh2cad, a union of partial extrusions when the intersection misses. A part whose
     // faces all lie square to the axes is a stack along each of them: the fewest bands win, the
