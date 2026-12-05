@@ -22,7 +22,7 @@ its parameter names. It is written in Rust, so it runs inside SolidCraft's WebAs
 without Python, numpy or OpenCascade.
 
 > **Status: early.** The plugin pipeline works end to end: mesh in, design out, tested in
-> SolidCraft 0.54. Recognition finds plates: any outline of straight sides or circular arc sides, round outlines and elliptical outlines (rectangles, L-shapes, brackets, chamfered or slanted sides, bulges, stadium ends, circles, ellipses) extruded along Z — or along X or Y, a part
+> SolidCraft 0.55. Recognition finds plates: any outline of straight sides or circular arc sides, round outlines and elliptical outlines (rectangles, L-shapes, brackets, chamfered or slanted sides, bulges, stadium ends, circles, ellipses) extruded along Z — or along X or Y, a part
 > standing upright —, its corners parallel to that axis sharp or all rounded, each with its own radius,
 > with round through holes; and boxes with all twelve edges rounded with one radius. Everything
 > else is imported as a mesh body, with the reason in the
@@ -63,7 +63,7 @@ when set), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Applicatio
 
 | revmesh | SolidCraft |
 |---|---|
-| 0.2.x (current) | 0.54.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.54.1**, and CI runs the plugin tests against `solidcraft-cli` 0.54.1 |
+| 0.2.x (current) | 0.55.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.55.0**, and CI runs the plugin tests against `solidcraft-cli` 0.55.0 |
 
 SolidCraft's plugin runtime is experimental, so a different SolidCraft version may refuse the
 package or need a different revmesh — keep both up to date. The
@@ -294,7 +294,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
-[`docs/plugins.md` at the pinned tag `v0.54.1`](https://github.com/tangency-labs/solidcraft/blob/v0.54.1/docs/plugins.md)
+[`docs/plugins.md` at the pinned tag `v0.55.0`](https://github.com/tangency-labs/solidcraft/blob/v0.55.0/docs/plugins.md)
 and [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md).
 
 ## Contributing
