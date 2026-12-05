@@ -199,7 +199,7 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
     let mut verdict = SelfCheck::Unavailable;
     // The topology probes (model.edges, model.faces) are body-scoped: they need the staged
     // design's body by name, or the host records them as unsupported.
-    let body = revmesh_core::probe::first_body_name(&staged);
+    let body = revmesh_core::probe::first_body_name(design_json);
     for command in revmesh_core::probe::EVALUATE_COMMANDS {
         let args = revmesh_core::probe::args_for(command, body.as_deref());
         let outcome = evaluate::run(command, &args);
