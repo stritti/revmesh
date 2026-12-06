@@ -61,7 +61,15 @@ const BAND: Reason = Reason::new("reason.combined.edge_band");
 pub(crate) const STAGES: [(&str, &[&str]); 9] = [
     ("faces", &["reason.mesh.empty", "reason.combined.tilted"]),
     ("planes", &["reason.combined.too_many_planes"]),
-    ("silhouettes", &["reason.combined.too_many_edges", "reason.combined.silhouette_open", "reason.combined.silhouette_not_one"]),
+    (
+        "silhouettes",
+        &[
+            "reason.combined.too_many_edges",
+            "reason.combined.silhouette_open",
+            "reason.combined.silhouette_self_touching",
+            "reason.combined.silhouette_not_one",
+        ],
+    ),
     ("cuts", &["reason.combined.too_many_inside", "reason.combined.inside", "reason.combined.cuts_overlap"]),
     ("extrusions", &["reason.combined.not_two_axes"]),
     ("volume", &["reason.combined.volume"]),

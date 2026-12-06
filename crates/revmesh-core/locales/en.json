@@ -150,6 +150,7 @@
   "reason.combined.not_two_axes": "it is not a combination of extrusions: it is not bounded by outlines along two axes",
   "reason.combined.silhouette_not_one": "it is not a combination of extrusions: its silhouette along {axis} is not one outline",
   "reason.combined.silhouette_open": "its silhouette does not close",
+  "reason.combined.silhouette_self_touching": "its silhouette touches itself at a corner",
   "reason.combined.tilted": "it is not a combination of extrusions: a face is tilted to every axis",
   "reason.combined.too_many_edges": "its silhouette has more than {max} edges",
   "reason.combined.too_many_inside": "it is not a combination of extrusions: more than {max} faces lie inside its outlines",

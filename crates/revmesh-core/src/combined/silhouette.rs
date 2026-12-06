@@ -38,6 +38,11 @@ fn in_triangle(t: &[P2; 3], p: P2) -> bool {
     (0..3).all(|i| cross(sub(t[(i + 1) % 3], t[i]), sub(p, t[i])) >= 0.0)
 }
 
+/// The point `t` of the way from `a` to `b`.
+fn lerp(a: P2, b: P2, t: f64) -> P2 {
+    [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
+}
+
 /// The loops bounding the union of `triangles`, corners closer than `eps` to the line through
 /// their neighbours dropped. `Err` when there are too many edges to split.
 pub(super) fn loops(triangles: &[[P2; 3]], eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
@@ -166,12 +171,40 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
 
 /// The directed pieces joined end to start into closed loops.
 pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
-    /// Whether every point of `ring` lies within `tol` of the already chained `rings` — a
-    /// leftover piece that duplicates a chained span (two nearly identical boundary edges
-    /// whose quantised dedup cells differ) is redundant, not an open silhouette. The dedup
-    /// grid is `eps`, so duplicates can sit up to about `2 * eps` off the chained span.
+    /// At most this many samples per leftover segment: a longer piece is refused as not
+    /// covered instead of being sampled to exhaustion, bounding the work well under the host's
+    /// fuel and deadline limits.
+    const MAX_COVER_SAMPLES: f64 = 256.0;
+
+    /// Whether every point along `ring`'s segments lies within `tol` of the already chained
+    /// `rings` — a leftover piece that duplicates a chained span (two nearly identical boundary
+    /// edges whose quantised dedup cells differ) is redundant, not an open silhouette. Checking
+    /// only the endpoints would accept a diagonal whose ends sit on the boundary but whose
+    /// middle lies far from it, so each segment is sampled at half the tolerance, bounded by
+    /// [`MAX_COVER_SAMPLES`]. Only the chain's real consecutive segments are checked: a stuck
+    /// chain is open, and wrapping its last vertex back to the first would test an invented
+    /// closing chord that was never in the input. The dedup grid is `eps`, so duplicates can
+    /// sit up to about `2 * eps` off the chained span.
     fn covered(ring: &[P2], rings: &[Vec<P2>], tol: f64) -> bool {
-        ring.iter().all(|p| rings.iter().any(|r| (0..r.len()).any(|i| segment_distance(*p, r[i], r[(i + 1) % r.len()]) <= tol)))
+        let near_boundary = |p: P2| rings.iter().any(|r| (0..r.len()).any(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) <= tol));
+        let step = tol / 2.0;
+        ring.windows(2).all(|w| {
+            let (a, b) = (w[0], w[1]);
+            let len = dist(a, b);
+            if len / step > MAX_COVER_SAMPLES {
+                return false;
+            }
+            let mut t = 0.0;
+            loop {
+                if !near_boundary(lerp(a, b, t)) {
+                    return false;
+                }
+                if t >= 1.0 {
+                    return true;
+                }
+                t = (t + step / len.max(step)).min(1.0);
+            }
+        })
     }
     let mut rings: Vec<Vec<P2>> = Vec::new();
     let mut stuck: Vec<Vec<P2>> = Vec::new();
@@ -198,6 +231,12 @@ pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>,
             end = b;
         }
         if closed {
+            // Two separate contours touching at one vertex must not be chained into a single
+            // self-touching ring: reject it, the outlines stay separate.
+            let simple = (0..ring.len()).all(|i| (i + 1..ring.len()).all(|j| dist(ring[i], ring[j]) > eps));
+            if !simple {
+                return Err(Reason::new("reason.combined.silhouette_self_touching"));
+            }
             rings.push(ring);
         } else {
             stuck.push(ring);

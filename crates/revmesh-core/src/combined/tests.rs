@@ -1135,24 +1135,14 @@ fn x_wall(out: &mut Vec<[Vec3; 3]>, x: f64, profile: &[P2], dir: f64, fan: bool)
 /// neither axis gives a prism — with a round of radius `r` (or a 45° chamfer when `chamfer`) on
 /// the top edge along y = 40 over the arm (x in [0, 20], a full side of the Z outline).
 fn stepped_l_top_edge(r: f64, chamfer: bool, segments: usize) -> Mesh {
-    stepped_l_top_edge_impl(r, chamfer.then_some(45.0), segments)
-}
-
-/// The same with a chamfer at `angle` degrees from the face (roadmap 8.4's general angles);
-/// `None` is a round.
-fn stepped_l_top_edge_impl(r: f64, angle: Option<f64>, segments: usize) -> Mesh {
     let mut t: Vec<[Vec3; 3]> = Vec::new();
     let top = 30.0;
-    let depth = match angle {
-        Some(a) => r * a.to_radians().tan(),
-        None => r,
-    };
     // The band's profile in (y, z) at the treated edge y = 40: from the top tangent (40 - r, top)
-    // to the wall tangent (40, top - depth) — a quarter circle (round) or the chamfer's line.
+    // to the wall tangent (40, top - r) — a quarter circle (round) or the 45° line (chamfer).
     let band = |i: usize| -> P2 {
-        if let Some(a) = angle {
+        if chamfer {
             let f = i as f64 / segments as f64;
-            [40.0 - r + r * f, top - r * a.to_radians().tan() * f]
+            [40.0 - r + r * f, top - r * f]
         } else {
             let th = std::f64::consts::FRAC_PI_2 * i as f64 / segments as f64;
             [40.0 - r + r * th.sin(), top - r + r * th.cos()]
@@ -1170,16 +1160,16 @@ fn stepped_l_top_edge_impl(r: f64, angle: Option<f64>, segments: usize) -> Mesh 
     face(&mut t, &high_top, top, true);
     // The end face at x = 0 (the arm's cross-section) and the wall at x = 20 (y in [15, 40]),
     // both with the band's corner; the step wall at x = 30 is a plain rectangle.
-    x_wall(&mut t, 0.0, &section, -1.0, angle.is_some());
+    x_wall(&mut t, 0.0, &section, -1.0, chamfer);
     let mut arm_side: Vec<P2> = vec![[15.0, 0.0], [40.0, 0.0]];
     arm_side.extend((0..=segments).rev().map(band));
     arm_side.push([15.0, top]);
-    x_wall(&mut t, 20.0, &arm_side, 1.0, angle.is_some());
+    x_wall(&mut t, 20.0, &arm_side, 1.0, chamfer);
     let step: Vec<P2> = vec![[0.0, 10.0], [15.0, 10.0], [15.0, top], [0.0, top]];
     x_wall(&mut t, 30.0, &step, 1.0, true);
     // The outer walls, split where the height changes; the treated edge y = 40, x in [0, 20] is
     // the band, below it a plain wall.
-    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, top - depth); // under the band
+    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, top - r); // under the band
     wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, top);
     wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0);
     wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, 10.0);
@@ -1217,13 +1207,13 @@ fn recognises_a_top_edge_round_on_a_combined_part() {
     let Recognition::Combined { spec, offset } = found else { panic!("not combined: {found:?}") };
     assert_eq!(offset, [0.0; 3]);
     let t = spec.top_edge.as_ref().expect("a top-edge round");
-    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(t.carried[treated_side(&spec)]);
     // The volume gate passed inside recognize; the treatment's volume is the strips'.
     let sharp = crate::combined::edges::edge_removed(
         3.0,
-        None,
+        false,
         spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline"),
         &t.carried,
     );
@@ -1242,45 +1232,9 @@ fn recognises_a_top_edge_chamfer_on_a_combined_part() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
-    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
     assert!(t.carried[treated_side(&spec)]);
     assert!(spec.describe().contains("2.5 mm chamfer on one top edge"), "{}", spec.describe());
-}
-
-/// A chamfer at an angle other than 45° (roadmap 8.4): recognised with its angle, and written
-/// with the side-face leg as `distance2`.
-#[test]
-fn recognises_a_chamfer_at_a_general_angle() {
-    let mesh = stepped_l_top_edge_impl(2.5, Some(60.0), 1);
-    let found = recognize(&mesh);
-    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
-    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
-    let angle = t.chamfer.expect("a chamfer, not a round");
-    assert!((angle - 60.0).abs() < 1.0, "angle {angle}");
-    // `r` is the band's depth; the horizontal leg is r / tan(60°) = 2.5.
-    let depth = 2.5 * (60.0_f64).to_radians().tan();
-    assert!((t.r - depth).abs() < 1e-3, "{t:?}");
-    let design = spec.to_design("part");
-    let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("valid");
-    let chamfer = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "chamfer").expect("a chamfer feature");
-    assert!(chamfer["distance2"].is_string(), "distance2 set for a non-45° chamfer: {chamfer}");
-    // distance/distance2 name parameters; their exprs are the legs: top-face leg (2.5) and
-    // side-face depth (4.33).
-    let param_expr = |name: &str| {
-        json["params"]
-            .as_array()
-            .expect("params")
-            .iter()
-            .find(|p| p["name"] == name)
-            .unwrap_or_else(|| panic!("param {name}"))
-            .get("expr")
-            .and_then(|e| e.as_str())
-            .expect("expr")
-    };
-    let num = |name: &str| param_expr(name).strip_suffix(" mm").expect("mm").parse::<f64>().expect("number");
-    let d = num(chamfer["distance"].as_str().expect("name"));
-    let d2 = num(chamfer["distance2"].as_str().expect("name"));
-    assert!((d - 2.5).abs() < 0.01 && (d2 - depth).abs() < 0.01, "distance {d}, distance2 {d2}");
 }
 
 #[test]
@@ -1351,7 +1305,7 @@ fn a_top_edge_round_on_a_y_parallel_edge_is_recognised() {
     let found = recognize(&rotated);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge round");
-    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(crate::check::volume_matches(spec.volume(), rotated.volume()));
 }
@@ -1366,7 +1320,7 @@ fn a_round_with_a_45_degree_facet_normal_is_not_mistaken_for_a_chamfer() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge round");
-    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
 }
 
 /// A 45° chamfer strip tessellated as a single quad: all its corners lie on the tangent
@@ -1378,7 +1332,7 @@ fn a_single_quad_chamfer_is_not_mistaken_for_round_and_chamfer() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
-    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
 }
 
 /// The combined test part with a round of radius `r` (or a 45° chamfer when `chamfer`) on the
@@ -1446,13 +1400,13 @@ fn recognises_a_bottom_edge_round_on_a_combined_part() {
     assert_eq!(offset, [0.0; 3]);
     assert!(spec.top_edge.is_none(), "no top band: {:?}", spec.top_edge);
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge round");
-    assert!(t.chamfer.is_none() && (t.r - 3.0).abs() < 1e-6, "{t:?}");
+    assert!(!t.chamfer && (t.r - 3.0).abs() < 1e-6, "{t:?}");
     assert_eq!(t.carried.iter().filter(|&&c| c).count(), 1);
     assert!(t.carried[treated_side(&spec)]);
     // The volume gate passed inside recognize; the treatment's volume is the strips'.
     let sharp = crate::combined::edges::edge_removed(
         3.0,
-        None,
+        false,
         spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline"),
         &t.carried,
     );
@@ -1471,7 +1425,7 @@ fn recognises_a_bottom_edge_chamfer_on_a_combined_part() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge chamfer");
-    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
     assert!(t.carried[treated_side(&spec)]);
     assert!(spec.describe().contains("2.5 mm chamfer on one bottom edge"), "{}", spec.describe());
 }
@@ -1539,7 +1493,7 @@ fn a_single_quad_bottom_chamfer_is_not_mistaken_for_round_and_chamfer() {
     let found = recognize(&mesh);
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.bottom_edge.as_ref().expect("a bottom-edge chamfer");
-    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.chamfer && (t.r - 2.5).abs() < 1e-6, "{t:?}");
 }
 
 /// Roadmap 8.4: a round on a combined part's mid-height step edge is recognised and carried as a
@@ -1780,5 +1734,56 @@ mod chain_tests {
         pieces.pop();
         assert!(chain(pieces, eps).is_err());
         let _ = ring;
+    }
+
+    /// Two separate closed contours touching at one vertex must not be chained into a single
+    /// self-touching ring: the merged ring is rejected, the outlines stay separate.
+    #[test]
+    fn contours_touching_at_a_vertex_are_not_merged() {
+        let eps = 0.01;
+        let square_a = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        let square_b = vec![([1.0, 1.0], [2.0, 1.0]), ([2.0, 1.0], [2.0, 2.0]), ([2.0, 2.0], [1.0, 2.0]), ([1.0, 2.0], [1.0, 1.0])];
+        let mut pieces = square_a;
+        pieces.extend(square_b);
+        let why = chain(pieces, eps).expect_err("a ring visiting [1,1] twice is not simple");
+        assert_eq!(why.id(), "reason.combined.silhouette_self_touching");
+    }
+
+    /// A leftover whose endpoints lie on a chained ring but whose middle does not (a diagonal
+    /// across a square) is not redundant: it must refuse, not be silently discarded.
+    #[test]
+    fn a_leftover_is_covered_along_its_whole_segment_not_only_at_its_ends() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        // the chain closes over the square, leaving the diagonal stuck
+        let mut pieces = square.clone();
+        pieces.push(([0.0, 0.0], [1.0, 1.0]));
+        let why = chain(pieces, eps).expect_err("the diagonal's midpoint is far from the boundary");
+        assert_eq!(why.id(), "reason.combined.silhouette_open");
+        // a piece that really duplicates a chained span is still accepted as redundant (its
+        // ends sit mid-side, so chaining never picks it up and it stays a leftover)
+        let mut pieces = square;
+        pieces.push(([0.2, 0.005], [0.8, 0.005]));
+        let rings = chain(pieces, eps).expect("a duplicate of the bottom side is redundant");
+        assert_eq!(rings.len(), 1);
+    }
+
+    /// A stuck chain is open: only its real consecutive segments are coverage-checked, never an
+    /// invented chord from its last vertex back to its first — two redundant pieces chained
+    /// together along adjacent sides are accepted regardless of their input order.
+    #[test]
+    fn an_open_leftover_chain_is_checked_segment_by_segment_without_a_closing_chord() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        // both leftovers duplicate chained spans (bottom side, right side), but the chord from
+        // the chain's end back to its start would cross the square's middle
+        let bottom = ([0.2, 0.015], [0.985, 0.015]);
+        let right = ([0.985, 0.015], [0.985, 0.8]);
+        for leftovers in [vec![right, bottom], vec![bottom, right]] {
+            let mut pieces = square.clone();
+            pieces.extend(leftovers);
+            let rings = chain(pieces, eps).expect("both leftovers duplicate chained spans");
+            assert_eq!(rings.len(), 1);
+        }
     }
 }

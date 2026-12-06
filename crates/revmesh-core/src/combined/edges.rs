@@ -129,7 +129,9 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     let mut any = false;
     let mut any_round = false;
     let mut chamfer_angle: Option<f64> = None;
-    for (t, nrm) in &band.facets {
+    // Every facet verified as a chamfer strip, re-checked against the retained common angle below.
+    let mut chamfer_facets: Vec<(usize, usize)> = Vec::new();
+    for (fi, (t, nrm)) in band.facets.iter().enumerate() {
         if t.iter().any(|p| s * (p[2] - edge_z) < -r - tol) {
             return Err(BAND); // beyond the crease: no band at this face
         }
@@ -138,7 +140,7 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         // The facet may lie beside any side (with a wide band the nearest side is not always
         // the treating one): it is a strip facet of side `i` when it lies within the band's
         // width of the side's line and along it, and on that side's quarter cylinder (a round)
-        // or 45° plane (a chamfer).
+        // or chamfer plane (a chamfer).
         let mut facet_round = false;
         let mut facet_chamfer = false;
         for i in 0..n {
@@ -150,10 +152,6 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
             let along: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), u)).collect();
             let off: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), outward)).collect();
-            let beside = off.iter().all(|&o| o >= -r - tol && o <= tol) && along.iter().all(|&d| d >= -r - tol && d <= len + r + tol);
-            if !beside {
-                continue;
-            }
             // A chamfer's strip is one plane through the band's two tangent points at the
             // facet's own angle φ from the face (roadmap 8.4: any angle, not only 45°): with `u`
             // the plan offset along the outward normal and `W` the signed depth from the face,
@@ -161,27 +159,29 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             // depth and this is u + W = -r). A round's facet can share the normal, but its
             // corners lie on the cylinder, not in that plane.
             let m = nrm[0] * outward[0] + nrm[1] * outward[1];
-            if m > 0.5 {
-                // The strip plane's angle from the face (horizontal): the normal is that
-                // angle's complement, so atan2 of the horizontal over the vertical part.
-                let angle = m.atan2(s * nrm[2]).to_degrees();
-                // A real chamfer's plane is well off the vertical (a round's facets near the top
-                // tangent have near-horizontal normals, i.e. plane angles near 90°).
-                if angle > 5.0 && angle < 85.0 {
-                    let tan = angle.to_radians().tan();
-                    let on_plane = t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol);
-                    if on_plane {
-                        match chamfer_angle {
-                            Some(prev) if (prev - angle).abs() > 1.0 => return Err(unsupported()),
-                            None => chamfer_angle = Some(angle),
-                            _ => {}
-                        }
-                        facet_chamfer = true;
-                        carried[i] = true;
-                        // A verified chamfer plane is not also a round: a chamfer's corners lie on
-                        // the tangent boundaries, which also satisfy the cylinder test below.
-                        continue;
+            // The strip plane's angle from the face (horizontal): the normal is that angle's
+            // complement, so atan2 of the horizontal over the vertical part. A real chamfer's
+            // plane is well off the vertical (a round's facets near the top tangent have
+            // near-horizontal normals, i.e. plane angles near 90°); the supported range is
+            // 5°–85°, and its horizontal leg is r / tan φ — larger than the depth `r` below 45°.
+            let angle = m.atan2(s * nrm[2]).to_degrees();
+            let beside = off.iter().all(|&o| o >= -r - tol && o <= tol) && along.iter().all(|&d| d >= -r - tol && d <= len + r + tol);
+            if !beside {
+                continue;
+            }
+            if m > 0.5 && (5.0..85.0).contains(&angle) {
+                let tan = angle.to_radians().tan();
+                let on_plane = t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol);
+                if on_plane {
+                    if chamfer_angle.is_none() {
+                        chamfer_angle = Some(angle);
                     }
+                    facet_chamfer = true;
+                    carried[i] = true;
+                    chamfer_facets.push((i, fi));
+                    // A verified chamfer plane is not also a round: a chamfer's corners lie on
+                    // the tangent boundaries, which also satisfy the cylinder test below.
+                    continue;
                 }
             }
             // The radial distance to the quarter cylinder's axis, in the plane across the edge.
@@ -213,6 +213,20 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         return Err(unsupported()); // one band, both a round and a chamfer
     }
     let chamfer = chamfer_angle;
+    // Every chamfer strip must lie on the one retained common angle's plane, within the
+    // geometric tolerance: strips at angles differing by less than a degree are not accepted,
+    // only the first angle is emitted for every carried edge.
+    if let Some(common) = chamfer {
+        let tan = common.to_radians().tan();
+        for &(i, fi) in &chamfer_facets {
+            let (a, _, outward, _) = side_frame(z_ext, i);
+            let (t, _) = &band.facets[fi];
+            let on_common = t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol);
+            if !on_common {
+                return Err(unsupported());
+            }
+        }
+    }
     // With arc sides in the outline a rounded corner is one arc side between two straight ones
     // (`with_arcs`), not an arc at every corner. Carried straight sides never share a corner
     // unless every straight side is carried; then every arc side is a corner blend and must have
@@ -268,15 +282,18 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             carried[i] = true;
         }
     }
-    // No opening in the top face may come within `r` of a carried straight edge (the strip would
-    // cut it).
+    // The strip's plan width: the round's radius, or the chamfer's horizontal leg `r / tan φ`
+    // (wider than the depth `r` below 45°).
+    let leg = chamfer.map_or(r, |deg| r / deg.to_radians().tan());
+    // No opening in the top face may come within the strip's width of a carried straight edge
+    // (the strip would cut it).
     for i in 0..n {
         if !carried[i] || !straight(i) {
             continue;
         }
         let (a, _, _, arc) = side_frame(z_ext, i);
         let b = z_ext.outline[(i + 1) % n];
-        let near = |p: P2, margin: f64| side_distance(p, a, b, arc) < r + margin - tol;
+        let near = |p: P2, margin: f64| side_distance(p, a, b, arc) < leg + margin - tol;
         for ring in &z_ext.cutouts {
             if ring.iter().any(|&p| near(p, 0.0)) {
                 return Err(unsupported());
@@ -304,9 +321,9 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             let plan: Vec<P2> = t.map(|p| [p[0], p[1]]).to_vec();
             let along: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), u)).collect();
             let off: Vec<f64> = plan.iter().map(|&p| dot(sub(p, a), outward)).collect();
-            // The facet lies beside the side when it is within the band's width inwards from
-            // the side's line (the band spans from the full outline in to the top face's edge).
-            if off.iter().all(|&o| o >= -r - tol && o <= tol) && along.iter().all(|&d| d >= -r - tol && d <= len + r + tol) {
+            // The facet lies beside the side when it is within the strip's plan width inwards
+            // from the side's line (the band spans from the full outline in to the face's edge).
+            if off.iter().all(|&o| o >= -leg - tol && o <= tol) && along.iter().all(|&d| d >= -leg - tol && d <= len + leg + tol) {
                 intervals
                     .push((along.iter().copied().fold(f64::INFINITY, f64::min), along.iter().copied().fold(f64::NEG_INFINITY, f64::max)));
             }
@@ -317,7 +334,7 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
                 reach = reach.max(hi);
             }
         }
-        if reach < len - r - tol {
+        if reach < len - leg - tol {
             return Err(unsupported());
         }
     }
@@ -340,8 +357,9 @@ pub(crate) fn edge_removed(v: f64, chamfer: Option<f64>, outline: &Extrusion, ca
         Some(c) => v * v / 2.0 * c,
         None => v * v * (1.0 - std::f64::consts::FRAC_PI_4),
     };
+    // i2 = ∫₀^v g(t)² dt with the chamfer's plan width g(t) = (v − t)·cot φ, so v³·cot²φ / 3.
     let i2 = match cot {
-        Some(c) => v * v * v / 3.0 * c,
+        Some(c) => v * v * v / 3.0 * c * c,
         None => v * v * v * (5.0 / 3.0 - std::f64::consts::PI / 2.0),
     };
     let n = outline.outline.len();
