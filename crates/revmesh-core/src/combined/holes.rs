@@ -148,7 +148,9 @@ pub(super) fn find_bores(facets: &[Facet], tol: f64) -> (Vec<Bore>, Vec<Facet>, 
             taken[i] = bores.iter().find(|b| n[b.axis.index()].abs() <= WALL_ALONG && t.iter().all(|p| b.holds(*p, tol))).map(|b| b.axis);
         }
     }
-    let rest = facets.iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(f, _)| *f).collect();
+    // Sized up front: collecting a filter grows by doubling, up to twice the facets' bytes.
+    let mut rest = Vec::with_capacity(taken.iter().filter(|t| t.is_none()).count());
+    rest.extend(facets.iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(f, _)| *f));
     let walls = facets.iter().zip(&taken).filter_map(|(f, t)| t.map(|axis| (axis, *f))).collect();
     (bores, rest, walls)
 }

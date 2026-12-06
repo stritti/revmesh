@@ -136,6 +136,25 @@ python3 scripts/render-stl.py --out docs/public/examples examples/*.stl \
   plugin/revmesh/tests/{stepped-holes,blind-holes,hole-rims,slots,boss-fillet,boss-draft-chamfer,pockets,cutouts,combined,combined-3,combined-windows,combined-cuts}.stl
 ```
 
+## Große Meshes: Zeit und Speicher
+
+`large_mesh_bench` misst jede Importstufe so, wie das Plugin sie ausführt — die Datei in
+1-MiB-Stücken gelesen, der Import (Vereinfachung, Erkennung, Rauschprofil) und das Design in eine
+Senke serialisiert — mit Zeit und Spitzen-Heap je Stufe (ein zählender Allokator, also die Zahl,
+die das 128-MiB-Budget sieht). `--synth` ergänzt erzeugte Meshes bis zu einer Million Dreiecken
+(Kugeln, auf denen nichts erkannt wird, Quader mit feinen Rundungen, eine Platte mit fein
+facettierten Bohrungen):
+
+```sh
+cargo run -q --release -p revmesh-core --example large_mesh_bench -- --synth target/corpus/printables/*.stl
+```
+
+`ONLY=<Namensteil>` wählt synthetische Meshes, `STAGES=1` trennt die Erkennung von der
+Teilerkennung, `WRITE_STL=<Ordner>` behält die erzeugten Dateien (um sie mit `solidcraft-cli
+plugin test` in der echten Sandbox zu importieren) und `DUMP=<Ordner>` schreibt jedes Design und
+jeden Bericht: Eine Änderung an Zeit oder Speicher muss jede geschriebene Datei gleich lassen
+(`diff -r` vorher gegen nachher).
+
 ## Geplante Regressions-Gates (Roadmap 10.1)
 
 Bestehende xtask- und Korpus-Prüfungen erweitern: deterministische flächengewichtete bidirektionale Oberflächenstichproben (RMS, P95/P99, maximaler Stichprobenabstand, Abdeckung), Topologie und gültiger Host-Rebuild, Volumen nur bei geschlossenen Körpern sowie Parameteränderungstests mit erwarteten geometrischen Beziehungen. WASM-Speicherspitze, Laufzeit und Fuel erfassen, soweit der Host sie bereitstellt; fehlende Messwerte sind unbekannt. Metamorphische Tests für Rotation, Translation, Skalierung/Einheit, Dreiecksreihenfolge und Tessellierung, Negativfälle mit gleichem Volumen aber falscher Geometrie sowie Abbruch/Rollback für Convert ergänzen. Kleine PR-Fixtures und größere lizenzierte, gepinnte Nightly-Korpora nutzen. Synthetisches Rauschen gegen verrauschte und saubere Referenz prüfen. Siehe [Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

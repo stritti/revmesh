@@ -142,6 +142,24 @@ python3 scripts/render-stl.py --out docs/public/examples examples/*.stl \
   plugin/revmesh/tests/{stepped-holes,blind-holes,hole-rims,slots,boss-fillet,boss-draft-chamfer,pockets,cutouts,combined,combined-3,combined-windows,combined-cuts}.stl
 ```
 
+## Large meshes: time and memory
+
+`large_mesh_bench` measures each import stage the way the plugin runs it — the file parsed in
+1 MiB chunks, the owned import (simplification, recognition, noise profile) and the design
+serialised into a sink — with the time and the peak heap per stage (a counting allocator, so the
+number is what the 128 MiB budget sees). `--synth` adds generated meshes up to a million
+triangles (spheres nothing is recognised on, boxes with dense rounds, a plate with finely faceted
+holes):
+
+```sh
+cargo run -q --release -p revmesh-core --example large_mesh_bench -- --synth target/corpus/printables/*.stl
+```
+
+`ONLY=<part of a name>` picks synthetic meshes, `STAGES=1` splits recognition from the partial
+recogniser, `WRITE_STL=<dir>` keeps the generated files (to import them with `solidcraft-cli
+plugin test` in the real sandbox) and `DUMP=<dir>` writes each design and report: a speed or
+memory change must leave every dumped file the same (`diff -r` before against after).
+
 ## Planned regression gates (roadmap 10.1)
 
 Extend existing xtask and corpus checks, not replace them: deterministic area-weighted two-way surface sampling (RMS, P95/P99, maximum sampled distance, coverage), topology and valid host rebuild, volume only for closed bodies, and parameter-edit tests with expected geometric relationships. Record peak WASM memory, duration and fuel where the host exposes it; missing measurements are unknown. Add rotation, translation, scale/unit, triangle ordering and tessellation metamorphic cases, negative fixtures with equal volume but wrong geometry, and cancellation/rollback tests for convert. Keep small PR fixtures and larger licensed, pinned nightly corpora. Compare synthetic noisy input against both noisy and clean references. See [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

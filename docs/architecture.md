@@ -117,9 +117,14 @@ A rotated X/Y recognition attempt would hold a second mesh copy plus the
 face/wall indexes on top of the original (measured up to ~420 bytes per triangle peak on a
 densely banded mesh — 133 MiB at 333k triangles), so `recognize` only tries Z above 200,000
 triangles and a larger part lying along X or Y falls back to a mesh body instead of trapping the
-component. Measured with SolidCraft 0.56: a 1.5 million triangle STL (75 MB) imports
-as a mesh in about 8 s; 2 million triangles exceed 128 MiB (before streaming, 600,000 already
-did).
+component. A mesh body is written with each corner once, shared by index
+(`design::shared_vertices`, sorted corner numbers, 24 extra bytes per triangle while writing):
+SolidCraft 0.56 reads a design of an older format through a bounded JSON tree and refused the
+unshared layout (one vertex per triangle corner) from about 480k triangles on ("JSON expands past
+its memory budget"); shared, the design is about a third of the size. Measured with SolidCraft
+0.56 (`solidcraft-cli plugin test`, 128 MiB): a mesh body of 1.32 million triangles (63 MiB of
+binary STL) imports in about 4.4 s. `large_mesh_bench` ([development](development.md)) measures
+time and peak heap per import stage.
 
 ## Self-check in the app's sandbox
 

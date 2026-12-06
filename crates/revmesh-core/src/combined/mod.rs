@@ -115,6 +115,9 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
         .collect();
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
     let (mut bores, mut facets, _) = holes::find_bores(&all, tol);
+    // Nothing below reads the full facet list again: free it before the next copies are made, so
+    // a mesh at the recognition ceiling holds one full-sized facet list, not two.
+    drop(all);
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
     let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
 
@@ -157,7 +160,14 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     // resort no bands at all.
     let mut wall_taken_full = vec![false; facets.len()];
     let walls_full = curves::find_curved_walls(&facets, size, tol, None, &mut wall_taken_full);
-    let facets_full: Vec<([Vec3; 3], Vec3)> = facets.iter().enumerate().filter(|(i, _)| !wall_taken_full[*i]).map(|(_, f)| *f).collect();
+    // The last use of `facets`: the walls' facets are dropped in place rather than copied out.
+    let mut facets_full = facets;
+    let mut index = 0;
+    facets_full.retain(|_| {
+        index += 1;
+        !wall_taken_full[index - 1]
+    });
+    drop(wall_taken_full);
     try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol)
         .map_err(|why| step_refusal.map_or(why.clone(), |s| furthest(s, why)))
 }
@@ -226,7 +236,14 @@ fn try_attempts(
                 drop[i] = true;
             }
         }
-        let rest: Vec<([Vec3; 3], Vec3)> = facets.iter().zip(&drop).filter(|(_, d)| !**d).map(|(f, _)| *f).collect();
+        // Without a band set aside the core is all of `facets`: borrowed, not copied.
+        let rest: std::borrow::Cow<'_, [([Vec3; 3], Vec3)]> = if drop.iter().any(|d| *d) {
+            let mut kept = Vec::with_capacity(drop.iter().filter(|d| !**d).count());
+            kept.extend(facets.iter().zip(&drop).filter(|(_, d)| !**d).map(|(f, _)| *f));
+            std::borrow::Cow::Owned(kept)
+        } else {
+            std::borrow::Cow::Borrowed(facets)
+        };
         // The step bands' facets are already out of `facets` (the step path passes the filtered
         // copy), so the silhouettes see the sharp core plus the face bands' curtains only; the
         // step bands' bounding boxes are fed in below only when the attempt asks for it.
@@ -269,31 +286,32 @@ fn recognize_core(
         return Err(TILTED);
     }
     // An outline of straight sides has few planes; a faceted curve has one per facet.
-    let planes: std::collections::HashSet<[i64; 4]> = facets
-        .iter()
-        .map(|(t, n)| {
-            let q = |v: f64, step: f64| (v / step).round() as i64;
-            [q(n[0], 1e-3), q(n[1], 1e-3), q(n[2], 1e-3), q(dot(*n, t[0]), 16.0 * tol)]
-        })
-        .collect();
-    if planes.len() > MAX_PLANES {
-        return Err(Reason::new("reason.combined.too_many_planes").with("max", MAX_PLANES));
+    // Counting stops at the first plane over the limit: a dense mesh has one per facet, and the
+    // set of all of them is not needed to refuse it.
+    let mut planes: std::collections::HashSet<[i64; 4]> = std::collections::HashSet::new();
+    for (t, n) in facets {
+        let q = |v: f64, step: f64| (v / step).round() as i64;
+        planes.insert([q(n[0], 1e-3), q(n[1], 1e-3), q(n[2], 1e-3), q(dot(*n, t[0]), 16.0 * tol)]);
+        if planes.len() > MAX_PLANES {
+            return Err(Reason::new("reason.combined.too_many_planes").with("max", MAX_PLANES));
+        }
     }
+    drop(planes);
     let mut extrusions = Vec::new();
     for axis in Axis::ALL {
         // The facets facing along the axis, in its profile coordinates, and each bore across it as
         // the rectangle it covers (its wall's facets, nearly edge on at its sides, would fray the
         // silhouette; along its own axis it covers nothing).
-        let mut front: Vec<[P2; 3]> = all_facets
-            .iter()
-            .filter(|(_, n)| axis.rotate(*n)[2] > PARALLEL)
-            .map(|(t, _)| {
-                t.map(|p| {
-                    let q = axis.rotate(p);
-                    [q[0], q[1]]
-                })
+        // Sized up front: on a dense mesh most facets face some axis, and collecting a filter
+        // grows by doubling, up to twice the list's bytes.
+        let facing = |n: &Vec3| axis.rotate(*n)[2] > PARALLEL;
+        let mut front: Vec<[P2; 3]> = Vec::with_capacity(all_facets.iter().filter(|(_, n)| facing(n)).count());
+        front.extend(all_facets.iter().filter(|(_, n)| facing(n)).map(|(t, _)| {
+            t.map(|p| {
+                let q = axis.rotate(p);
+                [q[0], q[1]]
             })
-            .collect();
+        }));
         front.extend(bores.iter().filter(|b| b.axis != axis).flat_map(|b| b.across(axis)));
         front.extend(chamfer_front(axis, cones));
         // A curved wall across the axis is part of the silhouette's boundary; along it, edge on.
@@ -311,9 +329,14 @@ fn recognize_core(
                 };
                 let (p0, p1, p2) = (prof(t[0], false), prof(t[1], false), prof(t[2], false));
                 let (q0, q1, q2) = (prof(t[0], true), prof(t[1], true), prof(t[2], true));
+                // The silhouette drops slivers anyway; dropping them here keeps the curtain of a
+                // dense band (along Z every one of its triangles is one) out of memory.
                 for (a, b, c, d) in [(p0, p1, q1, q0), (p1, p2, q2, q1), (p2, p0, q0, q2)] {
-                    front.push([a, b, c]);
-                    front.push([a, c, d]);
+                    for t in [[a, b, c], [a, c, d]] {
+                        if !silhouette::is_sliver(&t, tol) {
+                            front.push(t);
+                        }
+                    }
                 }
             }
         }
@@ -339,7 +362,7 @@ fn recognize_core(
             }
         }
         // One boundary (counter-clockwise) and the openings through it (clockwise).
-        let rings = silhouette::loops(&front, tol)?;
+        let rings = silhouette::loops(front, tol)?;
         let (mut outer, mut openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
         if outer.len() != 1 {
             return Err(Reason::new("reason.combined.silhouette_not_one").with("axis", axis.letter()));

@@ -197,19 +197,62 @@ pub(crate) fn ransac_circle(points: &[P2], tol: f64) -> Option<(P2, f64, Vec<usi
             continue;
         }
         let Some((centre, r)) = circle_from_3(points[i], points[j], points[k]) else { continue };
-        let inliers: Vec<usize> = (0..n).filter(|&i| (distance(points[i], centre) - r).abs() <= tol).collect();
-        let residual: f64 = inliers.iter().map(|&i| (distance(points[i], centre) - r).powi(2)).sum();
-        if inliers.len() >= 3
-            && best.as_ref().is_none_or(|(count, res, _, _, _)| inliers.len() > *count || (inliers.len() == *count && residual < *res))
-        {
-            best = Some((inliers.len(), residual, centre, r, inliers));
-            w = best.as_ref().expect("just set").0 as f64 / n as f64;
+        // One pass counts the inliers and sums their squared residuals in index order, as
+        // collecting them first did, so the choice is bit for bit the same; the indices are only
+        // collected for a sample that wins. Most points of a large group are far off a sample's
+        // circle: the squared-distance band rejects them without the costly `hypot`.
+        let band = Band::new(r, tol);
+        let (mut count, mut residual) = (0_usize, 0.0_f64);
+        for &p in points {
+            if band.surely_outside(p, centre) {
+                continue;
+            }
+            let d = distance(p, centre) - r;
+            if d.abs() <= tol {
+                count += 1;
+                residual += d.powi(2);
+            }
+        }
+        if count >= 3 && best.as_ref().is_none_or(|(c, res, _, _, _)| count > *c || (count == *c && residual < *res)) {
+            let inliers: Vec<usize> =
+                (0..n).filter(|&i| !band.surely_outside(points[i], centre) && (distance(points[i], centre) - r).abs() <= tol).collect();
+            best = Some((count, residual, centre, r, inliers));
+            w = count as f64 / n as f64;
         }
     }
     let (_, _, centre, r, inliers) = best?;
     let pts: Vec<P2> = inliers.iter().map(|&i| points[i]).collect();
     let (centre, r) = fit_circle(&pts).unwrap_or((centre, r));
     Some((centre, r, inliers))
+}
+
+/// The annulus `|distance - r| <= tol` round a circle, as squared radii with a relative margin far
+/// above the rounding of `dx² + dy²` against `hypot`: a point outside it is surely no inlier, a
+/// point inside needs the exact test.
+struct Band {
+    lo2: f64,
+    hi2: f64,
+}
+
+impl Band {
+    /// Relative slack on the squared bounds: rounding differs by a few ulps (≈ 1e-16), this is
+    /// ten million times more.
+    const SLACK: f64 = 1e-9;
+
+    fn new(r: f64, tol: f64) -> Self {
+        let lo = r - tol;
+        let hi = r + tol;
+        let lo2 = if lo > 0.0 { lo * lo * (1.0 - Self::SLACK) } else { 0.0 };
+        Self { lo2, hi2: hi * hi * (1.0 + Self::SLACK) }
+    }
+
+    /// Whether `p` is certainly farther than `tol` from the circle round `centre`. A non-finite
+    /// squared distance never counts as outside, so the exact test decides it.
+    fn surely_outside(&self, p: P2, centre: P2) -> bool {
+        let (dx, dy) = (p[0] - centre[0], p[1] - centre[1]);
+        let d2 = dx * dx + dy * dy;
+        d2.is_finite() && (d2 < self.lo2 || d2 > self.hi2)
+    }
 }
 
 /// The approximate distance from `p` to the ellipse `e`: the algebraic residual over the
@@ -384,4 +427,31 @@ pub(crate) fn fit_circle(points: &[P2]) -> Option<(P2, f64)> {
     let (u, v) = (-d / 2.0, -e / 2.0);
     let r2 = u * u + v * v + sz / n;
     (r2 > 0.0).then(|| ([mean[0] + u, mean[1] + v], r2.sqrt()))
+}
+
+#[cfg(test)]
+mod band_tests {
+    use super::{Band, Rng, distance};
+
+    /// The squared-distance prefilter only ever skips points the exact test refuses too, also
+    /// right at the edges of the annulus, so the RANSAC consensus is the same as without it.
+    #[test]
+    fn the_band_never_skips_an_inlier() {
+        let mut rng = Rng::new(7);
+        for _ in 0..200 {
+            let centre = [rng.below(2000) as f64 / 7.0 - 100.0, rng.below(2000) as f64 / 11.0 - 90.0];
+            let r = 0.5 + rng.below(1000) as f64 / 13.0;
+            let tol = 1e-3 * (1 + rng.below(50)) as f64;
+            let band = Band::new(r, tol);
+            for k in 0..500 {
+                let a = k as f64 * 0.0137;
+                // Radii on, just inside and just outside both edges of the annulus.
+                let d = r + tol * [0.0, 0.999_999, 1.0, 1.000_001, -0.999_999, -1.0, -1.000_001, 3.0, -3.0][k % 9];
+                let p = [centre[0] + d * a.cos(), centre[1] + d * a.sin()];
+                if (distance(p, centre) - r).abs() <= tol {
+                    assert!(!band.surely_outside(p, centre), "inlier skipped: r {r}, tol {tol}, d {d}");
+                }
+            }
+        }
+    }
 }

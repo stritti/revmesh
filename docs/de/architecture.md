@@ -109,8 +109,14 @@ Roundtrip in einfacher Genauigkeit überlebt — wird vorab abgelehnt (`check_de
 `MAX_DESIGN_BYTES` = 240 MiB), damit das Schreiben nie mitten drin an der Größe scheitert.
 Die Überlegung und die abgewogenen Optionen stehen in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
-Gemessen mit SolidCraft 0.56: eine STL mit 1,5 Millionen Dreiecken (75 MB) importiert als Netz in
-etwa 8 s; 2 Millionen Dreiecke überschreiten 128 MiB (vor dem Streaming schon 600.000).
+Ein Netz-Body wird mit jeder Ecke einmal geschrieben und per Index geteilt
+(`design::shared_vertices`, sortierte Eckennummern, 24 zusätzliche Bytes pro Dreieck beim
+Schreiben): SolidCraft 0.56 liest eine Konstruktion eines älteren Formats über einen begrenzten
+JSON-Baum und lehnte das ungeteilte Layout (eine Ecke pro Dreiecksecke) ab etwa 480.000 Dreiecken
+ab („JSON expands past its memory budget“); geteilt ist die Konstruktion etwa ein Drittel so groß.
+Gemessen mit SolidCraft 0.56 (`solidcraft-cli plugin test`, 128 MiB): ein Netz-Body mit 1,32
+Millionen Dreiecken (63 MiB binäres STL) importiert in etwa 4,4 s. `large_mesh_bench`
+([Entwicklung](development.md)) misst Zeit und Spitzen-Heap je Importstufe.
 
 ## Selbstprüfung in der Sandbox der App
 

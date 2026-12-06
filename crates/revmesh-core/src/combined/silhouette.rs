@@ -15,7 +15,6 @@ use crate::reason::Reason;
 
 /// A point by its coordinates' bits, and a directed edge by its ends'.
 type Key = (u64, u64);
-type EdgeKey = (Key, Key);
 
 /// At most this many edges are split against each other (the work grows with their square).
 const MAX_EDGES: usize = 4096;
@@ -43,23 +42,25 @@ fn lerp(a: P2, b: P2, t: f64) -> P2 {
     [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
 }
 
+/// Whether the triangle `t` is a sliver [`loops`] drops: twice its area no more than `eps²`.
+pub(super) fn is_sliver(t: &[P2; 3], eps: f64) -> bool {
+    cross(sub(t[1], t[0]), sub(t[2], t[0])).abs() <= eps * eps
+}
+
 /// The loops bounding the union of `triangles`, corners closer than `eps` to the line through
 /// their neighbours dropped. `Err` when there are too many edges to split.
-pub(super) fn loops(triangles: &[[P2; 3]], eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
-    // Counter-clockwise, the slivers dropped.
-    let tris: Vec<[P2; 3]> = triangles
-        .iter()
-        .filter_map(|t| {
-            let a = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-            if a.abs() <= eps * eps {
-                None
-            } else if a > 0.0 {
-                Some(*t)
-            } else {
-                Some([t[0], t[2], t[1]])
-            }
-        })
-        .collect();
+pub(super) fn loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
+    // Counter-clockwise, the slivers dropped — in place, the caller's list is not needed again.
+    tris.retain_mut(|t| {
+        if is_sliver(t, eps) {
+            return false;
+        }
+        // Clockwise (or not comparable) turns round, as before: only a positive area stays.
+        if cross(sub(t[1], t[0]), sub(t[2], t[0])).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+            *t = [t[0], t[2], t[1]];
+        }
+        true
+    });
     let edges = open_edges(&tris);
     if edges.len() > MAX_EDGES {
         return Err(Reason::new("reason.combined.too_many_edges").with("max", MAX_EDGES));
@@ -98,27 +99,38 @@ pub(super) fn loops(triangles: &[[P2; 3]], eps: f64) -> Result<Vec<Vec<P2>>, Rea
     Ok(rings.into_iter().map(|r| drop_collinear(r, eps)).filter(|r| r.len() >= 3).collect())
 }
 
-/// The triangles' edges no other triangle shares from the opposite side.
+/// The triangles' edges no other triangle shares from the opposite side, in the order they first
+/// appear. Corners are the same when their coordinates' bits are; each distinct corner is numbered
+/// once, so the edge counts are keyed by two `u32`s instead of four `u64`s — on a dense mesh's
+/// silhouette (hundreds of thousands of triangles) that halves the peak memory.
 fn open_edges(tris: &[[P2; 3]]) -> Vec<(P2, P2)> {
     let key = |p: P2| -> Key { (p[0].to_bits(), p[1].to_bits()) };
-    let mut count: HashMap<EdgeKey, i32> = HashMap::new();
-    let mut order = Vec::new();
+    let mut ids: HashMap<Key, u32> = HashMap::new();
+    let mut corners: Vec<P2> = Vec::new();
+    let mut id = |p: P2| -> u32 {
+        *ids.entry(key(p)).or_insert_with(|| {
+            corners.push(p);
+            u32::try_from(corners.len() - 1).expect("fewer than 2^32 corners")
+        })
+    };
+    let mut count: HashMap<(u32, u32), i32> = HashMap::new();
+    let mut order: Vec<(u32, u32)> = Vec::new();
     for t in tris {
         for i in 0..3 {
-            let (a, b) = (t[i], t[(i + 1) % 3]);
-            let (ka, kb) = (key(a), key(b));
+            let (ka, kb) = (id(t[i]), id(t[(i + 1) % 3]));
             if let Some(n) = count.get_mut(&(kb, ka)) {
                 *n -= 1;
                 continue;
             }
             let n = count.entry((ka, kb)).or_insert(0);
             if *n == 0 {
-                order.push((a, b));
+                order.push((ka, kb));
             }
             *n += 1;
         }
     }
-    order.into_iter().filter(|(a, b)| count.get(&(key(*a), key(*b))).is_some_and(|n| *n > 0)).collect()
+    drop(ids);
+    order.into_iter().filter(|e| count.get(e).is_some_and(|n| *n > 0)).map(|(a, b)| (corners[a as usize], corners[b as usize])).collect()
 }
 
 /// The edges cut where they cross or touch each other, pieces shorter than `eps` and repeats
