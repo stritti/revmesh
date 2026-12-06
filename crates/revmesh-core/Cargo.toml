@@ -15,5 +15,9 @@ readme = "../../README.md"
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# Peak heap per stage in the `large_mesh_bench` example.
+peak_alloc = "0.3"
+
 [lints]
 workspace = true

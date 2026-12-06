@@ -12,65 +12,29 @@
 //! rounded box (dense rounds, recognisable up to the gate) and a plate with many finely
 //! faceted holes, each as binary and as ASCII STL.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use peak_alloc::PeakAlloc;
 use revmesh_core::format::MeshReader;
 use revmesh_core::import::{self, ImportOptions};
 use revmesh_core::mesh::{Mesh, Triangle, Vec3};
 use revmesh_core::{stl, synth};
 
-struct Counting;
-
-static CURRENT: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-#[allow(unsafe_code)]
-// SAFETY: forwards to the system allocator and only counts bytes.
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: the caller upholds `GlobalAlloc::alloc`'s contract, forwarded unchanged.
-        let p = unsafe { System.alloc(layout) };
-        if !p.is_null() {
-            let now = CURRENT.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
-            PEAK.fetch_max(now, Ordering::Relaxed);
-        }
-        p
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: as above.
-        unsafe { System.dealloc(ptr, layout) };
-        CURRENT.fetch_sub(layout.size(), Ordering::Relaxed);
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        // SAFETY: as above.
-        let p = unsafe { System.realloc(ptr, layout, new_size) };
-        if !p.is_null() {
-            if new_size >= layout.size() {
-                let now = CURRENT.fetch_add(new_size - layout.size(), Ordering::Relaxed) + new_size - layout.size();
-                PEAK.fetch_max(now, Ordering::Relaxed);
-            } else {
-                CURRENT.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
-            }
-        }
-        p
-    }
-}
-
+/// Counts the heap's current and peak bytes (the crate keeps the `unsafe` allocator code out of
+/// this repository).
 #[global_allocator]
-static ALLOC: Counting = Counting;
+static ALLOC: PeakAlloc = PeakAlloc;
 
 const MIB: f64 = 1024.0 * 1024.0;
 
 /// Runs `f`, returning its result, the seconds it took and the peak heap during it in MiB
 /// (excluding the file bytes, which the plugin never holds whole).
 fn stage<T>(base: usize, f: impl FnOnce() -> T) -> (T, f64, f64) {
-    PEAK.store(CURRENT.load(Ordering::Relaxed), Ordering::Relaxed);
+    ALLOC.reset_peak_usage();
     let start = Instant::now();
     let out = f();
     let secs = start.elapsed().as_secs_f64();
-    (out, secs, PEAK.load(Ordering::Relaxed).saturating_sub(base) as f64 / MIB)
+    (out, secs, ALLOC.peak_usage().saturating_sub(base) as f64 / MIB)
 }
 
 struct Sink(u64);
@@ -86,7 +50,7 @@ impl std::io::Write for Sink {
 
 fn bench(name: &str, bytes: &[u8]) {
     // The file's bytes are excluded: the plugin streams them 1 MiB at a time.
-    let base = CURRENT.load(Ordering::Relaxed);
+    let base = ALLOC.current_usage();
     let (mesh, t_read, m_read) = stage(base, || {
         let mut reader = MeshReader::new_with_size_limit(&bytes[..bytes.len().min(1 << 20)], bytes.len() as u64, u64::MAX, name)
             .unwrap_or_else(|e| panic!("{name}: {e}"));
