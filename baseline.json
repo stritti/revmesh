@@ -9,7 +9,7 @@
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
   },
   "host": {
-    "solidcraft_version": "0.55.0",
+    "solidcraft_version": "0.56.0",
     "vendored_wit_sha256": "128a089b2605ea769d5a7011bed228bb64657e3e291f98853dfc4d6c2c882f91"
   },
   "results": {
@@ -158,7 +158,7 @@
           "stage": "recognised"
         },
         "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.silhouette_self_touching",
           "curved_pct": 4.7,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -221,11 +221,11 @@
           "stage": "silhouettes"
         },
         "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 1.8,
-          "reason": "reason.combined.inside",
+          "reason": "reason.face.several_outlines",
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "silhouettes"
         },
         "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
           "blocker": "reason.combined.too_many_edges",
@@ -456,9 +456,9 @@
         "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 2,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 9,
+        "reason.combined.inside": 8,
         "reason.face.no_top_outline": 2,
-        "reason.face.several_outlines": 5,
+        "reason.face.several_outlines": 6,
         "reason.face.touches": 1,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 1,
@@ -470,7 +470,7 @@
       "total": 58
     }
   },
-  "revision": "7c7f90da430b70a791492f4f467263fbb780c127",
+  "revision": "9024cb3e4fdc78b584c208f1a6db2d03ec36d12b",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
