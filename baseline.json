@@ -214,7 +214,7 @@
           "stage": "silhouettes"
         },
         "ikea-lack-enclosure.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 1.6,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -470,7 +470,7 @@
       "total": 58
     }
   },
-  "revision": "6ca049b8e2465d62176f7b276a6503c007f01cdc",
+  "revision": "d004fd091c5b01c252170876153ece29e6838886",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

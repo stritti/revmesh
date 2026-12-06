@@ -1917,3 +1917,23 @@ mod chain_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sliver_tests {
+    use super::super::silhouette::chain;
+
+    /// A leftover piece shorter than 100·eps is export noise and dropped; a longer open one
+    /// still refuses (corpus ikea-lack-enclosure vs the 90-degree bracket, roadmap 8.3).
+    #[test]
+    fn a_sliver_leftover_is_dropped_but_a_real_gap_refuses() {
+        let eps = 0.01;
+        let ring = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
+        // a 0.05 mm sliver far from nowhere (not covered, but < 100·eps = 1.0)
+        let with_sliver = [ring.clone(), vec![([50.0, 50.0], [50.05, 50.0])]].concat();
+        let rings = chain(with_sliver, eps).expect("the sliver is dropped");
+        assert_eq!(rings.len(), 1);
+        // a real 5 mm gap refuses
+        let with_gap = [ring.clone(), vec![([50.0, 50.0], [55.0, 50.0])]].concat();
+        assert!(chain(with_gap, eps).is_err());
+    }
+}

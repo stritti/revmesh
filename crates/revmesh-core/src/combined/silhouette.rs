@@ -254,8 +254,13 @@ pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>,
             stuck.push(ring);
         }
     }
-    if stuck.iter().any(|r| !covered(r, &rings, 2.0 * eps)) {
-        return Err(Reason::new("reason.combined.silhouette_open"));
+    for r in &stuck {
+        // A leftover shorter than 100·eps is a sliver (export noise), not an open boundary;
+        // a longer one that is not covered by a chained ring really is open.
+        let len: f64 = (0..r.len()).map(|i| dist(r[i], r[(i + 1) % r.len()])).sum();
+        if len > 100.0 * eps && !covered(r, &rings, 2.0 * eps) {
+            return Err(Reason::new("reason.combined.silhouette_open"));
+        }
     }
     Ok(rings)
 }
