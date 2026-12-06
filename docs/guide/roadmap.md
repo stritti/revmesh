@@ -42,7 +42,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    Top/bottom edge chamfers at **any angle** (not only 45°) are recognised now (**unreleased**, roadmap 8.4):
    the band verification takes the strip plane's own angle (5°–85° from the face) and the design emits the
    two legs (`distance`/`distance2`); volume and 45° behaviour unchanged, tested at 60° end to end.
-5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections.
+5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 6. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 7. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
 8. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study.

@@ -1,0 +1,308 @@
+//! The surface IR (roadmap 10.4, RM-009): the mesh's facets grouped into bounded surface
+//! regions — planes and cylinders — each region referencing exactly the facets it covers, so a
+//! consumer can set a region aside or fit it without touching the rest. The legacy recognition
+//! path is preserved: nothing here is required by it yet, the IR is built on demand.
+
+use std::collections::HashSet;
+
+use crate::geom2d::P2;
+use crate::mesh::{Vec3, dot};
+
+/// One facet: its corners and its unit normal.
+pub type Facet = ([Vec3; 3], Vec3);
+
+/// A bounded surface region: the kind, its parameters, and the facets it covers (indices into
+/// the facet slice the IR was built from).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SurfaceRegion {
+    /// A plane region.
+    Plane {
+        /// The unit normal of the plane.
+        normal: Vec3,
+        /// `dot(normal, p)` for the plane's points.
+        offset: f64,
+        /// The facets lying on the plane.
+        facets: Vec<usize>,
+    },
+    /// A cylinder region.
+    Cylinder {
+        /// The unit axis of the cylinder.
+        axis: Vec3,
+        /// A point on the axis (the group's mean along it).
+        centre: Vec3,
+        /// The fitted radius.
+        radius: f64,
+        /// The facets lying on the cylinder.
+        facets: Vec<usize>,
+    },
+}
+
+impl SurfaceRegion {
+    /// The facets this region covers — its bounded reference into the source facet slice.
+    #[must_use]
+    pub fn facets(&self) -> &[usize] {
+        match self {
+            SurfaceRegion::Plane { facets, .. } | SurfaceRegion::Cylinder { facets, .. } => facets,
+        }
+    }
+}
+
+/// The surface IR of a facet slice: the bounded regions, planes first (in first-seen order),
+/// then cylinders.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceIr {
+    /// The bounded surface regions of the mesh.
+    pub regions: Vec<SurfaceRegion>,
+}
+
+/// Groups `facets` into bounded plane regions: facets on one quantised plane (normal to 1e-3,
+/// offset to `16 * tol`) that share a corner. Each group is one region; the quantisation matches
+/// the combined pipeline's plane counting, so a coplanar face is one region even when its
+/// facets carry export noise below the grid.
+#[must_use]
+pub fn plane_regions(facets: &[Facet], tol: f64) -> Vec<SurfaceRegion> {
+    let quantise = |value: f64, step: f64| (value / step).round() as i64;
+    let mut groups: Vec<(Vec3, f64, Vec<usize>)> = Vec::new();
+    let mut index: std::collections::HashMap<[i64; 4], usize> = std::collections::HashMap::new();
+    for (idx, (tri, normal)) in facets.iter().enumerate() {
+        let key =
+            [quantise(normal[0], 1e-3), quantise(normal[1], 1e-3), quantise(normal[2], 1e-3), quantise(dot(*normal, tri[0]), 16.0 * tol)];
+        let entry = index.entry(key).or_insert_with(|| {
+            groups.push((*normal, dot(*normal, tri[0]), Vec::new()));
+            groups.len() - 1
+        });
+        groups[*entry].2.push(idx);
+    }
+    // Split groups whose members do not share a corner (two disjoint coplanar faces).
+    let mut regions = Vec::new();
+    for (normal, offset, members) in groups {
+        for component in connected_groups(facets, &members) {
+            regions.push(SurfaceRegion::Plane { normal, offset, facets: component });
+        }
+    }
+    regions
+}
+
+/// Groups `facets` into bounded cylinder regions along the given axes: facets whose normal is
+/// perpendicular to an axis (`|n[axis]|` below `parallel`) that share corners and lie on one
+/// fitted cylinder. Each connected group with a consistent (centre, radius) is one region.
+///
+/// # Panics
+///
+/// Panics when an entry of `axes` is not a unit axis along a coordinate direction.
+#[must_use]
+pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64) -> Vec<SurfaceRegion> {
+    let mut regions = Vec::new();
+    for &axis in axes {
+        let axis_idx = axis.iter().position(|&coord| coord.abs() > 0.999).expect("a unit axis");
+        let candidates: Vec<usize> = (0..facets.len()).filter(|&idx| facets[idx].1[axis_idx].abs() <= parallel).collect();
+        for group in connected_groups(facets, &candidates) {
+            let Some((centre, radius)) = fit_cylinder(facets, &group, axis_idx, tol) else { continue };
+            regions.push(SurfaceRegion::Cylinder { axis, centre, radius, facets: group });
+        }
+    }
+    regions
+}
+
+/// The bounded surface IR: planes first, then cylinders along the three coordinate axes.
+#[must_use]
+pub fn segment(facets: &[Facet], tol: f64) -> SurfaceIr {
+    let mut regions = plane_regions(facets, tol);
+    regions.extend(cylinder_regions(facets, &[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 0.01, tol));
+    SurfaceIr { regions }
+}
+
+/// The connected components of `members`: facets sharing a corner key.
+fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
+    let key = |pt: Vec3| -> [i64; 3] { [((pt[0] * 1e6).round()) as i64, ((pt[1] * 1e6).round()) as i64, ((pt[2] * 1e6).round()) as i64] };
+    let mut adj: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    let mut at: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    for &idx in members {
+        for pt in &facets[idx].0 {
+            if let Some(&other) = at.get(&key(*pt)) {
+                adj.entry(idx).or_default().push(other);
+                adj.entry(other).or_default().push(idx);
+            } else {
+                at.insert(key(*pt), idx);
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    let mut groups = Vec::new();
+    for &idx in members {
+        if seen.contains(&idx) {
+            continue;
+        }
+        let mut group = Vec::new();
+        let mut stack = vec![idx];
+        seen.insert(idx);
+        while let Some(next) = stack.pop() {
+            group.push(next);
+            for &neighbour in adj.get(&next).into_iter().flatten() {
+                if seen.insert(neighbour) {
+                    stack.push(neighbour);
+                }
+            }
+        }
+        groups.push(group);
+    }
+    groups
+}
+
+/// The (centre, radius) of the cylinder along axis index `axis_idx` through the group, if every
+/// facet's corners lie on it within `tol` and its planes hug the shell; `centre` is on the axis
+/// at the group's mean along it.
+fn fit_cylinder(facets: &[Facet], group: &[usize], axis_idx: usize, tol: f64) -> Option<(Vec3, f64)> {
+    let u = (axis_idx + 1) % 3;
+    let v = (axis_idx + 2) % 3;
+    let pts: Vec<P2> = group.iter().flat_map(|&idx| facets[idx].0.iter().map(|pt| [pt[u], pt[v]])).collect();
+    // Kåsa algebraic circle fit: minimise Σ(x² + y² + D·x + E·y + F)², solved as
+    // [sxx sxy sx; sxy syy sy; sx sy n] [D E F] = [−sxz −syz −sz], then
+    // centre = (−D/2, −E/2) and r² = (D² + E²)/4 − F.
+    let count = pts.len() as f64;
+    let sx: f64 = pts.iter().map(|pt| pt[0]).sum();
+    let sy: f64 = pts.iter().map(|pt| pt[1]).sum();
+    let sxx: f64 = pts.iter().map(|pt| pt[0] * pt[0]).sum();
+    let syy: f64 = pts.iter().map(|pt| pt[1] * pt[1]).sum();
+    let sxy: f64 = pts.iter().map(|pt| pt[0] * pt[1]).sum();
+    let sz: f64 = pts.iter().map(|pt| pt[0] * pt[0] + pt[1] * pt[1]).sum();
+    let sxz: f64 = pts.iter().map(|pt| pt[0] * (pt[0] * pt[0] + pt[1] * pt[1])).sum();
+    let syz: f64 = pts.iter().map(|pt| pt[1] * (pt[0] * pt[0] + pt[1] * pt[1])).sum();
+    let sys = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, count, -sz]];
+    let ([coef_d, coef_e], coef_f) = solve3(sys)?;
+    let centre2d = [-coef_d / 2.0, -coef_e / 2.0];
+    let radius2 = (coef_d * coef_d + coef_e * coef_e) / 4.0 - coef_f;
+    if radius2 <= 0.0 {
+        return None;
+    }
+    let radius = radius2.sqrt();
+    let on = pts.iter().all(|pt| ((pt[0] - centre2d[0]).hypot(pt[1] - centre2d[1]) - radius).abs() <= tol);
+    if !on {
+        return None;
+    }
+    // The facet planes must hug the shell: a true cylindrical wall's chords stay within the
+    // sagitta of a reasonably faceted circle (≥ 6 segments), while e.g. the four side faces of
+    // a box — whose corners also lie on one circle — cut far deeper and are rejected.
+    let chord_min = group
+        .iter()
+        .flat_map(|&idx| {
+            let tri: Vec<P2> = facets[idx].0.iter().map(|pt| [pt[u], pt[v]]).collect();
+            (0..3).map(move |edge| dist_point_segment(centre2d, tri[edge], tri[(edge + 1) % 3]))
+        })
+        .fold(f64::INFINITY, f64::min);
+    if chord_min < radius - (tol + 0.15 * radius) {
+        return None;
+    }
+    let mut centre = [0.0; 3];
+    centre[u] = centre2d[0];
+    centre[v] = centre2d[1];
+    centre[axis_idx] = group.iter().flat_map(|&idx| facets[idx].0.iter().map(|pt| pt[axis_idx])).sum::<f64>() / (group.len() as f64 * 3.0);
+    Some((centre, radius))
+}
+
+/// The distance from `pt` to the segment `a`–`b` in 2D.
+fn dist_point_segment(pt: P2, a: P2, b: P2) -> f64 {
+    let ab = [b[0] - a[0], b[1] - a[1]];
+    let ap = [pt[0] - a[0], pt[1] - a[1]];
+    let len2 = ab[0] * ab[0] + ab[1] * ab[1];
+    let t = if len2 <= 0.0 { 0.0 } else { (ap[0] * ab[0] + ap[1] * ab[1]) / len2 };
+    let t = t.clamp(0.0, 1.0);
+    (ap[0] - t * ab[0]).hypot(ap[1] - t * ab[1])
+}
+
+/// Solves a 3x3 system by Cramer's rule; `None` when singular.
+fn solve3(sys: [[f64; 4]; 3]) -> Option<([f64; 2], f64)> {
+    let det = |mat: [[f64; 3]; 3]| {
+        mat[0][0] * (mat[1][1] * mat[2][2] - mat[1][2] * mat[2][1]) - mat[0][1] * (mat[1][0] * mat[2][2] - mat[1][2] * mat[2][0])
+            + mat[0][2] * (mat[1][0] * mat[2][1] - mat[1][1] * mat[2][0])
+    };
+    let base = [[sys[0][0], sys[0][1], sys[0][2]], [sys[1][0], sys[1][1], sys[1][2]], [sys[2][0], sys[2][1], sys[2][2]]];
+    let det_base = det(base);
+    if det_base.abs() < 1e-12 {
+        return None;
+    }
+    let mut col_x = base;
+    let mut col_y = base;
+    let mut col_z = base;
+    for row in 0..3 {
+        col_x[row][0] = sys[row][3];
+        col_y[row][1] = sys[row][3];
+        col_z[row][2] = sys[row][3];
+    }
+    Some(([det(col_x) / det_base, det(col_y) / det_base], det(col_z) / det_base))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::{Mesh, cross, length, sub};
+    use crate::synth;
+
+    fn circle(cx: f64, cy: f64, radius: f64) -> Vec<P2> {
+        (0..24)
+            .map(|idx| {
+                let angle = 2.0 * std::f64::consts::PI * f64::from(idx) / 24.0;
+                [cx + radius * angle.cos(), cy + radius * angle.sin()]
+            })
+            .collect()
+    }
+
+    fn facets_of(mesh: &Mesh) -> Vec<Facet> {
+        mesh.triangles
+            .iter()
+            .map(|tri| {
+                let normal = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+                let len = length(normal);
+                (*tri, normal.map(|coord| coord / len))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_box_is_six_bounded_plane_regions() {
+        let mesh = synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]], &[], 5.0, [0.0; 3]);
+        let ir = segment(&facets_of(&mesh), 0.01);
+        let planes: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Plane { .. })).collect();
+        assert_eq!(planes.len(), 6, "{ir:?}");
+        let total: usize = planes.iter().map(|r| r.facets().len()).sum();
+        assert_eq!(total, mesh.triangles.len(), "every facet is in exactly one plane region");
+    }
+
+    #[test]
+    fn a_cylindrical_bore_is_one_bounded_cylinder_region() {
+        let mesh = synth::prism(
+            &[[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]],
+            &[synth::faceted_polygon(&circle(15.0, 15.0, 5.0), &[], &[], 24)],
+            8.0,
+            [0.0; 3],
+        );
+        let facets = facets_of(&mesh);
+        let ir = segment(&facets, 0.01);
+        let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
+        assert_eq!(cylinders.len(), 1, "{ir:?}");
+        let SurfaceRegion::Cylinder { radius, facets: cyl_facets, .. } = &cylinders[0] else { unreachable!() };
+        assert!((*radius - 5.0).abs() < 0.05, "radius {radius}");
+        assert!(!cyl_facets.is_empty() && cyl_facets.iter().all(|&idx| idx < facets.len()), "bounded facet reference");
+    }
+
+    #[test]
+    fn a_plain_box_has_no_cylinder_regions() {
+        // The four side faces of a box have their corners on one circle, but their chords cut
+        // far deeper than a real cylindrical wall's sagitta, so no cylinder may be reported.
+        let mesh = synth::prism(&[[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]], &[], 8.0, [0.0; 3]);
+        let ir = segment(&facets_of(&mesh), 0.01);
+        assert!(ir.regions.iter().all(|r| matches!(r, SurfaceRegion::Plane { .. })), "{ir:?}");
+    }
+
+    #[test]
+    fn disjoint_coplanar_faces_are_separate_regions() {
+        // two boxes side by side: their top faces are coplanar but share no corner
+        let mkbox = |dx: f64| synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [dx, 0.0, 0.0]);
+        let mut mesh = mkbox(0.0);
+        mesh.triangles.extend(mkbox(20.0).triangles);
+        let ir = segment(&facets_of(&mesh), 0.01);
+        let tops: Vec<_> =
+            ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Plane { normal, .. } if (normal[2] - 1.0).abs() < 1e-3)).collect();
+        assert_eq!(tops.len(), 2, "two disjoint coplanar tops: {ir:?}");
+    }
+}
