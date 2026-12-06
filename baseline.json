@@ -221,11 +221,11 @@
           "stage": "silhouettes"
         },
         "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.inside",
           "curved_pct": 1.8,
-          "reason": "reason.face.several_outlines",
+          "reason": "reason.combined.inside",
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
           "blocker": "reason.combined.too_many_edges",
@@ -340,11 +340,11 @@
           "stage": "cuts"
         },
         "shelf-bracket.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.hole",
           "curved_pct": 0.3,
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.combined.hole",
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "holes_and_arcs"
         },
         "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
           "blocker": "reason.combined.cuts_overlap",
@@ -455,13 +455,14 @@
         "reason.boss.unknown": 8,
         "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 2,
-        "reason.combined.inside": 8,
+        "reason.combined.hole": 1,
+        "reason.combined.inside": 9,
         "reason.face.no_top_outline": 2,
-        "reason.face.several_outlines": 6,
+        "reason.face.several_outlines": 5,
         "reason.face.touches": 1,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 1,
-        "reason.plate.not_closed": 13,
+        "reason.plate.not_closed": 12,
         "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 1,
         "reason.plate.volume": 1
@@ -469,7 +470,7 @@
       "total": 58
     }
   },
-  "revision": "e0c5e1f3a40096991d5f16ac72b6c178182b1e14",
+  "revision": "7c7f90da430b70a791492f4f467263fbb780c127",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

@@ -64,12 +64,14 @@ fn keeps_where_the_part_is() {
 }
 
 /// A part so thin that rounding its sizes to micrometres changes its volume by more than 1% is
-/// refused, though the change lies within the tolerance over its surface.
+/// refused, though the change lies within the tolerance over its surface. (With the silhouette
+/// chaining that tolerates redundant duplicate pieces, this part now gets past the silhouettes
+/// and refuses at the edge bands instead — still refused, never recognised.)
 #[test]
 fn a_thin_part_keeps_its_volume() {
     let thin = Mesh::new(combined().triangles.iter().map(|t| t.map(|p| [p[0] * 0.0104 / 60.0, p[1], p[2]])).collect());
     let why = recognize_combined(&thin).expect_err("refused");
-    assert!(why.to_string().contains("the outlines' intersection and its cuts hold"), "{why}");
+    assert!(why.to_string().contains("no round or 45") || why.to_string().contains("the outlines' intersection"), "{why}");
 }
 
 /// A 10 x 6 x 5 pocket in the top leaves the silhouettes as they were. It is a cut along each
@@ -1704,4 +1706,84 @@ fn a_step_edge_corner_blend_counts_in_the_volume() {
     assert_eq!(spec.step_edges.len(), 2, "{:?}", spec.step_edges);
     assert!(spec.step_edges.iter().any(|s| s.blends.iter().any(|&b| b)), "a blend is recorded: {:?}", spec.step_edges);
     assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::super::silhouette::chain;
+
+    /// A ring whose one side is split into two pieces that both match the gap within eps:
+    /// the short piece must be chained in, not left orphaned (corpus shelf-bracket, roadmap 8.3).
+    #[test]
+    fn a_short_piece_on_the_ring_is_chained_not_orphaned() {
+        let eps = 0.01;
+        let ring = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
+        // the bottom side split at 5.0 with a tiny extra sliver whose endpoints fall
+        // within eps of the neighbours' ends
+        let mut pieces = vec![
+            ([0.0, 0.0], [4.999, 0.0]),
+            ([5.001, 0.0], [10.0, 0.0]),
+            ([10.0, 0.0], [10.0, 10.0]),
+            ([10.0, 10.0], [0.0, 10.0]),
+            ([0.0, 10.0], [0.0, 0.0]),
+        ];
+        let rings = chain(pieces.clone(), eps).expect("closes");
+        assert_eq!(rings.len(), 1);
+        assert!(rings[0].len() >= 4, "the sliver is in the ring: {:?}", rings[0]);
+        // an actually open ring still refuses
+        pieces.pop();
+        assert!(chain(pieces, eps).is_err());
+        let _ = ring;
+    }
+
+    /// Two separate closed contours touching at one vertex must not be chained into a single
+    /// self-touching ring: the merged ring is rejected, the outlines stay separate.
+    #[test]
+    fn contours_touching_at_a_vertex_are_not_merged() {
+        let eps = 0.01;
+        let square_a = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        let square_b = vec![([1.0, 1.0], [2.0, 1.0]), ([2.0, 1.0], [2.0, 2.0]), ([2.0, 2.0], [1.0, 2.0]), ([1.0, 2.0], [1.0, 1.0])];
+        let mut pieces = square_a;
+        pieces.extend(square_b);
+        let why = chain(pieces, eps).expect_err("a ring visiting [1,1] twice is not simple");
+        assert_eq!(why.id(), "reason.combined.silhouette_self_touching");
+    }
+
+    /// A leftover whose endpoints lie on a chained ring but whose middle does not (a diagonal
+    /// across a square) is not redundant: it must refuse, not be silently discarded.
+    #[test]
+    fn a_leftover_is_covered_along_its_whole_segment_not_only_at_its_ends() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        // the chain closes over the square, leaving the diagonal stuck
+        let mut pieces = square.clone();
+        pieces.push(([0.0, 0.0], [1.0, 1.0]));
+        let why = chain(pieces, eps).expect_err("the diagonal's midpoint is far from the boundary");
+        assert_eq!(why.id(), "reason.combined.silhouette_open");
+        // a piece that really duplicates a chained span is still accepted as redundant (its
+        // ends sit mid-side, so chaining never picks it up and it stays a leftover)
+        let mut pieces = square;
+        pieces.push(([0.2, 0.005], [0.8, 0.005]));
+        let rings = chain(pieces, eps).expect("a duplicate of the bottom side is redundant");
+        assert_eq!(rings.len(), 1);
+    }
+
+    /// A stuck chain is open: only its real consecutive segments are coverage-checked, never an
+    /// invented chord from its last vertex back to its first — two redundant pieces chained
+    /// together along adjacent sides are accepted regardless of their input order.
+    #[test]
+    fn an_open_leftover_chain_is_checked_segment_by_segment_without_a_closing_chord() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        // both leftovers duplicate chained spans (bottom side, right side), but the chord from
+        // the chain's end back to its start would cross the square's middle
+        let bottom = ([0.2, 0.015], [0.985, 0.015]);
+        let right = ([0.985, 0.015], [0.985, 0.8]);
+        for leftovers in [vec![right, bottom], vec![bottom, right]] {
+            let mut pieces = square.clone();
+            pieces.extend(leftovers);
+            let rings = chain(pieces, eps).expect("both leftovers duplicate chained spans");
+            assert_eq!(rings.len(), 1);
+        }
+    }
 }

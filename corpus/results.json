@@ -55,7 +55,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.silhouette_self_touching",
       "curved_pct": 4.7
     },
     "bambu-lab-p1p-ptfe-tube-bracket.stl": {
@@ -74,9 +74,9 @@
     },
     "shelf-bracket.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.hole",
+      "stage": "holes_and_arcs",
+      "blocker": "reason.combined.hole",
       "curved_pct": 0.3
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
