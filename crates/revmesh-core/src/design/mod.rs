@@ -301,13 +301,17 @@ pub enum FeatureKind {
 }
 
 /// A mesh body, serialised in SolidCraft's layout: `positions` (flat `x, y, z` per vertex) and
-/// `triangles` (three vertex indices each), one vertex per triangle corner as STL has them.
+/// `triangles` (three vertex indices each).
 ///
-/// The mesh is kept as it is and laid out only while the design is written, so a large mesh is
-/// never held twice. A coordinate that survives a single-precision round trip is written as
-/// one (the precision STL stores it in, which keeps the design small: `0.1` rather than
-/// `0.10000000149011612`); any finer coordinate is written as a double, so parts far from the
-/// origin keep their precision in the mesh fallback.
+/// The mesh is kept as STL has it (one vertex per triangle corner) and laid out only while the
+/// design is written, so a large mesh is never held twice. Corners with the same coordinates
+/// (bit for bit) are written once and shared by index: lossless, and about a third of the
+/// unshared size — which is what lets SolidCraft read a mesh body of a million triangles at all
+/// (it reads a design of an older format through a bounded JSON tree, refused past 256 MiB of
+/// it, so an unshared body failed from about 400k triangles on). A coordinate that survives a
+/// single-precision round trip is written as one (the precision STL stores it in, which keeps
+/// the design small: `0.1` rather than `0.10000000149011612`); any finer coordinate is written as
+/// a double, so parts far from the origin keep their precision in the mesh fallback.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeshData {
     /// The body's name.
@@ -324,40 +328,98 @@ impl MeshData {
     }
 }
 
+/// The corner `c` (triangle `c / 3`, corner `c % 3`) of `mesh`.
+fn corner(mesh: &Mesh, c: u32) -> crate::mesh::Vec3 {
+    mesh.triangles[c as usize / 3][c as usize % 3]
+}
+
+/// Each corner's shared vertex number: corners with the same coordinates (bit for bit) share one,
+/// numbered in the order the vertices are first used, so vertex `k` is the corner where number
+/// `k` first appears. Sorting corner numbers instead of hashing coordinates keeps the extra
+/// memory at two `u32`s per corner (24 bytes a triangle, against the mesh's 72).
+///
+/// # Panics
+///
+/// If the mesh has 2³² corners or more (the import's size ceiling is far below).
+#[must_use]
+pub fn shared_vertices(mesh: &Mesh) -> Vec<u32> {
+    let corners = u32::try_from(mesh.triangles.len() * 3).expect("fewer than 2^32 corners");
+    let bits = |c: u32| corner(mesh, c).map(f64::to_bits);
+    // Corners ordered by coordinates, ties by number: each run is one vertex, its first entry the
+    // corner it is first used at.
+    let mut order: Vec<u32> = (0..corners).collect();
+    order.sort_unstable_by(|&a, &b| bits(a).cmp(&bits(b)).then(a.cmp(&b)));
+    // Each corner's run, and each run's first corner moved to the front of `order` in place.
+    let mut ids = vec![0_u32; order.len()];
+    let mut runs = 0_usize;
+    for i in 0..order.len() {
+        let c = order[i];
+        if i == 0 || bits(order[runs - 1]) != bits(c) {
+            order[runs] = c;
+            runs += 1;
+        }
+        ids[c as usize] = u32::try_from(runs - 1).expect("fewer runs than corners");
+    }
+    order.truncate(runs);
+    // Renumber the runs by first use: walking the corners in order, a run's first corner is the
+    // first time its number comes up. `order[run]` holds that corner until then, and the new
+    // number after — never the same value, as a new number is at most the corner's own.
+    let mut next = 0_u32;
+    for c in 0..corners {
+        let run = ids[c as usize] as usize;
+        if order[run] == c {
+            order[run] = next;
+            next += 1;
+        }
+        ids[c as usize] = order[run];
+    }
+    ids
+}
+
 impl Serialize for MeshData {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::{SerializeSeq, SerializeStruct};
 
-        struct Positions<'a>(&'a Mesh);
+        struct Positions<'a>(&'a Mesh, &'a [u32]);
         impl Serialize for Positions<'_> {
             #[allow(clippy::float_cmp)] // exact equality is intended: a coordinate is single-precision exactly when it survives the round trip
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                let mut seq = serializer.serialize_seq(Some(self.0.triangles.len() * 9))?;
-                for value in self.0.triangles.iter().flatten().flatten() {
-                    if *value == f64::from(*value as f32) {
-                        seq.serialize_element(&(*value as f32))?;
-                    } else {
-                        seq.serialize_element(value)?;
+                let vertices = self.1.iter().copied().max().map_or(0, |m| m as usize + 1);
+                let mut seq = serializer.serialize_seq(Some(vertices * 3))?;
+                // Vertex k is written at the corner where its number first comes up.
+                let mut written = 0_u32;
+                for (c, &id) in (0_u32..).zip(self.1) {
+                    if id != written {
+                        continue;
+                    }
+                    written += 1;
+                    for value in corner(self.0, c) {
+                        if value == f64::from(value as f32) {
+                            seq.serialize_element(&(value as f32))?;
+                        } else {
+                            seq.serialize_element(&value)?;
+                        }
                     }
                 }
                 seq.end()
             }
         }
-        struct Indices(usize);
-        impl Serialize for Indices {
+        struct Indices<'a>(&'a [u32]);
+        impl Serialize for Indices<'_> {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                let mut seq = serializer.serialize_seq(Some(self.0))?;
-                for index in 0..self.0 {
-                    seq.serialize_element(&index)?;
+                let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+                for index in self.0 {
+                    seq.serialize_element(index)?;
                 }
                 seq.end()
             }
         }
 
+        let ids = shared_vertices(&self.mesh);
         let mut out = serializer.serialize_struct("MeshData", 3)?;
         out.serialize_field("name", &self.name)?;
-        out.serialize_field("positions", &Positions(&self.mesh))?;
-        out.serialize_field("triangles", &Indices(self.mesh.triangles.len() * 3))?;
+        out.serialize_field("positions", &Positions(&self.mesh, &ids))?;
+        out.serialize_field("triangles", &Indices(&ids))?;
         out.end()
     }
 }

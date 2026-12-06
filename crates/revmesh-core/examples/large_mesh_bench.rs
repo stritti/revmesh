@@ -180,10 +180,12 @@ fn main() {
         let holes: Vec<(f64, f64, f64)> =
             (0..6).flat_map(|i| (0..4).map(move |j| (20.0 + 25.0 * f64::from(i), 20.0 + 20.0 * f64::from(j), 8.0))).collect();
         // Generated one at a time, so only the mesh being measured is held.
-        let meshes: [(&str, &dyn Fn() -> Mesh); 7] = [
+        let meshes: [(&str, &dyn Fn() -> Mesh); 9] = [
             ("sphere-60k.stl", &|| sphere(30.0, 150, 200)),
             ("sphere-300k.stl", &|| sphere(30.0, 300, 500)),
             ("sphere-1m.stl", &|| sphere(30.0, 600, 840)),
+            ("sphere-1.2m.stl", &|| sphere(30.0, 600, 1000)),
+            ("sphere-1.3m.stl", &|| sphere(30.0, 690, 960)),
             ("rounded-box-330k.stl", &|| synth::rounded_box(80.0, 60.0, 30.0, 6.0, 90, [0.0; 3])),
             ("rounded-box-480k.stl", &|| synth::rounded_box(80.0, 60.0, 30.0, 6.0, 110, [0.0; 3])),
             ("plate-24-holes-100k.stl", &|| synth::rounded_box_with_holes(170.0, 100.0, 6.0, 2.0, &holes, 4, 1024)),

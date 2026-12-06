@@ -86,7 +86,10 @@ For this skill:
    (1 µm or 1e-5 of the part's size, whichever is larger).
 5. **Budget the expansion**: binary STL is 50 bytes/triangle on disk, 72 bytes once expanded —
    plus face/wall indexes in recognition. Reference measurement (SolidCraft 0.56, 128 MiB):
-   a 1.5 M-triangle STL (75 MB) imports as a mesh in ~8 s; 2 M triangles exceed the memory.
+   a 1.32 M-triangle STL (63 MiB) imports as a mesh body in ~4.4 s. Write mesh bodies with shared
+   corners (`design::shared_vertices`): the host reads an older-format design through a bounded
+   JSON tree and refuses one vertex per triangle corner from ~480k triangles on. Measure each
+   stage's time and peak heap with the `large_mesh_bench` example before and after a change.
 6. **Be deterministic**: no threads, network, subprocesses or system randomness exist in the
    sandbox — seed randomized algorithms (e.g. RANSAC) with a fixed value.
 

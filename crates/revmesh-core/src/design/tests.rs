@@ -22,6 +22,41 @@ fn mesh_coordinates_keep_double_precision_beyond_f32() {
     assert!(json.contains(r#""positions":[0.1,0.0,0.0,1000000.001,0.0,0.0,0.5,0.0,0.0]"#), "{json}");
 }
 
+/// A mesh body shares its corners: each distinct corner (bit for bit) is written once, numbered by
+/// first use, and the triangles index them — the same triangles, a third of the size.
+#[test]
+#[allow(clippy::many_single_char_names)] // the tetrahedron's corners, as in the geometry
+fn mesh_bodies_share_their_corners() {
+    let (o, x, y, z) = ([0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]);
+    let mesh = Mesh::new(vec![[o, y, x], [o, x, z], [o, z, y], [x, y, z]]);
+    assert_eq!(super::shared_vertices(&mesh), [0, 1, 2, 0, 2, 3, 0, 3, 1, 2, 1, 3]);
+    let json: serde_json::Value = serde_json::to_value(MeshData::new("Body1", mesh.clone())).expect("serializes");
+    assert_eq!(json["positions"], serde_json::json!([0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 10.0]));
+    // Read back, the indexed vertices are the mesh's triangles, corner for corner.
+    let positions: Vec<f64> = json["positions"].as_array().expect("array").iter().map(|v| v.as_f64().expect("number")).collect();
+    let corners: Vec<[f64; 3]> = json["triangles"]
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|i| {
+            let i = usize::try_from(i.as_u64().expect("index")).expect("fits");
+            [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]]
+        })
+        .collect();
+    assert_eq!(corners, mesh.triangles.iter().flatten().copied().collect::<Vec<_>>());
+}
+
+/// Sharing is lossless: `-0.0` and `0.0` (different bits) stay different vertices, and an empty
+/// mesh has none.
+#[test]
+fn shared_corners_are_bit_for_bit() {
+    let mesh = Mesh::new(vec![[[0.0, 0.0, 0.0], [-0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]]);
+    assert_eq!(super::shared_vertices(&mesh), [0, 1, 2, 2, 0, 3]);
+    assert_eq!(super::shared_vertices(&Mesh::default()), Vec::<u32>::new());
+    let json = serde_json::to_string(&MeshData::new("Body1", Mesh::default())).expect("serializes");
+    assert!(json.contains(r#""positions":[],"triangles":[]"#), "{json}");
+}
+
 #[test]
 fn builder_numbers_features_and_reserves_bodies() {
     let mut b = DesignBuilder::new("t");
