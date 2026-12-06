@@ -347,9 +347,9 @@
     },
     "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.face.several_outlines",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
       "curved_pct": 1.8
     },
     "ikea-lack-enclosure.stl": {

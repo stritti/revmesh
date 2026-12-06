@@ -639,16 +639,15 @@ impl CombinedSpec {
             edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
         }
         if t.chamfer.is_some() {
-            b.feature(
-                feature,
-                vec![],
-                FeatureKind::Chamfer {
-                    edge_names,
-                    edges,
-                    distance: leg_param.as_ref().map_or_else(|| param.clone(), |(lp, _)| lp.clone()),
-                    distance2: leg_param.as_ref().map(|_| param.clone()),
-                },
-            );
+            // SolidCraft measures `distance` along the face facing up most: at a top edge that is
+            // the top cap (the horizontal leg), at a bottom edge the vertical side (the depth),
+            // so the two legs swap on the bottom (as the bottom-boss emission does).
+            let (distance, distance2) = if at_top {
+                (leg_param.as_ref().map_or_else(|| param.clone(), |(lp, _)| lp.clone()), leg_param.as_ref().map(|_| param.clone()))
+            } else {
+                (param.clone(), leg_param.as_ref().map(|(lp, _)| lp.clone()))
+            };
+            b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance, distance2 });
         } else {
             b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param });
         }
