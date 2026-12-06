@@ -44,7 +44,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    two legs (`distance`/`distance2`); volume and 45° behaviour unchanged, tested at 60° end to end.
 5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections.
 6. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
-7. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points.
+7. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
 8. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study.
 9. P3 — 10.8: optional external MCP candidate generator; no model training commitment.
 
