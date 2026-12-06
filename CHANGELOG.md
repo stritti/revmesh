@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/stritti/revmesh/compare/v0.9.0...v0.10.0) (2026-12-06)
+
+
+### Features
+
+* **combined:** recognise top/bottom edge chamfers at any angle (roadmap 8.4) ([#210](https://github.com/stritti/revmesh/issues/210)) ([9024cb3](https://github.com/stritti/revmesh/commit/9024cb3e4fdc78b584c208f1a6db2d03ec36d12b))
+
+
+### Bug Fixes
+
+* **combined:** chain silhouettes over redundant duplicate pieces (roadmap 8.3) ([#209](https://github.com/stritti/revmesh/issues/209)) ([d6a4376](https://github.com/stritti/revmesh/commit/d6a4376e2bcee794ebf1dc0ad08855efb906e365))
+
 ## [0.9.0](https://github.com/stritti/revmesh/compare/v0.8.0...v0.9.0) (2026-12-05)
 
 
