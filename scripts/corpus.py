@@ -126,8 +126,11 @@ def stage_rank(result: dict | None) -> int | None:
     return STAGES.index(stage) if stage in STAGES else None
 
 
+RANK = ["mesh", "approximate", "partial", "full"]
+
+
 def kind(result: str) -> str:
-    return "full" if result in FULL else "partial" if result == "partial" else "mesh"
+    return "full" if result in FULL else "partial" if result == "partial" else "approximate" if result == "approximate" else "mesh"
 
 
 def delta(n: int) -> str:
@@ -140,20 +143,23 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
     changed = []
     moved = []
     rows = []
-    totals = {"parts": 0, "full": 0, "partial": 0, "dfull": 0, "dpartial": 0}
+    totals = {"parts": 0, "full": 0, "partial": 0, "approximate": 0, "dfull": 0, "dpartial": 0, "dapproximate": 0}
     for name in sorted(set(base) | set(head), key=lambda n: list(LABELS).index(n) if n in LABELS else 99):
         now, before = head.get(name, {}), base.get(name, {})
-        count = {k: sum(kind(r["result"]) == k for r in now.values()) for k in ("full", "partial", "mesh")}
-        was = {k: sum(kind(r["result"]) == k for r in before.values()) for k in ("full", "partial", "mesh")}
+        count = {k: sum(kind(r["result"]) == k for r in now.values()) for k in ("full", "partial", "approximate", "mesh")}
+        was = {k: sum(kind(r["result"]) == k for r in before.values()) for k in ("full", "partial", "approximate", "mesh")}
         rows.append(
             f"| [{LABELS.get(name, name)}]({PAGE}#{name}) | {len(now)}{delta(len(now) - len(before))} "
             f"| {count['full']}{delta(count['full'] - was['full'])} "
             f"| {count['partial']}{delta(count['partial'] - was['partial'])} "
+            f"| {count['approximate']}{delta(count['approximate'] - was['approximate'])} "
             f"| {count['mesh']}{delta(count['mesh'] - was['mesh'])} |"
         )
         totals["parts"] += len(now)
         totals["full"] += count["full"]
         totals["partial"] += count["partial"]
+        totals["approximate"] += count["approximate"]
+        totals["dapproximate"] += count["approximate"] - was["approximate"]
         totals["dfull"] += count["full"] - was["full"]
         totals["dpartial"] += count["partial"] - was["partial"]
         for file in sorted(set(now) | set(before)):
@@ -165,7 +171,7 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
                 moved.append((b - a, f"| {arrow} | {LABELS.get(name, name)} | `{file}` | {show_stage(old)} | {show_stage(new)} |"))
             if old and new and (old["result"], old["reason"]) == (new["result"], new["reason"]):
                 continue
-            better = old and new and ["mesh", "partial", "full"].index(kind(new["result"])) - ["mesh", "partial", "full"].index(kind(old["result"]))
+            better = old and new and RANK.index(kind(new["result"])) - RANK.index(kind(old["result"]))
             mark = "⬆️" if better and better > 0 else "⬇️" if better and better < 0 else "↔️"
             show = lambda r: "—" if r is None else f"{r['result']}" + (f" (`{r['reason']}`)" if r["reason"] else "")
             changed.append(f"| {mark} | {LABELS.get(name, name)} | `{file}` | {show(old)} | {show(new)} |")
@@ -178,8 +184,8 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
         f"({totals['full']} fully, {totals['partial']} partly): "
         + (f"**{dpar:+d}** against main." if dpar else "no net change against main." if changed else "no change against main."),
         "",
-        "| Set | Parts | Recognised | Partly | Mesh |",
-        "|---|---|---|---|---|",
+        "| Set | Parts | Recognised | Partly | Approx. | Mesh |",
+        "|---|---|---|---|---|---|",
         *rows,
         "",
     ]

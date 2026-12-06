@@ -68,6 +68,10 @@ pub struct ImportOptions {
     /// the history feature by feature.
     #[serde(skip)]
     pub whole_only: bool,
+    /// Substitute the combined recogniser's sharp core (roadmap 10.6, RM-021) when a late-stage
+    /// refusal still determined it — an approximate parametric solid with the unverifiable
+    /// features left out. Default off: geometry is never substituted without an explicit opt-in.
+    pub approximate: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
     /// built for.
     #[serde(skip)]
@@ -303,6 +307,32 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
                 && let Some(partial) = crate::partial::recognize_partially(mesh)
                 && let Some(result) = partial_result(mesh, partial, &reason, &body, locale)
             {
+                return result;
+            }
+            // RM-021 (graded fallback): when the combined pipeline determined the sharp core
+            // (extrusions) and only failed later (a drafted recess, an unverifiable band), the
+            // core is a valid solid that approximates the part — write it parametrically with an
+            // explicit partial note carrying the refusal reason and the volume deviation (the
+            // 1% gate stays for full recognition only). No mesh body rides along, so nothing
+            // overlaps.
+            // The graded pass is charged to the same budget: after exhaustion or cancellation
+            // it must not start another full recognition run.
+            if options.approximate
+                && !options.whole_only
+                && !budget.cancelled()
+                && budget.spend(1)
+                && crate::recognize::topology_ok(mesh)
+                && let Err(refusal) = crate::combined::recognize_combined_graded(mesh)
+                && let Some((core, offset)) = refusal.core
+                && crate::combined::stage(&refusal.reason) >= crate::combined::stage(&crate::reason::Reason::new("reason.combined.inside"))
+            {
+                let design = core.to_design_at("", offset);
+                let summary = core.describe_in(locale);
+                let volume = core.volume();
+                // Report deviations against the core actually written, not the failed recognition.
+                let written = Recognition::Combined { spec: core.clone(), offset };
+                let mut result = recognised_result(mesh, &written, design, summary, volume / mesh.volume() - 1.0, &body, locale);
+                result.report.push(LossItem::new(LossKind::Approximate, body, locale, &[("reason", &refusal.reason.message(locale))]));
                 return result;
             }
             let mut result = mesh_import(mesh.clone(), file_name, &body, locale);

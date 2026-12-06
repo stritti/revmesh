@@ -95,12 +95,13 @@ const licences: Record<string, [string, string]> = {
   'GPL-2.0': ['GPL 2.0', 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html'],
 }
 
-const isFull = (p: Part) => !['partial', 'mesh', 'slanted'].includes(p.result)
+const isFull = (p: Part) => !['partial', 'mesh', 'slanted', 'approximate'].includes(p.result)
 
 function counts(parts: Part[]) {
   const full = parts.filter(isFull).length
   const partial = parts.filter((p) => p.result === 'partial').length
-  return { total: parts.length, full, partial, mesh: parts.length - full - partial }
+  const approximate = parts.filter((p) => p.result === 'approximate').length
+  return { total: parts.length, full, partial, approximate, mesh: parts.length - full - partial - approximate }
 }
 
 // Sets in the order the page introduces them.

@@ -47,6 +47,12 @@
               "title": "Align slanted parts to the axes",
               "default": false,
               "description": "A part whose axis lies slanted in the file is recognised but kept as a mesh by default; with this option it is written as a parametric part aligned to the axes, its corner where it was"
+            },
+            "approximate": {
+              "type": "boolean",
+              "title": "Approximate unrecognisable parts",
+              "default": false,
+              "description": "When recognition determines the part's sharp core but cannot verify everything (a drafted recess, an unverifiable edge band), write that core as a parametric part with the unverifiable features left out; by default the file is kept as a mesh instead"
             }
           }
         }

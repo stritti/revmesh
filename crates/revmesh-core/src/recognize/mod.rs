@@ -597,6 +597,14 @@ impl Recognition {
 /// ([`crate::check::volume_matches`]), as `import::partial_result` checks.
 #[must_use]
 pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
+    classify_with(mesh, false)
+}
+
+/// [`classify`] under an explicit import policy: with `approximate` (the opt-in RM-021 fallback),
+/// a late combined refusal that still determined the sharp core reports `"approximate"`; the
+/// default import keeps the mesh, so the default classification reports `"mesh"` for it.
+#[must_use]
+pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'static str>) {
     let simplified;
     let mesh = if mesh.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
         if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
@@ -622,6 +630,18 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
                 if crate::check::volume_matches(volume, mesh.volume()) {
                     return ("partial", Some(reason.id()));
                 }
+            }
+            // RM-021: under the opt-in approximation policy, a late combined refusal that
+            // still determined the sharp core reports "approximate"; the default import keeps
+            // the mesh, so the default classification reports "mesh". Only meshes that passed
+            // the topology gates qualify, matching what the importer would write.
+            if approximate
+                && topology_ok(mesh)
+                && let Err(refusal) = crate::combined::recognize_combined_graded(mesh)
+                && refusal.core.is_some()
+                && crate::combined::stage(&refusal.reason) >= crate::combined::stage(&crate::reason::Reason::new("reason.combined.inside"))
+            {
+                return ("approximate", Some(reason.id()));
             }
             ("mesh", Some(reason.id()))
         }
@@ -703,6 +723,19 @@ fn axes_to_try(mesh: &Mesh, max_rotated_triangles: usize) -> impl Iterator<Item 
 /// one at a time, dropped before the next axis is tried.
 fn in_axis_frame(mesh: &Mesh, axis: Axis) -> Cow<'_, Mesh> {
     if axis == Axis::Z { Cow::Borrowed(mesh) } else { Cow::Owned(axis.rotate_mesh(mesh)) }
+}
+
+/// Whether `mesh` passes the topology gates `recognize_with` applies first (roadmap 6.6):
+/// finite coordinates and closed face loops. The graded fallback (RM-021) only applies to
+/// meshes that passed them — a non-manifold or twisted fake stays a mesh.
+#[must_use]
+pub fn topology_ok(mesh: &Mesh) -> bool {
+    let Some(bounds) = mesh.bounds() else { return false };
+    if bounds.min.into_iter().chain(bounds.max).any(|v| v.abs() > f64::from(f32::MAX)) {
+        return false;
+    }
+    let scale = bounds.size().into_iter().fold(0.0, f64::max);
+    closed_loops(mesh, tolerance(scale)).is_ok()
 }
 
 fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget) -> Recognition {

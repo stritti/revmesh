@@ -132,11 +132,14 @@ pub enum LossKind {
     /// The mesh's dihedral angles scatter continuously — a noisy scan or organic shape, not a
     /// clean CAD export (roadmap 9.1 profile; informational, never changes the verdict).
     Noisy,
+    /// The combined recogniser determined the sharp core but refused late (roadmap 10.6, RM-021):
+    /// an approximate parametric core is written instead of the mesh.
+    Approximate,
 }
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
@@ -149,6 +152,7 @@ impl LossKind {
         Self::UpdateAvailable,
         Self::Partial,
         Self::Noisy,
+        Self::Approximate,
     ];
 
     /// The stable code SolidCraft sees (`revmesh.<kind>`).
@@ -167,6 +171,7 @@ impl LossKind {
             Self::UpdateAvailable => "revmesh.update_available",
             Self::Partial => "revmesh.partial",
             Self::Noisy => "revmesh.noisy",
+            Self::Approximate => "revmesh.approximate",
         }
     }
 
@@ -175,7 +180,7 @@ impl LossKind {
     #[must_use]
     pub fn severity(self) -> Severity {
         match self {
-            Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial => Severity::Degraded,
+            Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial | Self::Approximate => Severity::Degraded,
             Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable | Self::Aligned | Self::Noisy => {
                 Severity::Info
             }
@@ -197,6 +202,7 @@ impl LossKind {
             Self::UpdateAvailable => "report.update",
             Self::Partial => "report.partial",
             Self::Noisy => "report.noisy",
+            Self::Approximate => "report.approximate",
         }
     }
 }
@@ -301,6 +307,7 @@ mod tests {
                 "revmesh.update_available",
                 "revmesh.partial",
                 "revmesh.noisy",
+                "revmesh.approximate",
             ]
         );
     }
