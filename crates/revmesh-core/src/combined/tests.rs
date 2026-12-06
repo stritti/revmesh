@@ -1917,3 +1917,63 @@ mod chain_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod graded_tests {
+    use super::*;
+
+    /// RM-021: a refusal at a late stage (here an unverifiable top band, `edge_bands`) carries
+    /// the sharp core the attempt reached — the graded fallback's basis.
+    #[test]
+    fn a_late_refusal_carries_the_sharp_core() {
+        let mut mesh = stepped_l_top_edge(3.0, false, 16);
+        mesh = Mesh::new(
+            mesh.triangles
+                .iter()
+                .map(|t| {
+                    t.map(|p| {
+                        if p[1] > 40.0 - 3.0 - 1e-9 && p[2] > 27.0 - 1e-9 && p[0] < 20.0 {
+                            [p[0], p[1], 27.0 + (p[2] - 27.0) * 1.5]
+                        } else {
+                            p
+                        }
+                    })
+                })
+                .collect(),
+        );
+        let refusal = crate::combined::recognize_combined_graded(&mesh).expect_err("the band is no round or chamfer");
+        assert!(crate::combined::stage(&refusal.reason) >= 3, "{}", refusal.reason.id());
+        let (core, _) = refusal.core.expect("the sharp core was reached");
+        assert!(!core.extrusions.is_empty(), "the core has extrusions");
+        assert!(core.cuts.is_empty() && core.holes.is_empty() && core.top_edge.is_none(), "the core carries no cuts, holes or band");
+    }
+
+    /// RM-021: the import falls back to the sharp core as an explicit partial result when the
+    /// plain recognition fails late — a parametric design with a `revmesh.partial` note, never
+    /// an overlapping mesh-plus-solid.
+    #[test]
+    fn the_import_falls_back_to_the_sharp_core_as_an_explicit_partial() {
+        let mut mesh = stepped_l_top_edge(3.0, false, 16);
+        mesh = Mesh::new(
+            mesh.triangles
+                .iter()
+                .map(|t| {
+                    t.map(|p| {
+                        if p[1] > 40.0 - 3.0 - 1e-9 && p[2] > 27.0 - 1e-9 && p[0] < 20.0 {
+                            [p[0], p[1], 27.0 + (p[2] - 27.0) * 1.5]
+                        } else {
+                            p
+                        }
+                    })
+                })
+                .collect(),
+        );
+        let result = crate::import::import_mesh(&mesh, "part.stl", &crate::ImportOptions::default());
+        assert!(result.design.features.len() > 1, "a parametric core, not a lone mesh body: {}", result.design.features.len());
+        assert!(
+            result.report.items.iter().any(|i| i.code == "revmesh.partial"),
+            "an explicit partial note: {:?}",
+            result.report.items.iter().map(|i| i.code.to_string()).collect::<Vec<_>>()
+        );
+    }
+}

@@ -91,15 +91,32 @@ pub(crate) fn stage(reason: &Reason) -> usize {
     STAGES.iter().position(|(_, ids)| ids.contains(&reason.id())).unwrap_or(0)
 }
 
-/// Of two refusals the one from the later stage; on a tie `later` (the later attempt's, as before).
-fn furthest(earlier: Reason, later: Reason) -> Reason {
+/// Of two reasons the one from the later stage; on a tie `later` (the later attempt's, as before).
+#[cfg(test)]
+pub(crate) fn furthest(earlier: Reason, later: Reason) -> Reason {
     if stage(&earlier) > stage(&later) { earlier } else { later }
 }
 
 /// The combined extrusion `mesh` is, its bounding box's lowest corner at the origin, and where
 /// that corner was. `Err` carries the reason in the user's words.
+/// A refusal of the combined pipeline, optionally carrying the sharp core (the extrusions
+/// without cuts, holes or edge treatments) the attempt got to before failing at a late stage —
+/// the graded fallback's basis (roadmap 10.6, RM-021).
+#[derive(Debug, Clone)]
+pub(crate) struct Refusal {
+    /// Why the part is no combination.
+    pub reason: Reason,
+    /// The sharp core, when the refusal came after the extrusions were determined.
+    pub core: Option<(CombinedSpec, Vec3)>,
+}
+
 pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Reason> {
-    let bounds = mesh.bounds().ok_or(Reason::new("reason.mesh.empty"))?;
+    recognize_combined_graded(mesh).map_err(|r| r.reason)
+}
+
+/// The combined pipeline, but a late-stage refusal carries the sharp core it reached.
+pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Box<Refusal>> {
+    let bounds = mesh.bounds().ok_or_else(|| Box::new(Refusal { reason: Reason::new("reason.mesh.empty"), core: None }))?;
     let size = bounds.size().map(snap_mm);
     let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
     // The facets with their unit normals, the box's corner moved to the origin.
@@ -141,7 +158,7 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     // recognition ceiling, holding both full-sized facet paths at once would exceed the plugins'
     // 128 MiB WASM limit. When a band turns out to be no such treatment, the plain path below
     // refuses the part as before.
-    let mut step_refusal: Option<Reason> = None;
+    let mut step_refusal: Option<Box<Refusal>> = None;
     if !step_bands.is_empty() {
         let mut wall_taken_skip = vec![false; facets.len()];
         let walls_skip = curves::find_curved_walls(&facets, size, tol, Some(&in_step), &mut wall_taken_skip);
@@ -158,8 +175,18 @@ pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Re
     let mut wall_taken_full = vec![false; facets.len()];
     let walls_full = curves::find_curved_walls(&facets, size, tol, None, &mut wall_taken_full);
     let facets_full: Vec<([Vec3; 3], Vec3)> = facets.iter().enumerate().filter(|(i, _)| !wall_taken_full[*i]).map(|(_, f)| *f).collect();
-    try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol)
-        .map_err(|why| step_refusal.map_or(why.clone(), |s| furthest(s, why)))
+    match try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol) {
+        Ok(out) => Ok(out),
+        Err(why) => Err(match step_refusal {
+            Some(s) => furthest_refusal(s, why),
+            None => why,
+        }),
+    }
+}
+
+/// The refusal of the attempt that got furthest through [`STAGES`], keeping its core when it has one.
+fn furthest_refusal(a: Box<Refusal>, b: Box<Refusal>) -> Box<Refusal> {
+    if stage(&a.reason) > stage(&b.reason) { a } else { b }
 }
 
 /// The band attempts over `facets`: each top/bottom band combination (roadmap 8.4) set aside, the
@@ -182,7 +209,7 @@ fn try_attempts(
     bounds: crate::mesh::Aabb,
     size: [f64; 3],
     tol: f64,
-) -> Result<(CombinedSpec, Vec3), Reason> {
+) -> Result<(CombinedSpec, Vec3), Box<Refusal>> {
     // Only the face bands are clustered here; the mid-height step bands arrive as the parameter
     // (in the step path they were already set aside from `facets`, so they would not re-cluster).
     let clusters = steps::cluster_bands(facets, size, tol);
@@ -218,7 +245,7 @@ fn try_attempts(
         attempts.push((None, None, false));
         attempts.push((None, None, true));
     }
-    let mut refusal: Option<Reason> = None;
+    let mut refusal: Option<Box<Refusal>> = None;
     for (tb, bb, feed_boxes) in attempts {
         let mut drop = vec![false; facets.len()];
         for b in [tb, bb].into_iter().flatten() {
@@ -233,11 +260,21 @@ fn try_attempts(
         match recognize_core(mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, bounds, size, tol)
         {
             Ok(out) => return Ok(out),
-            Err(why) => refusal = Some(refusal.map_or(why.clone(), |r| furthest(r, why))),
+            Err(why) => {
+                refusal = Some(match refusal {
+                    Some(r) => furthest_refusal(r, why),
+                    None => why,
+                });
+            }
         }
     }
-    recognize_core(mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, bounds, size, tol)
-        .map_err(|why| refusal.map_or(why.clone(), |r| furthest(r, why)))
+    match recognize_core(mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, bounds, size, tol) {
+        Ok(out) => Ok(out),
+        Err(why) => Err(match refusal {
+            Some(r) => furthest_refusal(r, why),
+            None => why,
+        }),
+    }
 }
 
 /// The combined recognition on `facets` (their corners relative to the box's lowest corner), with
@@ -264,9 +301,10 @@ fn recognize_core(
     bounds: crate::mesh::Aabb,
     size: [f64; 3],
     tol: f64,
-) -> Result<(CombinedSpec, Vec3), Reason> {
+) -> Result<(CombinedSpec, Vec3), Box<Refusal>> {
+    let no_core = |reason: Reason| Box::new(Refusal { reason, core: None });
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
-        return Err(TILTED);
+        return Err(no_core(TILTED));
     }
     // An outline of straight sides has few planes; a faceted curve has one per facet.
     let planes: std::collections::HashSet<[i64; 4]> = facets
@@ -277,7 +315,7 @@ fn recognize_core(
         })
         .collect();
     if planes.len() > MAX_PLANES {
-        return Err(Reason::new("reason.combined.too_many_planes").with("max", MAX_PLANES));
+        return Err(no_core(Reason::new("reason.combined.too_many_planes").with("max", MAX_PLANES)));
     }
     let mut extrusions = Vec::new();
     for axis in Axis::ALL {
@@ -339,10 +377,10 @@ fn recognize_core(
             }
         }
         // One boundary (counter-clockwise) and the openings through it (clockwise).
-        let rings = silhouette::loops(&front, tol)?;
+        let rings = silhouette::loops(&front, tol).map_err(no_core)?;
         let (mut outer, mut openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
         if outer.len() != 1 {
-            return Err(Reason::new("reason.combined.silhouette_not_one").with("axis", axis.letter()));
+            return Err(no_core(Reason::new("reason.combined.silhouette_not_one").with("axis", axis.letter())));
         }
         // A transverse bore's rectangle may cover this axis's own bore mouth (crossing bores,
         // roadmap 3.12): keep the mouth as an opening anyway.
@@ -374,9 +412,10 @@ fn recognize_core(
         step_edges: Vec::new(),
     };
     let inside: Vec<([Vec3; 3], Vec3)> = facets.iter().filter(|(t, n)| !on_boundary(&base, t, *n, tol)).copied().collect();
-    let cuts = cuts::find_cuts(&inside, size, tol)?;
+    let with_core = |reason: Reason| Box::new(Refusal { reason, core: Some((base.clone(), bounds.min.map(snap_mm))) });
+    let cuts = cuts::find_cuts(&inside, size, tol).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
-        return Err(Reason::new("reason.combined.not_two_axes"));
+        return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
     if extrusions.is_empty() {
         // A box with cuts into it: the box is the outline along Z.
@@ -389,7 +428,7 @@ fn recognize_core(
     }
     let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
     if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol)) {
-        return Err(INSIDE);
+        return Err(with_core(INSIDE));
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
     let measured = mesh.volume();
@@ -402,31 +441,33 @@ fn recognize_core(
     // the mesh's plus the band's, so only the 1% gate applies.
     // (A curved wall's chords lie inside its arc by their sagitta, not the tolerance: only the 1%.)
     if !skip_skin && ((walls.is_empty() && (found - measured).abs() > tol * area) || !crate::check::volume_matches(found, measured)) {
-        return Err(Reason::new("reason.combined.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")));
+        return Err(with_core(
+            Reason::new("reason.combined.volume").with("found", format!("{found:.1}")).with("measured", format!("{measured:.1}")),
+        ));
     }
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
-    let spec = with_holes(spec, bores, chamfers, tapers, tol)?;
-    let spec = with_arcs(spec, walls, tol)?;
+    let spec = with_holes(spec, bores, chamfers, tapers, tol).map_err(with_core)?;
+    let spec = with_arcs(spec, walls, tol).map_err(with_core)?;
     // The bands (roadmap 8.4) are verified against the sharp part's top and bottom edges now that
     // its Z outline has its arc sides, and carried as the part's edge treatments.
     let mut spec = spec;
     if let Some(b) = top_band {
-        spec.top_edge = edges::verify_band(&spec, b, tol, true)?;
+        spec.top_edge = edges::verify_band(&spec, b, tol, true).map_err(with_core)?;
     }
     if let Some(b) = bottom_band {
-        spec.bottom_edge = edges::verify_band(&spec, b, tol, false)?;
+        spec.bottom_edge = edges::verify_band(&spec, b, tol, false).map_err(with_core)?;
     }
     // The mid-height step bands (roadmap 8.4) are verified against the sharp part's step edges now.
     if !step_bands.is_empty() {
-        spec.step_edges = steps::verify_step_bands(&spec, step_bands, tol)?;
+        spec.step_edges = steps::verify_step_bands(&spec, step_bands, tol).map_err(with_core)?;
     }
     // CombinedSpec::volume already takes the edge treatments out, so compare directly.
     let rounded = spec.volume();
     if !crate::check::volume_matches(rounded, measured) {
-        return Err(Reason::new("reason.combined.coarse_holes")
-            .with("found", format!("{rounded:.1}"))
-            .with("measured", format!("{measured:.1}")));
+        return Err(with_core(
+            Reason::new("reason.combined.coarse_holes").with("found", format!("{rounded:.1}")).with("measured", format!("{measured:.1}")),
+        ));
     }
     Ok((spec, bounds.min.map(snap_mm)))
 }
