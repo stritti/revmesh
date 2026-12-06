@@ -254,8 +254,33 @@ pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>,
             stuck.push(ring);
         }
     }
-    if stuck.iter().any(|r| !covered(r, &rings, 2.0 * eps)) {
-        return Err(Reason::new("reason.combined.silhouette_open"));
+    // Merge connected leftover fragments first: a long open boundary made of short segments
+    // must be measured as one chain, not discarded segment by segment (order-independently).
+    let mut merged: Vec<Vec<P2>> = Vec::new();
+    'outer: for r in stuck {
+        for m in &mut merged {
+            if dist(*m.last().expect("non-empty"), r[0]) <= eps {
+                m.extend_from_slice(&r[1..]);
+                continue 'outer;
+            }
+            if dist(m[0], *r.last().expect("non-empty")) <= eps {
+                // r already runs into m's start: prepend it in its original order, dropping
+                // the shared endpoint so no backtracking segment is measured.
+                let keep = r.len() - 1;
+                m.splice(..0, r[..keep].to_vec());
+                continue 'outer;
+            }
+        }
+        merged.push(r);
+    }
+    for r in &merged {
+        // A leftover shorter than 100·eps is a sliver (export noise), not an open boundary;
+        // a longer one that is not covered by a chained ring really is open. The chain is open:
+        // only its real consecutive segments count, never an invented closing chord.
+        let len: f64 = r.windows(2).map(|w| dist(w[0], w[1])).sum();
+        if len > 100.0 * eps && !covered(r, &rings, 2.0 * eps) {
+            return Err(Reason::new("reason.combined.silhouette_open"));
+        }
     }
     Ok(rings)
 }
