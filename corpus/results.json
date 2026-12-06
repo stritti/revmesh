@@ -110,8 +110,8 @@
     "micro-servo-sg90-round-mounting-plate.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "curved_pct": 5.0
     },
     "blum-clip-mounting-plate-jig.stl": {
