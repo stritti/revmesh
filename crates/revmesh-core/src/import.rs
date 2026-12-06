@@ -68,6 +68,10 @@ pub struct ImportOptions {
     /// the history feature by feature.
     #[serde(skip)]
     pub whole_only: bool,
+    /// Substitute the combined recogniser's sharp core (roadmap 10.6, RM-021) when a late-stage
+    /// refusal still determined it — an approximate parametric solid with the unverifiable
+    /// features left out. Default off: geometry is never substituted without an explicit opt-in.
+    pub approximate: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
     /// built for.
     #[serde(skip)]
@@ -313,7 +317,8 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             // overlaps.
             // The graded pass is charged to the same budget: after exhaustion or cancellation
             // it must not start another full recognition run.
-            if !options.whole_only
+            if options.approximate
+                && !options.whole_only
                 && !budget.cancelled()
                 && budget.spend(1)
                 && crate::recognize::topology_ok(mesh)

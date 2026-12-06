@@ -2038,7 +2038,16 @@ mod graded_tests {
                 })
                 .collect(),
         );
-        let result = crate::import::import_mesh(&mesh, "part.stl", &crate::ImportOptions::default());
+        // Default options keep the mesh: substituting approximate geometry is an explicit
+        // opt-in (the recognition skill's strict-CAD rule), not a silent default.
+        let strict = crate::import::import_mesh(&mesh, "part.stl", &crate::ImportOptions::default());
+        assert!(
+            strict.report.items.iter().any(|i| i.code == "revmesh.unrecognized"),
+            "default keeps the mesh: {:?}",
+            strict.report.items.iter().map(|i| i.code.to_string()).collect::<Vec<_>>()
+        );
+        let opts = crate::ImportOptions { approximate: true, ..crate::ImportOptions::default() };
+        let result = crate::import::import_mesh(&mesh, "part.stl", &opts);
         assert!(result.design.features.len() > 1, "a parametric core, not a lone mesh body: {}", result.design.features.len());
         assert!(
             result.report.items.iter().any(|i| i.code == "revmesh.approximate"),
