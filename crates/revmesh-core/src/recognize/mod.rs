@@ -714,7 +714,7 @@ fn in_axis_frame(mesh: &Mesh, axis: Axis) -> Cow<'_, Mesh> {
     if axis == Axis::Z { Cow::Borrowed(mesh) } else { Cow::Owned(axis.rotate_mesh(mesh)) }
 }
 
-/// Whether `mesh` passes the topology gates [`recognize_with`] applies first (roadmap 6.6):
+/// Whether `mesh` passes the topology gates `recognize_with` applies first (roadmap 6.6):
 /// finite coordinates and closed face loops. The graded fallback (RM-021) only applies to
 /// meshes that passed them — a non-manifold or twisted fake stays a mesh.
 #[must_use]

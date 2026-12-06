@@ -140,7 +140,7 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 2.8,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "creality-ender-extruder-knob.stl": {
@@ -182,14 +182,14 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 0.1,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "framework-laptop-16-trackpad-spacer.stl": {
           "blocker": "reason.combined.inside",
           "curved_pct": 0.0,
           "reason": "reason.boss.unknown",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "guitar-wall-mount.stl": {
@@ -203,7 +203,7 @@
           "blocker": "reason.combined.edge_band",
           "curved_pct": 4.8,
           "reason": "reason.combined.edge_band",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "edge_bands"
         },
         "hinge-print-in-place-optimized-for-3d-printing.stl": {
@@ -266,7 +266,7 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 2.4,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "micro-servo-sg90-round-mounting-plate.stl": {
@@ -294,7 +294,7 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 0.0,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "nylock-mod-spacer-tool.stl": {
@@ -308,7 +308,7 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 2.8,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "print-in-place-simple-hinge-no-supports-needed.stl": {
@@ -336,21 +336,21 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 21.7,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "shelf-bracket.stl": {
           "blocker": "reason.combined.hole",
           "curved_pct": 0.3,
           "reason": "reason.combined.hole",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "holes_and_arcs"
         },
         "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
           "blocker": "reason.combined.cuts_overlap",
           "curved_pct": 1.2,
           "reason": "reason.combined.cuts_overlap",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
@@ -387,7 +387,7 @@
           "blocker": "reason.combined.edge_band",
           "curved_pct": 0.3,
           "reason": "reason.combined.edge_band",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "edge_bands"
         },
         "plug-aligner.stl": {
@@ -401,7 +401,7 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 0.2,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "y-belt-idler.stl": {
@@ -415,7 +415,7 @@
           "blocker": "reason.combined.inside",
           "curved_pct": 0.5,
           "reason": "reason.combined.inside",
-          "result": "mesh",
+          "result": "approximate",
           "stage": "cuts"
         },
         "y-rod-holder.stl": {
@@ -429,8 +429,9 @@
     },
     "summary": {
       "by_result": {
+        "approximate": 13,
         "combined": 3,
-        "mesh": 46,
+        "mesh": 33,
         "plate": 4,
         "profile": 5
       },
@@ -441,13 +442,15 @@
           "profile": 2
         },
         "printables-typical": {
+          "approximate": 10,
           "combined": 1,
-          "mesh": 42,
+          "mesh": 32,
           "profile": 2
         },
         "prusa-mk3s": {
+          "approximate": 3,
           "combined": 1,
-          "mesh": 4,
+          "mesh": 1,
           "profile": 1
         }
       },
@@ -471,7 +474,7 @@
       "total": 58
     }
   },
-  "revision": "497205055eea0d4b01fe1a11b731d248263ca7f0",
+  "revision": "3d959659879c74fc44203bc3cca613e290e0c722",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
