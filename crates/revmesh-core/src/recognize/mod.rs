@@ -597,6 +597,14 @@ impl Recognition {
 /// ([`crate::check::volume_matches`]), as `import::partial_result` checks.
 #[must_use]
 pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
+    classify_with(mesh, false)
+}
+
+/// [`classify`] under an explicit import policy: with `approximate` (the opt-in RM-021 fallback),
+/// a late combined refusal that still determined the sharp core reports `"approximate"`; the
+/// default import keeps the mesh, so the default classification reports `"mesh"` for it.
+#[must_use]
+pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'static str>) {
     let simplified;
     let mesh = if mesh.triangles.len() > crate::import::MAX_RECOGNITION_TRIANGLES {
         if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
@@ -623,10 +631,13 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
                     return ("partial", Some(reason.id()));
                 }
             }
-            // RM-021: a late combined refusal that still determined the sharp core is the
-            // importer's approximate parametric fallback — report it as "approximate", not "mesh",
-            // so the corpus sees the geometry-changing transition.
-            if let Err(refusal) = crate::combined::recognize_combined_graded(mesh)
+            // RM-021: under the opt-in approximation policy, a late combined refusal that
+            // still determined the sharp core reports "approximate"; the default import keeps
+            // the mesh, so the default classification reports "mesh". Only meshes that passed
+            // the topology gates qualify, matching what the importer would write.
+            if approximate
+                && topology_ok(mesh)
+                && let Err(refusal) = crate::combined::recognize_combined_graded(mesh)
                 && refusal.core.is_some()
                 && crate::combined::stage(&refusal.reason) >= crate::combined::stage(&crate::reason::Reason::new("reason.combined.inside"))
             {
