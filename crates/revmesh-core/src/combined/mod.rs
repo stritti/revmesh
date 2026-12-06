@@ -42,7 +42,7 @@ const MIN_TOLERANCE: f64 = 1e-3;
 const PARALLEL: f64 = 1e-4;
 
 /// At most this many planes, counted roughly (a plane split by rounding may count twice).
-const MAX_PLANES: usize = 256;
+const MAX_PLANES: usize = 4096;
 
 /// A facet lies on a side when its normal is within this cosine of the side's outward normal.
 const SIDE_COS: f64 = 0.9999;

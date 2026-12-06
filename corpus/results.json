@@ -110,15 +110,15 @@
     "micro-servo-sg90-round-mounting-plate.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
-      "stage": "planes",
-      "blocker": "reason.combined.too_many_planes",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "curved_pct": 5.0
     },
     "blum-clip-mounting-plate-jig.stl": {
       "result": "mesh",
       "reason": "reason.face.several_outlines",
-      "stage": "planes",
-      "blocker": "reason.combined.too_many_planes",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
       "curved_pct": 1.6
     },
     "creality-space-pi-air-vent-gap-spacer.stl": {
@@ -264,8 +264,8 @@
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
       "result": "mesh",
       "reason": "reason.plate.not_closed",
-      "stage": "planes",
-      "blocker": "reason.combined.too_many_planes",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
       "curved_pct": 29.4
     },
     "knurled-knob.stl": {
@@ -277,9 +277,9 @@
     },
     "professional-ender-3-v2-extruder-motor-knob.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "planes",
-      "blocker": "reason.combined.too_many_planes",
+      "reason": "reason.combined.too_many_inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.too_many_inside",
       "curved_pct": 16.7
     },
     "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
