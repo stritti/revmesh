@@ -2,6 +2,8 @@
   "manifest.description": "Opens STL, OBJ and PLY meshes as editable designs: recognises plates, holes and fillets and rebuilds them as a parametric history; the rest stays a mesh. Install with revmesh-convert. https://github.com/stritti/revmesh",
   "manifest.stl.units.title": "Units",
   "manifest.stl.units.description": "Mesh files are unitless and assumed to be mm; inch: the file is read as inches and converted to millimetres",
+  "manifest.stl.approximate.title": "Approximate unrecognisable parts",
+  "manifest.stl.approximate.description": "When recognition determines the part's sharp core but cannot verify everything (a drafted recess, an unverifiable edge band), write that core as a parametric part with the unverifiable features left out; by default the file is kept as a mesh instead",
   "manifest.revmesh-convert.description": "Converts a mesh body in the open design into an editable parametric history: pick a body, and it is recognised and replaced in place. Install with the revmesh importer. https://github.com/stritti/revmesh",
   "manifest.convert.body.title": "Body to convert",
   "manifest.convert.body.description": "The mesh body to convert in place: it is replaced by the recognised parametric features, or kept as a mesh when nothing is recognised",

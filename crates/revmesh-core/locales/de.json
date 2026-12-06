@@ -2,6 +2,8 @@
   "manifest.description": "Öffnet STL-, OBJ- und PLY-Netze als bearbeitbare Konstruktionen: erkennt Platten, Bohrungen und Verrundungen als parametrische Historie; der Rest bleibt Netz. Mit revmesh-convert installieren. https://github.com/stritti/revmesh",
   "manifest.stl.units.title": "Einheiten",
   "manifest.stl.units.description": "Netzdateien sind einheitenlos und werden als mm angenommen; inch: die Datei wird als Zoll gelesen und in Millimeter umgerechnet",
+  "manifest.stl.approximate.title": "Nicht erkennbare Teile nähern",
+  "manifest.stl.approximate.description": "Wenn die Erkennung den scharfen Kern des Teils bestimmt, aber nicht alles verifizieren kann (eine entformte Aussparung, eine nicht verifizierbare Kantenbehandlung), wird dieser Kern als parametrisches Teil geschrieben, wobei die nicht verifizierbaren Merkmale fehlen; standardmäßig bleibt die Datei ein Netz",
   "manifest.revmesh-convert.description": "Konvertiert einen Mesh-Body der offenen Konstruktion in eine bearbeitbare parametrische Historie, an Ort und Stelle. Zusammen mit dem revmesh-Importer installieren. https://github.com/stritti/revmesh",
   "manifest.convert.body.title": "Zu konvertierender Body",
   "manifest.convert.body.description": "Der Mesh-Body, der an Ort und Stelle konvertiert wird: er wird durch die erkannten parametrischen Features ersetzt, oder bleibt ein Netz, wenn nichts erkannt wird",
