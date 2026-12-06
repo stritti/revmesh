@@ -42,6 +42,9 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    bleibt) und die `align`-Option die separate, explizit getestete Neuausrichtung bleibt; Rollback-Probes
    bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
+   Kantenfasen an Ober-/Unterseite unter **jedem Winkel** (nicht nur 45°) werden jetzt erkannt (**unreleased**, Roadmap 8.4):
+   Die Band-Verifikation übernimmt den Winkel der Streifenebene selbst (5°–85° zur Fläche), das Design gibt beide
+   Schenkel aus (`distance`/`distance2`); Volumen- und 45°-Verhalten unverändert, bei 60° Ende-zu-Ende getestet.
 5. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven.
 6. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
 7. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte.
