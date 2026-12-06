@@ -46,6 +46,8 @@
   "report.partial.message": "The part was recognised with the features the recognisers do not know yet left out ({reason}). Each of the {count} is cut from the mesh's own facets ({features}): exact where it is, but not parametric — it stays where it is in the file when you change the part's parameters.",
   "report.noisy.title": "Noisy scan profile",
   "report.noisy.message": "{share} of the mesh's edges are neither flat nor right-angle creases — a noisy scan or organic shape; recognition ran unchanged (roadmap 9.1 profile)",
+  "report.approximate.title": "Approximate core recognised — features left out",
+  "report.approximate.message": "The part's sharp core was recognised, but a later stage refused it ({reason}), so only the approximate parametric core is written: recesses, holes or edge treatments that could not be verified are missing, unlike the mesh-preserving partial recognition.",
   "report.update.title": "A newer version of revmesh is available",
   "report.update.message": "This import ran with revmesh {current}, but {latest} is out. Install it from https://github.com/stritti/revmesh/releases",
   "convert.body.required": "Pick the mesh body to convert",

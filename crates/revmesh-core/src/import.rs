@@ -311,7 +311,12 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             // explicit partial note carrying the refusal reason and the volume deviation (the
             // 1% gate stays for full recognition only). No mesh body rides along, so nothing
             // overlaps.
+            // The graded pass is charged to the same budget: after exhaustion or cancellation
+            // it must not start another full recognition run.
             if !options.whole_only
+                && !budget.cancelled()
+                && budget.spend(1)
+                && crate::recognize::topology_ok(mesh)
                 && let Err(refusal) = crate::combined::recognize_combined_graded(mesh)
                 && let Some((core, offset)) = refusal.core
                 && crate::combined::stage(&refusal.reason) >= crate::combined::stage(&crate::reason::Reason::new("reason.combined.inside"))
@@ -319,8 +324,10 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
                 let design = core.to_design_at("", offset);
                 let summary = core.describe_in(locale);
                 let volume = core.volume();
-                let mut result = recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale);
-                result.report.push(LossItem::new(LossKind::Partial, body, locale, &[("reason", &refusal.reason.message(locale))]));
+                // Report deviations against the core actually written, not the failed recognition.
+                let written = Recognition::Combined { spec: core.clone(), offset };
+                let mut result = recognised_result(mesh, &written, design, summary, volume / mesh.volume() - 1.0, &body, locale);
+                result.report.push(LossItem::new(LossKind::Approximate, body, locale, &[("reason", &refusal.reason.message(locale))]));
                 return result;
             }
             let mut result = mesh_import(mesh.clone(), file_name, &body, locale);

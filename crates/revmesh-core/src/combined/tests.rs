@@ -2041,8 +2041,8 @@ mod graded_tests {
         let result = crate::import::import_mesh(&mesh, "part.stl", &crate::ImportOptions::default());
         assert!(result.design.features.len() > 1, "a parametric core, not a lone mesh body: {}", result.design.features.len());
         assert!(
-            result.report.items.iter().any(|i| i.code == "revmesh.partial"),
-            "an explicit partial note: {:?}",
+            result.report.items.iter().any(|i| i.code == "revmesh.approximate"),
+            "an explicit approximate-core note: {:?}",
             result.report.items.iter().map(|i| i.code.to_string()).collect::<Vec<_>>()
         );
     }

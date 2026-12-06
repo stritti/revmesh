@@ -46,6 +46,8 @@
   "report.partial.message": "Das Teil wurde erkannt, wobei die Merkmale, die die Erkenner noch nicht kennen, ausgelassen wurden ({reason}). Jedes der {count} wird aus den Facetten des Netzes selbst ausgeschnitten ({features}): an seiner Stelle exakt, aber nicht parametrisch — es bleibt, wo es in der Datei liegt, wenn Sie die Parameter des Teils ändern.",
   "report.noisy.title": "Rauschiges Scan-Profil",
   "report.noisy.message": "{share} der Kanten des Netzes sind weder flach noch rechtwinklige Knicke — ein verrauschter Scan oder eine organische Form; die Erkennung lief unverändert (Roadmap 9.1-Profil)",
+  "report.approximate.title": "Näherungs-Kern erkannt — Merkmale ausgelassen",
+  "report.approximate.message": "Der scharfe Kern des Teils wurde erkannt, aber eine spätere Stufe hat abgelehnt ({reason}), daher wird nur der näherungsweise parametrische Kern geschrieben: nicht verifizierbare Aussparungen, Bohrungen oder Kantenbehandlungen fehlen — im Gegensatz zur netzerhaltenden Teil-Erkennung.",
   "report.update.title": "Eine neuere Version von revmesh ist verfügbar",
   "report.update.message": "Dieser Import lief mit revmesh {current}, aber {latest} ist erschienen. Installieren Sie sie über https://github.com/stritti/revmesh/releases",
   "convert.body.required": "Wählen Sie den zu konvertierenden Mesh-Body aus",

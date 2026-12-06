@@ -424,6 +424,16 @@ fn recognize_core(
         }
         extrusions.push(Extrusion { axis, outline, cutouts, arcs: Vec::new() });
     }
+    if extrusions.is_empty() {
+        // A box with cuts into it: the box is the outline along Z. Added before the fallback
+        // core is captured, so a late refusal's core always carries a solid-producing extrusion.
+        extrusions.push(Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]],
+            cutouts: Vec::new(),
+            arcs: Vec::new(),
+        });
+    }
     // What lies inside the outlines' intersection must be cuts into it.
     let base = CombinedSpec {
         size,
@@ -439,15 +449,6 @@ fn recognize_core(
     let cuts = cuts::find_cuts(&inside, size, tol).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
-    }
-    if extrusions.is_empty() {
-        // A box with cuts into it: the box is the outline along Z.
-        extrusions.push(Extrusion {
-            axis: Axis::Z,
-            outline: vec![[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]],
-            cutouts: Vec::new(),
-            arcs: Vec::new(),
-        });
     }
     let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
     if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol)) {

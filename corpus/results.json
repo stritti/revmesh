@@ -66,14 +66,14 @@
       "curved_pct": 16.2
     },
     "corner-bracket-collection.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "curved_pct": 2.8
     },
     "shelf-bracket.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.hole",
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.hole",
@@ -143,7 +143,7 @@
       "curved_pct": 75.1
     },
     "framework-laptop-16-trackpad-spacer.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.boss.unknown",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
@@ -178,7 +178,7 @@
       "curved_pct": 8.2
     },
     "lego-speed-champions-wall-mount.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
@@ -227,14 +227,14 @@
       "curved_pct": 0.0
     },
     "reversible-hinge.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "curved_pct": 21.7
     },
     "hidden-hinge.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.edge_band",
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
@@ -248,7 +248,7 @@
       "curved_pct": 7.0
     },
     "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.cuts_overlap",
       "stage": "cuts",
       "blocker": "reason.combined.cuts_overlap",
@@ -318,7 +318,7 @@
       "curved_pct": 16.3
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
@@ -332,7 +332,7 @@
       "curved_pct": 6.7
     },
     "flashforge-adventurer-5m-enclosure.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
@@ -360,7 +360,7 @@
       "curved_pct": 1.6
     },
     "new-enclosure-of-flashforge-ad5x.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
@@ -376,7 +376,7 @@
       "curved_pct": 0.0
     },
     "endstop-block.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.edge_band",
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
@@ -390,14 +390,14 @@
       "curved_pct": 0.3
     },
     "y-belt-holder.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "curved_pct": 0.2
     },
     "y-motor-holder.stl": {
-      "result": "mesh",
+      "result": "approximate",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
