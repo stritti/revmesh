@@ -15,7 +15,7 @@ network). A bare module is not enough: it must be wrapped with the component mod
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.56.0`](https://github.com/tangency-labs/solidcraft/blob/v0.56.0/docs/plugins.md)
+[tag `v0.57.0`](https://github.com/tangency-labs/solidcraft/blob/v0.57.0/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
