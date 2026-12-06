@@ -74,6 +74,17 @@ refusal when it got past the silhouettes and the plate's reason only says "no pl
 PR's corpus comment lists the parts that got further. The recogniser work goes part by part,
 with each fixture derived from a corpus part, the near misses without curved surface first.
 
+## What blocks the cuts/inside cluster (2026-12-05)
+
+The near misses without curved surface (framework-laptop-16-trackpad-spacer, y-belt-holder,
+new-enclosure-of-flashforge-ad5x, all <= 0.2 % curved) fail at `cuts` because their recesses have
+**drafted (slanted) walls**: the inside facets form one piece whose wall normals are not parallel
+to any axis, so no `cut_along` matches. The pinned design format has no draft on extrudes (drafts
+are cones, i.e. round only), so a prismatic drafted pocket cannot be emitted exactly — these parts
+need the graded fallback (RM-021: valid sharp core plus an explicit partial/approximate result),
+not exact draft support. Same for the two edge_bands parts (endstop-block, hidden-hinge), whose
+50-degree slanted faces are drafts, not chamfers.
+
 To see what kind of surface stops a part,
 `python3 scripts/surface-classes.py target/corpus/printables/*.stl` splits each part's surface by
 facet area into planes square to an axis, planes along one, curves along one, slanted planes and
