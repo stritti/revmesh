@@ -1916,4 +1916,74 @@ mod chain_tests {
             assert_eq!(rings.len(), 1);
         }
     }
+    /// A leftover chain is measured over its real segments only, without an invented closing
+    /// chord: a 0.75 mm sliver beside a valid square (75·eps, under the 100·eps cutoff) is
+    /// dropped, not counted twice and refused as open.
+    #[test]
+    fn a_sliver_leftover_below_the_cutoff_is_dropped_not_counted_twice() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        let mut pieces = square;
+        pieces.push(([0.2, 0.005], [0.95, 0.005])); // 0.75 mm, beside the bottom side
+        let rings = chain(pieces, eps).expect("a 75·eps leftover is a sliver, dropped");
+        assert_eq!(rings.len(), 1);
+    }
+    /// Connected leftover fragments are merged before the sliver cutoff, so a 5 mm open
+    /// boundary made of ten 0.5 mm segments is refused in either input order — not silently
+    /// discarded segment by segment.
+    #[test]
+    fn connected_leftovers_are_merged_before_the_cutoff() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        let forward: Vec<([f64; 2], [f64; 2])> = (0..10)
+            .map(|k| {
+                let k = f64::from(k);
+                ([50.0 + 0.5 * k, 50.0], [50.5 + 0.5 * k, 50.0])
+            })
+            .collect();
+        for leftovers in [forward.clone(), {
+            let mut v = forward;
+            v.reverse();
+            v
+        }] {
+            let mut pieces = square.clone();
+            pieces.extend(leftovers);
+            let why = chain(pieces, eps).expect_err("a 5 mm opening is open in either order");
+            assert_eq!(why.id(), "reason.combined.silhouette_open");
+        }
+    }
+
+    /// A sliver split into sub-cutoff segments is still one sliver: prepending keeps the
+    /// original direction (no backtracking segment), so [50,50]→[50.375,50]→[50.75,50]
+    /// measures 0.75 mm and is dropped, like the same sliver as one segment.
+    #[test]
+    fn a_subdivided_sliver_keeps_its_direction_and_length() {
+        let eps = 0.01;
+        let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
+        let mut pieces = square.clone();
+        pieces.push(([50.0, 50.0], [50.375, 50.0]));
+        pieces.push(([50.375, 50.0], [50.75, 50.0]));
+        let rings = chain(pieces, eps).expect("a 0.75 mm sliver in two segments is still a sliver");
+        assert_eq!(rings.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod sliver_tests {
+    use super::super::silhouette::chain;
+
+    /// A leftover piece shorter than 100·eps is export noise and dropped; a longer open one
+    /// still refuses (corpus ikea-lack-enclosure vs the 90-degree bracket, roadmap 8.3).
+    #[test]
+    fn a_sliver_leftover_is_dropped_but_a_real_gap_refuses() {
+        let eps = 0.01;
+        let ring = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
+        // a 0.05 mm sliver far from nowhere (not covered, but < 100·eps = 1.0)
+        let with_sliver = [ring.clone(), vec![([50.0, 50.0], [50.05, 50.0])]].concat();
+        let rings = chain(with_sliver, eps).expect("the sliver is dropped");
+        assert_eq!(rings.len(), 1);
+        // a real 5 mm gap refuses
+        let with_gap = [ring.clone(), vec![([50.0, 50.0], [55.0, 50.0])]].concat();
+        assert!(chain(with_gap, eps).is_err());
+    }
 }

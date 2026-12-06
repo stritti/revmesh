@@ -85,6 +85,12 @@ need the graded fallback (RM-021: valid sharp core plus an explicit partial/appr
 not exact draft support. Same for the two edge_bands parts (endstop-block, hidden-hinge), whose
 50-degree slanted faces are drafts, not chamfers.
 
+Silhouette chaining also drops leftover pieces shorter than `100 * eps` as export noise
+(a longer uncovered leftover still refuses open). That moved ikea-lack-enclosure past the
+silhouettes (now `too_many_edges`); the other three `silhouette_open` parts have genuinely open
+boundaries (158–223 mm chains where a curved region interrupts the outline) and need curved-wall
+handling, not chaining tolerance.
+
 To see what kind of surface stops a part,
 `python3 scripts/surface-classes.py target/corpus/printables/*.stl` splits each part's surface by
 facet area into planes square to an axis, planes along one, curves along one, slanted planes and

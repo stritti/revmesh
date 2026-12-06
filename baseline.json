@@ -109,11 +109,11 @@
           "stage": "faces"
         },
         "blum-clip-mounting-plate-jig.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.too_many_planes",
           "curved_pct": 1.6,
           "reason": "reason.face.several_outlines",
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "planes"
         },
         "cable-organizer-clip-easy-to-open-print-in-place.stl": {
           "blocker": "reason.combined.tilted",
@@ -214,7 +214,7 @@
           "stage": "silhouettes"
         },
         "ikea-lack-enclosure.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 1.6,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -270,11 +270,11 @@
           "stage": "cuts"
         },
         "micro-servo-sg90-round-mounting-plate.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_planes",
           "curved_pct": 5.0,
           "reason": "reason.boss.unknown",
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "planes"
         },
         "milwaukee-packout-wall-mount.stl": {
           "blocker": "reason.combined.tilted",
@@ -319,11 +319,11 @@
           "stage": "faces"
         },
         "professional-ender-3-v2-extruder-motor-knob.stl": {
-          "blocker": "reason.combined.too_many_inside",
+          "blocker": "reason.combined.too_many_planes",
           "curved_pct": 16.7,
-          "reason": "reason.combined.too_many_inside",
+          "reason": "reason.plate.not_closed",
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "planes"
         },
         "remix-bambu-lab-spool-adapter-for-overture-cardb.stl": {
           "blocker": "reason.combined.tilted",
@@ -354,11 +354,11 @@
           "stage": "cuts"
         },
         "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.too_many_planes",
           "curved_pct": 29.4,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "planes"
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
           "blocker": "reason.combined.tilted",
@@ -457,13 +457,12 @@
         "reason.combined.edge_band": 2,
         "reason.combined.hole": 1,
         "reason.combined.inside": 8,
-        "reason.combined.too_many_inside": 1,
         "reason.face.no_top_outline": 2,
         "reason.face.several_outlines": 6,
         "reason.face.touches": 1,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 1,
-        "reason.plate.not_closed": 11,
+        "reason.plate.not_closed": 12,
         "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 1,
         "reason.plate.volume": 1
@@ -471,7 +470,7 @@
       "total": 58
     }
   },
-  "revision": "03848c5faed3fb9598cee16740cc416dcd55a849",
+  "revision": "e951c6891c9bf78dcaf37210d3f04c826cb316e1",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

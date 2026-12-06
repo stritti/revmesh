@@ -356,7 +356,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "curved_pct": 1.6
     },
     "new-enclosure-of-flashforge-ad5x.stl": {
