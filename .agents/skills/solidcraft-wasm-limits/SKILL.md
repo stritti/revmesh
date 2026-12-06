@@ -16,7 +16,7 @@ inside SolidCraft") is the source of truth; the manifest declares what the plugi
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.56.0`](https://github.com/tangency-labs/solidcraft/blob/v0.56.0/docs/plugins.md)
+[tag `v0.57.0`](https://github.com/tangency-labs/solidcraft/blob/v0.57.0/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
@@ -85,7 +85,7 @@ For this skill:
 4. **Write coordinates as f32** in large designs; keep recognition tolerances explicit
    (1 µm or 1e-5 of the part's size, whichever is larger).
 5. **Budget the expansion**: binary STL is 50 bytes/triangle on disk, 72 bytes once expanded —
-   plus face/wall indexes in recognition. Reference measurement (SolidCraft 0.56, 128 MiB):
+   plus face/wall indexes in recognition. Reference measurement (SolidCraft 0.57, 128 MiB):
    a 1.32 M-triangle STL (63 MiB) imports as a mesh body in ~4.4 s. Write mesh bodies with shared
    corners (`design::shared_vertices`): the host reads an older-format design through a bounded
    JSON tree and refuses one vertex per triangle corner from ~480k triangles on. Measure each

@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use crate::mesh::Mesh;
 
-/// The document format version revmesh writes: `solidcraft/63` (SolidCraft 0.56.0 upgrades older
+/// The document format version revmesh writes: `solidcraft/63` (SolidCraft 0.57.0 upgrades older
 /// formats when it opens a file, so this is still read).
 pub const FORMAT: &str = "solidcraft/63";
 
