@@ -1313,7 +1313,7 @@ fn a_through_countersink_writes_a_countersink_hole() {
     assert_eq!(hole["depth"], serde_json::Value::Null, "a through hole has no depth");
 }
 
-/// The design the spike opened in SolidCraft 0.55: a plate with a centred hole and rounded
+/// The design the spike opened in SolidCraft 0.56: a plate with a centred hole and rounded
 /// corners. The golden file was opened in SolidCraft and rebuilt without errors or warnings
 /// after changing `base_x` and `hole_1_d`.
 #[test]

@@ -281,7 +281,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       the proper rotation `Frame` taking that axis to +Z; when no principal axis fits,
       `recognize` runs the Z pipeline in that frame and returns
       `Recognition::Slanted { prism, frame, offset }`.
-      Recognition-side only: SolidCraft 0.55.0's origin-plane sketches and translate-only moves
+      Recognition-side only: SolidCraft 0.56.0's origin-plane sketches and translate-only moves
       cannot place a slanted prism at the pinned version, so the import keeps the mesh and
       reports what was recognised (`revmesh.slanted`); writing it parametrically needs
       construction planes or a newer pin)
@@ -437,7 +437,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.55 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.56 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
