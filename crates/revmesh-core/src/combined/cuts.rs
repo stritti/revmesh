@@ -139,7 +139,7 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut>
         .collect();
     // One outline; openings through its floor (where a hole goes on down from it, as under a nut
     // trap) are another feature's, which the volume then holds.
-    let rings = silhouette::loops(&projected, tol).ok()?;
+    let rings = silhouette::loops(projected, tol).ok()?;
     let (mut outer, inner): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
     if outer.len() != 1 {
         return None;
