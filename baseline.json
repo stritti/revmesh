@@ -88,7 +88,7 @@
           "stage": "faces"
         },
         "bambu-lab-p1p-ptfe-tube-bracket.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 16.2,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -123,7 +123,7 @@
           "stage": "faces"
         },
         "cardboard-spool-adapter.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 6.7,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -361,7 +361,7 @@
           "stage": "silhouettes"
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 1.6,
           "reason": "reason.face.several_outlines",
           "result": "mesh",
@@ -471,7 +471,7 @@
       "total": 58
     }
   },
-  "revision": "1d9c8214068334d0f0352ec15b7bd3af274ab907",
+  "revision": "0de4a095fb9b3cb1d1e6318c4de47c75124b6879",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

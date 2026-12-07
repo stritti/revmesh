@@ -219,11 +219,12 @@ fn corner_incidence(facets: &[Facet], members: &[usize]) -> std::collections::Ha
 /// The facets sharing a corner with `idx`, in sorted order (deduplicated across its three
 /// corners). Traversed straight from the corner incidences, without building all pairs.
 fn neighbours(at: &std::collections::HashMap<[i64; 3], Vec<usize>>, facets: &[Facet], idx: usize) -> Vec<usize> {
+    let mut seen: HashSet<usize> = HashSet::new();
     let mut out: Vec<usize> = Vec::new();
     for pt in &facets[idx].0 {
         if let Some(ids) = at.get(&corner_key(*pt)) {
             for &id in ids {
-                if id != idx && !out.contains(&id) {
+                if id != idx && seen.insert(id) {
                     out.push(id);
                 }
             }
@@ -235,28 +236,40 @@ fn neighbours(at: &std::collections::HashMap<[i64; 3], Vec<usize>>, facets: &[Fa
 
 /// The connected components of `members`: facets sharing a corner key. Each component is sorted,
 /// so the regions built from it do not depend on traversal order.
+/// Union-find root with path compression, for the corner-incidence components.
+fn find(parent: &mut [usize], mut x: usize) -> usize {
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
 fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
+    // Union-find over the corner incidences: each corner's list is walked once, so a high-valence
+    // fan corner (thousands of facets through one apex) costs linear incidence work, not a
+    // per-facet neighbour scan.
     let at = corner_incidence(facets, members);
-    let mut seen = HashSet::new();
-    let mut groups = Vec::new();
-    for &idx in members {
-        if seen.contains(&idx) {
-            continue;
-        }
-        let mut group = Vec::new();
-        let mut stack = vec![idx];
-        seen.insert(idx);
-        while let Some(next) = stack.pop() {
-            group.push(next);
-            for neighbour in neighbours(&at, facets, next) {
-                if seen.insert(neighbour) {
-                    stack.push(neighbour);
-                }
+    let mut parent: Vec<usize> = (0..facets.len()).collect();
+    for ids in at.values() {
+        let Some((&first, rest)) = ids.split_first() else { continue };
+        for &other in rest {
+            let (ra, rb) = (find(&mut parent, first), find(&mut parent, other));
+            if ra != rb {
+                parent[ra] = rb;
             }
         }
-        group.sort_unstable();
-        groups.push(group);
     }
+    let mut by_root: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    for &idx in members {
+        let root = find(&mut parent, idx);
+        by_root.entry(root).or_default().push(idx);
+    }
+    let mut groups: Vec<Vec<usize>> = by_root.into_values().collect();
+    for group in &mut groups {
+        group.sort_unstable();
+    }
+    groups.sort_by_key(|g| g[0]);
     groups
 }
 
@@ -469,6 +482,7 @@ pub fn classify_curved(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
 
 /// Fits one tilted component as a cylinder, sphere or cone.
 #[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radius r, slope a, as in the geometry
+#[allow(clippy::too_many_lines)] // cylinder, sphere and cone fits with their basis recomputation
 fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedSurface> {
     let atol = 4.0 * tol;
     let pts: Vec<Vec3> = group.iter().flat_map(|&i| facets[i].0.iter().copied()).collect();
@@ -495,20 +509,31 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
     let v = crate::mesh::cross(axis, u);
     let proj = |p: Vec3| -> (f64, P2) { (crate::mesh::dot(p, axis), [crate::mesh::dot(p, u), crate::mesh::dot(p, v)]) };
     let qs: Vec<P2> = pts.iter().map(|p| proj(*p).1).collect();
+    // Fit the circle in coordinates centred at the samples' mean: world placement must not enter
+    // the cylinder's radius or centre, only the reported centre's reconstruction.
+    let qm = [qs.iter().map(|q| q[0]).sum::<f64>() / qs.len() as f64, qs.iter().map(|q| q[1]).sum::<f64>() / qs.len() as f64];
+    let qsc: Vec<P2> = qs.iter().map(|q| [q[0] - qm[0], q[1] - qm[1]]).collect();
     // Cylinder: all corners on one circle across the axis, all normals perpendicular to it.
     #[allow(clippy::collapsible_if)]
     if vals[k] / (nrms.len() as f64) < 0.01 {
-        if let Some((c2, r)) = fit_circle2(&qs) {
-            let on = qs.iter().all(|q| ((q[0] - c2[0]).hypot(q[1] - c2[1]) - r).abs() <= atol);
+        if let Some((c2, r)) = fit_circle2(&qsc) {
+            let on = qsc.iter().all(|q| ((q[0] - c2[0]).hypot(q[1] - c2[1]) - r).abs() <= atol);
             let chord_min = group
                 .iter()
                 .flat_map(|&i| {
                     let tri: Vec<P2> = facets[i].0.iter().map(|p| proj(*p).1).collect();
-                    (0..3).map(move |e2| dist_point_segment(c2, tri[e2], tri[(e2 + 1) % 3]))
+                    (0..3).map(move |e2| {
+                        dist_point_segment(
+                            c2,
+                            [tri[e2][0] - qm[0], tri[e2][1] - qm[1]],
+                            [tri[(e2 + 1) % 3][0] - qm[0], tri[(e2 + 1) % 3][1] - qm[1]],
+                        )
+                    })
                 })
                 .fold(f64::INFINITY, f64::min);
             if on && chord_min >= r - (atol + 0.15 * r) {
                 let mean_s: f64 = pts.iter().map(|p| crate::mesh::dot(*p, axis)).sum::<f64>() / pts.len() as f64;
+                let c2 = [c2[0] + qm[0], c2[1] + qm[1]];
                 let centre = [
                     mean_s * axis[0] + c2[0] * u[0] + c2[1] * v[0],
                     mean_s * axis[1] + c2[0] * u[1] + c2[1] * v[1],
@@ -530,10 +555,36 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
             return Some(CurvedSurface::Sphere { centre: c, radius: r });
         }
     }
-    // Cone: the radius grows linearly along the axis, and every normal sits at one constant
-    // non-zero angle to it (the smallest-eigenvalue axis still, with eigenvalue sin²α instead of
-    // 0). The circle fit across the axis fails (the radii differ), so this runs third.
+    // Cone: estimate the axis from the *centered* normals. For a cone of half-angle α the
+    // uncentered second-moment matrix has axial eigenvalue sin²α and transverse cos²α/2, so past
+    // ≈35.3° its smallest eigenvector is perpendicular to the axis; the centered covariance of the
+    // normals stays minimal along the axis for any α.
     {
+        let mean_n: Vec3 = [
+            nrms.iter().map(|n| n[0]).sum::<f64>() / nrms.len() as f64,
+            nrms.iter().map(|n| n[1]).sum::<f64>() / nrms.len() as f64,
+            nrms.iter().map(|n| n[2]).sum::<f64>() / nrms.len() as f64,
+        ];
+        let mut mc = [[0.0; 3]; 3];
+        for n in &nrms {
+            let d = [n[0] - mean_n[0], n[1] - mean_n[1], n[2] - mean_n[2]];
+            for r in 0..3 {
+                for c in 0..3 {
+                    mc[r][c] += d[r] * d[c];
+                }
+            }
+        }
+        let (cvals, cvecs) = jacobi3(mc);
+        let ck = (0..3).min_by(|&a, &b| cvals[a].total_cmp(&cvals[b])).unwrap_or(0);
+        let axis: Vec3 = [cvecs[0][ck], cvecs[1][ck], cvecs[2][ck]];
+        let e = [1.0, 0.0, 0.0];
+        let e = if axis[0].abs() > 0.9 { [0.0, 1.0, 0.0] } else { e };
+        let cu = crate::mesh::cross(axis, e);
+        let cl = crate::mesh::length(cu);
+        let u = cu.map(|c| c / cl);
+        let v = crate::mesh::cross(axis, u);
+        let proj = |p: Vec3| -> (f64, P2) { (crate::mesh::dot(p, axis), [crate::mesh::dot(p, u), crate::mesh::dot(p, v)]) };
+        let qs: Vec<P2> = pts.iter().map(|p| proj(*p).1).collect();
         let ss: Vec<f64> = pts.iter().map(|p| crate::mesh::dot(*p, axis)).collect();
         let c2 = fit_circle2(&qs).map_or([0.0, 0.0], |(c, _)| c);
         let rhos: Vec<f64> = qs.iter().map(|q| (q[0] - c2[0]).hypot(q[1] - c2[1])).collect();
@@ -558,7 +609,8 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
                     mean_s * axis[1] + c2[0] * u[1] + c2[1] * v[1],
                     mean_s * axis[2] + c2[0] * u[2] + c2[1] * v[2],
                 ];
-                let apex = crate::mesh::sub(base, axis.map(|c| c * s0));
+                // The apex sits at the fitted axial coordinate s0, not at mean_s - s0.
+                let apex = [base[0] + axis[0] * (s0 - mean_s), base[1] + axis[1] * (s0 - mean_s), base[2] + axis[2] * (s0 - mean_s)];
                 return Some(CurvedSurface::Cone { axis, apex, half_angle_deg: a.abs().atan().to_degrees() });
             }
         }
@@ -567,20 +619,30 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
 }
 
 /// The algebraic circle fit of 2D `pts` (Kåsa): centre and radius, `None` when singular.
+#[allow(clippy::many_single_char_names)] // the normalized coordinate c and the sums sx, sy, as in the fit
 fn fit_circle2(pts: &[P2]) -> Option<(P2, f64)> {
+    // Centre and normalize the samples first, as fit_cylinder does: raw coordinates far from the
+    // world origin lose the cancellation-prone low bits and reject otherwise exact circles.
     let n = pts.len() as f64;
-    let sx: f64 = pts.iter().map(|p| p[0]).sum();
-    let sy: f64 = pts.iter().map(|p| p[1]).sum();
-    let sxx: f64 = pts.iter().map(|p| p[0] * p[0]).sum();
-    let syy: f64 = pts.iter().map(|p| p[1] * p[1]).sum();
-    let sxy: f64 = pts.iter().map(|p| p[0] * p[1]).sum();
-    let sz: f64 = pts.iter().map(|p| p[0] * p[0] + p[1] * p[1]).sum();
-    let sxz: f64 = pts.iter().map(|p| p[0] * (p[0] * p[0] + p[1] * p[1])).sum();
-    let syz: f64 = pts.iter().map(|p| p[1] * (p[0] * p[0] + p[1] * p[1])).sum();
+    let mx: f64 = pts.iter().map(|p| p[0]).sum::<f64>() / n;
+    let my: f64 = pts.iter().map(|p| p[1]).sum::<f64>() / n;
+    let scale = pts.iter().map(|p| (p[0] - mx).hypot(p[1] - my)).fold(0.0_f64, f64::max);
+    if scale <= 0.0 {
+        return None;
+    }
+    let c = |p: P2| [(p[0] - mx) / scale, (p[1] - my) / scale];
+    let sx: f64 = pts.iter().map(|p| c(*p)[0]).sum();
+    let sy: f64 = pts.iter().map(|p| c(*p)[1]).sum();
+    let sxx: f64 = pts.iter().map(|p| c(*p)[0] * c(*p)[0]).sum();
+    let syy: f64 = pts.iter().map(|p| c(*p)[1] * c(*p)[1]).sum();
+    let sxy: f64 = pts.iter().map(|p| c(*p)[0] * c(*p)[1]).sum();
+    let sz: f64 = pts.iter().map(|p| c(*p)[0] * c(*p)[0] + c(*p)[1] * c(*p)[1]).sum();
+    let sxz: f64 = pts.iter().map(|p| c(*p)[0] * (c(*p)[0] * c(*p)[0] + c(*p)[1] * c(*p)[1])).sum();
+    let syz: f64 = pts.iter().map(|p| c(*p)[1] * (c(*p)[0] * c(*p)[0] + c(*p)[1] * c(*p)[1])).sum();
     let sys = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, n, -sz]];
     let ([d, e], f) = solve3(sys)?;
     let r2 = (d * d + e * e) / 4.0 - f;
-    (r2 > 0.0).then(|| ([-d / 2.0, -e / 2.0], r2.sqrt()))
+    (r2 > 0.0).then(|| ([mx + scale * (-d / 2.0), my + scale * (-e / 2.0)], scale * r2.sqrt()))
 }
 
 /// The algebraic sphere fit of 3D `pts` (Kåsa in 3D): centre and radius, `None` when singular.
@@ -774,6 +836,24 @@ mod tests {
         assert!(axis[2].abs() < 0.05, "axis {axis:?}");
     }
 
+    /// The 2D circle fit is origin-independent: the same circle translated far in the plane fits
+    /// to the translated centre and the same radius (centered, normalized normal equations).
+    #[test]
+    fn fit_circle2_is_translation_invariant() {
+        let base: Vec<P2> = (0..24)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * f64::from(i) / 24.0;
+                [5.0 * a.cos(), 5.0 * a.sin()]
+            })
+            .collect();
+        for offset in [[0.0, 0.0], [2000.0, -2000.0]] {
+            let pts: Vec<P2> = base.iter().map(|p| [p[0] + offset[0], p[1] + offset[1]]).collect();
+            let (c, r) = fit_circle2(&pts).expect("fits");
+            assert!((r - 5.0).abs() < 1e-9, "radius {r} at {offset:?}");
+            assert!((c[0] - offset[0]).abs() < 1e-9 && (c[1] - offset[1]).abs() < 1e-9, "centre {c:?} at {offset:?}");
+        }
+    }
+
     /// A tube whose axis is at 30° in the XY plane (not the symmetric 45° case) must still
     /// classify as a cylinder: the Jacobi rotation has to zero the off-diagonal for arbitrary
     /// orientations, not only when the diagonal entries coincide.
@@ -869,8 +949,45 @@ mod tests {
             }
         }
         let surface = classify_curved(&facets, 0.05).expect("a cone");
-        let CurvedSurface::Cone { half_angle_deg, .. } = &surface else { panic!("{surface:?}") };
+        let CurvedSurface::Cone { axis, apex, half_angle_deg, .. } = &surface else { panic!("{surface:?}") };
         assert!((*half_angle_deg - 30.0).abs() < 3.0, "half-angle {half_angle_deg}");
+        // ρ = 2 + s·tan30°, so the apex is at s0 = -2/tan30° along the axis.
+        let s0 = -2.0 / 30.0f64.to_radians().tan();
+        assert!((crate::mesh::dot(*apex, *axis) - s0).abs() < 0.2, "apex axial coordinate {}", crate::mesh::dot(*apex, *axis));
+    }
+
+    /// A wide cone (60° half-angle) still classifies: the axis comes from the centered normals,
+    /// whose smallest eigenvector stays along the axis past the ≈35.3° switch of the uncentered
+    /// second-moment matrix.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_wide_cone_is_classified() {
+        let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e2: Vec3 = [0.0, 0.0, 1.0];
+        let half = 60.0f64.to_radians();
+        let ring = |t: f64, th: f64| -> Vec3 {
+            let rad = 2.0 + t * half.tan();
+            let p = [rad * th.cos(), rad * th.sin()];
+            [
+                t * axis[0] + p[0] * e1[0] + p[1] * e2[0],
+                t * axis[1] + p[0] * e1[1] + p[1] * e2[1],
+                t * axis[2] + p[0] * e1[2] + p[1] * e2[2],
+            ]
+        };
+        let mut facets = Vec::new();
+        for i in 0..24 {
+            let (th0, th1) = (2.0 * std::f64::consts::PI * f64::from(i) / 24.0, 2.0 * std::f64::consts::PI * f64::from(i + 1) / 24.0);
+            let (a, b, c, d) = (ring(0.0, th0), ring(0.0, th1), ring(10.0, th1), ring(10.0, th0));
+            for t in [[a, b, c], [a, c, d]] {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                let l = length(n);
+                facets.push((t, n.map(|x| x / l)));
+            }
+        }
+        let surface = classify_curved(&facets, 0.05).expect("a 60° cone");
+        let CurvedSurface::Cone { half_angle_deg, .. } = &surface else { panic!("{surface:?}") };
+        assert!((*half_angle_deg - 60.0).abs() < 5.0, "half-angle {half_angle_deg}");
     }
 
     #[test]
