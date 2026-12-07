@@ -117,6 +117,10 @@ pub fn plane_regions(facets: &[Facet], tol: f64) -> Vec<SurfaceRegion> {
     regions
 }
 
+/// The maximum number of trial fits spent growing cylinder regions per connected component
+/// when the whole-component fit fails (bounded work on dense inputs).
+const MAX_CYLINDER_GROWTH_FITS: usize = 4096;
+
 /// Groups `facets` into bounded cylinder regions along the given axes: facets whose normal is
 /// perpendicular to an axis (`|n[axis]|` below `parallel`) that share corners and lie on one
 /// fitted cylinder. Each connected group with a consistent (centre, radius) is one region.
@@ -131,11 +135,17 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
         let axis_idx = axis.iter().position(|&coord| coord.abs() > 0.999).expect("a unit axis");
         let candidates: Vec<usize> = (0..facets.len()).filter(|&idx| facets[idx].1[axis_idx].abs() <= parallel).collect();
         for group in connected_groups(facets, &candidates) {
-            // A perimeter mixing arcs and straight walls is one connected component, but only
-            // the arc's facets share one cylinder: grow fit-consistent subsets from each seed
-            // instead of rejecting the whole component when any adjacent wall fails the fit.
+            // The common case first: one exact cylinder fits the whole component in a single
+            // O(n) fit. Only when that fails (a perimeter mixing arcs and straight walls) do we
+            // grow fit-consistent subsets from each seed — under a bounded number of trial fits,
+            // so dense inputs cannot monopolize the run.
+            if let Some((centre, radius)) = fit_cylinder(facets, &group, axis_idx, tol) {
+                regions.push(SurfaceRegion::Cylinder { axis, centre, radius, facets: group });
+                continue;
+            }
             let adj = adjacency(facets, &group);
             let mut claimed: HashSet<usize> = HashSet::new();
+            let mut fits_left = MAX_CYLINDER_GROWTH_FITS;
             for &seed in &group {
                 if claimed.contains(&seed) {
                     continue;
@@ -147,6 +157,10 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
                         if claimed.contains(&nb) || members.contains(&nb) {
                             continue;
                         }
+                        if fits_left == 0 {
+                            break;
+                        }
+                        fits_left -= 1;
                         let mut trial = members.clone();
                         trial.push(nb);
                         if fit_cylinder(facets, &trial, axis_idx, tol).is_some() {
@@ -232,7 +246,13 @@ fn fit_cylinder(facets: &[Facet], group: &[usize], axis_idx: usize, tol: f64) ->
     let count = pts.len() as f64;
     let mx: f64 = pts.iter().map(|pt| pt[0]).sum::<f64>() / count;
     let my: f64 = pts.iter().map(|pt| pt[1]).sum::<f64>() / count;
-    let cx = |pt: P2| [pt[0] - mx, pt[1] - my];
+    // Normalize to unit scale: the determinant cutoff is absolute, so a small angular span
+    // (fine tessellation) would otherwise read as singular even for an exact cylinder.
+    let scale = pts.iter().map(|pt| (pt[0] - mx).hypot(pt[1] - my)).fold(0.0_f64, f64::max);
+    if scale <= 0.0 {
+        return None;
+    }
+    let cx = |pt: P2| [(pt[0] - mx) / scale, (pt[1] - my) / scale];
     let sxx: f64 = pts
         .iter()
         .map(|pt| {
@@ -279,8 +299,8 @@ fn fit_cylinder(facets: &[Facet], group: &[usize], axis_idx: usize, tol: f64) ->
         .sum();
     let sys = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, count, -sz]];
     let ([coef_d, coef_e], coef_f) = solve3(sys)?;
-    let centre2d = [mx - coef_d / 2.0, my - coef_e / 2.0];
-    let radius2 = (coef_d * coef_d + coef_e * coef_e) / 4.0 - coef_f;
+    let centre2d = [mx + scale * (-coef_d / 2.0), my + scale * (-coef_e / 2.0)];
+    let radius2 = scale * scale * ((coef_d * coef_d + coef_e * coef_e) / 4.0 - coef_f);
     if radius2 <= 0.0 {
         return None;
     }
@@ -498,5 +518,27 @@ mod tests {
         assert_eq!(cylinders.len(), 1, "the arc wall is one cylinder despite the straight wall: {ir:?}");
         let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
         assert!((*radius - 5.0).abs() < 0.05, "radius {radius}");
+    }
+    /// A finely tessellated cylindrical wall (4096 segments) is still fitted: the circle fit
+    /// normalizes its samples to unit scale, so the small angular span of the seed patches does
+    /// not read as a singular system.
+    #[test]
+    fn a_finely_tessellated_cylinder_is_still_fitted() {
+        let fine = |segments: usize| -> Vec<P2> {
+            (0..segments)
+                .map(|idx| {
+                    let angle = 2.0 * std::f64::consts::PI * idx as f64 / segments as f64;
+                    [15.0 + 5.0 * angle.cos(), 15.0 + 5.0 * angle.sin()]
+                })
+                .collect()
+        };
+        for segments in [24, 2000, 4096] {
+            let mesh = synth::prism(&[[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]], &[fine(segments)], 8.0, [0.0; 3]);
+            let ir = segment(&facets_of(&mesh), 0.001);
+            let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
+            assert_eq!(cylinders.len(), 1, "one cylinder at {segments} segments: {ir:?}");
+            let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
+            assert!((*radius - 5.0).abs() < 0.05, "radius {radius} at {segments} segments");
+        }
     }
 }
