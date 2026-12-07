@@ -278,7 +278,12 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                 continue;
             }
             if ta < 0.0 && ba > 0.0 {
-                openings.push(Opening { walls: run.clone(), top: Some(t.clone()), bottom: Some(bot.clone()), floor: None, square });
+                // A direct through-run with extra floor borders (a blind lateral alcove) is no
+                // simple plug: leave it whole-mesh rather than dropping its walls and leaving the
+                // alcove's roof/floor behind in the plug and the plugged mesh.
+                if b.floor.is_empty() {
+                    openings.push(Opening { walls: run.clone(), top: Some(t.clone()), bottom: Some(bot.clone()), floor: None, square });
+                }
             }
             continue;
         }
