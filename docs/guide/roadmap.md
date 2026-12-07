@@ -66,10 +66,11 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    outlines, stacks and combined parts — holes, slots, bosses, pads, pockets and cuts are
    written as expressions on the part's base parameters, and the move follows the base.
 2. **Partial recognition instead of all-or-nothing** (roadmap 8.2): unknown openings right
-   through a part, and a round along the top edge (the flat mending plate), are cut from the
-   mesh's facets on a parametric part (**unreleased**); unknown bosses, pockets and other
-   non-through regions, bottom-edge rounds, other axes and the convert command still turn the
-   whole part into a mesh.
+   through a part — including stepped ones across an intermediate shoulder — and a round along
+   the top edge (the flat mending plate), are cut from the mesh's facets on a parametric part
+   (**unreleased**); top/bottom pockets (recesses that do not go right through) are plugged as
+   openings too (**unreleased**); unknown bosses, other non-through regions, bottom-edge rounds,
+   other axes and the convert command still turn the whole part into a mesh.
 3. **Measure the recognition rate on real files** (roadmap 8.3): the rate on the Printables
    corpus is tracked in CI (the `recognition rate` job runs
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
