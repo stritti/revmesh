@@ -587,7 +587,7 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
             }
         }
     }
-    fit_torus(&pts, &vals, &vecs, atol)
+    fit_torus(facets, group, &pts, &vals, &vecs, atol)
 }
 
 /// Fits the component as a torus: the axis is the largest-eigenvalue eigenvector of the normal
@@ -595,7 +595,7 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
 /// (s, q) — along the axis and away from it — the corners must lie on one circle of radius
 /// `minor` centred at (0, `major`).
 #[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radii R r, as in the geometry
-fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> Option<CurvedSurface> {
+fn fit_torus(facets: &[Facet], group: &[usize], pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> Option<CurvedSurface> {
     // Torus: a tube circling the axis has normals at every angle to it in the axis direction
     // (n·axis = sin θ), so the axis is the LARGEST-eigenvalue eigenvector here, not the smallest.
     // In (s, q) — along that axis and away from it — the corners then lie on a circle of radius
@@ -611,7 +611,21 @@ fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> 
         let tv = crate::mesh::cross(taxis, tu);
         let tproj = |p: Vec3| -> (f64, P2) { (crate::mesh::dot(p, taxis), [crate::mesh::dot(p, tu), crate::mesh::dot(p, tv)]) };
         let tqs: Vec<P2> = pts.iter().map(|p| tproj(*p).1).collect();
-        let c2 = fit_circle2(&tqs).map_or([0.0, 0.0], |(c, _)| c);
+        // A partial torus projects to an annular sector, not one circle, so a circle fit of the
+        // projected corners biases the axis point. A torus's surface normal is radial in the
+        // projection across the axis, so the projected normal line at each facet centroid passes
+        // through the axis point: intersect those lines instead, with the circle fit as fallback.
+        let cen_q: Vec<P2> = group
+            .iter()
+            .map(|&i| {
+                let q0 = tproj(facets[i].0[0]).1;
+                let q1 = tproj(facets[i].0[1]).1;
+                let q2 = tproj(facets[i].0[2]).1;
+                [(q0[0] + q1[0] + q2[0]) / 3.0, (q0[1] + q1[1] + q2[1]) / 3.0]
+            })
+            .collect();
+        let cen_n: Vec<P2> = group.iter().map(|&i| [crate::mesh::dot(facets[i].1, tu), crate::mesh::dot(facets[i].1, tv)]).collect();
+        let c2 = axis_point_from_normals(&cen_q, &cen_n).or_else(|| fit_circle2(&tqs).map(|(c, _)| c)).unwrap_or([0.0, 0.0]);
         let sq: Vec<P2> = pts
             .iter()
             .map(|p| {
@@ -626,9 +640,26 @@ fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> 
             let s0 = s0c + sqm[0];
             let major = majorc + sqm[1];
             let on = sqc.iter().all(|w| ((w[0] - s0c).hypot(w[1] - majorc) - minor).abs() <= atol + 0.05 * minor);
+            // The facet planes must hug the tube circle, like the cylinder's sagitta check: a
+            // ring with a square tube cross-section has its corners on the tube circle but its
+            // flat walls cut far deeper and is no torus.
+            let chord_min = group
+                .iter()
+                .flat_map(|&i| {
+                    let tri: Vec<P2> = facets[i]
+                        .0
+                        .iter()
+                        .map(|p| {
+                            let (s, q) = tproj(*p);
+                            [s - sqm[0], (q[0] - c2[0]).hypot(q[1] - c2[1]) - sqm[1]]
+                        })
+                        .collect();
+                    (0..3).map(move |e2| dist_point_segment([s0c, majorc], tri[e2], tri[(e2 + 1) % 3]))
+                })
+                .fold(f64::INFINITY, f64::min);
             // A real torus: the tube circle does not swallow the axis (minor < major) and its
             // centre sits in the torus's centre plane (s0 ≈ 0).
-            if on && minor < major {
+            if on && chord_min >= minor - (atol + 0.15 * minor) && minor < major {
                 // s0 is the torus centre's axial coordinate (a translation along the axis), not a
                 // fitting error: reconstruct the centre at s0.
                 let centre = [
@@ -641,6 +672,36 @@ fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> 
         }
     }
     None
+}
+
+/// The point where the 2D lines through `qs` with directions `ns` meet, by least squares: for a
+/// surface of revolution (cone, torus) the surface normal projected across the axis is radial,
+/// so each projected normal line passes through the axis point. `None` when the lines are all
+/// parallel (a planar patch). Used where a circle fit of the projected corners would bias the
+/// axis point toward the sampled arc (partial sweeps, annular sectors).
+fn axis_point_from_normals(qs: &[P2], ns: &[P2]) -> Option<P2> {
+    // Minimise Σ dist²(c, line through q with direction m): A c = b with A = Σ (I − m mᵀ).
+    let mut a = [[0.0; 2]; 2];
+    let mut b = [0.0; 2];
+    for (&q, &m) in qs.iter().zip(ns) {
+        let ml = (m[0] * m[0] + m[1] * m[1]).sqrt();
+        if ml <= 0.0 {
+            continue;
+        }
+        let m = [m[0] / ml, m[1] / ml];
+        let proj = [[1.0 - m[0] * m[0], -m[0] * m[1]], [-m[0] * m[1], 1.0 - m[1] * m[1]]];
+        for r in 0..2 {
+            b[r] += proj[r][0] * q[0] + proj[r][1] * q[1];
+            for c in 0..2 {
+                a[r][c] += proj[r][c];
+            }
+        }
+    }
+    let det = a[0][0] * a[1][1] - a[0][1] * a[1][0];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    Some([(b[0] * a[1][1] - b[1] * a[0][1]) / det, (a[0][0] * b[1] - a[1][0] * b[0]) / det])
 }
 
 /// The algebraic circle fit of 2D `pts` (Kåsa): centre and radius, `None` when singular.
@@ -968,6 +1029,94 @@ mod tests {
             assert!((*got_major - major).abs() < 0.3, "major {got_major} at {shift}");
             assert!((*got_minor - minor).abs() < 0.2, "minor {got_minor} at {shift}");
         }
+    }
+
+    /// A torus segment covering only part of its major circumference (180° of it) still
+    /// classifies: the projected corners form an annular sector, so the axis point comes from the
+    /// projected normal lines, not from a circle fit of the sector.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_partial_torus_is_classified() {
+        let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e2: Vec3 = [0.0, 0.0, 1.0];
+        let (major, minor) = (12.0, 3.0);
+        let pt = |t: f64, th: f64| -> Vec3 {
+            let q = major + minor * th.cos();
+            let s = minor * th.sin();
+            let radial = [q * t.cos(), q * t.sin()];
+            [
+                s * axis[0] + radial[0] * e1[0] + radial[1] * e2[0],
+                s * axis[1] + radial[0] * e1[1] + radial[1] * e2[1],
+                s * axis[2] + radial[0] * e1[2] + radial[1] * e2[2],
+            ]
+        };
+        let mut facets = Vec::new();
+        let (nt, nth) = (64, 24);
+        let sweep = std::f64::consts::PI;
+        for i in 0..nt {
+            for j in 0..nth {
+                let t0 = sweep * f64::from(i) / f64::from(nt);
+                let t1 = sweep * f64::from(i + 1) / f64::from(nt);
+                let th0 = 2.0 * std::f64::consts::PI * f64::from(j) / f64::from(nth);
+                let th1 = 2.0 * std::f64::consts::PI * f64::from(j + 1) / f64::from(nth);
+                for t in [[pt(t0, th0), pt(t0, th1), pt(t1, th1)], [pt(t0, th0), pt(t1, th1), pt(t1, th0)]] {
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l = length(n);
+                    facets.push((t, n.map(|x| x / l)));
+                }
+            }
+        }
+        let surface = classify_curved(&facets, 0.05).expect("a partial torus");
+        let CurvedSurface::Torus { major: got_major, minor: got_minor, .. } = &surface else { panic!("{surface:?}") };
+        assert!((*got_major - major).abs() < 0.3, "major {got_major}");
+        assert!((*got_minor - minor).abs() < 0.2, "minor {got_minor}");
+    }
+
+    /// A ring with a square tube cross-section is no torus: its corners lie on the tube circle,
+    /// but the flat walls cut far deeper than the sagitta allowance, so the support check rejects
+    /// it instead of reporting a torus.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_square_tube_ring_is_no_torus() {
+        let tilt = 0.001_f64;
+        let axis: Vec3 = [
+            (1.0 - tilt * tilt).sqrt() * std::f64::consts::FRAC_1_SQRT_2,
+            (1.0 - tilt * tilt).sqrt() * std::f64::consts::FRAC_1_SQRT_2,
+            tilt,
+        ];
+        let ce = cross(axis, [0.0, 0.0, 1.0]);
+        let el = length(ce);
+        let e1 = ce.map(|c| c / el);
+        let e2 = cross(axis, e1);
+        let (major, minor) = (12.0, 3.0);
+        let pt = |t: f64, th: f64| -> Vec3 {
+            let q = major + minor * th.cos();
+            let s = minor * th.sin();
+            let radial = [q * t.cos(), q * t.sin()];
+            [
+                s * axis[0] + radial[0] * e1[0] + radial[1] * e2[0],
+                s * axis[1] + radial[0] * e1[1] + radial[1] * e2[1],
+                s * axis[2] + radial[0] * e1[2] + radial[1] * e2[2],
+            ]
+        };
+        let mut facets = Vec::new();
+        let (nt, nth) = (64, 4);
+        for i in 0..nt {
+            for j in 0..nth {
+                let t0 = 2.0 * std::f64::consts::PI * f64::from(i) / f64::from(nt);
+                let t1 = 2.0 * std::f64::consts::PI * f64::from(i + 1) / f64::from(nt);
+                let th0 = std::f64::consts::FRAC_PI_4 + 2.0 * std::f64::consts::PI * f64::from(j) / f64::from(nth);
+                let th1 = std::f64::consts::FRAC_PI_4 + 2.0 * std::f64::consts::PI * f64::from(j + 1) / f64::from(nth);
+                for t in [[pt(t0, th0), pt(t0, th1), pt(t1, th1)], [pt(t0, th0), pt(t1, th1), pt(t1, th0)]] {
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l = length(n);
+                    facets.push((t, n.map(|x| x / l)));
+                }
+            }
+        }
+        let surface = classify_curved(&facets, 0.05);
+        assert!(surface.is_none(), "a square tube ring is no torus: {surface:?}");
     }
 
     #[test]
