@@ -44,13 +44,23 @@ Welche Teile erkannt werden und welche Parameter sie bekommen, steht unter
 
 ## Einen Mesh-Body konvertieren
 
-Ein Mesh-Body, der schon in der offenen Konstruktion liegt (über SolidCrafts eigenes
-*File › Open* geöffnet, oder ein Import, der nicht erkannt wurde), wird an Ort und Stelle durch
-SolidCrafts native Mesh-Konvertierung konvertiert (**Mesh-Bodies** in der Registerkarte Model):
-Body auswählen und konvertieren. Der Body wird genau wie ein Datei-Import erkannt und in einem
-Rückgängig-Schritt durch seine parametrische Historie ersetzt; das Volumen wird auf 1 % gegen
-das Netz geprüft. Wird nichts erkannt, bleibt der Body ein Netz, und der Bericht sagt warum.
-Bodies über 16.384 Dreiecken kann ein Plugin noch nicht lesen; sie bleiben Netze (Roadmap 8.6).
+Ab revmesh v0.10.0 wird das separate Plugin `revmesh-convert` nicht mehr ausgeliefert. Wähle
+einen Mesh-Body in der offenen Konstruktion aus und rufe in SolidCraft
+**Surface › Mesh › Convert Mesh** auf. Alternativ findest du **Convert Mesh** in der
+Befehlspalette (`mesh.convert`).
+
+- **Standard** (Vorgabe) wandelt ein geschlossenes Netz mit konstantem Querschnitt in analytische
+  ebene und zylindrische Flächen um. Andere geschlossene Netze werden zu facettierten Volumenkörpern.
+- **Reconstruct** passt Ebenen, Zylinder, Kegel, Kugeln und Tori an Netzbereiche an. Wo sich keine
+  passende Fläche finden oder mit ihren Nachbarflächen verbinden lässt, können Facetten erhalten
+  bleiben. Der Modus setzt einen einzelnen geschlossenen Körper voraus.
+
+Es gelten SolidCrafts eigene Anforderungen an das Netz, siehe
+[Datei-Handbuch für SolidCraft v0.57.0](https://github.com/tangency-labs/solidcraft/blob/v0.57.0/docs/book/src/guide/files.md).
+
+Der native Befehl baut einen Volumenkörper auf, garantiert aber keine Feature-Historie wie revmesh. Wenn du bearbeitbare Skizzen, Extrusionen,
+Bohrungen und treibende Maße zurückgewinnen willst, importiere die ursprüngliche Netzdatei wie
+oben beschrieben mit revmesh. Welche Merkmale editierbar werden, hängt von der Erkennung ab.
 
 ## Grenzen
 

@@ -43,13 +43,22 @@ Which parts are recognised, and which parameters they get, is on
 
 ## Converting a mesh body
 
-A mesh body that is already in the open design (opened through SolidCraft's own *File › Open*, or
-an import that was not recognised) is converted in place by SolidCraft's native mesh conversion
-(**Mesh bodies** in the Model tab): pick the body and convert it. The body is recognised exactly
-like a file import and replaced by its parametric history in one undo step, with the volume
-checked against the mesh within 1 %. If nothing is recognised, the body stays a mesh and the report
-says why. Bodies over 16,384 triangles cannot be read by a plugin yet and stay meshes
-(roadmap 8.6).
+Starting with revmesh v0.10.0, the separate `revmesh-convert` plugin is no longer distributed.
+To convert a mesh body already in the open design, select it and choose
+**Surface › Mesh › Convert Mesh** in SolidCraft, or search for **Convert Mesh** in the command
+palette (`mesh.convert`).
+
+- **Standard** (default) converts a closed mesh with a constant cross-section into analytic planar
+  and cylindrical faces. Other closed meshes become faceted solids.
+- **Reconstruct** fits planes, cylinders, cones, spheres and tori to regions of the mesh. It can
+  keep facets where no suitable surface fits or joins its neighbours. It requires a single
+  closed body.
+
+SolidCraft applies its own mesh requirements; see the [SolidCraft v0.57.0 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.57.0/docs/book/src/guide/files.md).
+
+The native command builds a solid but does not promise a revmesh-style feature history. To recover
+editable sketches, extrusions, holes and driving dimensions where revmesh recognises them, import
+the original mesh file with the revmesh plugin as described above.
 
 ## Limits
 
