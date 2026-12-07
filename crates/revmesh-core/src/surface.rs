@@ -490,11 +490,20 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
     let nrms: Vec<Vec3> = group.iter().map(|&i| facets[i].1).collect();
     // The normals' covariance: a cylinder's and a cone's normals are all perpendicular to (resp.
     // at one constant angle to) the axis, so the axis is the smallest-eigenvalue eigenvector.
+    // Area-weight the normals: a nonuniform tessellation must not let dense patches dominate the
+    // axis estimate (each facet counts by its area, not by its count).
+    let weights: Vec<f64> = group
+        .iter()
+        .map(|&i| {
+            let t = &facets[i].0;
+            length(cross(sub(t[1], t[0]), sub(t[2], t[0])))
+        })
+        .collect();
     let mut m = [[0.0; 3]; 3];
-    for n in &nrms {
+    for (n, w) in nrms.iter().zip(&weights) {
         for r in 0..3 {
             for c in 0..3 {
-                m[r][c] += n[r] * n[c];
+                m[r][c] += w * n[r] * n[c];
             }
         }
     }
@@ -511,8 +520,9 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
     let proj = |p: Vec3| -> (f64, P2) { (crate::mesh::dot(p, axis), [crate::mesh::dot(p, u), crate::mesh::dot(p, v)]) };
     let qs: Vec<P2> = pts.iter().map(|p| proj(*p).1).collect();
     // Cylinder: all corners on one circle across the axis, all normals perpendicular to it.
+    let wsum: f64 = weights.iter().sum();
     #[allow(clippy::collapsible_if)]
-    if vals[k] / (nrms.len() as f64) < 0.01 {
+    if vals[k] / wsum < 0.01 {
         if let Some((c2, r)) = fit_circle2(&qs) {
             let on = qs.iter().all(|q| ((q[0] - c2[0]).hypot(q[1] - c2[1]) - r).abs() <= atol);
             let chord_min = group
@@ -609,16 +619,22 @@ fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> 
                 [s, (q[0] - c2[0]).hypot(q[1] - c2[1])]
             })
             .collect();
-        if let Some(([s0, major], minor)) = fit_circle2(&sq) {
-            let on = sq.iter().all(|w| ((w[0] - s0).hypot(w[1] - major) - minor).abs() <= atol + 0.05 * minor);
+        // Center (s, q) before the circle fit: s carries the world placement along the axis.
+        let sqm = [sq.iter().map(|w| w[0]).sum::<f64>() / sq.len() as f64, sq.iter().map(|w| w[1]).sum::<f64>() / sq.len() as f64];
+        let sqc: Vec<P2> = sq.iter().map(|w| [w[0] - sqm[0], w[1] - sqm[1]]).collect();
+        if let Some(([s0c, majorc], minor)) = fit_circle2(&sqc) {
+            let s0 = s0c + sqm[0];
+            let major = majorc + sqm[1];
+            let on = sqc.iter().all(|w| ((w[0] - s0c).hypot(w[1] - majorc) - minor).abs() <= atol + 0.05 * minor);
             // A real torus: the tube circle does not swallow the axis (minor < major) and its
             // centre sits in the torus's centre plane (s0 ≈ 0).
-            if on && minor < major && s0.abs() <= atol + 0.02 * major {
-                let mean_s: f64 = sq.iter().map(|w| w[0]).sum::<f64>() / pts.len() as f64;
+            if on && minor < major {
+                // s0 is the torus centre's axial coordinate (a translation along the axis), not a
+                // fitting error: reconstruct the centre at s0.
                 let centre = [
-                    mean_s * taxis[0] + c2[0] * tu[0] + c2[1] * tv[0],
-                    mean_s * taxis[1] + c2[0] * tu[1] + c2[1] * tv[1],
-                    mean_s * taxis[2] + c2[0] * tu[2] + c2[1] * tv[2],
+                    s0 * taxis[0] + c2[0] * tu[0] + c2[1] * tv[0],
+                    s0 * taxis[1] + c2[0] * tu[1] + c2[1] * tv[1],
+                    s0 * taxis[2] + c2[0] * tu[2] + c2[1] * tv[2],
                 ];
                 return Some(CurvedSurface::Torus { axis: taxis, centre, major, minor });
             }
@@ -628,20 +644,28 @@ fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> 
 }
 
 /// The algebraic circle fit of 2D `pts` (Kåsa): centre and radius, `None` when singular.
+#[allow(clippy::many_single_char_names)] // the normalized coordinate c and the sums sx, sy, as in the fit
 fn fit_circle2(pts: &[P2]) -> Option<(P2, f64)> {
     let n = pts.len() as f64;
-    let sx: f64 = pts.iter().map(|p| p[0]).sum();
-    let sy: f64 = pts.iter().map(|p| p[1]).sum();
-    let sxx: f64 = pts.iter().map(|p| p[0] * p[0]).sum();
-    let syy: f64 = pts.iter().map(|p| p[1] * p[1]).sum();
-    let sxy: f64 = pts.iter().map(|p| p[0] * p[1]).sum();
-    let sz: f64 = pts.iter().map(|p| p[0] * p[0] + p[1] * p[1]).sum();
-    let sxz: f64 = pts.iter().map(|p| p[0] * (p[0] * p[0] + p[1] * p[1])).sum();
-    let syz: f64 = pts.iter().map(|p| p[1] * (p[0] * p[0] + p[1] * p[1])).sum();
+    let mx: f64 = pts.iter().map(|p| p[0]).sum::<f64>() / n;
+    let my: f64 = pts.iter().map(|p| p[1]).sum::<f64>() / n;
+    let scale = pts.iter().map(|p| (p[0] - mx).hypot(p[1] - my)).fold(0.0_f64, f64::max);
+    if scale <= 0.0 {
+        return None;
+    }
+    let c = |p: P2| [(p[0] - mx) / scale, (p[1] - my) / scale];
+    let sx: f64 = pts.iter().map(|p| c(*p)[0]).sum();
+    let sy: f64 = pts.iter().map(|p| c(*p)[1]).sum();
+    let sxx: f64 = pts.iter().map(|p| c(*p)[0] * c(*p)[0]).sum();
+    let syy: f64 = pts.iter().map(|p| c(*p)[1] * c(*p)[1]).sum();
+    let sxy: f64 = pts.iter().map(|p| c(*p)[0] * c(*p)[1]).sum();
+    let sz: f64 = pts.iter().map(|p| c(*p)[0] * c(*p)[0] + c(*p)[1] * c(*p)[1]).sum();
+    let sxz: f64 = pts.iter().map(|p| c(*p)[0] * (c(*p)[0] * c(*p)[0] + c(*p)[1] * c(*p)[1])).sum();
+    let syz: f64 = pts.iter().map(|p| c(*p)[1] * (c(*p)[0] * c(*p)[0] + c(*p)[1] * c(*p)[1])).sum();
     let sys = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, n, -sz]];
     let ([d, e], f) = solve3(sys)?;
     let r2 = (d * d + e * e) / 4.0 - f;
-    (r2 > 0.0).then(|| ([-d / 2.0, -e / 2.0], r2.sqrt()))
+    (r2 > 0.0).then(|| ([mx + scale * (-d / 2.0), my + scale * (-e / 2.0)], scale * r2.sqrt()))
 }
 
 /// The algebraic sphere fit of 3D `pts` (Kåsa in 3D): centre and radius, `None` when singular.
@@ -931,10 +955,19 @@ mod tests {
                 }
             }
         }
-        let surface = classify_curved(&facets, 0.05).expect("a torus");
-        let CurvedSurface::Torus { major: got_major, minor: got_minor, .. } = &surface else { panic!("{surface:?}") };
-        assert!((*got_major - major).abs() < 0.3, "major {got_major}");
-        assert!((*got_minor - minor).abs() < 0.2, "minor {got_minor}");
+        for shift in [0.0, 1.0] {
+            let shifted: Vec<Facet> = facets
+                .iter()
+                .map(|(t, n)| {
+                    let add = |p: Vec3| [p[0] + shift * axis[0], p[1] + shift * axis[1], p[2] + shift * axis[2]];
+                    ([add(t[0]), add(t[1]), add(t[2])], *n)
+                })
+                .collect();
+            let surface = classify_curved(&shifted, 0.05).expect("a torus, also translated along its axis");
+            let CurvedSurface::Torus { major: got_major, minor: got_minor, .. } = &surface else { panic!("{surface:?}") };
+            assert!((*got_major - major).abs() < 0.3, "major {got_major} at {shift}");
+            assert!((*got_minor - minor).abs() < 0.2, "minor {got_minor} at {shift}");
+        }
     }
 
     #[test]

@@ -188,7 +188,7 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 1.6
     },
     "filament-clip-v8.stl": {
@@ -216,7 +216,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 5.4
     },
     "filament-clip.stl": {
