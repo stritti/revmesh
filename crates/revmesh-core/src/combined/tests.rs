@@ -1916,6 +1916,29 @@ mod chain_tests {
         assert_eq!(rings.len(), 1);
     }
 
+    /// On a big part, export noise staggers corners by far more than eps: a hairline gap in the
+    /// boundary (here 0.15 on a 100-wide square, i.e. 0.15% of the extent) is noise, not an
+    /// open silhouette — the duplicate piece is accepted as redundant. A genuinely open boundary
+    /// (the diagonal test above) is still refused: the volume gate downstream checks the result.
+    #[test]
+    fn a_hairline_gap_relative_to_the_parts_scale_is_noise_not_open() {
+        let eps = 0.001;
+        let square =
+            vec![([0.0, 0.0], [100.0, 0.0]), ([100.0, 0.0], [100.0, 100.0]), ([100.0, 100.0], [0.0, 100.0]), ([0.0, 100.0], [0.0, 0.0])];
+        // a duplicate of the bottom side, offset by 0.15 (0.15% of the 100-wide extent): within
+        // the noise band, so redundant
+        let mut pieces = square.clone();
+        pieces.push(([20.0, 0.15], [80.0, 0.15]));
+        let rings = chain(&pieces, eps).expect("a hairline duplicate is noise, not open");
+        assert_eq!(rings.len(), 1);
+        // a leftover 0.5 off the bottom side (0.5% of the extent) is beyond the noise band and not
+        // covered by the ring: really open
+        let mut pieces = square;
+        pieces.push(([20.0, 0.5], [80.0, 0.5]));
+        let why = chain(&pieces, eps).expect_err("0.5% off the boundary is beyond the noise band");
+        assert_eq!(why.id(), "reason.combined.silhouette_open");
+    }
+
     /// A stuck chain is open: only its real consecutive segments are coverage-checked, never an
     /// invented chord from its last vertex back to its first — two redundant pieces chained
     /// together along adjacent sides are accepted regardless of their input order.
@@ -1983,6 +2006,56 @@ mod chain_tests {
         pieces.push(([50.375, 50.0], [50.75, 50.0]));
         let rings = chain(&pieces, eps).expect("a 0.75 mm sliver in two segments is still a sliver");
         assert_eq!(rings.len(), 1);
+    }
+
+    /// The noise band comes from the silhouette's bounding box, not the longest piece: splitting
+    /// the same 100-wide square into 100 collinear pieces per side must not change the verdict for
+    /// a duplicate boundary 0.15 above the bottom side.
+    #[test]
+    fn the_noise_scale_is_subdivision_invariant() {
+        let eps = 0.001;
+        let square =
+            vec![([0.0, 0.0], [100.0, 0.0]), ([100.0, 0.0], [100.0, 100.0]), ([100.0, 100.0], [0.0, 100.0]), ([0.0, 100.0], [0.0, 0.0])];
+        let duplicate = ([0.0, 0.15], [100.0, 0.15]);
+        let subdivide = |pieces: &[([f64; 2], [f64; 2])], n: usize| -> Vec<([f64; 2], [f64; 2])> {
+            let l = |a: [f64; 2], b: [f64; 2], t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            let mut out = Vec::new();
+            for &(a, b) in pieces {
+                for k in 0..n {
+                    let (t0, t1) = (k as f64 / n as f64, (k + 1) as f64 / n as f64);
+                    out.push((l(a, b, t0), l(a, b, t1)));
+                }
+            }
+            out
+        };
+        for pieces in [square.clone(), subdivide(&square, 100)] {
+            let mut with_duplicate = pieces;
+            with_duplicate.push(duplicate);
+            let rings = chain(&with_duplicate, eps).expect("the bbox-relative band covers the duplicate in both tessellations");
+            assert_eq!(rings.len(), 1);
+        }
+    }
+
+    /// A long leftover is not called redundant by coarse samples stepping over a real notch: the
+    /// 100x100 ring has a 10-deep bottom notch, and the leftover near y=0 runs across it, so its
+    /// midpoint is far outside the coverage band and the silhouette must refuse as open.
+    #[test]
+    fn long_leftover_coverage_is_not_skipped_over_a_notch() {
+        let eps = 0.001;
+        let ring = vec![
+            ([0.0, 0.0], [49.0, 0.0]),
+            ([49.0, 0.0], [49.0, -10.0]),
+            ([49.0, -10.0], [51.0, -10.0]),
+            ([51.0, -10.0], [51.0, 0.0]),
+            ([51.0, 0.0], [100.0, 0.0]),
+            ([100.0, 0.0], [100.0, 100.0]),
+            ([100.0, 100.0], [0.0, 100.0]),
+            ([0.0, 100.0], [0.0, 0.0]),
+        ];
+        let mut pieces = ring;
+        pieces.push(([0.2, 0.0015], [99.8, 0.0015]));
+        let why = chain(&pieces, eps).expect_err("the leftover crosses an uncovered notch");
+        assert_eq!(why.id(), "reason.combined.silhouette_open");
     }
 }
 
