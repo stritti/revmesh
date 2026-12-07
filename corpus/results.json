@@ -62,7 +62,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 16.2
     },
     "corner-bracket-collection.stl": {
@@ -188,7 +188,7 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 1.6
     },
     "filament-clip-v8.stl": {
@@ -328,7 +328,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 6.7
     },
     "flashforge-adventurer-5m-enclosure.stl": {

@@ -521,6 +521,7 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
     // Sphere: all corners on one sphere, all normals radial (dot(n, p − c) = ±r).
     if let Some((c, r)) = fit_sphere(&pts) {
         let on = pts.iter().all(|p| (crate::mesh::length(crate::mesh::sub(*p, c)) - r).abs() <= atol);
+
         let radial = nrms.iter().zip(group.iter()).all(|(n, &i)| {
             let sign = crate::mesh::dot(*n, crate::mesh::sub(facets[i].0[0], c)).signum();
             facets[i].0.iter().all(|p| (crate::mesh::dot(*n, crate::mesh::sub(*p, c)) - sign * r).abs() <= atol + 0.06 * r)
@@ -592,11 +593,11 @@ fn fit_sphere(pts: &[Vec3]) -> Option<(Vec3, f64)> {
     let coord = |p: Vec3, k: usize| p[k];
     for k in 0..3 {
         for col in 0..3 {
-            a[k][col] = 2.0 * pts.iter().map(|p| coord(*p, k) * coord(*p, col)).sum::<f64>();
+            a[k][col] = 4.0 * pts.iter().map(|p| coord(*p, k) * coord(*p, col)).sum::<f64>();
         }
-        a[k][3] = pts.iter().map(|p| coord(*p, k)).sum::<f64>();
+        a[k][3] = 2.0 * pts.iter().map(|p| coord(*p, k)).sum::<f64>();
         a[3][k] = a[k][3];
-        rhs[k] = pts.iter().map(|p| coord(*p, k) * crate::mesh::dot(*p, *p)).sum::<f64>();
+        rhs[k] = 2.0 * pts.iter().map(|p| coord(*p, k) * crate::mesh::dot(*p, *p)).sum::<f64>();
     }
     a[3][3] = n;
     rhs[3] = pts.iter().map(|p| crate::mesh::dot(*p, *p)).sum::<f64>();
@@ -654,7 +655,7 @@ fn jacobi3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
             break;
         }
         let (app, aqq, apq) = (a[p][p], a[q][q], a[p][q]);
-        let theta = 0.5 * (2.0 * apq).atan2(app - aqq);
+        let theta = 0.5 * (2.0 * apq).atan2(aqq - app);
         let (s, c) = (theta.sin(), theta.cos());
         // A ← JᵀAJ, the 2x2 block zeroed explicitly, the other rows/columns from the old values.
         for k in 0..3 {
@@ -773,6 +774,39 @@ mod tests {
         assert!(axis[2].abs() < 0.05, "axis {axis:?}");
     }
 
+    /// A tube whose axis is at 30° in the XY plane (not the symmetric 45° case) must still
+    /// classify as a cylinder: the Jacobi rotation has to zero the off-diagonal for arbitrary
+    /// orientations, not only when the diagonal entries coincide.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_cylinder_at_an_arbitrary_xy_angle_is_classified() {
+        let ang = 30.0f64.to_radians();
+        let (axis, e1): (Vec3, Vec3) = ([ang.cos(), ang.sin(), 0.0], [-ang.sin(), ang.cos(), 0.0]);
+        let e2: Vec3 = [0.0, 0.0, 1.0];
+        let ring = |t: f64, th: f64| -> Vec3 {
+            let p = [5.0 * th.cos(), 5.0 * th.sin()];
+            [
+                t * axis[0] + p[0] * e1[0] + p[1] * e2[0],
+                t * axis[1] + p[0] * e1[1] + p[1] * e2[1],
+                t * axis[2] + p[0] * e1[2] + p[1] * e2[2],
+            ]
+        };
+        let mut facets = Vec::new();
+        for i in 0..24 {
+            let (th0, th1) = (2.0 * std::f64::consts::PI * f64::from(i) / 24.0, 2.0 * std::f64::consts::PI * f64::from(i + 1) / 24.0);
+            let (a, b, c, d) = (ring(-10.0, th0), ring(-10.0, th1), ring(10.0, th1), ring(10.0, th0));
+            for t in [[a, b, c], [a, c, d]] {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                let l = length(n);
+                facets.push((t, n.map(|x| x / l)));
+            }
+        }
+        let surface = classify_curved(&facets, 0.01).expect("a cylinder at 30°");
+        let CurvedSurface::Cylinder { axis, radius, .. } = &surface else { panic!("{surface:?}") };
+        assert!((*radius - 5.0).abs() < 0.1, "radius {radius}");
+        assert!((axis[0].abs() - ang.cos()).abs() < 0.05 && (axis[1].abs() - ang.sin()).abs() < 0.05, "axis {axis:?}");
+    }
+
     /// A lat-long sphere patch: classified as a sphere of its radius.
     #[test]
     #[allow(clippy::many_single_char_names)]
@@ -796,9 +830,13 @@ mod tests {
                 }
             }
         }
-        let surface = classify_curved(&facets, 0.01).expect("a sphere");
-        let CurvedSurface::Sphere { radius, .. } = &surface else { panic!("{surface:?}") };
-        assert!((*radius - r).abs() < 0.2, "radius {radius}");
+        for dx in [0.0, 10.0] {
+            let shifted: Vec<Facet> =
+                facets.iter().map(|(t, n)| ([t[0].map(|c| c + dx), t[1].map(|c| c + dx), t[2].map(|c| c + dx)], *n)).collect();
+            let surface = classify_curved(&shifted, 0.01).expect("a sphere, also translated");
+            let CurvedSurface::Sphere { radius, .. } = &surface else { panic!("{surface:?}") };
+            assert!((*radius - r).abs() < 0.2, "radius {radius} at dx={dx}");
+        }
     }
 
     /// A cone along the diagonal axis: classified as a cone with its half-angle.
