@@ -599,9 +599,18 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
             let a = (n * s_r - s_s * r_sum) / den;
             let b = (r_sum - a * s_s) / n;
             let on = ss.iter().zip(&rhos).all(|(s, r)| (a * s + b - r).abs() <= atol + 0.05 * r.max(1.0));
+            // A planar pyramid face passes the corner fit but its interior lies inside the fitted
+            // circle; check each facet's centroid radius too, like the cylinder's sagitta check.
+            let centroid_ok = group.iter().all(|&i| {
+                let tri: Vec<P2> = facets[i].0.iter().map(|p| proj(*p).1).collect();
+                let cen = [(tri[0][0] + tri[1][0] + tri[2][0]) / 3.0, (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0];
+                let s = facets[i].0.iter().map(|p| crate::mesh::dot(*p, axis)).sum::<f64>() / 3.0;
+                let rho = (cen[0] - c2[0]).hypot(cen[1] - c2[1]);
+                (a * s + b - rho).abs() <= atol + 0.05 * rho.max(1.0)
+            });
             let k_mean = nrms.iter().map(|n| crate::mesh::dot(*n, axis)).sum::<f64>() / nrms.len() as f64;
             let const_angle = nrms.iter().all(|n| (crate::mesh::dot(*n, axis) - k_mean).abs() <= 0.05) && k_mean.abs() > 0.05;
-            if on && const_angle && a.abs() > 0.02 {
+            if on && centroid_ok && const_angle && a.abs() > 0.02 {
                 let s0 = -b / a;
                 let mean_s: f64 = s_s / n;
                 let base = [
