@@ -30,27 +30,23 @@ without Python, numpy or OpenCascade.
 
 ## Install
 
-revmesh comes as two packages that belong together: **`revmesh`**, the importer that opens a mesh
-file as an editable design, and **`revmesh-convert`**, the **convert** command that turns a mesh
-body already in the open design into a parametric history. SolidCraft allows only one kind of
-entry per plugin (all importers or all commands), so they cannot be one package; install both.
+revmesh ships as one package, **`revmesh`**, the importer that opens a mesh file as an editable
+design. Mesh bodies that are already in the open design are converted by SolidCraft's native
+functionality, so no second `revmesh-convert` package is published any more.
 
-1. Download `revmesh-<version>.zip` and `revmesh-convert-<version>.zip` (English), or
-   `revmesh-<version>-de.zip` and `revmesh-convert-<version>-de.zip` (German), from the
-   [releases](https://github.com/stritti/revmesh/releases). The English and German zip of a
-   package are the same plugin with the same id, so take one language per package: SolidCraft
-   shows a plugin's texts as its package gives them.
-2. In SolidCraft, open **Preferences › Plugins › Install plugin…** (also *File › Plugins…*) and pick
-   the first zip, then repeat for the second one.
+1. Download `revmesh-<version>.zip` (English) or `revmesh-<version>-de.zip` (German) from the
+   [releases](https://github.com/stritti/revmesh/releases). The English and German zip are the
+   same plugin with the same id, so take one language: SolidCraft shows a plugin's texts as its
+   package gives them.
+2. In SolidCraft, open **Preferences › Plugins › Install plugin…** (also *File › Plugins…*) and
+   pick the zip.
 
-From a script, review each package first and install it with the approval hash it prints —
+From a script, review the package first and install it with the approval hash it prints —
 SolidCraft runs plugin code only for the exact package that was reviewed:
 
 ```sh
-solidcraft-cli exec plugin.check '{"path": "revmesh-<version>.zip"}'          # prints "approval": "…"
-solidcraft-cli exec plugin.check '{"path": "revmesh-convert-<version>.zip"}'  # its own approval
+solidcraft-cli exec plugin.check '{"path": "revmesh-<version>.zip"}'  # prints "approval": "…"
 solidcraft-cli exec plugin.install '{"path": "revmesh-<version>.zip", "approval": "…", "approve": {}}'
-solidcraft-cli exec plugin.install '{"path": "revmesh-convert-<version>.zip", "approval": "…", "approve": {}}'
 ```
 
 [`examples/cli/`](examples/cli) has a runnable end-to-end example (check → install → `file.import`
@@ -80,7 +76,7 @@ Printables/Prusa corpora (posted as a PR comment), the MSRV check, `cargo-deny` 
 `cargo-audit`, the wasm component size check, the end-to-end plugin tests in SolidCraft
 (`cargo xtask plugin-test` and `cargo xtask check` against `solidcraft-cli` `SOLIDCRAFT_VERSION`)
 and the headless CLI example — all rolled up into the required `ci-ok` check. Every release ships
-one zip per package (English and German) under MIT with issues open, and the bug report template
+one zip (English and German) under MIT with issues open, and the bug report template
 asks for the mesh file and the import report.
 
 ## Use
@@ -108,12 +104,10 @@ one of the example parts in [`examples/`](examples/) (a motor plate, a flange, a
 with the features and parameters it gets.
 
 A mesh body that is already in the open design — opened through SolidCraft's own *File › Open*, or
-a revmesh import that was not recognised — converts in place with the **revmesh-convert** package's
-**convert** command (Model ribbon tab; select the body), or from its **Mesh bodies** panel, which
-lists the design's mesh bodies with a **Convert** button: the body is recognised exactly like a file
-import and replaced by its parametric history in one undo step, with the volume checked against the
-mesh within 1 %. If nothing is recognised, the body stays a mesh and the report says why
-(roadmap 7.7, issue #70).
+a revmesh import that was not recognised — is converted in place by SolidCraft's native mesh
+conversion (Model ribbon / **Mesh bodies**): the body is recognised exactly like a file import and
+replaced by its parametric history in one undo step, with the volume checked against the mesh
+within 1 %. If nothing is recognised, the body stays a mesh and the report says why.
 
 ### What the import recognises
 

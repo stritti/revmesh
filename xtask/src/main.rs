@@ -38,9 +38,7 @@ struct Package {
 
 /// The packages `cargo xtask dist` builds and `plugin-test` runs: the `revmesh` importer. The
 /// `revmesh-convert` command (issue #70) is deactivated: SolidCraft converts mesh bodies natively.
-const PACKAGES: &[Package] = &[
-    Package { crate_name: "revmesh-plugin", dir: "plugin/revmesh" },
-];
+const PACKAGES: &[Package] = &[Package { crate_name: "revmesh-plugin", dir: "plugin/revmesh" }];
 const TARGET: &str = "wasm32-unknown-unknown";
 
 fn main() -> ExitCode {

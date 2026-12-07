@@ -44,20 +44,12 @@ Which parts are recognised, and which parameters they get, is on
 ## Converting a mesh body
 
 A mesh body that is already in the open design (opened through SolidCraft's own *File › Open*, or
-an import that was not recognised) converts in place with the **revmesh-convert** package:
-
-- **Mesh bodies panel**: the **Mesh bodies** button in the Model tab's revmesh-convert group opens a
-  docked panel that lists the design's mesh bodies, and only those. Pick a row (it selects the body
-  in the model) and press **Convert**. **Refresh** updates the list after the design changed. A
-  body imported in one step together with other bodies is listed as not convertible, because the
-  conversion would delete the others with it.
-- **convert** button: the same conversion from the ribbon, for the body picked in its dialog (a
-  body selected before opening it is filled in).
-
-The body is recognised exactly like a file import and replaced by its parametric history in one
-undo step, with the volume checked against the mesh within 1 %. If nothing is recognised, the body
-stays a mesh and the report says why. Bodies over 16,384 triangles cannot be read by a plugin yet
-and stay meshes (roadmap 8.6).
+an import that was not recognised) is converted in place by SolidCraft's native mesh conversion
+(**Mesh bodies** in the Model tab): pick the body and convert it. The body is recognised exactly
+like a file import and replaced by its parametric history in one undo step, with the volume
+checked against the mesh within 1 %. If nothing is recognised, the body stays a mesh and the report
+says why. Bodies over 16,384 triangles cannot be read by a plugin yet and stay meshes
+(roadmap 8.6).
 
 ## Limits
 

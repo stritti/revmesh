@@ -1,5 +1,5 @@
 {
-  "manifest.description": "Öffnet STL-, OBJ- und PLY-Netze als bearbeitbare Konstruktionen: erkennt Platten, Bohrungen und Verrundungen als parametrische Historie; der Rest bleibt Netz. Mit revmesh-convert installieren. https://github.com/stritti/revmesh",
+  "manifest.description": "Öffnet STL-, OBJ- und PLY-Netze als bearbeitbare Konstruktionen: erkennt Platten, Bohrungen und Verrundungen als parametrische Historie; der Rest bleibt Netz. SolidCraft konvertiert Mesh-Bodies nativ. https://github.com/stritti/revmesh",
   "manifest.stl.units.title": "Einheiten",
   "manifest.stl.units.description": "Netzdateien sind einheitenlos und werden als mm angenommen; inch: die Datei wird als Zoll gelesen und in Millimeter umgerechnet",
   "manifest.stl.approximate.title": "Nicht erkennbare Teile nähern",
