@@ -312,7 +312,7 @@
           "stage": "cuts"
         },
         "print-in-place-simple-hinge-no-supports-needed.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 3.7,
           "reason": "reason.face.no_top_outline",
           "result": "mesh",
@@ -471,7 +471,7 @@
       "total": 58
     }
   },
-  "revision": "0de4a095fb9b3cb1d1e6318c4de47c75124b6879",
+  "revision": "a4bc1c3789489a77ef1921634c056358169fb673",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
