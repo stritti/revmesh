@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use crate::geom2d::P2;
-use crate::mesh::{Vec3, dot};
+use crate::mesh::{Vec3, cross, dot, length, sub};
 
 /// One facet: its corners and its unit normal.
 pub type Facet = ([Vec3; 3], Vec3);
@@ -73,11 +73,34 @@ pub fn plane_regions(facets: &[Facet], tol: f64) -> Vec<SurfaceRegion> {
         });
         groups[*entry].2.push(idx);
     }
-    // Split groups whose members do not share a corner (two disjoint coplanar faces).
+    // Split groups whose members do not share a corner (two disjoint coplanar faces), and fit
+    // each connected component's own plane: facets that landed in one quantisation bucket can
+    // still sit at different offsets within the grid, and a region must describe its own facets.
     let mut regions = Vec::new();
-    for (normal, offset, members) in groups {
+    for (_, _, members) in groups {
         for component in connected_groups(facets, &members) {
-            regions.push(SurfaceRegion::Plane { normal, offset, facets: component });
+            let mut wsum = 0.0;
+            let mut nsum = [0.0; 3];
+            let mut osum = 0.0;
+            for &idx in &component {
+                let (tri, normal) = &facets[idx];
+                let w = length(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+                wsum += w;
+                for k in 0..3 {
+                    nsum[k] += w * normal[k];
+                }
+                osum += w * dot(*normal, tri[0]);
+            }
+            if wsum <= 0.0 {
+                continue;
+            }
+            let normal = [nsum[0] / wsum, nsum[1] / wsum, nsum[2] / wsum];
+            let len = length(normal);
+            if len <= 0.0 {
+                continue;
+            }
+            let normal = [normal[0] / len, normal[1] / len, normal[2] / len];
+            regions.push(SurfaceRegion::Plane { normal, offset: osum / wsum, facets: component });
         }
     }
     regions
@@ -159,18 +182,60 @@ fn fit_cylinder(facets: &[Facet], group: &[usize], axis_idx: usize, tol: f64) ->
     // Kåsa algebraic circle fit: minimise Σ(x² + y² + D·x + E·y + F)², solved as
     // [sxx sxy sx; sxy syy sy; sx sy n] [D E F] = [−sxz −syz −sz], then
     // centre = (−D/2, −E/2) and r² = (D² + E²)/4 − F.
+    // Centre the samples at their mean first: the uncentred normal equations lose the
+    // cancellation-prone low bits on walls far from the origin (e.g. translated by 1000 mm),
+    // which would reject otherwise exact cylinders.
     let count = pts.len() as f64;
-    let sx: f64 = pts.iter().map(|pt| pt[0]).sum();
-    let sy: f64 = pts.iter().map(|pt| pt[1]).sum();
-    let sxx: f64 = pts.iter().map(|pt| pt[0] * pt[0]).sum();
-    let syy: f64 = pts.iter().map(|pt| pt[1] * pt[1]).sum();
-    let sxy: f64 = pts.iter().map(|pt| pt[0] * pt[1]).sum();
-    let sz: f64 = pts.iter().map(|pt| pt[0] * pt[0] + pt[1] * pt[1]).sum();
-    let sxz: f64 = pts.iter().map(|pt| pt[0] * (pt[0] * pt[0] + pt[1] * pt[1])).sum();
-    let syz: f64 = pts.iter().map(|pt| pt[1] * (pt[0] * pt[0] + pt[1] * pt[1])).sum();
+    let mx: f64 = pts.iter().map(|pt| pt[0]).sum::<f64>() / count;
+    let my: f64 = pts.iter().map(|pt| pt[1]).sum::<f64>() / count;
+    let cx = |pt: P2| [pt[0] - mx, pt[1] - my];
+    let sxx: f64 = pts
+        .iter()
+        .map(|pt| {
+            let c = cx(*pt);
+            c[0] * c[0]
+        })
+        .sum();
+    let syy: f64 = pts
+        .iter()
+        .map(|pt| {
+            let c = cx(*pt);
+            c[1] * c[1]
+        })
+        .sum();
+    let sxy: f64 = pts
+        .iter()
+        .map(|pt| {
+            let c = cx(*pt);
+            c[0] * c[1]
+        })
+        .sum();
+    let sx: f64 = pts.iter().map(|pt| cx(*pt)[0]).sum();
+    let sy: f64 = pts.iter().map(|pt| cx(*pt)[1]).sum();
+    let sz: f64 = pts
+        .iter()
+        .map(|pt| {
+            let c = cx(*pt);
+            c[0] * c[0] + c[1] * c[1]
+        })
+        .sum();
+    let sxz: f64 = pts
+        .iter()
+        .map(|pt| {
+            let c = cx(*pt);
+            c[0] * (c[0] * c[0] + c[1] * c[1])
+        })
+        .sum();
+    let syz: f64 = pts
+        .iter()
+        .map(|pt| {
+            let c = cx(*pt);
+            c[1] * (c[0] * c[0] + c[1] * c[1])
+        })
+        .sum();
     let sys = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, count, -sz]];
     let ([coef_d, coef_e], coef_f) = solve3(sys)?;
-    let centre2d = [-coef_d / 2.0, -coef_e / 2.0];
+    let centre2d = [mx - coef_d / 2.0, my - coef_e / 2.0];
     let radius2 = (coef_d * coef_d + coef_e * coef_e) / 4.0 - coef_f;
     if radius2 <= 0.0 {
         return None;
@@ -304,5 +369,45 @@ mod tests {
         let tops: Vec<_> =
             ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Plane { normal, .. } if (normal[2] - 1.0).abs() < 1e-3)).collect();
         assert_eq!(tops.len(), 2, "two disjoint coplanar tops: {ir:?}");
+    }
+    /// A cylinder translated far from the origin is still fitted: the circle fit centres its
+    /// samples first, so world placement does not cancel away the exact wall.
+    #[test]
+    fn a_cylinder_translated_from_the_origin_is_still_fitted() {
+        let mesh = synth::prism(
+            &[[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]],
+            &[synth::faceted_polygon(&circle(15.0, 15.0, 5.0), &[], &[], 24)],
+            8.0,
+            [0.0; 3],
+        );
+        let shifted = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 1000.0, p[1] + 1000.0, p[2]])).collect());
+        for m in [&mesh, &shifted] {
+            let ir = segment(&facets_of(m), 0.001);
+            let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
+            assert_eq!(cylinders.len(), 1, "one cylinder even translated: {ir:?}");
+            let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
+            assert!((*radius - 5.0).abs() < 0.05, "radius {radius}");
+        }
+    }
+
+    /// Facets in one quantisation bucket but at different offsets form separate components,
+    /// and each region reports its own plane: two disjoint horizontal triangles at z = 1.0 and
+    /// z = 1.02 (tol 0.01) must not share the first one's offset.
+    #[test]
+    fn each_connected_component_reports_its_own_plane_offset() {
+        let t1 = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]];
+        let t2 = [[5.0, 5.0, 1.02], [6.0, 5.0, 1.02], [5.0, 6.0, 1.02]];
+        let facets = vec![(t1, [0.0, 0.0, 1.0]), (t2, [0.0, 0.0, 1.0])];
+        let regions = plane_regions(&facets, 0.01);
+        assert_eq!(regions.len(), 2, "{regions:?}");
+        let offsets: Vec<f64> = regions
+            .iter()
+            .map(|r| match r {
+                SurfaceRegion::Plane { offset, .. } => *offset,
+                _ => unreachable!(),
+            })
+            .collect();
+        assert!(offsets.iter().any(|o| (o - 1.0).abs() <= 0.01), "{offsets:?}");
+        assert!(offsets.iter().any(|o| (o - 1.02).abs() <= 0.01), "each component's own offset: {offsets:?}");
     }
 }
