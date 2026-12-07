@@ -422,6 +422,17 @@ pub enum CurvedSurface {
         /// The radius.
         radius: f64,
     },
+    /// A torus.
+    Torus {
+        /// The unit axis through the centre.
+        axis: Vec3,
+        /// The centre (on the axis, in the torus's centre plane).
+        centre: Vec3,
+        /// The major radius (centre to tube centre).
+        major: f64,
+        /// The minor radius (tube radius).
+        minor: f64,
+    },
 }
 
 impl CurvedSurface {
@@ -432,6 +443,7 @@ impl CurvedSurface {
             CurvedSurface::Cylinder { .. } => "cylinder",
             CurvedSurface::Cone { .. } => "cone",
             CurvedSurface::Sphere { .. } => "sphere",
+            CurvedSurface::Torus { .. } => "torus",
         }
     }
 
@@ -446,6 +458,9 @@ impl CurvedSurface {
                 format!("half-angle {:.1}°, axis ({:.2}, {:.2}, {:.2})", half_angle_deg, axis[0], axis[1], axis[2])
             }
             CurvedSurface::Sphere { radius, .. } => format!("radius {radius:.2} mm"),
+            CurvedSurface::Torus { major, minor, axis, .. } => {
+                format!("major {major:.2} mm, minor {minor:.2} mm, axis ({:.2}, {:.2}, {:.2})", axis[0], axis[1], axis[2])
+            }
         }
     }
 }
@@ -559,6 +574,53 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
                 ];
                 let apex = crate::mesh::sub(base, axis.map(|c| c * s0));
                 return Some(CurvedSurface::Cone { axis, apex, half_angle_deg: a.abs().atan().to_degrees() });
+            }
+        }
+    }
+    fit_torus(&pts, &vals, &vecs, atol)
+}
+
+/// Fits the component as a torus: the axis is the largest-eigenvalue eigenvector of the normal
+/// covariance (a tube's normals sit at every angle to it, unlike a cylinder's or cone's), and in
+/// (s, q) — along the axis and away from it — the corners must lie on one circle of radius
+/// `minor` centred at (0, `major`).
+#[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radii R r, as in the geometry
+fn fit_torus(pts: &[Vec3], vals: &[f64; 3], vecs: &[[f64; 3]; 3], atol: f64) -> Option<CurvedSurface> {
+    // Torus: a tube circling the axis has normals at every angle to it in the axis direction
+    // (n·axis = sin θ), so the axis is the LARGEST-eigenvalue eigenvector here, not the smallest.
+    // In (s, q) — along that axis and away from it — the corners then lie on a circle of radius
+    // `minor` centred at (0, `major`): (q − R)² + s² = r². The cone's linear fit fails on the
+    // curved (s, q) relation, so this runs last.
+    {
+        let k_max = (0..3).max_by(|&a, &b| vals[a].total_cmp(&vals[b])).unwrap_or(0);
+        let taxis: Vec3 = [vecs[0][k_max], vecs[1][k_max], vecs[2][k_max]];
+        let te = if taxis[0].abs() > 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+        let tcu = crate::mesh::cross(taxis, te);
+        let tcl = crate::mesh::length(tcu);
+        let tu = tcu.map(|c| c / tcl);
+        let tv = crate::mesh::cross(taxis, tu);
+        let tproj = |p: Vec3| -> (f64, P2) { (crate::mesh::dot(p, taxis), [crate::mesh::dot(p, tu), crate::mesh::dot(p, tv)]) };
+        let tqs: Vec<P2> = pts.iter().map(|p| tproj(*p).1).collect();
+        let c2 = fit_circle2(&tqs).map_or([0.0, 0.0], |(c, _)| c);
+        let sq: Vec<P2> = pts
+            .iter()
+            .map(|p| {
+                let (s, q) = tproj(*p);
+                [s, (q[0] - c2[0]).hypot(q[1] - c2[1])]
+            })
+            .collect();
+        if let Some(([s0, major], minor)) = fit_circle2(&sq) {
+            let on = sq.iter().all(|w| ((w[0] - s0).hypot(w[1] - major) - minor).abs() <= atol + 0.05 * minor);
+            // A real torus: the tube circle does not swallow the axis (minor < major) and its
+            // centre sits in the torus's centre plane (s0 ≈ 0).
+            if on && minor < major && s0.abs() <= atol + 0.02 * major {
+                let mean_s: f64 = sq.iter().map(|w| w[0]).sum::<f64>() / pts.len() as f64;
+                let centre = [
+                    mean_s * taxis[0] + c2[0] * tu[0] + c2[1] * tv[0],
+                    mean_s * taxis[1] + c2[0] * tu[1] + c2[1] * tv[1],
+                    mean_s * taxis[2] + c2[0] * tu[2] + c2[1] * tv[2],
+                ];
+                return Some(CurvedSurface::Torus { axis: taxis, centre, major, minor });
             }
         }
     }
@@ -833,6 +895,46 @@ mod tests {
         let surface = classify_curved(&facets, 0.05).expect("a cone");
         let CurvedSurface::Cone { half_angle_deg, .. } = &surface else { panic!("{surface:?}") };
         assert!((*half_angle_deg - 30.0).abs() < 3.0, "half-angle {half_angle_deg}");
+    }
+
+    /// A torus segment along the diagonal axis: classified as a torus with its major and minor
+    /// radii (RM-017).
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_torus_is_classified() {
+        let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e2: Vec3 = [0.0, 0.0, 1.0];
+        let (major, minor) = (12.0, 3.0);
+        let pt = |t: f64, th: f64| -> Vec3 {
+            let q = major + minor * th.cos();
+            let s = minor * th.sin();
+            let radial = [q * t.cos(), q * t.sin()];
+            [
+                s * axis[0] + radial[0] * e1[0] + radial[1] * e2[0],
+                s * axis[1] + radial[0] * e1[1] + radial[1] * e2[1],
+                s * axis[2] + radial[0] * e1[2] + radial[1] * e2[2],
+            ]
+        };
+        let mut facets = Vec::new();
+        let (nt, nth) = (16, 24);
+        for i in 0..nt {
+            for j in 0..nth {
+                let t0 = 2.0 * std::f64::consts::PI * f64::from(i) / f64::from(nt);
+                let t1 = 2.0 * std::f64::consts::PI * f64::from(i + 1) / f64::from(nt);
+                let th0 = 2.0 * std::f64::consts::PI * f64::from(j) / f64::from(nth);
+                let th1 = 2.0 * std::f64::consts::PI * f64::from(j + 1) / f64::from(nth);
+                for t in [[pt(t0, th0), pt(t0, th1), pt(t1, th1)], [pt(t0, th0), pt(t1, th1), pt(t1, th0)]] {
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l = length(n);
+                    facets.push((t, n.map(|x| x / l)));
+                }
+            }
+        }
+        let surface = classify_curved(&facets, 0.05).expect("a torus");
+        let CurvedSurface::Torus { major: got_major, minor: got_minor, .. } = &surface else { panic!("{surface:?}") };
+        assert!((*got_major - major).abs() < 0.3, "major {got_major}");
+        assert!((*got_minor - minor).abs() < 0.2, "minor {got_minor}");
     }
 
     #[test]
