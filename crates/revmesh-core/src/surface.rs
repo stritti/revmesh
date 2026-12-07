@@ -245,24 +245,36 @@ fn find(parent: &mut [usize], mut x: usize) -> usize {
     x
 }
 
-fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
+/// The corner-connected components of `members`. When `min_normal_dot` is set, facets whose
+/// normals disagree beyond it — a sharp surface boundary, e.g. a planar cap meeting a curved
+/// wall at 90° — are not unioned across the shared corner, so each side stays its own component.
+fn corner_groups(facets: &[Facet], members: &[usize], min_normal_dot: Option<f64>) -> Vec<Vec<usize>> {
     // Union-find over the corner incidences: each corner's list is walked once, so a high-valence
     // fan corner (thousands of facets through one apex) costs linear incidence work, not a
-    // per-facet neighbour scan.
+    // per-facet neighbour scan. The parent array is sized to the component's own members, not the
+    // whole facet slice: per-bucket calls must not each initialize one entry per mesh facet.
     let at = corner_incidence(facets, members);
-    let mut parent: Vec<usize> = (0..facets.len()).collect();
+    let local: std::collections::HashMap<usize, usize> = members.iter().enumerate().map(|(li, &idx)| (idx, li)).collect();
+    let mut parent: Vec<usize> = (0..members.len()).collect();
     for ids in at.values() {
-        let Some((&first, rest)) = ids.split_first() else { continue };
-        for &other in rest {
-            let (ra, rb) = (find(&mut parent, first), find(&mut parent, other));
-            if ra != rb {
-                parent[ra] = rb;
+        // Anchor representatives per corner: a facet joins the first anchor whose normal agrees
+        // with its own, so a sharp neighbour cannot hide a smooth one behind the same corner.
+        let mut anchors: Vec<usize> = Vec::new();
+        for &idx in ids {
+            match anchors.iter().find(|&&a| min_normal_dot.is_none_or(|m| dot(facets[a].1, facets[idx].1) > m)) {
+                Some(&a) => {
+                    let (ra, rb) = (find(&mut parent, local[&a]), find(&mut parent, local[&idx]));
+                    if ra != rb {
+                        parent[ra] = rb;
+                    }
+                }
+                None => anchors.push(idx),
             }
         }
     }
     let mut by_root: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
-    for &idx in members {
-        let root = find(&mut parent, idx);
+    for (li, &idx) in members.iter().enumerate() {
+        let root = find(&mut parent, li);
         by_root.entry(root).or_default().push(idx);
     }
     let mut groups: Vec<Vec<usize>> = by_root.into_values().collect();
@@ -271,6 +283,10 @@ fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
     }
     groups.sort_by_key(|g| g[0]);
     groups
+}
+
+fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
+    corner_groups(facets, members, None)
 }
 
 /// The (centre, radius) of the cylinder along axis index `axis_idx` through the group, if every
@@ -463,17 +479,23 @@ impl CurvedSurface {
     }
 }
 
+/// Facets whose normals are near-perpendicular meet at a sharp 90° edge — a planar cap on a
+/// curved wall — and must not merge into one component that fits no single surface.
+const SHARP_EDGE_NORMAL_DOT: f64 = 1e-6;
+
 /// Classifies the tilted facets of `facets` (those whose normal is tilted to every axis beyond
 /// `1e-4`): the largest corner-connected group of them, fitted as a cylinder of any axis, a
-/// sphere or a cone, in that order. `None` when the group fits none (a doubly curved or
-/// blended surface). `tol` is the recognisers' tolerance; the fits get a few times that as slack.
+/// sphere or a cone, in that order. Groups split at sharp normal boundaries, so a tilted
+/// planar cap sharing corners with a curved wall does not drag the wall's component into a fit
+/// it cannot satisfy. `None` when the group fits none (a doubly curved or blended surface).
+/// `tol` is the recognisers' tolerance; the fits get a few times that as slack.
 #[must_use]
 pub fn classify_curved(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
     let tilted: Vec<usize> = (0..facets.len()).filter(|&i| facets[i].1.iter().all(|c| c.abs() > 1e-4)).collect();
     if tilted.is_empty() {
         return None;
     }
-    let mut groups = connected_groups(facets, &tilted);
+    let mut groups = corner_groups(facets, &tilted, Some(SHARP_EDGE_NORMAL_DOT));
     groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
     // The largest group first, but every group: a part's tilted residue is often several patches
     // (a groove here, a blend there), and the first that fits a general surface is the report.
@@ -586,7 +608,20 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
         let proj = |p: Vec3| -> (f64, P2) { (crate::mesh::dot(p, axis), [crate::mesh::dot(p, u), crate::mesh::dot(p, v)]) };
         let qs: Vec<P2> = pts.iter().map(|p| proj(*p).1).collect();
         let ss: Vec<f64> = pts.iter().map(|p| crate::mesh::dot(*p, axis)).collect();
-        let c2 = fit_circle2(&qs).map_or([0.0, 0.0], |(c, _)| c);
+        // A partial sweep's samples lie on concentric arcs of different radii, not one circle:
+        // estimate the transverse centre from the projected normal lines, and fall back to the
+        // plain circle fit when they are all parallel (a planar patch).
+        let cen_q: Vec<P2> = group
+            .iter()
+            .map(|&i| {
+                let q0 = proj(facets[i].0[0]).1;
+                let q1 = proj(facets[i].0[1]).1;
+                let q2 = proj(facets[i].0[2]).1;
+                [(q0[0] + q1[0] + q2[0]) / 3.0, (q0[1] + q1[1] + q2[1]) / 3.0]
+            })
+            .collect();
+        let cen_n: Vec<P2> = group.iter().map(|&i| [crate::mesh::dot(facets[i].1, u), crate::mesh::dot(facets[i].1, v)]).collect();
+        let c2 = fit_cone_center(&qs, &ss, &cen_q, &cen_n).or_else(|| fit_circle2(&qs).map(|(c, _)| c)).unwrap_or([0.0, 0.0]);
         let rhos: Vec<f64> = qs.iter().map(|q| (q[0] - c2[0]).hypot(q[1] - c2[1])).collect();
         // Least squares ρ = a·s + b.
         let n = pts.len() as f64;
@@ -704,6 +739,87 @@ fn solve4(mut a: [[f64; 5]; 4], mut b: [f64; 4]) -> Option<[f64; 4]> {
         x[r] = s / a[r][r];
     }
     Some(x)
+}
+
+/// The transverse centre of a cone's axis in the projection across the axis. A cone's surface
+/// normal at a point lies in the meridian plane and meets the axis, so the projected normal line
+/// at each facet centroid passes near the axis point `c`; the least squares over those lines
+/// (a 2x2 system) gives a starting estimate, which Gauss-Newton steps then refine by minimising
+/// the radial-line residuals `ρᵢ − (a·sᵢ + b)` of the corner samples. A partial sweep's samples
+/// lie on concentric arcs of different radii, where a plain circle fit biases the centre toward
+/// the sampled arc and the radial regression rejects an otherwise exact cone. `qs`/`ss` are the
+/// corner samples (projected, axial coordinate), `cen_q`/`cen_n` the facet centroids and normals
+/// projected across the axis.
+#[allow(clippy::many_single_char_names)] // the centre c, the samples q, s, the slope a, as in the fit
+fn fit_cone_center(qs: &[P2], ss: &[f64], cen_q: &[P2], cen_n: &[P2]) -> Option<P2> {
+    // Start from the normal lines: minimise Σ dist²(c, line through q with direction m), i.e.
+    // A c = b with A = Σ (I − m mᵀ).
+    let mut a = [[0.0; 2]; 2];
+    let mut b = [0.0; 2];
+    for (&q, &m) in cen_q.iter().zip(cen_n) {
+        let ml = (m[0] * m[0] + m[1] * m[1]).sqrt();
+        if ml <= 0.0 {
+            continue;
+        }
+        let m = [m[0] / ml, m[1] / ml];
+        let proj = [[1.0 - m[0] * m[0], -m[0] * m[1]], [-m[0] * m[1], 1.0 - m[1] * m[1]]];
+        for r in 0..2 {
+            b[r] += proj[r][0] * q[0] + proj[r][1] * q[1];
+            for c in 0..2 {
+                a[r][c] += proj[r][c];
+            }
+        }
+    }
+    let det = a[0][0] * a[1][1] - a[0][1] * a[1][0];
+    // Singular when all projected normals are parallel — a planar patch, not a cone's wall.
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let mut c = [(b[0] * a[1][1] - b[1] * a[0][1]) / det, (a[0][0] * b[1] - a[1][0] * b[0]) / det];
+    // Refine on the corner samples: refit ρ = a·s + b for the current centre, then one
+    // Gauss-Newton step on c for the residuals ρᵢ − (a·sᵢ + b). Fixed iteration count, so the
+    // fit stays deterministic.
+    let n = qs.len() as f64;
+    for _ in 0..8 {
+        let rhos: Vec<f64> = qs.iter().map(|q| (q[0] - c[0]).hypot(q[1] - c[1])).collect();
+        let s_s: f64 = ss.iter().sum();
+        let s_ss: f64 = ss.iter().map(|s| s * s).sum();
+        let s_r: f64 = ss.iter().zip(&rhos).map(|(s, r)| s * r).sum();
+        let r_sum: f64 = rhos.iter().sum();
+        let den = n * s_ss - s_s * s_s;
+        if den.abs() <= 1e-12 {
+            break;
+        }
+        let slope = (n * s_r - s_s * r_sum) / den;
+        let intercept = (r_sum - slope * s_s) / n;
+        let mut jtj = [[0.0; 2]; 2];
+        let mut jtr = [0.0; 2];
+        for ((q, &s), &rho) in qs.iter().zip(ss).zip(&rhos) {
+            if rho <= 1e-12 {
+                continue;
+            }
+            let ux = (q[0] - c[0]) / rho;
+            let uy = (q[1] - c[1]) / rho;
+            let r = rho - (slope * s + intercept);
+            jtj[0][0] += ux * ux;
+            jtj[0][1] += ux * uy;
+            jtj[1][1] += uy * uy;
+            jtr[0] += ux * r;
+            jtr[1] += uy * r;
+        }
+        jtj[1][0] = jtj[0][1];
+        let det = jtj[0][0] * jtj[1][1] - jtj[0][1] * jtj[1][0];
+        if det.abs() <= 1e-12 {
+            break;
+        }
+        let dx = (jtj[1][1] * jtr[0] - jtj[0][1] * jtr[1]) / det;
+        let dy = (jtj[0][0] * jtr[1] - jtj[1][0] * jtr[0]) / det;
+        c = [c[0] + dx, c[1] + dy];
+        if dx.hypot(dy) < 1e-12 {
+            break;
+        }
+    }
+    Some(c)
 }
 
 /// The eigen decomposition of a symmetric 3x3 matrix by Jacobi rotations: the eigenvalues and
@@ -997,6 +1113,114 @@ mod tests {
         let surface = classify_curved(&facets, 0.05).expect("a 60° cone");
         let CurvedSurface::Cone { half_angle_deg, .. } = &surface else { panic!("{surface:?}") };
         assert!((*half_angle_deg - 60.0).abs() < 5.0, "half-angle {half_angle_deg}");
+    }
+
+    /// A trimmed cone sweep (270°, 180°, 90°) still classifies as a cone: the transverse centre
+    /// is fitted jointly with the changing radius, so the concentric arcs of a partial sweep do
+    /// not bias the centre toward the sampled arc and reject the otherwise exact cone.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_partial_sweep_cone_is_classified() {
+        let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e2: Vec3 = [0.0, 0.0, 1.0];
+        let half = 30.0f64.to_radians();
+        let ring = |t: f64, th: f64| -> Vec3 {
+            let rad = 2.0 + t * half.tan();
+            let p = [rad * th.cos(), rad * th.sin()];
+            [
+                t * axis[0] + p[0] * e1[0] + p[1] * e2[0],
+                t * axis[1] + p[0] * e1[1] + p[1] * e2[1],
+                t * axis[2] + p[0] * e1[2] + p[1] * e2[2],
+            ]
+        };
+        for deg in [270_u32, 180, 90] {
+            let sweep_deg = f64::from(deg);
+            let sweep = sweep_deg.to_radians();
+            let nseg = (deg / 15) as usize;
+            let mut facets = Vec::new();
+            for i in 0..nseg {
+                let th0 = sweep * i as f64 / nseg as f64;
+                let th1 = sweep * (i + 1) as f64 / nseg as f64;
+                let (a, b, c, d) = (ring(0.0, th0), ring(0.0, th1), ring(10.0, th1), ring(10.0, th0));
+                for t in [[a, b, c], [a, c, d]] {
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l = length(n);
+                    facets.push((t, n.map(|x| x / l)));
+                }
+            }
+            let surface = classify_curved(&facets, 0.001).unwrap_or_else(|| panic!("a {sweep_deg}° cone sweep"));
+            let CurvedSurface::Cone { half_angle_deg, .. } = &surface else { panic!("{surface:?}") };
+            assert!((*half_angle_deg - 30.0).abs() < 3.0, "half-angle {half_angle_deg} at {sweep_deg}°");
+        }
+    }
+
+    /// A closed cylinder at a general orientation — axis (1,1,1)/√3 with triangulated caps —
+    /// still classifies as a cylinder: the caps pass the tilted-normal filter and share corners
+    /// with the wall, but the sharp 90° cap/wall boundary splits the components before fitting.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_closed_tilted_cylinder_is_classified() {
+        let third = 1.0 / 3.0_f64.sqrt();
+        let axis: Vec3 = [third, third, third];
+        let cu = cross(axis, [1.0, 0.0, 0.0]);
+        let cl = length(cu);
+        let u = cu.map(|c| c / cl);
+        let v = cross(axis, u);
+        let ring = |t: f64, th: f64| -> Vec3 {
+            let p = [5.0 * th.cos(), 5.0 * th.sin()];
+            [t * axis[0] + p[0] * u[0] + p[1] * v[0], t * axis[1] + p[0] * u[1] + p[1] * v[1], t * axis[2] + p[0] * u[2] + p[1] * v[2]]
+        };
+        let mut facets = Vec::new();
+        let mut push = |t: [Vec3; 3]| {
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            let l = length(n);
+            facets.push((t, n.map(|x| x / l)));
+        };
+        let nseg = 24;
+        for i in 0..nseg {
+            let th0 = 2.0 * std::f64::consts::PI * f64::from(i) / f64::from(nseg);
+            let th1 = 2.0 * std::f64::consts::PI * f64::from(i + 1) / f64::from(nseg);
+            let (a, b, c, d) = (ring(-10.0, th0), ring(-10.0, th1), ring(10.0, th1), ring(10.0, th0));
+            push([a, b, c]);
+            push([a, c, d]);
+        }
+        for t in [-10.0, 10.0] {
+            let centre = [t * axis[0], t * axis[1], t * axis[2]];
+            for i in 0..nseg {
+                let th0 = 2.0 * std::f64::consts::PI * f64::from(i) / f64::from(nseg);
+                let th1 = 2.0 * std::f64::consts::PI * f64::from(i + 1) / f64::from(nseg);
+                push([centre, ring(t, th0), ring(t, th1)]);
+            }
+        }
+        let surface = classify_curved(&facets, 0.001).expect("a cylinder despite its tilted caps");
+        let CurvedSurface::Cylinder { axis: fit_axis, radius, .. } = &surface else { panic!("{surface:?}") };
+        assert!((*radius - 5.0).abs() < 0.1, "radius {radius}");
+        assert!(dot(*fit_axis, axis).abs() > 0.99, "axis {fit_axis:?}");
+    }
+
+    /// A mesh of many singleton plane buckets segments into one region each: the per-bucket
+    /// connectivity works on member-local indices, so it costs the bucket's own size, not the
+    /// whole mesh (linear per bucket instead of quadratic over many buckets).
+    #[test]
+    fn many_singleton_plane_buckets_stay_separate_regions() {
+        let mut facets = Vec::new();
+        for i in 0..5000 {
+            let th = 0.01 * f64::from(i);
+            let e1: Vec3 = [-th.sin(), th.cos(), 0.0];
+            let e2: Vec3 = [0.0, 0.0, 1.0];
+            let p0: Vec3 = [1000.0 * f64::from(i), 0.0, 0.0];
+            let tri = [
+                p0,
+                [p0[0] + 0.5 * e1[0], p0[1] + 0.5 * e1[1], p0[2] + 0.5 * e1[2]],
+                [p0[0] + 0.5 * e2[0], p0[1] + 0.5 * e2[1], p0[2] + 0.5 * e2[2]],
+            ];
+            let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+            let l = length(n);
+            facets.push((tri, n.map(|x| x / l)));
+        }
+        let regions = plane_regions(&facets, 0.01);
+        assert_eq!(regions.len(), facets.len(), "each singleton bucket is its own region");
     }
 
     #[test]
