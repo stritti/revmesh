@@ -23,7 +23,7 @@
 use std::collections::HashMap;
 
 use crate::geom2d::{P2, cross, signed_area, sub};
-use crate::mesh::{Mesh, Triangle, Vec3};
+use crate::mesh::{Aabb, Mesh, Triangle, Vec3};
 use crate::plate::{WELD_GRID_TOL, tolerance};
 use crate::recognize::{Recognition, recognize};
 
@@ -290,31 +290,23 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         if let (Some(t), Some(f)) = (&top_loop, &floor_loop) {
             if area(t) < 0.0 && z_of(f) < bounds.max[2] - tol {
                 let facets = floor_component(&side, &by_edge, &tris, f);
-                let mut walls = run.clone();
-                let mut shoulder_bottom = None;
-                for &fj in &facets {
-                    let t = tris[fj];
-                    for e in 0..3 {
-                        if let Some(&j) = by_edge.get(&(t[(e + 1) % 3], t[e]))
-                            && side[j] == Side::Wall
-                            && run_of[j] != n
-                            && run_of[j] != usize::MAX
-                            && !consumed.contains(&run_of[j])
-                            && borders[run_of[j]].closed
-                        {
-                            let other = single_loop(&borders[run_of[j]].bottom);
-                            if let Some(bl) = other {
-                                shoulder_bottom = Some(bl);
-                                walls.extend(runs[run_of[j]].iter().copied());
-                                consumed.insert(run_of[j]);
-                            }
-                        }
-                    }
-                }
-                if let Some(bl) = shoulder_bottom {
-                    // the shoulder's facets are part of the opening's surface: the plug must
-                    // carry them (reversed) and the plugged mesh must drop them
-                    walls.extend(facets.iter().copied());
+                if let Some((walls, bl)) = merge_across_shoulders(
+                    n,
+                    run,
+                    f,
+                    &facets,
+                    &side,
+                    &by_edge,
+                    &tris,
+                    &borders,
+                    &runs,
+                    &run_of,
+                    &points,
+                    &bounds,
+                    &mut consumed,
+                    true,
+                    tol,
+                ) {
                     openings.push(Opening { walls, top: Some(t.clone()), bottom: Some(bl), floor: None, square });
                 } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
                     openings.push(Opening {
@@ -333,29 +325,23 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
             && z_of(f) > bounds.min[2] + tol
         {
             let facets = floor_component(&side, &by_edge, &tris, f);
-            let mut walls = run.clone();
-            let mut shoulder_top = None;
-            for &fj in &facets {
-                let t = tris[fj];
-                for e in 0..3 {
-                    if let Some(&j) = by_edge.get(&(t[(e + 1) % 3], t[e]))
-                        && side[j] == Side::Wall
-                        && run_of[j] != n
-                        && run_of[j] != usize::MAX
-                        && !consumed.contains(&run_of[j])
-                        && borders[run_of[j]].closed
-                    {
-                        let other = single_loop(&borders[run_of[j]].top);
-                        if let Some(tl) = other {
-                            shoulder_top = Some(tl);
-                            walls.extend(runs[run_of[j]].iter().copied());
-                            consumed.insert(run_of[j]);
-                        }
-                    }
-                }
-            }
-            if let Some(tl) = shoulder_top {
-                walls.extend(facets.iter().copied());
+            if let Some((walls, tl)) = merge_across_shoulders(
+                n,
+                run,
+                f,
+                &facets,
+                &side,
+                &by_edge,
+                &tris,
+                &borders,
+                &runs,
+                &run_of,
+                &points,
+                &bounds,
+                &mut consumed,
+                false,
+                tol,
+            ) {
                 openings.push(Opening { walls, top: Some(tl), bottom: Some(bot.clone()), floor: None, square });
             } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
                 openings.push(Opening {
@@ -369,6 +355,109 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         }
     }
     if openings.is_empty() && cap.is_none() { None } else { Some(Openings { points, openings, cap, tol }) }
+}
+
+/// Merges the wall `run` across its floor `facets` to the opposite face: a stepped through-opening
+/// may have several intermediate shoulders, so the adjacent wall run often ends at the next
+/// shoulder rather than at the opposite face. Each shoulder must border exactly the two joined
+/// runs — a floor with two through-bores would leave the plug and the plugged mesh open — so the
+/// traversal follows the one next run until it reaches the opposite face. Returns the opening's
+/// wall facets (the runs and every shoulder) and the loop at the opposite face; the merged runs are
+/// marked consumed only when the whole chain succeeds.
+#[allow(clippy::too_many_arguments)] // one wall run's context: facets, edges, runs, points, bounds
+fn merge_across_shoulders(
+    start: usize,
+    run: &[usize],
+    floor_loop: &[u32],
+    facets: &[usize],
+    side: &[Side],
+    by_edge: &HashMap<(u32, u32), usize>,
+    tris: &[[u32; 3]],
+    borders: &[Borders],
+    runs: &[Vec<usize>],
+    run_of: &[usize],
+    points: &[Vec3],
+    bounds: &Aabb,
+    consumed: &mut std::collections::HashSet<usize>,
+    from_top: bool,
+    tol: f64,
+) -> Option<(Vec<usize>, Vec<u32>)> {
+    let mut walls = run.to_vec();
+    walls.extend(facets.iter().copied());
+    let mut visited = std::collections::HashSet::new();
+    visited.insert(start);
+    let mut merged: Vec<usize> = Vec::new();
+    let mut floor = facets.to_vec();
+    let mut entry = floor_loop.to_vec();
+    loop {
+        // The wall runs the current shoulder borders, apart from the run just merged across it.
+        let mut others: Vec<usize> = Vec::new();
+        for &fj in &floor {
+            let t = tris[fj];
+            for e in 0..3 {
+                if let Some(&j) = by_edge.get(&(t[(e + 1) % 3], t[e]))
+                    && side[j] == Side::Wall
+                {
+                    let r = run_of[j];
+                    if r != usize::MAX && !visited.contains(&r) && borders[r].closed && !others.contains(&r) {
+                        others.push(r);
+                    }
+                }
+            }
+        }
+        // Exactly one next run: the shoulder borders exactly the two joined runs.
+        if others.len() != 1 {
+            return None;
+        }
+        let next = others[0];
+        if consumed.contains(&next) {
+            return None;
+        }
+        let next_borders = &borders[next];
+        if from_top {
+            if let Some(opposite) = single_loop(&next_borders.bottom) {
+                walls.extend(runs[next].iter().copied());
+                merged.push(next);
+                for &r in &merged {
+                    consumed.insert(r);
+                }
+                return Some((walls, opposite));
+            }
+            let next_loop = other_floor_loop(&next_borders.floor, &entry, points, true, tol)?;
+            let z = next_loop.iter().map(|&v| points[v as usize][2]).sum::<f64>() / next_loop.len() as f64;
+            if z >= bounds.max[2] - tol {
+                return None;
+            }
+            let next_floor = floor_component(side, by_edge, tris, &next_loop);
+            entry = next_loop;
+            walls.extend(runs[next].iter().copied());
+            walls.extend(next_floor.iter().copied());
+            visited.insert(next);
+            merged.push(next);
+            floor = next_floor;
+        } else {
+            if let Some(opposite) = single_loop(&next_borders.top) {
+                walls.extend(runs[next].iter().copied());
+                merged.push(next);
+                for &r in &merged {
+                    consumed.insert(r);
+                }
+                return Some((walls, opposite));
+            }
+            let next_loop = other_floor_loop(&next_borders.floor, &entry, points, false, tol)?;
+            let z = next_loop.iter().map(|&v| points[v as usize][2]).sum::<f64>() / next_loop.len() as f64;
+            if z <= bounds.min[2] + tol {
+                return None;
+            }
+            let next_floor = floor_component(side, by_edge, tris, &next_loop);
+            entry = next_loop;
+            walls.extend(runs[next].iter().copied());
+            walls.extend(next_floor.iter().copied());
+            visited.insert(next);
+            merged.push(next);
+            floor = next_floor;
+        }
+    }
 }
 
 /// Whether the floor patch `facets` is bordered only by the opening's own wall `run` (and by its
@@ -467,6 +556,48 @@ fn find_cap(
         return None;
     }
     Some(Cap { band, crease, z, top: top.to_vec() })
+}
+
+/// Every loop the directed edges `next` (from → to) close into (one when they make a single
+/// loop, several for a run that borders two floors, one above the other).
+fn loops(next: &HashMap<u32, u32>) -> Vec<Vec<u32>> {
+    let mut remaining: HashMap<u32, u32> = next.clone();
+    let mut out: Vec<Vec<u32>> = Vec::new();
+    while let Some((&start, _)) = remaining.iter().min_by_key(|(a, _)| **a) {
+        let mut ring = vec![start];
+        let mut at = start;
+        let mut closed = false;
+        while let Some(&n) = remaining.get(&at) {
+            remaining.remove(&at);
+            at = n;
+            if at == start {
+                closed = true;
+                break;
+            }
+            if ring.len() > next.len() {
+                break;
+            }
+            ring.push(at);
+        }
+        if closed {
+            out.push(ring);
+        } else {
+            return Vec::new();
+        }
+    }
+    out
+}
+
+/// The one floor loop of a run that lies on the far side of the loop it was entered across — the
+/// next shoulder of a stepped through-opening — or `None` when there is no such loop or more than
+/// one. A run between two shoulders borders both floor loops; only the one away from the entry
+/// continues towards the opposite face.
+fn other_floor_loop(next: &HashMap<u32, u32>, entry: &[u32], points: &[Vec3], from_top: bool, tol: f64) -> Option<Vec<u32>> {
+    let z = |l: &[u32]| l.iter().map(|&v| points[v as usize][2]).sum::<f64>() / l.len() as f64;
+    let entry_z = z(entry);
+    let candidates: Vec<Vec<u32>> =
+        loops(next).into_iter().filter(|l| if from_top { z(l) < entry_z - tol } else { z(l) > entry_z + tol }).collect();
+    (candidates.len() == 1).then(|| candidates.into_iter().next().unwrap_or_default())
 }
 
 /// The one loop the directed edges `next` (from → to) close into, or `None` when they make
@@ -840,6 +971,80 @@ mod tests {
         assert!(closed(&plugged), "the plugged mesh is closed across the shoulder");
         assert_eq!(plugs.len(), 1);
         assert!(closed(&plugs[0]), "the plug is closed across the shoulder");
+    }
+
+    /// A three-stage stepped through-hole (two intermediate shoulders) is still one opening: the
+    /// adjacent run at the first shoulder ends at the second one, so the merge has to traverse
+    /// both shoulders to reach the opposite face.
+    #[test]
+    fn a_three_stage_stepped_hole_merges_across_both_shoulders() {
+        let outer = vec![[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]];
+        let hole = |half: f64| {
+            vec![[15.0 - half, 15.0 - half], [15.0 + half, 15.0 - half], [15.0 + half, 15.0 + half], [15.0 - half, 15.0 + half]]
+        };
+        let keep = |m: &Mesh, drop: &[f64]| -> Vec<Triangle> {
+            m.triangles.iter().filter(|t| !drop.iter().any(|&z| t.iter().all(|p| (p[2] - z).abs() <= 1e-9))).copied().collect()
+        };
+        let mut tris = keep(&crate::synth::prism(&outer, &[hole(5.0)], 3.0, [0.0, 0.0, 5.0]), &[5.0]);
+        tris.extend(keep(&crate::synth::prism(&outer, &[hole(3.0)], 3.0, [0.0, 0.0, 2.0]), &[2.0, 5.0]));
+        tris.extend(keep(&crate::synth::prism(&outer, &[hole(1.0)], 2.0, [0.0, 0.0, 0.0]), &[2.0]));
+        let shoulder = |tris: &mut Vec<Triangle>, outer: &[P2], inner: &[P2], z: f64| {
+            for k in 0..4 {
+                let (o0, o1) = (outer[k], outer[(k + 1) % 4]);
+                let (i0, i1) = (inner[k], inner[(k + 1) % 4]);
+                let at = |p: P2| [p[0], p[1], z];
+                tris.push([at(i0), at(o0), at(o1)]);
+                tris.push([at(i0), at(o1), at(i1)]);
+            }
+        };
+        shoulder(&mut tris, &hole(5.0), &hole(3.0), 5.0);
+        shoulder(&mut tris, &hole(3.0), &hole(1.0), 2.0);
+        let mesh = Mesh::new(tris);
+        assert!(closed(&mesh), "the three-stage hole's mesh is closed");
+        let found = openings(&mesh).expect("one opening across both shoulders");
+        assert_eq!(found.openings.len(), 1, "{found:?}");
+        let o = &found.openings[0];
+        assert!(o.top.is_some() && o.bottom.is_some() && o.floor.is_none(), "a through-opening: {o:?}");
+        let (plugged, plugs) = found.plug(&mesh, &[0], false).expect("plugs");
+        assert!(closed(&plugged) && plugs.len() == 1 && closed(&plugs[0]), "one closed plug across both shoulders");
+    }
+
+    /// A floor with two separate through-bores is no shoulder between exactly two runs: merging
+    /// both bore runs would cap only one bottom opening and leave the plug and plugged mesh open.
+    #[test]
+    fn a_floor_with_two_through_bores_is_not_merged() {
+        let outline = [[0.0, 0.0], [40.0, 0.0], [40.0, 40.0], [0.0, 40.0]];
+        let square = |cx: f64, cy: f64, half: f64| {
+            vec![[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]]
+        };
+        let (mouth, bore1, bore2) = (square(20.0, 20.0, 7.0), square(16.0, 20.0, 2.0), square(24.0, 20.0, 2.0));
+        let at = |p: P2, z: f64| [p[0], p[1], z];
+        let mut tris: Vec<Triangle> = Vec::new();
+        for [a, b, c] in crate::synth::triangulate(&outline, std::slice::from_ref(&mouth)) {
+            tris.push([at(a, 8.0), at(b, 8.0), at(c, 8.0)]);
+        }
+        for [a, b, c] in crate::synth::triangulate(&outline, &[bore1.clone(), bore2.clone()]) {
+            tris.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
+        }
+        for [a, b, c] in crate::synth::triangulate(&mouth, &[bore1.clone(), bore2.clone()]) {
+            tris.push([at(a, 4.0), at(b, 4.0), at(c, 4.0)]);
+        }
+        let wall = |tris: &mut Vec<Triangle>, ring: &[P2], z0: f64, z1: f64| {
+            for i in 0..ring.len() {
+                let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                tris.extend([[at(a, z0), at(b, z0), at(b, z1)], [at(a, z0), at(b, z1), at(a, z1)]]);
+            }
+        };
+        let reversed = |ring: &[P2]| ring.iter().rev().copied().collect::<Vec<P2>>();
+        wall(&mut tris, &outline, 0.0, 8.0);
+        wall(&mut tris, &reversed(&mouth), 4.0, 8.0);
+        wall(&mut tris, &reversed(&bore1), 0.0, 4.0);
+        wall(&mut tris, &reversed(&bore2), 0.0, 4.0);
+        let mesh = Mesh::new(tris);
+        assert!(closed(&mesh), "the two-bore floor's mesh is closed");
+        let found = openings(&mesh);
+        let merged = found.as_ref().map_or(0, |f| f.openings.iter().filter(|o| o.top.is_some() && o.bottom.is_some()).count());
+        assert_eq!(merged, 0, "no through-opening is merged across a floor with two bores: {found:?}");
     }
 
     /// The mending plate's four countersinks taper right through it: each is one opening, plugged
