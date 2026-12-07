@@ -1858,14 +1858,32 @@ mod chain_tests {
             ([10.0, 10.0], [0.0, 10.0]),
             ([0.0, 10.0], [0.0, 0.0]),
         ];
-        let rings = chain(pieces.clone(), eps).expect("closes");
+        let rings = chain(&pieces, eps).expect("closes");
         assert_eq!(rings.len(), 1);
         assert!(rings[0].len() >= 4, "the sliver is in the ring: {:?}", rings[0]);
         // an actually open ring still refuses
         pieces.pop();
-        assert!(chain(pieces, eps).is_err());
+        assert!(chain(&pieces, eps).is_err());
         let _ = ring;
     }
+
+    /// Endpoints exactly eps apart on opposite sides of a cell boundary must still chain: floor
+    /// cells of size eps put -eps/2 and +eps/2 in neighbouring cells, so the 3x3 search finds the
+    /// piece (rounding away from zero would put them two cells apart and report the ring open).
+    #[test]
+    fn endpoints_eps_apart_across_a_cell_boundary_chain() {
+        let eps = 0.01;
+        let pieces = vec![
+            ([-5.0, 0.0], [-eps / 2.0, 0.0]),
+            ([eps / 2.0, 0.0], [5.0, 0.0]),
+            ([5.0, 0.0], [5.0, 5.0]),
+            ([5.0, 5.0], [-5.0, 5.0]),
+            ([-5.0, 5.0], [-5.0, 0.0]),
+        ];
+        let rings = chain(&pieces, eps).expect("the eps-wide gap is within tolerance");
+        assert_eq!(rings.len(), 1, "{rings:?}");
+    }
+
     /// Two separate closed contours touching at one vertex must not be chained into a single
     /// self-touching ring: the merged ring is rejected, the outlines stay separate.
     #[test]
@@ -1875,7 +1893,7 @@ mod chain_tests {
         let square_b = vec![([1.0, 1.0], [2.0, 1.0]), ([2.0, 1.0], [2.0, 2.0]), ([2.0, 2.0], [1.0, 2.0]), ([1.0, 2.0], [1.0, 1.0])];
         let mut pieces = square_a;
         pieces.extend(square_b);
-        let why = chain(pieces, eps).expect_err("a ring visiting [1,1] twice is not simple");
+        let why = chain(&pieces, eps).expect_err("a ring visiting [1,1] twice is not simple");
         assert_eq!(why.id(), "reason.combined.silhouette_self_touching");
     }
 
@@ -1888,13 +1906,13 @@ mod chain_tests {
         // the chain closes over the square, leaving the diagonal stuck
         let mut pieces = square.clone();
         pieces.push(([0.0, 0.0], [1.0, 1.0]));
-        let why = chain(pieces, eps).expect_err("the diagonal's midpoint is far from the boundary");
+        let why = chain(&pieces, eps).expect_err("the diagonal's midpoint is far from the boundary");
         assert_eq!(why.id(), "reason.combined.silhouette_open");
         // a piece that really duplicates a chained span is still accepted as redundant (its
         // ends sit mid-side, so chaining never picks it up and it stays a leftover)
         let mut pieces = square;
         pieces.push(([0.2, 0.005], [0.8, 0.005]));
-        let rings = chain(pieces, eps).expect("a duplicate of the bottom side is redundant");
+        let rings = chain(&pieces, eps).expect("a duplicate of the bottom side is redundant");
         assert_eq!(rings.len(), 1);
     }
 
@@ -1912,7 +1930,7 @@ mod chain_tests {
         for leftovers in [vec![right, bottom], vec![bottom, right]] {
             let mut pieces = square.clone();
             pieces.extend(leftovers);
-            let rings = chain(pieces, eps).expect("both leftovers duplicate chained spans");
+            let rings = chain(&pieces, eps).expect("both leftovers duplicate chained spans");
             assert_eq!(rings.len(), 1);
         }
     }
@@ -1925,7 +1943,7 @@ mod chain_tests {
         let square = vec![([0.0, 0.0], [1.0, 0.0]), ([1.0, 0.0], [1.0, 1.0]), ([1.0, 1.0], [0.0, 1.0]), ([0.0, 1.0], [0.0, 0.0])];
         let mut pieces = square;
         pieces.push(([0.2, 0.005], [0.95, 0.005])); // 0.75 mm, beside the bottom side
-        let rings = chain(pieces, eps).expect("a 75·eps leftover is a sliver, dropped");
+        let rings = chain(&pieces, eps).expect("a 75·eps leftover is a sliver, dropped");
         assert_eq!(rings.len(), 1);
     }
     /// Connected leftover fragments are merged before the sliver cutoff, so a 5 mm open
@@ -1948,7 +1966,7 @@ mod chain_tests {
         }] {
             let mut pieces = square.clone();
             pieces.extend(leftovers);
-            let why = chain(pieces, eps).expect_err("a 5 mm opening is open in either order");
+            let why = chain(&pieces, eps).expect_err("a 5 mm opening is open in either order");
             assert_eq!(why.id(), "reason.combined.silhouette_open");
         }
     }
@@ -1963,7 +1981,7 @@ mod chain_tests {
         let mut pieces = square.clone();
         pieces.push(([50.0, 50.0], [50.375, 50.0]));
         pieces.push(([50.375, 50.0], [50.75, 50.0]));
-        let rings = chain(pieces, eps).expect("a 0.75 mm sliver in two segments is still a sliver");
+        let rings = chain(&pieces, eps).expect("a 0.75 mm sliver in two segments is still a sliver");
         assert_eq!(rings.len(), 1);
     }
 }
@@ -1980,11 +1998,11 @@ mod sliver_tests {
         let ring = vec![([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 10.0]), ([10.0, 10.0], [0.0, 10.0]), ([0.0, 10.0], [0.0, 0.0])];
         // a 0.05 mm sliver far from nowhere (not covered, but < 100·eps = 1.0)
         let with_sliver = [ring.clone(), vec![([50.0, 50.0], [50.05, 50.0])]].concat();
-        let rings = chain(with_sliver, eps).expect("the sliver is dropped");
+        let rings = chain(&with_sliver, eps).expect("the sliver is dropped");
         assert_eq!(rings.len(), 1);
         // a real 5 mm gap refuses
         let with_gap = [ring.clone(), vec![([50.0, 50.0], [55.0, 50.0])]].concat();
-        assert!(chain(with_gap, eps).is_err());
+        assert!(chain(&with_gap, eps).is_err());
     }
 }
 
