@@ -170,32 +170,45 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
             }
         }
     }
-    // No global pair set: a dense cell (thousands of short arc edges in the longest-edge cell)
-    // would retain millions of pairs and exhaust the plugin's memory budget. A pair seen in
-    // several shared cells only adds the same cut parameters again, which the sorted cut list
-    // and the eps-length filter already deduplicate.
-    for cell_edges in grid.values() {
-        for x in 0..cell_edges.len() {
-            for y in x + 1..cell_edges.len() {
-                let (i, j) = (cell_edges[x], cell_edges[y]);
-                let (a, b) = edges[i];
-                let (c, d) = edges[j];
-                let (r, s) = (sub(b, a), sub(d, c));
-                // Each end of one on the other.
-                for (k, p, (o, e)) in [(i, c, (a, b)), (i, d, (a, b)), (j, a, (c, d)), (j, b, (c, d))] {
-                    if segment_distance(p, o, e) <= eps {
-                        let de = sub(e, o);
-                        cuts[k].push((dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
+    // Deduplicate candidate pairs per edge before accumulating cuts: no global pair set (a dense
+    // longest-edge cell with thousands of short arc edges would retain millions of pairs and
+    // exhaust the plugin's memory budget), and no duplicate cut parameters from a pair shared by
+    // several cells. Each unordered pair is processed once, from its lower-indexed edge, so the
+    // cut vectors grow with the real intersections only.
+    for (i, &(a, b)) in edges.iter().enumerate() {
+        let bx = [a[0].min(b[0]) - eps, a[0].max(b[0]) + eps];
+        let by = [a[1].min(b[1]) - eps, a[1].max(b[1]) + eps];
+        let mut candidates: HashSet<usize> = HashSet::new();
+        for cx in ((bx[0] - lo[0]) / cell).floor() as i64..=((bx[1] - lo[0]) / cell).floor() as i64 {
+            for cy in ((by[0] - lo[1]) / cell).floor() as i64..=((by[1] - lo[1]) / cell).floor() as i64 {
+                if let Some(v) = grid.get(&(cx, cy)) {
+                    for &j in v {
+                        if j > i {
+                            candidates.insert(j);
+                        }
                     }
                 }
-                let den = cross(r, s);
-                if den.abs() > 1e-12 * (dot(r, r) * dot(s, s)).sqrt() {
-                    let t = cross(sub(c, a), s) / den;
-                    let u = cross(sub(c, a), r) / den;
-                    if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
-                        cuts[i].push(t);
-                        cuts[j].push(u);
-                    }
+            }
+        }
+        let mut candidates: Vec<usize> = candidates.into_iter().collect();
+        candidates.sort_unstable();
+        for j in candidates {
+            let (c, d) = edges[j];
+            let (r, s) = (sub(b, a), sub(d, c));
+            // Each end of one on the other.
+            for (k, p, (o, e)) in [(i, c, (a, b)), (i, d, (a, b)), (j, a, (c, d)), (j, b, (c, d))] {
+                if segment_distance(p, o, e) <= eps {
+                    let de = sub(e, o);
+                    cuts[k].push((dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
+                }
+            }
+            let den = cross(r, s);
+            if den.abs() > 1e-12 * (dot(r, r) * dot(s, s)).sqrt() {
+                let t = cross(sub(c, a), s) / den;
+                let u = cross(sub(c, a), r) / den;
+                if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                    cuts[i].push(t);
+                    cuts[j].push(u);
                 }
             }
         }
