@@ -1,9 +1,8 @@
 //! `cargo xtask <task>`: build automation that needs more than `cargo build`.
 //!
-//! - `component`: builds every plugin crate (`revmesh-plugin`, `revmesh-convert`) for
-//!   `wasm32-unknown-unknown` and wraps each module as a component into its package folder
-//!   (`plugin/revmesh/revmesh.wasm`, `plugin/revmesh-convert/revmesh-convert.wasm` — what
-//!   `wasm-tools component new` does).
+//! - `component`: builds the plugin crate `revmesh-plugin` for
+//!   `wasm32-unknown-unknown` and wraps the module as a component into its package folder
+//!   (`plugin/revmesh/revmesh.wasm` — what `wasm-tools component new` does).
 //! - `dist`: builds every package once per language and zips each (without its tests), ready for
 //!   Preferences › Plugins › Install plugin…: `target/dist/<id>-<version>.zip` in English (the
 //!   default) and `target/dist/<id>-<version>-<locale>.zip` for every other locale (German:
@@ -37,11 +36,10 @@ struct Package {
     dir: &'static str,
 }
 
-/// The packages `cargo xtask dist` builds and `plugin-test` runs: the `revmesh` importer and the
-/// `revmesh-convert` command (issue #70).
+/// The packages `cargo xtask dist` builds and `plugin-test` runs: the `revmesh` importer. The
+/// `revmesh-convert` command (issue #70) is deactivated: SolidCraft converts mesh bodies natively.
 const PACKAGES: &[Package] = &[
     Package { crate_name: "revmesh-plugin", dir: "plugin/revmesh" },
-    Package { crate_name: "revmesh-convert", dir: "plugin/revmesh-convert" },
 ];
 const TARGET: &str = "wasm32-unknown-unknown";
 

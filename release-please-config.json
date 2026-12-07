@@ -61,11 +61,6 @@
           "type": "json",
           "path": "plugin/revmesh/plugin.json",
           "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
-          "path": "plugin/revmesh-convert/plugin.json",
-          "jsonpath": "$.version"
         }
       ]
     }
