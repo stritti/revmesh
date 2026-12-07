@@ -79,8 +79,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): die Quote über den
    Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
-   und druckt sie pro Datei und pro Ablehnungsgrund; heute sieben Teile, sechs vollständig und
-   ein Teil teilweise erkannt, **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
+   und druckt sie pro Datei und pro Ablehnungsgrund; heute alle sieben vollständig erkannt,
+   **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
    Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/corpus.py`
    (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4:
    Verjüngungen, Mutterfallen, gravierter Text), die anderen vier scheitern zuerst an Flächen
@@ -93,13 +93,13 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    3 von 45 erkannt (der Riegel des Modular-Enclosure, seit eine rundum verrundete Box auch
    entlang X oder Y geschrieben wird, **unveröffentlicht**). Der Korpus hält pro Teil fest, wie
    weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
-   seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): mit
-   beiseitegelegten Kantenbändern kommen 26 der übrigen 42 an den zu jeder Achse geneigten
-   Flächen vorbei und stoppen an Silhouetten, die sich nicht schließen (11), an Flächen
-   innerhalb der Umrisse (Taschen, Stufen, Bohrungen: 8), an zu vielen Ebenen (4) oder an nur
-   einer Extrusion (2); nur eines erreicht die Prüfung der Kantenbänder, an der die
-   Verrundungen und Fasen aus Punkt 4 greifen, und 16 stoppen an doppelt gekrümmter Fläche
-   (**unveröffentlicht**). Jedes Teil hat eine Kette von Blockern, deshalb geht die
+   seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
+   46 als Mesh behaltenen Teilen (insgesamt 12 von 58 erkannt) stoppen 17 an zu jeder Achse
+   geneigten Flächen (doppelt gekrümmte oder schräge Fläche nach den Kantenbändern), 11 an
+   Silhouetten (8 zu viele Kanten, 2 offen, 1 selbstberührend), 13 an Cuts innerhalb der Umrisse
+   (entworfene Wände: das gepinnte Design-Format kann keine prismatischen Entwürfe), 2 an nur
+   einer Extrusion, 2 an der Kantenband-Prüfung und 1 an einer Bohrung (**unveröffentlicht**).
+   Jedes Teil hat eine Kette von Blockern, deshalb geht die
    Erkenner-Arbeit Teil für Teil vor; die fünf übrigen knappen Fehlschläge ohne gekrümmte
    Fläche brauchen je einen größeren neuen Baustein (Taschen mit verrundeten Innenecken,
    gestapelte Umrisse mit innenliegender Bohrung, 45°-Flächen innerhalb der Umrisse).

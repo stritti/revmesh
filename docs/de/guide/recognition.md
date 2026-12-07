@@ -79,6 +79,9 @@ Merkmal als Netz-Body), `Unrecognised<n>Solid` (mit SolidCrafts Netzkonvertierun
 Volumenkörper umgewandelt) und `Unrecognised<n>` (aus dem Teil geschnitten). Ein Durchbruch ist
 ein Lauf von Seitenfacetten, der eine Lochschleife in der Oberseite mit einer in der Unterseite
 verbindet; sein Stopfen sind seine Wände nach innen gekehrt und an beiden Seiten flach abgedeckt.
+Eine Tasche (eine Aussparung, die nicht ganz durchgeht) ist ein Durchbruch von einer Seite zur
+Randschleife ihres Bodens: Wände und Boden werden entfernt, die Öffnung abgedeckt, und der Stopfen
+sind die nach innen gekehrten Wände, abgedeckt an der Seite und am Boden.
 Eine Verrundung oder Fase an der Oberkante einer Kontur, die der Platten-Erkenner nicht liest
 (nicht rechteckig, oder Ecken mit einem anderen Radius verrundet), ist der äußere Wandlauf, dessen
 obere und untere Begrenzungsschleifen sich unterscheiden; sein Stopfen sind die Facetten des Bandes oberhalb der

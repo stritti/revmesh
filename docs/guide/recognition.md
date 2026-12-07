@@ -77,7 +77,9 @@ it from the mesh's own facets: `Unrecognised<n>Mesh` (the feature as a mesh body
 `Unrecognised<n>Solid` (turned into a solid with SolidCraft's mesh conversion) and
 `Unrecognised<n>` (cut from the part). An opening is a run of wall facets joining one hole loop
 in the top face to one in the bottom face; its plug is its walls turned inside out and capped flat
-at both faces. A top-edge round or chamfer on an outline the plate recogniser does not read (not a rectangle,
+at both faces. A pocket (a recess that does not go right through) is an opening from one face to
+the rim loop of its floor: its walls and floor are dropped, the mouth is capped, and the plug is
+the walls turned inside out, capped at the face and at the floor. A top-edge round or chamfer on an outline the plate recogniser does not read (not a rectangle,
 or corners rounded with another radius) is the outer wall run whose top and bottom border loops
 differ; its plug is the band's facets above the crease turned inside out, closed by the vertical
 strip from the crease up to the top face and the annulus at the top. The result matches the mesh
