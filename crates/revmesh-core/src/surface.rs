@@ -134,7 +134,10 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
     for &axis in axes {
         let axis_idx = axis.iter().position(|&coord| coord.abs() > 0.999).expect("a unit axis");
         let candidates: Vec<usize> = (0..facets.len()).filter(|&idx| facets[idx].1[axis_idx].abs() <= parallel).collect();
-        for group in connected_groups(facets, &candidates) {
+        for mut group in connected_groups(facets, &candidates) {
+            // Deterministic seed order: identical input must spend the trial-fit budget the same
+            // way every run (hash-map iteration order must not leak into the geometry).
+            group.sort_unstable();
             // The common case first: one exact cylinder fits the whole component in a single
             // O(n) fit. Only when that fails (a perimeter mixing arcs and straight walls) do we
             // grow fit-consistent subsets from each seed — under a bounded number of trial fits,
@@ -143,7 +146,7 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
                 regions.push(SurfaceRegion::Cylinder { axis, centre, radius, facets: group });
                 continue;
             }
-            let adj = adjacency(facets, &group);
+            let at = corner_incidence(facets, &group);
             let mut claimed: HashSet<usize> = HashSet::new();
             let mut fits_left = MAX_CYLINDER_GROWTH_FITS;
             for &seed in &group {
@@ -151,10 +154,11 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
                     continue;
                 }
                 let mut members = vec![seed];
+                let mut member_set: HashSet<usize> = HashSet::from([seed]);
                 let mut queue = vec![seed];
                 while let Some(cur) = queue.pop() {
-                    for &nb in adj.get(&cur).into_iter().flatten() {
-                        if claimed.contains(&nb) || members.contains(&nb) {
+                    for nb in neighbours(&at, facets, cur) {
+                        if claimed.contains(&nb) || member_set.contains(&nb) {
                             continue;
                         }
                         if fits_left == 0 {
@@ -165,6 +169,7 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
                         trial.push(nb);
                         if fit_cylinder(facets, &trial, axis_idx, tol).is_some() {
                             members.push(nb);
+                            member_set.insert(nb);
                             queue.push(nb);
                         }
                     }
@@ -187,33 +192,51 @@ pub fn segment(facets: &[Facet], tol: f64) -> SurfaceIr {
     SurfaceIr { regions }
 }
 
-/// The adjacency of `members`: facets sharing a corner key.
-fn adjacency(facets: &[Facet], members: &[usize]) -> std::collections::HashMap<usize, Vec<usize>> {
-    let key = |pt: Vec3| -> [i64; 3] { [((pt[0] * 1e6).round()) as i64, ((pt[1] * 1e6).round()) as i64, ((pt[2] * 1e6).round()) as i64] };
-    // Every facet at a corner, not only the first-seen one: a planar facet that growth rejects
-    // must not hide the cylinder facet sharing the corner behind it.
+/// The quantised corner key of a point.
+fn corner_key(pt: Vec3) -> [i64; 3] {
+    [((pt[0] * 1e6).round()) as i64, ((pt[1] * 1e6).round()) as i64, ((pt[2] * 1e6).round()) as i64]
+}
+
+/// The corner-to-facet incidences of `members`: every facet at a corner, not only the first-seen
+/// one, so a planar facet that growth rejects cannot hide the cylinder facet sharing the corner
+/// behind it. The lists are sorted, so traversal never depends on hash-map order. The incidences
+/// are kept as corner → facets (linear storage); no facet → facet clique is materialised, which a
+/// high-valence fan corner (thousands of facets through one centre) would otherwise blow up.
+fn corner_incidence(facets: &[Facet], members: &[usize]) -> std::collections::HashMap<[i64; 3], Vec<usize>> {
     let mut at: std::collections::HashMap<[i64; 3], Vec<usize>> = std::collections::HashMap::new();
     for &idx in members {
         for pt in &facets[idx].0 {
-            at.entry(key(*pt)).or_default().push(idx);
+            at.entry(corner_key(*pt)).or_default().push(idx);
         }
     }
-    let mut adj: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
-    for ids in at.values() {
-        for &a in ids {
-            for &b in ids {
-                if a != b && !adj.get(&a).is_some_and(|v| v.contains(&b)) {
-                    adj.entry(a).or_default().push(b);
+    for ids in at.values_mut() {
+        ids.sort_unstable();
+        ids.dedup();
+    }
+    at
+}
+
+/// The facets sharing a corner with `idx`, in sorted order (deduplicated across its three
+/// corners). Traversed straight from the corner incidences, without building all pairs.
+fn neighbours(at: &std::collections::HashMap<[i64; 3], Vec<usize>>, facets: &[Facet], idx: usize) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    for pt in &facets[idx].0 {
+        if let Some(ids) = at.get(&corner_key(*pt)) {
+            for &id in ids {
+                if id != idx && !out.contains(&id) {
+                    out.push(id);
                 }
             }
         }
     }
-    adj
+    out.sort_unstable();
+    out
 }
 
-/// The connected components of `members`: facets sharing a corner key.
+/// The connected components of `members`: facets sharing a corner key. Each component is sorted,
+/// so the regions built from it do not depend on traversal order.
 fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
-    let adj = adjacency(facets, members);
+    let at = corner_incidence(facets, members);
     let mut seen = HashSet::new();
     let mut groups = Vec::new();
     for &idx in members {
@@ -225,12 +248,13 @@ fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
         seen.insert(idx);
         while let Some(next) = stack.pop() {
             group.push(next);
-            for &neighbour in adj.get(&next).into_iter().flatten() {
+            for neighbour in neighbours(&at, facets, next) {
                 if seen.insert(neighbour) {
                     stack.push(neighbour);
                 }
             }
         }
+        group.sort_unstable();
         groups.push(group);
     }
     groups
@@ -571,4 +595,19 @@ mod tests {
         }
     }
 
+    /// Identical input gives identical cylinder support on every run: the growth traversal reads
+    /// only sorted corner incidences and sorted neighbour lists, never hash-map order.
+    #[test]
+    fn cylinder_growth_is_deterministic_on_identical_input() {
+        use crate::recognize::ArcSide;
+        let arc = ArcSide { centre: [0.0, 0.0], r: 5.0, cw: false };
+        let outline = synth::faceted_polygon(&[[-5.0, 0.0], [5.0, 0.0]], &[Some(arc), None], &[], 64);
+        let mesh = synth::prism(&outline, &[], 8.0, [0.0; 3]);
+        let facets = facets_of(&mesh);
+        let first = cylinder_regions(&facets, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
+        for _ in 0..8 {
+            let again = cylinder_regions(&facets, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
+            assert_eq!(first, again, "identical input must give identical regions");
+        }
+    }
 }
