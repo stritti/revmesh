@@ -2007,6 +2007,56 @@ mod chain_tests {
         let rings = chain(&pieces, eps).expect("a 0.75 mm sliver in two segments is still a sliver");
         assert_eq!(rings.len(), 1);
     }
+
+    /// The noise band comes from the silhouette's bounding box, not the longest piece: splitting
+    /// the same 100-wide square into 100 collinear pieces per side must not change the verdict for
+    /// a duplicate boundary 0.15 above the bottom side.
+    #[test]
+    fn the_noise_scale_is_subdivision_invariant() {
+        let eps = 0.001;
+        let square =
+            vec![([0.0, 0.0], [100.0, 0.0]), ([100.0, 0.0], [100.0, 100.0]), ([100.0, 100.0], [0.0, 100.0]), ([0.0, 100.0], [0.0, 0.0])];
+        let duplicate = ([0.0, 0.15], [100.0, 0.15]);
+        let subdivide = |pieces: &[([f64; 2], [f64; 2])], n: usize| -> Vec<([f64; 2], [f64; 2])> {
+            let l = |a: [f64; 2], b: [f64; 2], t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            let mut out = Vec::new();
+            for &(a, b) in pieces {
+                for k in 0..n {
+                    let (t0, t1) = (k as f64 / n as f64, (k + 1) as f64 / n as f64);
+                    out.push((l(a, b, t0), l(a, b, t1)));
+                }
+            }
+            out
+        };
+        for pieces in [square.clone(), subdivide(&square, 100)] {
+            let mut with_duplicate = pieces;
+            with_duplicate.push(duplicate);
+            let rings = chain(&with_duplicate, eps).expect("the bbox-relative band covers the duplicate in both tessellations");
+            assert_eq!(rings.len(), 1);
+        }
+    }
+
+    /// A long leftover is not called redundant by coarse samples stepping over a real notch: the
+    /// 100x100 ring has a 10-deep bottom notch, and the leftover near y=0 runs across it, so its
+    /// midpoint is far outside the coverage band and the silhouette must refuse as open.
+    #[test]
+    fn long_leftover_coverage_is_not_skipped_over_a_notch() {
+        let eps = 0.001;
+        let ring = vec![
+            ([0.0, 0.0], [49.0, 0.0]),
+            ([49.0, 0.0], [49.0, -10.0]),
+            ([49.0, -10.0], [51.0, -10.0]),
+            ([51.0, -10.0], [51.0, 0.0]),
+            ([51.0, 0.0], [100.0, 0.0]),
+            ([100.0, 0.0], [100.0, 100.0]),
+            ([100.0, 100.0], [0.0, 100.0]),
+            ([0.0, 100.0], [0.0, 0.0]),
+        ];
+        let mut pieces = ring;
+        pieces.push(([0.2, 0.0015], [99.8, 0.0015]));
+        let why = chain(&pieces, eps).expect_err("the leftover crosses an uncovered notch");
+        assert_eq!(why.id(), "reason.combined.silhouette_open");
+    }
 }
 
 #[cfg(test)]

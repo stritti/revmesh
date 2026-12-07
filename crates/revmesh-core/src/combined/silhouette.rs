@@ -314,7 +314,7 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
 /// At most this many samples per leftover segment: however long a segment is, it is checked
 /// along its whole length, just more coarsely — bounding the work well under the host's fuel
 /// and deadline limits.
-const MAX_COVER_SAMPLES: f64 = 256.0;
+const MAX_COVER_SAMPLES: f64 = 4096.0;
 
 /// Whether every point along `ring`'s segments lies within `tol` of the already chained `rings` —
 /// a leftover piece that duplicates a chained span (two nearly identical boundary edges whose
@@ -328,7 +328,13 @@ fn covered(ring: &[P2], rings: &[Vec<P2>], tol: f64) -> bool {
     ring.windows(2).all(|w| {
         let (a, b) = (w[0], w[1]);
         let len = dist(a, b);
-        let step = (tol / 2.0).max(len / MAX_COVER_SAMPLES);
+        // Sample at half the coverage band. If that needs more than MAX_COVER_SAMPLES samples,
+        // coarser sampling could step over a real notch and call an uncovered leftover redundant,
+        // so refuse coverage instead of certifying what the budget cannot establish.
+        let step = tol / 2.0;
+        if len / step > MAX_COVER_SAMPLES {
+            return false;
+        }
         let mut t = 0.0;
         loop {
             if !near_boundary(lerp(a, b, t)) {
@@ -369,7 +375,19 @@ fn leftovers_open(stuck: Vec<Vec<P2>>, rings: &[Vec<P2>], pieces: &[(P2, P2)], e
         }
         merged.push(r);
     }
-    let extent = pieces.iter().map(|(a, b)| (a[0] - b[0]).abs().max((a[1] - b[1]).abs())).fold(0.0, f64::max);
+    // The silhouette's own extent comes from all endpoints' bounding box, not from the longest
+    // single piece: splitting an edge into many collinear pieces must not shrink the noise band
+    // and change the verdict for the same exported boundary.
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for &(a, b) in pieces {
+        for p in [a, b] {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    let extent = (hi[0] - lo[0]).max(hi[1] - lo[1]);
     let sliver = (100.0 * eps).max(0.002 * extent);
     let cover = (2.0 * eps).max(0.002 * extent);
     for r in &merged {
