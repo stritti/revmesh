@@ -59,7 +59,7 @@ const BAND: Reason = Reason::new("reason.combined.edge_band");
 /// parts closer to recognition shows even while each still has a blocker left (all-or-nothing
 /// recognition would hide it).
 pub(crate) const STAGES: [(&str, &[&str]); 9] = [
-    ("faces", &["reason.mesh.empty", "reason.combined.tilted"]),
+    ("faces", &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface"]),
     ("planes", &["reason.combined.too_many_planes"]),
     (
         "silhouettes",
@@ -190,7 +190,37 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
         Err(why) => Err(match step_refusal {
             Some(s) => furthest_refusal(s, why),
             None => why,
-        }),
+        }
+        .into_tilted_detail(mesh, tol)),
+    }
+}
+
+impl Refusal {
+    /// A `reason.combined.tilted` refusal says which general surface the tilted facets form, when
+    /// they fit one (roadmap 10.4, RM-017): cylinder of any axis, sphere or cone, with its
+    /// parameters. At the pinned design format such a surface cannot be written, so this is a
+    /// report improvement, not a conversion — the reason id changes to
+    /// `reason.combined.curved_surface`, the stage stays the faces stage.
+    fn into_tilted_detail(self, mesh: &Mesh, tol: f64) -> Box<Refusal> {
+        if self.reason.id() != TILTED.id() {
+            return Box::new(self);
+        }
+        let facets: Vec<crate::surface::Facet> = mesh
+            .triangles
+            .iter()
+            .map(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                let len = length(n);
+                (*t, n.map(|c| c / len))
+            })
+            .collect();
+        let Some(surface) = crate::surface::classify_curved(&facets, tol) else {
+            return Box::new(self);
+        };
+        Box::new(Refusal {
+            reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
+            core: self.core,
+        })
     }
 }
 

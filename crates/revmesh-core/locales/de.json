@@ -156,6 +156,7 @@
   "reason.combined.silhouette_open": "seine Silhouette schließt sich nicht",
   "reason.combined.silhouette_self_touching": "seine Silhouette berührt sich selbst in einer Ecke",
   "reason.combined.tilted": "es ist keine Kombination von Extrusionen: eine Fläche ist zu jeder Achse geneigt",
+  "reason.combined.curved_surface": "es ist keine Kombination von Extrusionen: es hat eine {kind}-Fläche ({detail}), die das Design-Format nicht schreiben kann",
   "reason.combined.too_many_edges": "seine Silhouette hat mehr als {max} Kanten",
   "reason.combined.too_many_inside": "es ist keine Kombination von Extrusionen: mehr als {max} Flächen liegen innerhalb seiner Umrisse",
   "reason.combined.too_many_planes": "es ist keine Kombination von Extrusionen: es hat mehr als {max} ebene Flächen (gekrümmte Seiten werden noch nicht erkannt)",

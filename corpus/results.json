@@ -90,21 +90,21 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 1.4
     },
     "lboxx-mounting-plate.stl": {
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 5.5
     },
     "unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 2.5
     },
     "micro-servo-sg90-round-mounting-plate.stl": {
@@ -132,7 +132,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 4.9
     },
     "ikea-skadis-spacer.stl": {
@@ -167,14 +167,14 @@
       "result": "mesh",
       "reason": "reason.face.touches",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 2.8
     },
     "bike-wall-mount-clip.stl": {
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 8.2
     },
     "lego-speed-champions-wall-mount.stl": {
@@ -195,14 +195,14 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 9.0
     },
     "chip-clip-9000-standard-and-easy-open-versions.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 8.4
     },
     "trash-bag-clip.stl": {
@@ -407,7 +407,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 4.5
     }
   }
