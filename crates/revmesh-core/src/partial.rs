@@ -7,8 +7,10 @@
 //! body (`combine`).
 //!
 //! An opening here is a run of wall facets joining one hole loop in the top face (along Z) to one
-//! in the bottom face, touching nothing else. Its plug is exactly the opening's volume — its walls
-//! turned inside out and capped flat at both faces. A cap is the outer wall run whose top and
+//! in the bottom face, touching nothing else — or, for a pocket that does not go right through,
+//! joining a hole loop in one face to the rim loop of its floor, a horizontal patch inside the
+//! part. Its plug is exactly the opening's volume — its walls turned inside out and capped flat at
+//! both ends (the two faces, or the face and the floor). A cap is the outer wall run whose top and
 //! bottom border loops differ (a round or chamfer along the top edge, the flat mending plate):
 //! its plug is the volume between the ideal prism (the bottom loop extruded to the top face's z)
 //! and the actual band — the band's facets turned inside out, a vertical strip from the crease
@@ -80,13 +82,20 @@ pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
     None
 }
 
-/// One opening: the indices of its wall facets and its two loops (welded vertex ids, in the order
-/// the top and bottom faces' own facets run along them).
+/// One opening: the indices of its wall facets and its border loops (welded vertex ids, in the
+/// order the bordering facets run along them). A through-opening borders a hole loop in the top
+/// face and one in the bottom face; a pocket (a recess that does not go right through) borders a
+/// hole loop in one face and the rim loop of its floor, and its floor facets are dropped when
+/// plugging, so the plugged mesh is the solid part.
 #[derive(Debug)]
 struct Opening {
     walls: Vec<usize>,
-    top: Vec<u32>,
-    bottom: Vec<u32>,
+    /// The hole loop in the top face, when the opening reaches the top.
+    top: Option<Vec<u32>>,
+    /// The hole loop in the bottom face, when the opening reaches the bottom.
+    bottom: Option<Vec<u32>>,
+    /// A pocket's floor: its rim loop and the floor facets (dropped when plugging).
+    floor: Option<(Vec<u32>, Vec<usize>)>,
     /// Whether every wall facet stands square to the faces (a prism's hole or cut-out).
     square: bool,
 }
@@ -117,11 +126,14 @@ struct Cap {
     top: Vec<u32>,
 }
 
-/// Which face of the part along Z a facet lies in.
+/// Which face of the part along Z a facet lies in. A horizontal facet that is in neither the
+/// top nor the bottom face is a `Floor` (a pocket's or step's tread): it borders wall runs but is
+/// no wall itself, so a recess's floor does not swallow the run that opens it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Side {
     Top,
     Bottom,
+    Floor,
     Wall,
 }
 
@@ -161,6 +173,8 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                 Side::Top
             } else if n[2] < -1.0 + 1e-9 && flat_at(bounds.min[2]) {
                 Side::Bottom
+            } else if n[2].abs() > 1.0 - 1e-9 {
+                Side::Floor
             } else {
                 Side::Wall
             }
@@ -206,9 +220,11 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
     let mut openings = Vec::new();
     let mut cap = None;
     for run in runs {
-        // The run's border: each of its edges whose other facet is a face's, as that facet runs it.
+        // The run's border: each of its edges whose other facet is a face's or a floor's, as that
+        // facet runs it.
         let mut top: HashMap<u32, u32> = HashMap::new();
         let mut bottom: HashMap<u32, u32> = HashMap::new();
+        let mut floor: HashMap<u32, u32> = HashMap::new();
         let mut closed = true;
         for &i in &run {
             let t = tris[i];
@@ -218,6 +234,7 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                     Some(Side::Wall) => {}
                     Some(Side::Top) => closed &= top.insert(b, a).is_none(),
                     Some(Side::Bottom) => closed &= bottom.insert(b, a).is_none(),
+                    Some(Side::Floor) => closed &= floor.insert(b, a).is_none(),
                     None => closed = false,
                 }
             }
@@ -225,26 +242,93 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         if !closed {
             continue;
         }
-        let (Some(top), Some(bottom)) = (single_loop(&top), single_loop(&bottom)) else { continue };
         // A hole in the top face runs clockwise seen from +Z (the face's outer border runs
         // counter-clockwise); the bottom face's facets face -Z, so its hole runs counter-clockwise.
         let area = |l: &[u32]| signed_area(&l.iter().map(|&v| xy(v)).collect::<Vec<_>>());
-        let (ta, ba) = (area(&top), area(&bottom));
-        if ta > 0.0 && ba < 0.0 {
-            // The part's outer walls: when the two border loops differ, the top edge carries a
-            // feature the prism recogniser refuses (a round or chamfer all round) — a cap.
-            if !same_loop(&top, &bottom, &xy, tol) {
-                cap = find_cap(&run, &top, mesh, &tris, &by_edge, &run_of, &points, tol);
+        let z_of = |l: &[u32]| l.iter().map(|&v| points[v as usize][2]).sum::<f64>() / l.len() as f64;
+        let square = run.iter().all(|&i| normal(&mesh.triangles[i])[2].abs() <= 1e-9);
+        let top_loop = single_loop(&top);
+        let bottom_loop = single_loop(&bottom);
+        if let (Some(t), Some(b)) = (&top_loop, &bottom_loop) {
+            let (ta, ba) = (area(t), area(b));
+            if ta > 0.0 && ba < 0.0 {
+                // The part's outer walls: when the two border loops differ, the top edge carries a
+                // feature the prism recogniser refuses (a round or chamfer all round) — a cap.
+                if !same_loop(t, b, &xy, tol) {
+                    cap = find_cap(&run, t, mesh, &tris, &by_edge, &run_of, &points, tol);
+                }
+                continue;
+            }
+            if ta < 0.0 && ba > 0.0 {
+                openings.push(Opening { walls: run, top: Some(t.clone()), bottom: Some(b.clone()), floor: None, square });
             }
             continue;
         }
-        if ta >= 0.0 || ba <= 0.0 {
-            continue; // not an opening
+        // A pocket: a hole loop in one face and the rim loop of a floor inside the part.
+        let floor_loop = single_loop(&floor);
+        if let (Some(t), Some(f)) = (&top_loop, &floor_loop) {
+            if area(t) < 0.0 && z_of(f) < bounds.max[2] - tol {
+                let facets = floor_component(&side, &by_edge, &tris, f);
+                if floor_is_exclusive(&run, &facets, &by_edge, &tris) {
+                    openings.push(Opening { walls: run, top: Some(t.clone()), bottom: None, floor: Some((f.clone(), facets)), square });
+                }
+            }
+            continue;
         }
-        let square = run.iter().all(|&i| normal(&mesh.triangles[i])[2].abs() <= 1e-9);
-        openings.push(Opening { walls: run, top, bottom, square });
+        if let (Some(b), Some(f)) = (&bottom_loop, &floor_loop)
+            && area(b) > 0.0
+            && z_of(f) > bounds.min[2] + tol
+        {
+            let facets = floor_component(&side, &by_edge, &tris, f);
+            if floor_is_exclusive(&run, &facets, &by_edge, &tris) {
+                openings.push(Opening { walls: run, top: None, bottom: Some(b.clone()), floor: Some((f.clone(), facets)), square });
+            }
+        }
     }
     if openings.is_empty() && cap.is_none() { None } else { Some(Openings { points, openings, cap, tol }) }
+}
+
+/// Whether the floor patch `facets` is bordered only by the opening's own wall `run` (and by its
+/// own facets) — a step or shelf whose tread also borders the outer wall is no plug-able pocket.
+fn floor_is_exclusive(run: &[usize], facets: &[usize], by_edge: &HashMap<(u32, u32), usize>, tris: &[[u32; 3]]) -> bool {
+    let run_set: std::collections::HashSet<usize> = run.iter().copied().collect();
+    let comp: std::collections::HashSet<usize> = facets.iter().copied().collect();
+    facets.iter().all(|&f| {
+        let t = tris[f];
+        (0..3).all(|e| match by_edge.get(&(t[(e + 1) % 3], t[e])) {
+            Some(&j) => run_set.contains(&j) || comp.contains(&j),
+            None => false,
+        })
+    })
+}
+
+/// The floor facets of the patch whose rim is `rim` (welded vertex ids): the `Side::Floor` facets
+/// across the rim's edges, grown across shared edges to the whole patch.
+fn floor_component(side: &[Side], by_edge: &HashMap<(u32, u32), usize>, tris: &[[u32; 3]], rim: &[u32]) -> Vec<usize> {
+    let mut seen = std::collections::HashSet::new();
+    let mut stack: Vec<usize> = Vec::new();
+    for w in 0..rim.len() {
+        // The rim edge runs b → a (the wall's border); the floor facet is across it, at (b, a).
+        let (a, b) = (rim[w], rim[(w + 1) % rim.len()]);
+        if let Some(&j) = by_edge.get(&(a, b)).filter(|&&j| side[j] == Side::Floor)
+            && seen.insert(j)
+        {
+            stack.push(j);
+        }
+    }
+    let mut out = Vec::new();
+    while let Some(i) = stack.pop() {
+        out.push(i);
+        let t = tris[i];
+        for e in 0..3 {
+            if let Some(&j) = by_edge.get(&(t[(e + 1) % 3], t[e])).filter(|&&j| side[j] == Side::Floor)
+                && seen.insert(j)
+            {
+                stack.push(j);
+            }
+        }
+    }
+    out
 }
 
 /// Whether the two loops are the same in xy (within `tol`) — a plain prism's outer walls border on
@@ -332,12 +416,6 @@ impl Openings {
         let mut plugs = Vec::new();
         for &i in chosen {
             let o = &self.openings[i];
-            // The top hole runs clockwise: reversed it is the cap's counter-clockwise outline
-            // (normal +Z). The bottom hole runs counter-clockwise: its cap is turned over (-Z).
-            let mut top_ring = o.top.clone();
-            top_ring.reverse();
-            let top = self.cap(&top_ring)?;
-            let bottom: Vec<Triangle> = self.cap(&o.bottom)?.into_iter().map(|[a, b, c]| [a, c, b]).collect();
             let mut plug: Vec<Triangle> = o
                 .walls
                 .iter()
@@ -346,13 +424,42 @@ impl Openings {
                     [a, c, b]
                 })
                 .collect();
-            plug.extend(top.iter().copied());
-            plug.extend(bottom.iter().copied());
+            // The face caps close the plugged mesh's face and cap the plug from that side. The
+            // top hole runs clockwise: reversed it is the cap's counter-clockwise outline (normal
+            // +Z). The bottom hole runs counter-clockwise: its cap is turned over (-Z).
+            if let Some(top) = &o.top {
+                let mut top_ring = top.clone();
+                top_ring.reverse();
+                let cap = self.cap(&top_ring)?;
+                caps.extend(cap.iter().copied());
+                plug.extend(cap.iter().copied());
+            }
+            if let Some(bottom) = &o.bottom {
+                let cap = self.cap(bottom)?;
+                let flipped: Vec<Triangle> = cap.into_iter().map(|[a, b, c]| [a, c, b]).collect();
+                caps.extend(flipped.iter().copied());
+                plug.extend(flipped.iter().copied());
+            }
+            // A pocket's floor facets are dropped from the plugged mesh (it is the solid part) and
+            // the rim loop caps the plug from inside: facing down for a pocket from the top, up for
+            // one from the bottom.
+            if let Some((rim, facets)) = &o.floor {
+                for &f in facets {
+                    dropped[f] = true;
+                }
+                let xy = |v: u32| -> P2 { [self.points[v as usize][0], self.points[v as usize][1]] };
+                let mut ring = rim.clone();
+                if signed_area(&ring.iter().map(|&v| xy(v)).collect::<Vec<_>>()) < 0.0 {
+                    ring.reverse();
+                }
+                let cap = self.cap(&ring)?;
+                let from_top = o.top.is_some();
+                let cap: Vec<Triangle> = if from_top { cap.into_iter().map(|[a, b, c]| [a, c, b]).collect() } else { cap };
+                plug.extend(cap);
+            }
             for &w in &o.walls {
                 dropped[w] = true;
             }
-            caps.extend(top);
-            caps.extend(bottom);
             plugs.push(Mesh::new(plug));
         }
         if with_cap {
@@ -614,7 +721,7 @@ mod tests {
         let mesh = printables("mending-plate");
         let found = openings(&mesh).expect("openings");
         assert_eq!(found.openings.len(), 4);
-        assert!(found.openings.iter().all(|o| !o.square && o.top.len() == o.bottom.len()));
+        assert!(found.openings.iter().all(|o| !o.square && o.top.as_ref().map(Vec::len) == o.bottom.as_ref().map(Vec::len)));
         let partial = recognize_partially(&mesh).expect("recognised once plugged");
         let Recognition::Plate { plate, .. } = &partial.recognition else { panic!("a plate") };
         assert_eq!((plate.x, plate.y, plate.z, plate.holes.len()), (90.0, 16.0, 3.0, 0));
@@ -703,6 +810,63 @@ mod tests {
         let whole = crate::ImportOptions { whole_only: true, ..crate::ImportOptions::default() };
         let kept = crate::import::import_mesh(&mesh, "tapered-hole-plate.stl", &whole);
         assert!(crate::import::design_is_mesh_body(&kept.design));
+    }
+
+    /// A 60 x 40 x 6 plate with one drafted pocket at (30, 20): the mouth is 20 x 12 at the top
+    /// face (z = 6), the floor 14 x 8 at z = 2, so the walls taper — the `cuts/inside` shape the
+    /// combined recogniser refuses. The pocket is one opening with a floor; plugged, the mesh is
+    /// the plain plate, and the plug is exactly the pocket's volume.
+    #[allow(clippy::many_single_char_names)] // n and the corners a, b, c, d, as in the geometry
+    fn drafted_pocket_plate() -> Mesh {
+        let outline = [[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]];
+        let mouth = vec![[20.0, 14.0], [40.0, 14.0], [40.0, 26.0], [20.0, 26.0]];
+        let floor = vec![[23.0, 17.0], [37.0, 17.0], [37.0, 23.0], [23.0, 23.0]];
+        let at = |p: P2, z: f64| [p[0], p[1], z];
+        let mut triangles: Vec<Triangle> = Vec::new();
+        for [a, b, c] in crate::synth::triangulate(&outline, std::slice::from_ref(&mouth)) {
+            triangles.push([at(a, 6.0), at(b, 6.0), at(c, 6.0)]);
+        }
+        for [a, b, c] in crate::synth::triangulate(&outline, &[]) {
+            triangles.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
+        }
+        for [a, b, c] in crate::synth::triangulate(floor.as_slice(), &[]) {
+            triangles.push([at(a, 2.0), at(b, 2.0), at(c, 2.0)]);
+        }
+        let mut wall = |lower: &[P2], upper: &[P2], lo: f64, hi: f64| {
+            let n = lower.len();
+            for i in 0..n {
+                let (a, b, c, d) = (at(lower[i], lo), at(lower[(i + 1) % n], lo), at(upper[(i + 1) % n], hi), at(upper[i], hi));
+                triangles.extend([[a, b, c], [a, c, d]]);
+            }
+        };
+        wall(&outline, &outline, 0.0, 6.0);
+        let reversed = |r: &[P2]| r.iter().rev().copied().collect::<Vec<P2>>();
+        wall(&reversed(&floor), &reversed(&mouth), 2.0, 6.0);
+        Mesh::new(triangles)
+    }
+
+    #[test]
+    fn a_drafted_pocket_is_plugged_exactly() {
+        let mesh = drafted_pocket_plate();
+        let found = openings(&mesh).expect("the pocket");
+        assert_eq!(found.openings.len(), 1, "{found:?}");
+        let o = &found.openings[0];
+        assert!(!o.square, "the drafted walls are not square");
+        assert!(o.top.is_some() && o.bottom.is_none() && o.floor.is_some(), "{o:?}");
+        let (plugged, plugs) = found.plug(&mesh, &[0], false).expect("plugged");
+        assert!(closed(&plugged), "the plugged mesh is closed");
+        assert_eq!(plugs.len(), 1);
+        assert!(closed(&plugs[0]) && plugs[0].volume() > 0.0, "the plug is closed and faces outwards");
+        let partial = recognize_partially(&mesh).expect("recognised once plugged");
+        let Recognition::Plate { plate, .. } = &partial.recognition else { panic!("a plate") };
+        assert_eq!((plate.x, plate.y, plate.z), (60.0, 40.0, 6.0));
+        let plugs_vol: f64 = partial.plugs.iter().map(Mesh::volume).sum();
+        assert!(
+            (plate.volume() - plugs_vol - mesh.volume()).abs() < 1e-6 * mesh.volume(),
+            "{} - {plugs_vol} vs {}",
+            plate.volume(),
+            mesh.volume()
+        );
     }
 
     /// A part without openings, and a part the recognisers read anyway, are no partial case.
