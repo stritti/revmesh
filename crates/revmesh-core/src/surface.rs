@@ -190,15 +190,21 @@ pub fn segment(facets: &[Facet], tol: f64) -> SurfaceIr {
 /// The adjacency of `members`: facets sharing a corner key.
 fn adjacency(facets: &[Facet], members: &[usize]) -> std::collections::HashMap<usize, Vec<usize>> {
     let key = |pt: Vec3| -> [i64; 3] { [((pt[0] * 1e6).round()) as i64, ((pt[1] * 1e6).round()) as i64, ((pt[2] * 1e6).round()) as i64] };
-    let mut adj: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
-    let mut at: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    // Every facet at a corner, not only the first-seen one: a planar facet that growth rejects
+    // must not hide the cylinder facet sharing the corner behind it.
+    let mut at: std::collections::HashMap<[i64; 3], Vec<usize>> = std::collections::HashMap::new();
     for &idx in members {
         for pt in &facets[idx].0 {
-            if let Some(&other) = at.get(&key(*pt)) {
-                adj.entry(idx).or_default().push(other);
-                adj.entry(other).or_default().push(idx);
-            } else {
-                at.insert(key(*pt), idx);
+            at.entry(key(*pt)).or_default().push(idx);
+        }
+    }
+    let mut adj: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    for ids in at.values() {
+        for &a in ids {
+            for &b in ids {
+                if a != b && !adj.get(&a).is_some_and(|v| v.contains(&b)) {
+                    adj.entry(a).or_default().push(b);
+                }
             }
         }
     }
@@ -541,4 +547,28 @@ mod tests {
             assert!((*radius - 5.0).abs() < 0.05, "radius {radius} at {segments} segments");
         }
     }
+    /// Corner connectivity keeps every facet sharing a corner, not just the first-seen one:
+    /// rotating the facet list must not change the cylinder's membership (a rejected planar
+    /// neighbour must not hide the curved facet behind the same corner).
+    #[test]
+    fn cylinder_growth_survives_facet_rotation() {
+        use crate::recognize::ArcSide;
+        let arc = ArcSide { centre: [0.0, 0.0], r: 5.0, cw: false };
+        let outline = synth::faceted_polygon(&[[-5.0, 0.0], [5.0, 0.0]], &[Some(arc), None], &[], 12);
+        let mesh = synth::prism(&outline, &[], 8.0, [0.0; 3]);
+        let facets = facets_of(&mesh);
+        let base = cylinder_regions(&facets, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
+        let covered = |regions: &[SurfaceRegion]| -> usize {
+            regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).map(|r| r.facets().len()).sum()
+        };
+        let base_count = covered(&base);
+        assert!(base_count > 0, "{base:?}");
+        for rot in [1, 23] {
+            let mut rotated = facets.clone();
+            rotated.rotate_left(rot);
+            let regions = cylinder_regions(&rotated, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
+            assert_eq!(covered(&regions), base_count, "rotation by {rot} must not change membership");
+        }
+    }
+
 }
