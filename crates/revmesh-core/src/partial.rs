@@ -312,6 +312,9 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                     }
                 }
                 if let Some(bl) = shoulder_bottom {
+                    // the shoulder's facets are part of the opening's surface: the plug must
+                    // carry them (reversed) and the plugged mesh must drop them
+                    walls.extend(facets.iter().copied());
                     openings.push(Opening { walls, top: Some(t.clone()), bottom: Some(bl), floor: None, square });
                 } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
                     openings.push(Opening {
@@ -352,6 +355,7 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                 }
             }
             if let Some(tl) = shoulder_top {
+                walls.extend(facets.iter().copied());
                 openings.push(Opening { walls, top: Some(tl), bottom: Some(bot.clone()), floor: None, square });
             } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
                 openings.push(Opening {
@@ -831,6 +835,11 @@ mod tests {
         assert_eq!(found.openings.len(), 1, "one opening across the shoulder: {found:?}");
         let o = &found.openings[0];
         assert!(o.top.is_some() && o.bottom.is_some() && o.floor.is_none(), "a through-opening, not a pocket: {o:?}");
+        assert!(o.walls.len() > 8, "the shoulder facets are part of the opening: {}", o.walls.len());
+        let (plugged, plugs) = found.plug(&mesh, &[0], false).expect("plugs");
+        assert!(closed(&plugged), "the plugged mesh is closed across the shoulder");
+        assert_eq!(plugs.len(), 1);
+        assert!(closed(&plugs[0]), "the plug is closed across the shoulder");
     }
 
     /// The mending plate's four countersinks taper right through it: each is one opening, plugged

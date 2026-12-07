@@ -70,10 +70,12 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    und Schnitte werden als Ausdrücke auf den Grundparametern des Teils geschrieben, und das
    Verschieben folgt der Basis.
 2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): unbekannte durchgehende Durchbrüche
-   und eine Verrundung entlang der Oberkante (die flache Verbindungsplatte) werden aus den
-   Netzfacetten aus einem parametrischen Teil geschnitten (**unveröffentlicht**); unbekannte
-   Zapfen, Taschen und andere nicht durchgehende Bereiche, Verrundungen an der Unterkante, andere
-   Achsen und der Convert-Befehl machen das ganze Teil weiterhin zum Netz.
+   — gestufte über eine Zwischenstufe hinweg eingeschlossen — und eine Verrundung entlang der
+   Oberkante (die flache Verbindungsplatte) werden aus den Netzfacetten auf einem parametrischen
+   Teil geschnitten (**unveröffentlicht**); Taschen an Ober-/Unterseite (Aussparungen, die nicht
+   ganz durchgehen) werden ebenfalls als Öffnungen gestopft (**unveröffentlicht**); unbekannte
+   Zapfen, andere nicht durchgehende Bereiche, Verrundungen an der Unterkante, andere Achsen und
+   der Convert-Befehl machen das ganze Teil weiterhin zum Netz.
 3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): die Quote über den
    Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
