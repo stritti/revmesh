@@ -143,6 +143,15 @@ fn normal(t: &Triangle) -> Vec3 {
     if l > 0.0 { n.map(|c| c / l) } else { [0.0; 3] }
 }
 
+/// One wall run's border loops: the edges it shares with a top, bottom or floor facet, as that
+/// facet runs them, and whether every border edge found its facet (the run is closed).
+struct Borders {
+    top: HashMap<u32, u32>,
+    bottom: HashMap<u32, u32>,
+    floor: HashMap<u32, u32>,
+    closed: bool,
+}
+
 /// The through-openings of `mesh` along Z (see the module docs), or `None` when it has none.
 #[allow(clippy::cast_possible_truncation)] // welded vertex ids and facet indices fit in u32
 #[allow(clippy::too_many_lines)] // the weld, the side split, the runs and the border loops
@@ -217,29 +226,38 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         runs.push(run);
     }
     let xy = |v: u32| -> P2 { [points[v as usize][0], points[v as usize][1]] };
-    let mut openings = Vec::new();
-    let mut cap = None;
-    for run in runs {
-        // The run's border: each of its edges whose other facet is a face's or a floor's, as that
-        // facet runs it.
-        let mut top: HashMap<u32, u32> = HashMap::new();
-        let mut bottom: HashMap<u32, u32> = HashMap::new();
-        let mut floor: HashMap<u32, u32> = HashMap::new();
-        let mut closed = true;
-        for &i in &run {
-            let t = tris[i];
-            for e in 0..3 {
-                let (a, b) = (t[e], t[(e + 1) % 3]);
-                match by_edge.get(&(b, a)).map(|&j| side[j]) {
-                    Some(Side::Wall) => {}
-                    Some(Side::Top) => closed &= top.insert(b, a).is_none(),
-                    Some(Side::Bottom) => closed &= bottom.insert(b, a).is_none(),
-                    Some(Side::Floor) => closed &= floor.insert(b, a).is_none(),
-                    None => closed = false,
+    // First pass: every run's border loops — the edges it shares with a face's or a floor's
+    // facets, as that facet runs them.
+    let borders: Vec<Borders> = runs
+        .iter()
+        .map(|run| {
+            let mut b = Borders { top: HashMap::new(), bottom: HashMap::new(), floor: HashMap::new(), closed: true };
+            for &i in run {
+                let t = tris[i];
+                for e in 0..3 {
+                    let (a, bb) = (t[e], t[(e + 1) % 3]);
+                    match by_edge.get(&(bb, a)).map(|&j| side[j]) {
+                        Some(Side::Wall) => {}
+                        Some(Side::Top) => b.closed &= b.top.insert(bb, a).is_none(),
+                        Some(Side::Bottom) => b.closed &= b.bottom.insert(bb, a).is_none(),
+                        Some(Side::Floor) => b.closed &= b.floor.insert(bb, a).is_none(),
+                        None => b.closed = false,
+                    }
                 }
             }
+            b
+        })
+        .collect();
+    let mut openings = Vec::new();
+    let mut cap = None;
+    // Runs already merged into a stepped through-opening across an intermediate shoulder.
+    let mut consumed: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    for (n, run) in runs.iter().enumerate() {
+        if consumed.contains(&n) {
+            continue;
         }
-        if !closed {
+        let b = &borders[n];
+        if !b.closed {
             continue;
         }
         // A hole in the top face runs clockwise seen from +Z (the face's outer border runs
@@ -247,41 +265,102 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
         let area = |l: &[u32]| signed_area(&l.iter().map(|&v| xy(v)).collect::<Vec<_>>());
         let z_of = |l: &[u32]| l.iter().map(|&v| points[v as usize][2]).sum::<f64>() / l.len() as f64;
         let square = run.iter().all(|&i| normal(&mesh.triangles[i])[2].abs() <= 1e-9);
-        let top_loop = single_loop(&top);
-        let bottom_loop = single_loop(&bottom);
-        if let (Some(t), Some(b)) = (&top_loop, &bottom_loop) {
-            let (ta, ba) = (area(t), area(b));
+        let top_loop = single_loop(&b.top);
+        let bottom_loop = single_loop(&b.bottom);
+        if let (Some(t), Some(bot)) = (&top_loop, &bottom_loop) {
+            let (ta, ba) = (area(t), area(bot));
             if ta > 0.0 && ba < 0.0 {
                 // The part's outer walls: when the two border loops differ, the top edge carries a
                 // feature the prism recogniser refuses (a round or chamfer all round) — a cap.
-                if !same_loop(t, b, &xy, tol) {
-                    cap = find_cap(&run, t, mesh, &tris, &by_edge, &run_of, &points, tol);
+                if !same_loop(t, bot, &xy, tol) {
+                    cap = find_cap(run, t, mesh, &tris, &by_edge, &run_of, &points, tol);
                 }
                 continue;
             }
             if ta < 0.0 && ba > 0.0 {
-                openings.push(Opening { walls: run, top: Some(t.clone()), bottom: Some(b.clone()), floor: None, square });
+                openings.push(Opening { walls: run.clone(), top: Some(t.clone()), bottom: Some(bot.clone()), floor: None, square });
             }
             continue;
         }
-        // A pocket: a hole loop in one face and the rim loop of a floor inside the part.
-        let floor_loop = single_loop(&floor);
+        // A pocket: a hole loop in one face and the rim loop of a floor inside the part. When the
+        // floor is an intermediate shoulder of a stepped through-opening — it borders another
+        // wall run that reaches the opposite face — the opening stays connected across the
+        // shoulder and is plugged whole (floor: None), not split into two unreachable runs.
+        let floor_loop = single_loop(&b.floor);
         if let (Some(t), Some(f)) = (&top_loop, &floor_loop) {
             if area(t) < 0.0 && z_of(f) < bounds.max[2] - tol {
                 let facets = floor_component(&side, &by_edge, &tris, f);
-                if floor_is_exclusive(&run, &facets, &by_edge, &tris) {
-                    openings.push(Opening { walls: run, top: Some(t.clone()), bottom: None, floor: Some((f.clone(), facets)), square });
+                let mut walls = run.clone();
+                let mut shoulder_bottom = None;
+                for &fj in &facets {
+                    let t = tris[fj];
+                    for e in 0..3 {
+                        if let Some(&j) = by_edge.get(&(t[(e + 1) % 3], t[e]))
+                            && side[j] == Side::Wall
+                            && run_of[j] != n
+                            && run_of[j] != usize::MAX
+                            && !consumed.contains(&run_of[j])
+                            && borders[run_of[j]].closed
+                        {
+                            let other = single_loop(&borders[run_of[j]].bottom);
+                            if let Some(bl) = other {
+                                shoulder_bottom = Some(bl);
+                                walls.extend(runs[run_of[j]].iter().copied());
+                                consumed.insert(run_of[j]);
+                            }
+                        }
+                    }
+                }
+                if let Some(bl) = shoulder_bottom {
+                    openings.push(Opening { walls, top: Some(t.clone()), bottom: Some(bl), floor: None, square });
+                } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
+                    openings.push(Opening {
+                        walls: run.clone(),
+                        top: Some(t.clone()),
+                        bottom: None,
+                        floor: Some((f.clone(), facets)),
+                        square,
+                    });
                 }
             }
             continue;
         }
-        if let (Some(b), Some(f)) = (&bottom_loop, &floor_loop)
-            && area(b) > 0.0
+        if let (Some(bot), Some(f)) = (&bottom_loop, &floor_loop)
+            && area(bot) > 0.0
             && z_of(f) > bounds.min[2] + tol
         {
             let facets = floor_component(&side, &by_edge, &tris, f);
-            if floor_is_exclusive(&run, &facets, &by_edge, &tris) {
-                openings.push(Opening { walls: run, top: None, bottom: Some(b.clone()), floor: Some((f.clone(), facets)), square });
+            let mut walls = run.clone();
+            let mut shoulder_top = None;
+            for &fj in &facets {
+                let t = tris[fj];
+                for e in 0..3 {
+                    if let Some(&j) = by_edge.get(&(t[(e + 1) % 3], t[e]))
+                        && side[j] == Side::Wall
+                        && run_of[j] != n
+                        && run_of[j] != usize::MAX
+                        && !consumed.contains(&run_of[j])
+                        && borders[run_of[j]].closed
+                    {
+                        let other = single_loop(&borders[run_of[j]].top);
+                        if let Some(tl) = other {
+                            shoulder_top = Some(tl);
+                            walls.extend(runs[run_of[j]].iter().copied());
+                            consumed.insert(run_of[j]);
+                        }
+                    }
+                }
+            }
+            if let Some(tl) = shoulder_top {
+                openings.push(Opening { walls, top: Some(tl), bottom: Some(bot.clone()), floor: None, square });
+            } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
+                openings.push(Opening {
+                    walls: run.clone(),
+                    top: None,
+                    bottom: Some(bot.clone()),
+                    floor: Some((f.clone(), facets)),
+                    square,
+                });
             }
         }
     }
@@ -712,6 +791,46 @@ mod tests {
             }
         }
         edges.values().all(|&n| n == 0)
+    }
+
+    /// A non-conical stepped through-hole (an intermediate annular shoulder) is one
+    /// through-opening plugged whole, not split into two unreachable runs: the shoulder is
+    /// recognised as a shoulder because the wall run across it reaches the opposite face.
+    #[test]
+    fn a_stepped_through_hole_is_one_opening_across_its_shoulder() {
+        let outer = vec![[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]];
+        let hole = |half: f64| {
+            vec![[15.0 - half, 15.0 - half], [15.0 + half, 15.0 - half], [15.0 + half, 15.0 + half], [15.0 - half, 15.0 + half]]
+        };
+        let strip_cap = |m: &Mesh, z: f64| -> Vec<Triangle> {
+            m.triangles.iter().filter(|t| t.iter().all(|p| (p[2] - z).abs() <= 1e-9)).copied().collect()
+        };
+        let top_band = crate::synth::prism(&outer, &[hole(4.0)], 4.0, [0.0, 0.0, 4.0]);
+        let top_cap = strip_cap(&top_band, 4.0);
+        let bottom_band = crate::synth::prism(&outer, &[hole(2.0)], 4.0, [0.0, 0.0, 0.0]);
+        let bottom_cap = strip_cap(&bottom_band, 4.0);
+        let mut tris: Vec<Triangle> = top_band
+            .triangles
+            .iter()
+            .filter(|t| !top_cap.contains(t))
+            .chain(bottom_band.triangles.iter().filter(|t| !bottom_cap.contains(t)))
+            .copied()
+            .collect();
+        // the shoulder at z = 4: the square annulus between the 8x8 and the 4x4 hole (normal +Z)
+        let (o, i) = (hole(4.0), hole(2.0));
+        for k in 0..4 {
+            let (o0, o1) = (o[k], o[(k + 1) % 4]);
+            let (i0, i1) = (i[k], i[(k + 1) % 4]);
+            let at = |p: P2| [p[0], p[1], 4.0];
+            tris.push([at(i0), at(o0), at(o1)]);
+            tris.push([at(i0), at(o1), at(i1)]);
+        }
+        let mesh = Mesh::new(tris);
+        assert!(closed(&mesh), "the stepped hole's mesh is closed");
+        let found = openings(&mesh).expect("openings");
+        assert_eq!(found.openings.len(), 1, "one opening across the shoulder: {found:?}");
+        let o = &found.openings[0];
+        assert!(o.top.is_some() && o.bottom.is_some() && o.floor.is_none(), "a through-opening, not a pocket: {o:?}");
     }
 
     /// The mending plate's four countersinks taper right through it: each is one opening, plugged
