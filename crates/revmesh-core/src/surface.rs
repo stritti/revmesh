@@ -81,15 +81,15 @@ pub fn plane_regions(facets: &[Facet], tol: f64) -> Vec<SurfaceRegion> {
         for component in connected_groups(facets, &members) {
             let mut wsum = 0.0;
             let mut nsum = [0.0; 3];
-            let mut osum = 0.0;
+            let mut csum = [0.0; 3];
             for &idx in &component {
                 let (tri, normal) = &facets[idx];
                 let w = length(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
                 wsum += w;
                 for k in 0..3 {
                     nsum[k] += w * normal[k];
+                    csum[k] += w * (tri[0][k] + tri[1][k] + tri[2][k]) / 3.0;
                 }
-                osum += w * dot(*normal, tri[0]);
             }
             if wsum <= 0.0 {
                 continue;
@@ -100,7 +100,11 @@ pub fn plane_regions(facets: &[Facet], tol: f64) -> Vec<SurfaceRegion> {
                 continue;
             }
             let normal = [normal[0] / len, normal[1] / len, normal[2] / len];
-            regions.push(SurfaceRegion::Plane { normal, offset: osum / wsum, facets: component });
+            // The offset is measured with the normalized fitted normal over the component's
+            // area-weighted centroid: mixing unnormalized normals into the offset would displace
+            // the plane far from its facets on large coordinates.
+            let centroid = [csum[0] / wsum, csum[1] / wsum, csum[2] / wsum];
+            regions.push(SurfaceRegion::Plane { normal, offset: dot(normal, centroid), facets: component });
         }
     }
     regions
@@ -409,5 +413,23 @@ mod tests {
             .collect();
         assert!(offsets.iter().any(|o| (o - 1.0).abs() <= 0.01), "{offsets:?}");
         assert!(offsets.iter().any(|o| (o - 1.02).abs() <= 0.01), "each component's own offset: {offsets:?}");
+    }
+    /// A noisy patch far from the origin reports the plane through its own centroid: normals
+    /// within one quantisation bucket are averaged and normalized, and the offset is measured
+    /// with that normalized normal — not mixed with the raw normals.
+    #[test]
+    fn a_translated_noisy_patch_reports_its_own_plane() {
+        let z = 1_000_000.0;
+        let tilt = 0.0004_f64;
+        let nz = (1.0 - tilt * tilt).sqrt();
+        // two equal-area triangles sharing an edge at z, tilted by ±0.0004 about the shared edge
+        let t1 = [[0.0, 0.0, z], [10.0, 0.0, z], [0.0, 10.0, z - 10.0 * tilt]];
+        let t2 = [[10.0, 0.0, z], [10.0, 10.0, z - 10.0 * tilt], [0.0, 10.0, z - 10.0 * tilt]];
+        let facets = vec![(t1, [tilt, 0.0, nz]), (t2, [-tilt, 0.0, nz])];
+        let regions = plane_regions(&facets, 0.001);
+        assert_eq!(regions.len(), 1, "{regions:?}");
+        let SurfaceRegion::Plane { normal, offset, .. } = &regions[0] else { unreachable!() };
+        assert!((normal[2] - 1.0).abs() < 1e-3, "normal {normal:?}");
+        assert!((offset - z).abs() < 0.01, "offset {offset} near {z}"); // 999999.92 would be wrong
     }
 }
