@@ -74,8 +74,8 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 3. **Measure the recognition rate on real files** (roadmap 8.3): the rate on the Printables
    corpus is tracked in CI (the `recognition rate` job runs
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
-   prints it per file and per refusal reason; today seven parts, six fully recognised and one
-   partial, **unreleased**); the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
+   prints it per file and per refusal reason; today all seven fully recognised, **unreleased**);
+   the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
    real-parts set, downloaded by `scripts/corpus.py` (GPL-2.0, not vendored): today
    two of six recognised (the belt idler since item 4: tapers, nut traps, engraved text), the
    other four stopped first by faces along no axis: 45° bed-side chamfers along outline edges
@@ -87,12 +87,12 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    recognised (the modular enclosure's bar since a box rounded all over is written along X or
    Y too, **unreleased**). The corpus records per part how far the combined recogniser gets
    (`stage` and `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's
-   corpus comment lists the parts that got further): with the edge bands set aside, 26 of the
-   other 42 get past the faces tilted to every axis and stop at silhouettes that do not close
-   (11), at faces inside the outlines (pockets, steps, holes: 8), at too many planes (4) or at a
-   single extrusion (2); only one reaches the edge-band check where item 4's rounds and
-   chamfers are verified, and 16 stop at doubly curved surface (**unreleased**). Every part has
-   a chain of blockers, so the recogniser work goes part by part; the five other near misses
+   corpus comment lists the parts that got further): of the 46 kept as meshes (12 of 58
+   recognised overall), 17 stop at faces tilted to every axis (doubly curved or slanted surface
+   left after the bands), 11 at silhouettes (8 too many edges, 2 open, 1 self-touching), 13 at
+   cuts inside the outlines (drafted walls: the pinned design format cannot emit prismatic
+   drafts), 2 at a single extrusion, 2 at the edge-band check and 1 at a hole (**unreleased**).
+   Every part has a chain of blockers, so the recogniser work goes part by part; the five other near misses
    without curved surface each need a larger new piece (pockets with rounded inner corners,
    stacked outlines with a hole inside, 45° faces inside the outlines).
 4. **Real-world feature gaps** (roadmap 8.4): outlines with only some corners rounded, holes

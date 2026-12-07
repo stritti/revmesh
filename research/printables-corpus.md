@@ -103,3 +103,35 @@ on the docs' [compatibility page](https://stritti.github.io/revmesh/guide/compat
 generated from `corpus/printables-typical.json` and `corpus/results.json` (so it shows today's
 results, not the 2026-12-01 snapshot above). The parts are not covered by revmesh's MIT licence
 and not redistributed here: each stays its author's, under the licence named there.
+
+## What the rate says (2026-12-07)
+
+**12 of 58 recognised** across the three sets: 7/7 of the checked set (plates, profiles, one
+combined), 3/45 of the typical printed parts, 2/6 of the Prusa MK3S parts. The 46 kept as
+meshes, by the combined recogniser's furthest stage:
+
+| furthest stage | parts | blocker |
+|---|---|---|
+| faces | 17 | `reason.combined.tilted` — doubly curved or slanted surface left after the bands |
+| cuts | 13 | `inside` (11), `cuts_overlap`, `too_many_inside` — drafted walls; the pinned design format cannot emit prismatic drafts (cones only) |
+| silhouettes | 11 | `too_many_edges` (8), `silhouette_open` (2), `silhouette_self_touching` |
+| extrusions | 2 | `not_two_axes` |
+| edge bands | 2 | `edge_band` (a big slanted face, a chamfer along a rounded corner) |
+| holes and arcs | 1 | `hole` (a bore whose cut outline is no circle) |
+
+What changed since 2026-12-05: the surface IR (RM-009, bounded plane/cylinder regions), pocket
+plugs in the partial path (top/bottom pockets are openings with a floor now), grid-accelerated
+silhouette split/chaining, and scale-relative noise tolerance for hairline silhouette gaps
+(0.2 % of the extent; the volume gate still refuses a wrongly closed silhouette). That moved
+the Platsa enclosure from `silhouette_open` to `cuts/inside` — under the opt-in `approximate`
+policy (RM-021) it now converts as the parametric sharp core; on the default policy the rate is
+unchanged. The two genuinely open silhouettes (print-in-place hinge clearances, leftovers
+longer than the part itself) still refuse, as they should.
+
+**The honest ceiling:** at the pinned SolidCraft version the design format has no freeform
+surfaces and `move` has no rotation (the placement probe says unsupported), so the 17
+`faces/tilted` parts — genuinely curved clips, hooks, mounts with big rounds — cannot be
+written parametrically at all, and the drafted `cuts/inside` parts only via the opt-in
+approximate fallback. General surface recognition (RM-017) would improve the reports (exact
+reasons instead of `tilted`), not the rate. The next real rate gains need host-side features
+(draft angles on extrudes, rotation in `move`, freeform bodies), not more recogniser work.
