@@ -307,7 +307,8 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                     true,
                     tol,
                 ) {
-                    openings.push(Opening { walls, top: Some(t.clone()), bottom: Some(bl), floor: None, square });
+                    let merged_square = walls.iter().all(|&w| normal(&mesh.triangles[w])[2].abs() <= 1e-9);
+                    openings.push(Opening { walls, top: Some(t.clone()), bottom: Some(bl), floor: None, square: merged_square });
                 } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
                     openings.push(Opening {
                         walls: run.clone(),
@@ -342,7 +343,8 @@ fn openings(mesh: &Mesh) -> Option<Openings> {
                 false,
                 tol,
             ) {
-                openings.push(Opening { walls, top: Some(tl), bottom: Some(bot.clone()), floor: None, square });
+                let merged_square = walls.iter().all(|&w| normal(&mesh.triangles[w])[2].abs() <= 1e-9);
+                openings.push(Opening { walls, top: Some(tl), bottom: Some(bot.clone()), floor: None, square: merged_square });
             } else if floor_is_exclusive(run, &facets, &by_edge, &tris) {
                 openings.push(Opening {
                     walls: run.clone(),
@@ -391,7 +393,9 @@ fn merge_across_shoulders(
     let mut entry = floor_loop.to_vec();
     loop {
         // The wall runs the current shoulder borders, apart from the run just merged across it.
-        let mut others: Vec<usize> = Vec::new();
+        // Stop at two: a floor with several through-bores is invalid, and dense floors must not
+        // pay for collecting every neighbour before rejecting the merge.
+        let mut others: std::collections::HashSet<usize> = std::collections::HashSet::new();
         for &fj in &floor {
             let t = tris[fj];
             for e in 0..3 {
@@ -399,8 +403,11 @@ fn merge_across_shoulders(
                     && side[j] == Side::Wall
                 {
                     let r = run_of[j];
-                    if r != usize::MAX && !visited.contains(&r) && borders[r].closed && !others.contains(&r) {
-                        others.push(r);
+                    if r != usize::MAX && !visited.contains(&r) && borders[r].closed {
+                        others.insert(r);
+                        if others.len() > 1 {
+                            return None;
+                        }
                     }
                 }
             }
@@ -409,13 +416,18 @@ fn merge_across_shoulders(
         if others.len() != 1 {
             return None;
         }
-        let next = others[0];
+        let &next = others.iter().next()?;
         if consumed.contains(&next) {
             return None;
         }
         let next_borders = &borders[next];
         if from_top {
             if let Some(opposite) = single_loop(&next_borders.bottom) {
+                // The terminal run must border only the entry shoulder and the opposite face; a
+                // blind lateral alcove would add floor patches the plug cannot carry.
+                if !next_borders.top.is_empty() || loops(&next_borders.floor).len() != 1 {
+                    return None;
+                }
                 walls.extend(runs[next].iter().copied());
                 merged.push(next);
                 for &r in &merged {
@@ -437,6 +449,10 @@ fn merge_across_shoulders(
             floor = next_floor;
         } else {
             if let Some(opposite) = single_loop(&next_borders.top) {
+                // Mirrored check: no extra top loop and no additional floor patches on the terminal run.
+                if !next_borders.bottom.is_empty() || loops(&next_borders.floor).len() != 1 {
+                    return None;
+                }
                 walls.extend(runs[next].iter().copied());
                 merged.push(next);
                 for &r in &merged {
