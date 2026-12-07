@@ -404,7 +404,7 @@ mod tests {
             .iter()
             .map(|r| match r {
                 SurfaceRegion::Plane { offset, .. } => *offset,
-                _ => unreachable!(),
+                SurfaceRegion::Cylinder { .. } => unreachable!(),
             })
             .collect();
         assert!(offsets.iter().any(|o| (o - 1.0).abs() <= 0.01), "{offsets:?}");
