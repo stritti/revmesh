@@ -376,7 +376,7 @@ fn section(facets: &[Facet], z: f64, tol: f64) -> Result<Vec<Vec<P2>>, Reason> {
             }
         }
     }
-    let rings = chain(pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
+    let rings = chain(&pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
     Ok(rings.into_iter().map(|r| drop_collinear(r, tol)).filter(|r| r.len() >= 3).collect())
 }
 
@@ -410,7 +410,7 @@ fn roof_footprint(slanted: &[SlantedPlane], tol: f64) -> Result<Vec<Vec<P2>>, Re
         }
         pieces.push((a, b));
     }
-    let rings = chain(pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
+    let rings = chain(&pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
     let mut rings: Vec<Vec<P2>> = rings.into_iter().map(|r| drop_collinear(r, tol)).filter(|r| r.len() >= 3).collect();
     for r in &mut rings {
         if area2(r) < 0.0 {

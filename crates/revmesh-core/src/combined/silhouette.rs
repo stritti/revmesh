@@ -16,7 +16,7 @@ use crate::reason::Reason;
 /// A point by its coordinates' bits, and a directed edge by its ends'.
 type Key = (u64, u64);
 
-/// At most this many edges are split against each other (the work grows with their square).
+/// At most this many edges are split against each other (the grid keeps the work near linear).
 const MAX_EDGES: usize = 4096;
 
 /// Twice the signed area of a loop: positive counter-clockwise.
@@ -66,6 +66,8 @@ pub(super) fn loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Re
         return Err(Reason::new("reason.combined.too_many_edges").with("max", MAX_EDGES));
     }
     let pieces = split(&edges, eps);
+    // The triangles in a uniform grid, so the inside test checks one cell instead of every
+    // triangle: a point lies in a triangle only when the triangle's box covers the point's cell.
     let boxes: Vec<[f64; 4]> = tris
         .iter()
         .map(|t| {
@@ -79,8 +81,21 @@ pub(super) fn loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Re
             ]
         })
         .collect();
-    let inside =
-        |p: P2| tris.iter().zip(&boxes).any(|(t, b)| p[0] >= b[0] && p[0] <= b[1] && p[1] >= b[2] && p[1] <= b[3] && in_triangle(t, p));
+    let lo = [boxes.iter().map(|b| b[0]).fold(f64::INFINITY, f64::min), boxes.iter().map(|b| b[2]).fold(f64::INFINITY, f64::min)];
+    let cell = boxes.iter().map(|b| (b[1] - b[0]).max(b[3] - b[2])).fold(0.0, f64::max).max(eps);
+    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, b) in boxes.iter().enumerate() {
+        for cx in ((b[0] - lo[0]) / cell).floor() as i64..=((b[1] - lo[0]) / cell).floor() as i64 {
+            for cy in ((b[2] - lo[1]) / cell).floor() as i64..=((b[3] - lo[1]) / cell).floor() as i64 {
+                grid.entry((cx, cy)).or_default().push(i);
+            }
+        }
+    }
+    let inside = |p: P2| {
+        let cx = ((p[0] - lo[0]) / cell).floor() as i64;
+        let cy = ((p[1] - lo[1]) / cell).floor() as i64;
+        grid.get(&(cx, cy)).into_iter().flatten().any(|&i| in_triangle(&tris[i], p))
+    };
     let mut kept = Vec::new();
     for (a, b) in pieces {
         let len = dist(a, b);
@@ -95,7 +110,7 @@ pub(super) fn loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Re
             _ => {}
         }
     }
-    let rings = chain(kept, eps)?;
+    let rings = chain(&kept, eps)?;
     Ok(rings.into_iter().map(|r| drop_collinear(r, eps)).filter(|r| r.len() >= 3).collect())
 }
 
@@ -134,28 +149,53 @@ fn open_edges(tris: &[[P2; 3]]) -> Vec<(P2, P2)> {
 }
 
 /// The edges cut where they cross or touch each other, pieces shorter than `eps` and repeats
-/// dropped.
+/// dropped. The pairs are found through a uniform grid (cell size: the longest edge, so an
+/// edge's box spans at most two cells per axis and two edges can meet only in a cell they
+/// share) — on a dense silhouette that is linear in the edge count instead of quadratic.
 fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
     let mut cuts: Vec<Vec<f64>> = vec![vec![0.0, 1.0]; edges.len()];
-    for i in 0..edges.len() {
-        for j in i + 1..edges.len() {
-            let (a, b) = edges[i];
-            let (c, d) = edges[j];
-            let (r, s) = (sub(b, a), sub(d, c));
-            // Each end of one on the other.
-            for (k, p, (o, e)) in [(i, c, (a, b)), (i, d, (a, b)), (j, a, (c, d)), (j, b, (c, d))] {
-                if segment_distance(p, o, e) <= eps {
-                    let de = sub(e, o);
-                    cuts[k].push((dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
-                }
+    let lo = [
+        edges.iter().map(|e| e.0[0].min(e.1[0])).fold(f64::INFINITY, f64::min),
+        edges.iter().map(|e| e.0[1].min(e.1[1])).fold(f64::INFINITY, f64::min),
+    ];
+    let cell = edges.iter().map(|(a, b)| dist(*a, *b)).fold(0.0, f64::max).max(eps);
+    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, &(a, b)) in edges.iter().enumerate() {
+        // Expanded by eps, so two edges whose ends come within eps still share a cell.
+        let bx = [a[0].min(b[0]) - eps, a[0].max(b[0]) + eps];
+        let by = [a[1].min(b[1]) - eps, a[1].max(b[1]) + eps];
+        for cx in ((bx[0] - lo[0]) / cell).floor() as i64..=((bx[1] - lo[0]) / cell).floor() as i64 {
+            for cy in ((by[0] - lo[1]) / cell).floor() as i64..=((by[1] - lo[1]) / cell).floor() as i64 {
+                grid.entry((cx, cy)).or_default().push(i);
             }
-            let den = cross(r, s);
-            if den.abs() > 1e-12 * (dot(r, r) * dot(s, s)).sqrt() {
-                let t = cross(sub(c, a), s) / den;
-                let u = cross(sub(c, a), r) / den;
-                if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
-                    cuts[i].push(t);
-                    cuts[j].push(u);
+        }
+    }
+    let mut pairs: HashSet<(usize, usize)> = HashSet::new();
+    for cell_edges in grid.values() {
+        for x in 0..cell_edges.len() {
+            for y in x + 1..cell_edges.len() {
+                let (i, j) = (cell_edges[x], cell_edges[y]);
+                if !pairs.insert((i.min(j), i.max(j))) {
+                    continue;
+                }
+                let (a, b) = edges[i];
+                let (c, d) = edges[j];
+                let (r, s) = (sub(b, a), sub(d, c));
+                // Each end of one on the other.
+                for (k, p, (o, e)) in [(i, c, (a, b)), (i, d, (a, b)), (j, a, (c, d)), (j, b, (c, d))] {
+                    if segment_distance(p, o, e) <= eps {
+                        let de = sub(e, o);
+                        cuts[k].push((dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
+                    }
+                }
+                let den = cross(r, s);
+                if den.abs() > 1e-12 * (dot(r, r) * dot(s, s)).sqrt() {
+                    let t = cross(sub(c, a), s) / den;
+                    let u = cross(sub(c, a), r) / den;
+                    if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                        cuts[i].push(t);
+                        cuts[j].push(u);
+                    }
                 }
             }
         }
@@ -181,8 +221,10 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
     pieces
 }
 
-/// The directed pieces joined end to start into closed loops.
-pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
+/// The directed pieces joined end to start into closed loops. The extension search runs through
+/// a hash of each piece's quantised start cell (3x3 neighbourhood of a point covers every start
+/// within `eps`), so chaining is linear in the piece count instead of quadratic.
+pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
     /// At most this many samples per leftover segment: a longer piece is refused as not
     /// covered instead of being sampled to exhaustion, bounding the work well under the host's
     /// fuel and deadline limits.
@@ -218,27 +260,57 @@ pub(crate) fn chain(mut pieces: Vec<(P2, P2)>, eps: f64) -> Result<Vec<Vec<P2>>,
             }
         })
     }
+    let q = |p: P2| ((p[0] / eps).round() as i64, (p[1] / eps).round() as i64);
+    let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, &(a, _)) in pieces.iter().enumerate() {
+        at.entry(q(a)).or_default().push(i);
+    }
+    let mut used = vec![false; pieces.len()];
+    // An unused piece whose start lies within `eps` of `end`, if any.
+    let near = |end: P2, used: &[bool]| -> Option<usize> {
+        let (cx, cy) = q(end);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(v) = at.get(&(cx + dx, cy + dy)) {
+                    for &i in v {
+                        if !used[i] && dist(pieces[i].0, end) <= eps {
+                            return Some(i);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    };
     let mut rings: Vec<Vec<P2>> = Vec::new();
     let mut stuck: Vec<Vec<P2>> = Vec::new();
-    while let Some((start, mut end)) = pieces.pop() {
+    // From the back, as the popping loop ran before: which contour chains first decides whether
+    // two contours touching at one vertex merge into one (rejected) ring or stay separate.
+    for i0 in (0..pieces.len()).rev() {
+        if used[i0] {
+            continue;
+        }
+        used[i0] = true;
+        let (start, mut end) = pieces[i0];
         let mut ring = vec![start];
         let mut closed = false;
         loop {
             // Close only when nothing left can extend: a short boundary piece whose
             // neighbours match each other within eps must still be chained in, or the
             // ring closes over it and the piece is left orphaned.
-            if dist(end, start) <= eps && !pieces.iter().any(|(a, _)| dist(*a, end) <= eps) {
+            if dist(end, start) <= eps && near(end, &used).is_none() {
                 closed = true;
                 break;
             }
-            let Some(k) = pieces.iter().position(|(a, _)| dist(*a, end) <= eps) else {
+            let Some(k) = near(end, &used) else {
                 // Cannot extend and cannot close: collect it and decide at the end, when
                 // all real rings are known — a leftover that duplicates a chained span
                 // is redundant, not an open silhouette.
                 ring.push(end);
                 break;
             };
-            let (a, b) = pieces.swap_remove(k);
+            used[k] = true;
+            let (a, b) = pieces[k];
             ring.push(a);
             end = b;
         }
