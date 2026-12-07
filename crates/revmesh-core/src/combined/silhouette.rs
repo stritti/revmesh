@@ -238,41 +238,6 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
 /// a hash of each piece's quantised start cell (3x3 neighbourhood of a point covers every start
 /// within `eps`), so chaining is linear in the piece count instead of quadratic.
 pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reason> {
-    /// At most this many samples per leftover segment: a longer piece is refused as not
-    /// covered instead of being sampled to exhaustion, bounding the work well under the host's
-    /// fuel and deadline limits.
-    const MAX_COVER_SAMPLES: f64 = 256.0;
-
-    /// Whether every point along `ring`'s segments lies within `tol` of the already chained
-    /// `rings` — a leftover piece that duplicates a chained span (two nearly identical boundary
-    /// edges whose quantised dedup cells differ) is redundant, not an open silhouette. Checking
-    /// only the endpoints would accept a diagonal whose ends sit on the boundary but whose
-    /// middle lies far from it, so each segment is sampled at half the tolerance, bounded by
-    /// [`MAX_COVER_SAMPLES`]. Only the chain's real consecutive segments are checked: a stuck
-    /// chain is open, and wrapping its last vertex back to the first would test an invented
-    /// closing chord that was never in the input. The dedup grid is `eps`, so duplicates can
-    /// sit up to about `2 * eps` off the chained span.
-    fn covered(ring: &[P2], rings: &[Vec<P2>], tol: f64) -> bool {
-        let near_boundary = |p: P2| rings.iter().any(|r| (0..r.len()).any(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) <= tol));
-        let step = tol / 2.0;
-        ring.windows(2).all(|w| {
-            let (a, b) = (w[0], w[1]);
-            let len = dist(a, b);
-            if len / step > MAX_COVER_SAMPLES {
-                return false;
-            }
-            let mut t = 0.0;
-            loop {
-                if !near_boundary(lerp(a, b, t)) {
-                    return false;
-                }
-                if t >= 1.0 {
-                    return true;
-                }
-                t = (t + step / len.max(step)).min(1.0);
-            }
-        })
-    }
     // Floor cells of size eps: a start within eps of `end` is always in the 3x3 neighbourhood,
     // whatever side of a cell boundary the two points fall on (rounding away from zero would
     // miss exactly the eps-apart case).
@@ -342,8 +307,57 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
             stuck.push(ring);
         }
     }
-    // Merge connected leftover fragments first: a long open boundary made of short segments
-    // must be measured as one chain, not discarded segment by segment (order-independently).
+    leftovers_open(stuck, &rings, pieces, eps)?;
+    Ok(rings)
+}
+
+/// At most this many samples per leftover segment: however long a segment is, it is checked
+/// along its whole length, just more coarsely — bounding the work well under the host's fuel
+/// and deadline limits.
+const MAX_COVER_SAMPLES: f64 = 4096.0;
+
+/// Whether every point along `ring`'s segments lies within `tol` of the already chained `rings` —
+/// a leftover piece that duplicates a chained span (two nearly identical boundary edges whose
+/// quantised dedup cells differ) is redundant, not an open silhouette. Checking only the
+/// endpoints would accept a diagonal whose ends sit on the boundary but whose middle lies far
+/// from it, so each segment is sampled, at most [`MAX_COVER_SAMPLES`] times. Only the chain's
+/// real consecutive segments are checked: a stuck chain is open, and wrapping its last vertex
+/// back to the first would test an invented closing chord that was never in the input.
+fn covered(ring: &[P2], rings: &[Vec<P2>], tol: f64) -> bool {
+    let near_boundary = |p: P2| rings.iter().any(|r| (0..r.len()).any(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) <= tol));
+    ring.windows(2).all(|w| {
+        let (a, b) = (w[0], w[1]);
+        let len = dist(a, b);
+        // Sample at half the coverage band. If that needs more than MAX_COVER_SAMPLES samples,
+        // coarser sampling could step over a real notch and call an uncovered leftover redundant,
+        // so refuse coverage instead of certifying what the budget cannot establish.
+        let step = tol / 2.0;
+        if len / step > MAX_COVER_SAMPLES {
+            return false;
+        }
+        let mut t = 0.0;
+        loop {
+            if !near_boundary(lerp(a, b, t)) {
+                return false;
+            }
+            if t >= 1.0 {
+                return true;
+            }
+            t = (t + step / len.max(step)).min(1.0);
+        }
+    })
+}
+
+/// Whether the stuck leftover fragments are really open: merged into chains first (a long open
+/// boundary made of short segments must be measured as one chain, not discarded segment by
+/// segment, order-independently), then each must be export noise or covered by a chained ring.
+/// The silhouette's own scale sets the noise band: a leftover is noise when it is short against
+/// the eps grid (100·eps) or against the part (0.2% of its extent) — an f32 export staggers
+/// corners by far more than eps on a big part, and the boundary then has hairline gaps no ring
+/// closes over. A longer leftover must still be covered by a chained ring within that band; one
+/// that is not really is open. The volume gate downstream still refuses a wrongly closed
+/// silhouette.
+fn leftovers_open(stuck: Vec<Vec<P2>>, rings: &[Vec<P2>], pieces: &[(P2, P2)], eps: f64) -> Result<(), Reason> {
     let mut merged: Vec<Vec<P2>> = Vec::new();
     'outer: for r in stuck {
         for m in &mut merged {
@@ -361,16 +375,28 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
         }
         merged.push(r);
     }
+    // The silhouette's own extent comes from all endpoints' bounding box, not from the longest
+    // single piece: splitting an edge into many collinear pieces must not shrink the noise band
+    // and change the verdict for the same exported boundary.
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for &(a, b) in pieces {
+        for p in [a, b] {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    let extent = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    let sliver = (100.0 * eps).max(0.002 * extent);
+    let cover = (2.0 * eps).max(0.002 * extent);
     for r in &merged {
-        // A leftover shorter than 100·eps is a sliver (export noise), not an open boundary;
-        // a longer one that is not covered by a chained ring really is open. The chain is open:
-        // only its real consecutive segments count, never an invented closing chord.
         let len: f64 = r.windows(2).map(|w| dist(w[0], w[1])).sum();
-        if len > 100.0 * eps && !covered(r, &rings, 2.0 * eps) {
+        if len > sliver && !covered(r, rings, cover) {
             return Err(Reason::new("reason.combined.silhouette_open"));
         }
     }
-    Ok(rings)
+    Ok(())
 }
 
 /// The loop without the corners that lie within `eps` of the line through their neighbours, on
