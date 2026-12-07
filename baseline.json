@@ -116,7 +116,7 @@
           "stage": "silhouettes"
         },
         "cable-organizer-clip-easy-to-open-print-in-place.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 5.4,
           "reason": "reason.boss.unknown",
           "result": "mesh",
@@ -361,7 +361,7 @@
           "stage": "silhouettes"
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 1.6,
           "reason": "reason.face.several_outlines",
           "result": "mesh",
@@ -471,7 +471,7 @@
       "total": 58
     }
   },
-  "revision": "6f327a43ecaa866b3a044009b194a4c51822ac58",
+  "revision": "45616c7c930a02560eedf06fcb725730360f5c53",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
