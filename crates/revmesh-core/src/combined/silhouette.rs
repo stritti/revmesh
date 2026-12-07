@@ -170,14 +170,14 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
             }
         }
     }
-    let mut pairs: HashSet<(usize, usize)> = HashSet::new();
+    // No global pair set: a dense cell (thousands of short arc edges in the longest-edge cell)
+    // would retain millions of pairs and exhaust the plugin's memory budget. A pair seen in
+    // several shared cells only adds the same cut parameters again, which the sorted cut list
+    // and the eps-length filter already deduplicate.
     for cell_edges in grid.values() {
         for x in 0..cell_edges.len() {
             for y in x + 1..cell_edges.len() {
                 let (i, j) = (cell_edges[x], cell_edges[y]);
-                if !pairs.insert((i.min(j), i.max(j))) {
-                    continue;
-                }
                 let (a, b) = edges[i];
                 let (c, d) = edges[j];
                 let (r, s) = (sub(b, a), sub(d, c));
@@ -260,7 +260,10 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
             }
         })
     }
-    let q = |p: P2| ((p[0] / eps).round() as i64, (p[1] / eps).round() as i64);
+    // Floor cells of size eps: a start within eps of `end` is always in the 3x3 neighbourhood,
+    // whatever side of a cell boundary the two points fall on (rounding away from zero would
+    // miss exactly the eps-apart case).
+    let q = |p: P2| ((p[0] / eps).floor() as i64, (p[1] / eps).floor() as i64);
     let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
     for (i, &(a, _)) in pieces.iter().enumerate() {
         at.entry(q(a)).or_default().push(i);

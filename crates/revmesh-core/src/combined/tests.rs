@@ -1866,6 +1866,24 @@ mod chain_tests {
         assert!(chain(&pieces, eps).is_err());
         let _ = ring;
     }
+
+    /// Endpoints exactly eps apart on opposite sides of a cell boundary must still chain: floor
+    /// cells of size eps put -eps/2 and +eps/2 in neighbouring cells, so the 3x3 search finds the
+    /// piece (rounding away from zero would put them two cells apart and report the ring open).
+    #[test]
+    fn endpoints_eps_apart_across_a_cell_boundary_chain() {
+        let eps = 0.01;
+        let pieces = vec![
+            ([-5.0, 0.0], [-eps / 2.0, 0.0]),
+            ([eps / 2.0, 0.0], [5.0, 0.0]),
+            ([5.0, 0.0], [5.0, 5.0]),
+            ([5.0, 5.0], [-5.0, 5.0]),
+            ([-5.0, 5.0], [-5.0, 0.0]),
+        ];
+        let rings = chain(&pieces, eps).expect("the eps-wide gap is within tolerance");
+        assert_eq!(rings.len(), 1, "{rings:?}");
+    }
+
     /// Two separate closed contours touching at one vertex must not be chained into a single
     /// self-touching ring: the merged ring is rejected, the outlines stay separate.
     #[test]
