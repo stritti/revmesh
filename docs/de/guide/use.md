@@ -45,22 +45,12 @@ Welche Teile erkannt werden und welche Parameter sie bekommen, steht unter
 ## Einen Mesh-Body konvertieren
 
 Ein Mesh-Body, der schon in der offenen Konstruktion liegt (über SolidCrafts eigenes
-*File › Open* geöffnet, oder ein Import, der nicht erkannt wurde), wird mit dem Paket
-**revmesh-convert** an Ort und Stelle konvertiert:
-
-- **Panel Mesh-Bodies**: die Schaltfläche **Mesh-Bodies** in der Gruppe revmesh-convert der
-  Registerkarte Model öffnet ein angedocktes Panel, das die Mesh-Bodies der Konstruktion auflistet,
-  und nur diese. Wähle eine Zeile (sie wählt den Body im Modell aus) und klicke auf
-  **Konvertieren**. **Aktualisieren** frischt die Liste auf, nachdem sich die Konstruktion
-  geändert hat. Ein Body, der in einem Schritt zusammen mit anderen importiert wurde, ist als
-  nicht konvertierbar gelistet, weil die Konvertierung die anderen mit löschen würde.
-- Schaltfläche **convert**: dieselbe Konvertierung aus dem Ribbon, für den im Dialog gewählten
-  Body (ein vorher ausgewählter Body ist schon eingetragen).
-
-Der Body wird genau wie ein Datei-Import erkannt und in einem Rückgängig-Schritt durch seine
-parametrische Historie ersetzt; das Volumen wird auf 1 % gegen das Netz geprüft. Wird nichts
-erkannt, bleibt der Body ein Netz, und der Bericht sagt warum. Bodies über 16.384 Dreiecken kann
-ein Plugin noch nicht lesen; sie bleiben Netze (Roadmap 8.6).
+*File › Open* geöffnet, oder ein Import, der nicht erkannt wurde), wird an Ort und Stelle durch
+SolidCrafts native Mesh-Konvertierung konvertiert (**Mesh-Bodies** in der Registerkarte Model):
+Body auswählen und konvertieren. Der Body wird genau wie ein Datei-Import erkannt und in einem
+Rückgängig-Schritt durch seine parametrische Historie ersetzt; das Volumen wird auf 1 % gegen
+das Netz geprüft. Wird nichts erkannt, bleibt der Body ein Netz, und der Bericht sagt warum.
+Bodies über 16.384 Dreiecken kann ein Plugin noch nicht lesen; sie bleiben Netze (Roadmap 8.6).
 
 ## Grenzen
 
