@@ -104,7 +104,14 @@ pub fn plane_regions(facets: &[Facet], tol: f64) -> Vec<SurfaceRegion> {
             // area-weighted centroid: mixing unnormalized normals into the offset would displace
             // the plane far from its facets on large coordinates.
             let centroid = [csum[0] / wsum, csum[1] / wsum, csum[2] / wsum];
-            regions.push(SurfaceRegion::Plane { normal, offset: dot(normal, centroid), facets: component });
+            let offset = dot(normal, centroid);
+            // Quantisation alone is no geometric validation: every supporting corner must lie
+            // on the fitted plane within tol, or the component is no one plane (a folded patch).
+            let fits = component.iter().flat_map(|&idx| facets[idx].0.iter()).all(|pt| (dot(normal, *pt) - offset).abs() <= tol);
+            if !fits {
+                continue;
+            }
+            regions.push(SurfaceRegion::Plane { normal, offset, facets: component });
         }
     }
     regions
@@ -124,8 +131,35 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
         let axis_idx = axis.iter().position(|&coord| coord.abs() > 0.999).expect("a unit axis");
         let candidates: Vec<usize> = (0..facets.len()).filter(|&idx| facets[idx].1[axis_idx].abs() <= parallel).collect();
         for group in connected_groups(facets, &candidates) {
-            let Some((centre, radius)) = fit_cylinder(facets, &group, axis_idx, tol) else { continue };
-            regions.push(SurfaceRegion::Cylinder { axis, centre, radius, facets: group });
+            // A perimeter mixing arcs and straight walls is one connected component, but only
+            // the arc's facets share one cylinder: grow fit-consistent subsets from each seed
+            // instead of rejecting the whole component when any adjacent wall fails the fit.
+            let adj = adjacency(facets, &group);
+            let mut claimed: HashSet<usize> = HashSet::new();
+            for &seed in &group {
+                if claimed.contains(&seed) {
+                    continue;
+                }
+                let mut members = vec![seed];
+                let mut queue = vec![seed];
+                while let Some(cur) = queue.pop() {
+                    for &nb in adj.get(&cur).into_iter().flatten() {
+                        if claimed.contains(&nb) || members.contains(&nb) {
+                            continue;
+                        }
+                        let mut trial = members.clone();
+                        trial.push(nb);
+                        if fit_cylinder(facets, &trial, axis_idx, tol).is_some() {
+                            members.push(nb);
+                            queue.push(nb);
+                        }
+                    }
+                }
+                if let Some((centre, radius)) = fit_cylinder(facets, &members, axis_idx, tol) {
+                    claimed.extend(members.iter().copied());
+                    regions.push(SurfaceRegion::Cylinder { axis, centre, radius, facets: members });
+                }
+            }
         }
     }
     regions
@@ -139,8 +173,8 @@ pub fn segment(facets: &[Facet], tol: f64) -> SurfaceIr {
     SurfaceIr { regions }
 }
 
-/// The connected components of `members`: facets sharing a corner key.
-fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
+/// The adjacency of `members`: facets sharing a corner key.
+fn adjacency(facets: &[Facet], members: &[usize]) -> std::collections::HashMap<usize, Vec<usize>> {
     let key = |pt: Vec3| -> [i64; 3] { [((pt[0] * 1e6).round()) as i64, ((pt[1] * 1e6).round()) as i64, ((pt[2] * 1e6).round()) as i64] };
     let mut adj: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
     let mut at: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
@@ -154,6 +188,12 @@ fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
             }
         }
     }
+    adj
+}
+
+/// The connected components of `members`: facets sharing a corner key.
+fn connected_groups(facets: &[Facet], members: &[usize]) -> Vec<Vec<usize>> {
+    let adj = adjacency(facets, members);
     let mut seen = HashSet::new();
     let mut groups = Vec::new();
     for &idx in members {
@@ -423,13 +463,40 @@ mod tests {
         let tilt = 0.0004_f64;
         let nz = (1.0 - tilt * tilt).sqrt();
         // two equal-area triangles sharing an edge at z, tilted by ±0.0004 about the shared edge
-        let t1 = [[0.0, 0.0, z], [10.0, 0.0, z], [0.0, 10.0, z - 10.0 * tilt]];
-        let t2 = [[10.0, 0.0, z], [10.0, 10.0, z - 10.0 * tilt], [0.0, 10.0, z - 10.0 * tilt]];
+        let t1 = [[0.0, 0.0, z], [10.0, 0.0, z], [0.0, 10.0, z - tilt]];
+        let t2 = [[10.0, 0.0, z], [10.0, 10.0, z - tilt], [0.0, 10.0, z - tilt]];
         let facets = vec![(t1, [tilt, 0.0, nz]), (t2, [-tilt, 0.0, nz])];
         let regions = plane_regions(&facets, 0.001);
         assert_eq!(regions.len(), 1, "{regions:?}");
         let SurfaceRegion::Plane { normal, offset, .. } = &regions[0] else { unreachable!() };
         assert!((normal[2] - 1.0).abs() < 1e-3, "normal {normal:?}");
         assert!((offset - z).abs() < 0.01, "offset {offset} near {z}"); // 999999.92 would be wrong
+    }
+    /// A folded patch is no one plane: connected facets in one quantisation bucket whose
+    /// supporting corners exceed the fitted plane by more than tol are rejected, not reported
+    /// as a plane (quantisation is no geometric validation).
+    #[test]
+    fn a_folded_patch_beyond_tolerance_is_no_plane_region() {
+        let t1 = [[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [0.0, 100.0, -0.04]];
+        let t2 = [[100.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, -100.0, -0.04]];
+        let facets = facets_of(&Mesh::new(vec![t1, t2]));
+        let regions = plane_regions(&facets, 0.001);
+        assert!(regions.is_empty(), "a folded patch is not one plane: {regions:?}");
+    }
+
+    /// A D-shaped extrusion (semicircular arc closed by a straight wall) still yields its
+    /// cylinder region: the arc's facets and the straight wall are one connected component,
+    /// but the fit-consistent partition keeps the arc's support.
+    #[test]
+    fn an_arc_wall_in_a_mixed_perimeter_keeps_its_cylinder_region() {
+        use crate::recognize::ArcSide;
+        let arc = ArcSide { centre: [0.0, 0.0], r: 5.0, cw: false };
+        let outline = synth::faceted_polygon(&[[-5.0, 0.0], [5.0, 0.0]], &[Some(arc), None], &[], 12);
+        let mesh = synth::prism(&outline, &[], 8.0, [0.0; 3]);
+        let ir = segment(&facets_of(&mesh), 0.001);
+        let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
+        assert_eq!(cylinders.len(), 1, "the arc wall is one cylinder despite the straight wall: {ir:?}");
+        let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
+        assert!((*radius - 5.0).abs() < 0.05, "radius {radius}");
     }
 }
