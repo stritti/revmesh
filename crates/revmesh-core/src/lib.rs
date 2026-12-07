@@ -43,6 +43,7 @@ pub mod report;
 pub(crate) mod simplify;
 pub(crate) mod stack;
 pub mod stl;
+pub mod surface;
 pub mod synth;
 pub mod version;
 
