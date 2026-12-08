@@ -479,4 +479,39 @@ mod rm012_tests {
         assert_eq!(robust_plane_fit(&pts, 0.5), Some((n, d)));
         assert_eq!(robust_plane_fit(&pts[..2], 0.5), None);
     }
+
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn robust_plane_fit_survives_stronger_spikes() {
+        // Same 49-point grid as robust_plane_fit_ignores_outliers, but the five spikes sit at
+        // z = 100: the initial plane must be seeded by consensus, not by the spike-tilted
+        // covariance, so the fit still hugs the inliers.
+        let mut pts: Vec<Vec3> = Vec::new();
+        for x in 0..7 {
+            for y in 0..7 {
+                pts.push([f64::from(x) * 10.0, f64::from(y) * 10.0, 5.0]);
+            }
+        }
+        for i in 0..5 {
+            pts.push([f64::from(i) * 13.0, 17.0, 100.0]);
+        }
+        let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
+        assert!((dot(n, [0.0, 0.0, 1.0]).abs() - 1.0).abs() < 1e-3, "normal is ±Z: {n:?}");
+        let max_res = pts[..49].iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max);
+        assert!(max_res < 0.5, "max inlier residual {max_res}");
+    }
+
+    #[test]
+    fn robust_plane_fit_recovers_a_tilted_plane() {
+        // A 7x7 grid on z = 2x + 3y + 5: the normal must come from the eigenvector COLUMN, so
+        // the fit is (2, 3, -1)/sqrt(14) with small residuals, not a wrong row-based vector.
+        let pts: Vec<Vec3> =
+            (0..7).flat_map(|x| (0..7).map(move |y| [f64::from(x), f64::from(y), 2.0 * f64::from(x) + 3.0 * f64::from(y) + 5.0])).collect();
+        let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
+        let expect = [-2.0, -3.0, 1.0].map(|c| c / 14.0_f64.sqrt());
+        let align = dot(n, expect).abs();
+        assert!((align - 1.0).abs() < 1e-3, "normal {n:?} vs expected {expect:?}");
+        let max_res = pts.iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max);
+        assert!(max_res < 0.5, "max residual {max_res}");
+    }
 }
