@@ -410,14 +410,17 @@ fn check_edited_relationships(
         failures.push(format!("{name}: edited rebuild has {} holes, expected {}", edited_plate.holes.len(), expected.len()));
         return Ok(failures);
     }
-    for (ey, ez, ed) in &expected {
-        let matched = edited_plate.holes.iter().any(|h| {
+    let actual: Vec<(f64, f64, f64)> = edited_plate
+        .holes
+        .iter()
+        .map(|h| {
             let (hx, hy) = to_design_frame(h.x, h.y);
-            hole_matches(hx, hy, h.d, *ey, *ez, *ed, tol)
-        });
-        if !matched {
-            failures.push(format!("{name}: no hole at ({ey:.2}, {ez:.2}) d={ed:.2} in the edited rebuild after {param} +1 mm"));
-        }
+            (hx, hy, h.d)
+        })
+        .collect();
+    if !holes_assignable(&expected, &actual, tol) {
+        failures
+            .push(format!("{name}: the edited rebuild's holes do not match the design's hole_<i>_* values one-to-one after {param} +1 mm"));
     }
     if failures.is_empty() {
         println!("ok   {name}: edited rebuild after {param} +1 mm keeps all {} hole relationship(s)", expected.len());
@@ -434,6 +437,37 @@ fn check_edited_relationships(
 /// in order: a transposed position (ex, ey) vs (ey, ex) must not match.
 fn hole_matches(hx: f64, hy: f64, hd: f64, ex: f64, ey: f64, ed: f64, tol: f64) -> bool {
     (hx - ex).abs() <= tol && (hy - ey).abs() <= tol && (hd - ed).abs() <= tol
+}
+
+/// Whether every expected hole matches a distinct rebuilt hole (a one-to-one assignment within
+/// `tol`): with equal counts, two expectations must not both match the same rebuilt hole while
+/// another rebuilt hole goes unchecked.
+fn holes_assignable(expected: &[(f64, f64, f64)], actual: &[(f64, f64, f64)], tol: f64) -> bool {
+    fn assign(e: usize, used: &mut [bool], expected: &[(f64, f64, f64)], actual: &[(f64, f64, f64)], tol: f64) -> bool {
+        if e == expected.len() {
+            return true;
+        }
+        for a in 0..used.len() {
+            if used[a] {
+                continue;
+            }
+            let (ax, ay, ad) = actual[a];
+            let (ex, ey, ed) = expected[e];
+            if hole_matches(ax, ay, ad, ex, ey, ed, tol) {
+                used[a] = true;
+                if assign(e + 1, used, expected, actual, tol) {
+                    return true;
+                }
+                used[a] = false;
+            }
+        }
+        false
+    }
+    if expected.len() != actual.len() {
+        return false;
+    }
+    let mut used = vec![false; actual.len()];
+    assign(0, &mut used, expected, actual, tol)
 }
 
 /// Runs `solidcraft-cli run <script> --in <design> --save <out>` and returns the output.

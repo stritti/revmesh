@@ -280,9 +280,21 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         if tri_keys.insert(key, i).is_some() {
             diag.duplicate_triangles += 1;
         }
+        // Count each distinct nonzero undirected edge once per triangle: a triangle with
+        // repeated corners (degenerate) would otherwise count the same edge twice or add a
+        // zero-length edge, inflating the topology diagnostics.
+        let mut edges: Vec<([i64; 3], [i64; 3])> = Vec::new();
         for e in 0..3 {
             let (first, second) = (vertex_key(corners[e]), vertex_key(corners[(e + 1) % 3]));
+            if first == second {
+                continue;
+            }
             let edge = if first <= second { (first, second) } else { (second, first) };
+            if !edges.contains(&edge) {
+                edges.push(edge);
+            }
+        }
+        for &edge in &edges {
             let entry = edge_use.entry(edge).or_insert((0, i));
             entry.0 += 1;
             // Union every incident triangle from the second on with the stored representative:
@@ -381,6 +393,19 @@ mod diagnose_tests {
         assert_eq!(d.non_manifold_edges, 0, "{d:?}");
         assert_eq!(d.disconnected_components, 1, "{d:?}");
         assert_eq!(d.boundary_edges, 0, "{d:?}");
+    }
+
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_degenerate_triangle_does_not_inflate_edge_counts() {
+        // [a, b, b] repeats the undirected edge (a, b) in its edge loop; it must count once.
+        let (a, b, c) = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let m = Mesh::new(vec![[a, b, c], [a, b, b]]);
+        let d = diagnose(&m);
+        assert_eq!(d.degenerate_triangles, 1, "{d:?}");
+        assert_eq!(d.non_manifold_edges, 0, "{d:?}");
+        assert_eq!(d.boundary_edges, 2, "{d:?}");
+        assert_eq!(d.disconnected_components, 1, "{d:?}");
     }
 
     #[test]
