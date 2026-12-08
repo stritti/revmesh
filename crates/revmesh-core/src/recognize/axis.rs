@@ -258,7 +258,7 @@ fn on_plane(facets: &[Facet], triangles: &[crate::mesh::Triangle], j: usize, n: 
 /// facets on the plane within `tol`, scored by area, the iteration count adapted to the inlier
 /// ratio. Returns the refined unit normal and offset.
 #[allow(clippy::many_single_char_names)] // points and normals n, p, the areas a, as in the geometry
-fn ransac_plane(facets: &[Facet], triangles: &[crate::mesh::Triangle], pool: &[usize], tol: f64) -> Option<(Vec3, f64)> {
+fn ransac_plane(facets: &[Facet], triangles: &[crate::mesh::Triangle], pool: &[usize], tol: f64, noisy: bool) -> Option<(Vec3, f64)> {
     let mut rng = Rng::new(0xA51A_6E01);
     let mut best: Option<(f64, Vec3, f64)> = None; // inlier area, unit normal, offset
     let mut w = 0.5_f64; // the inlier ratio estimate, adapted as samples come in
@@ -287,20 +287,40 @@ fn ransac_plane(facets: &[Facet], triangles: &[crate::mesh::Triangle], pool: &[u
         }
     }
     let (_, n, d) = best?;
+    let inliers: Vec<usize> = pool.iter().copied().filter(|&j| on_plane(facets, triangles, j, n, d, tol)).collect();
     // Refine on the pool's inliers: the area-weighted mean normal and offset.
     let mut sum = [0.0; 3];
     let mut d_sum = 0.0;
     let mut area = 0.0;
-    for &j in pool {
-        if on_plane(facets, triangles, j, n, d, tol) {
-            for k in 0..3 {
-                sum[k] += facets[j].n[k] * facets[j].area2;
+    for &j in &inliers {
+        for k in 0..3 {
+            sum[k] += facets[j].n[k] * facets[j].area2;
+        }
+        d_sum += dot(facets[j].p, n) * facets[j].area2;
+        area += facets[j].area2;
+    }
+    let mean_fit = ([sum[0] / length(sum), sum[1] / length(sum), sum[2] / length(sum)], d_sum / area);
+    // RM-012: on a noisy mesh, also refine robustly on the raw inlier corners (Huber-reweighted)
+    // and keep whichever fit hugs the inliers better, so scan spikes do not tilt the plane.
+    if noisy {
+        let pts: Vec<Vec3> = inliers.iter().flat_map(|&j| triangles[facets[j].idx]).collect();
+        if let Some((rn, rd)) = crate::noise::robust_plane_fit(&pts, tol) {
+            // robust_plane_fit returns n·p + d = 0; this module's convention is n·p − d = 0
+            // (on_plane, opposite_plane, frame_for_plane), so negate the offset and score both
+            // fits with the same residual convention.
+            let robust = (rn, -rd);
+            let res = |(n, d): (Vec3, f64)| {
+                inliers
+                    .iter()
+                    .map(|&j| triangles[facets[j].idx].iter().map(|p| (dot(n, *p) - d).abs()).fold(0.0, f64::max))
+                    .fold(0.0, f64::max)
+            };
+            if res(robust) < res(mean_fit) {
+                return Some(robust);
             }
-            d_sum += dot(facets[j].p, n) * facets[j].area2;
-            area += facets[j].area2;
         }
     }
-    Some(([sum[0] / length(sum), sum[1] / length(sum), sum[2] / length(sum)], d_sum / area))
+    Some(mean_fit)
 }
 
 /// The dominant opposite-facing parallel plane to `(n, d1)`: the anti-parallel facets' offsets
@@ -388,7 +408,16 @@ fn frame_for_plane(mesh: &Mesh, facets: &[Facet], n: Vec3, d1: f64, tol: f64) ->
 /// axis is (numerically) a world axis, which the X/Y/Z attempts already cover.
 #[allow(clippy::many_single_char_names)] // the normal n, offset d, as in the geometry
 pub(crate) fn prism_axes(mesh: &Mesh, tol: f64) -> Vec<Frame> {
-    let facets = facets_of(mesh);
+    let mut facets = facets_of(mesh);
+    // RM-012, adaptive: only a mesh whose dihedral profile says noisy gets smoothed normals and
+    // robust refinement — a clean CAD export keeps its exact raw normals.
+    let noisy = crate::noise::within_profile_budget(mesh) && crate::noise::dihedral_profile(mesh).noisy;
+    if noisy {
+        let smoothed = crate::noise::smooth_normals(mesh, crate::noise::SMOOTH_CREASE_DEG);
+        for f in &mut facets {
+            f.n = smoothed[f.idx];
+        }
+    }
     if facets.len() < 3 {
         return Vec::new();
     }
@@ -401,7 +430,7 @@ pub(crate) fn prism_axes(mesh: &Mesh, tol: f64) -> Vec<Frame> {
     // A long extrusion's largest faces are walls; its caps may rank further down, so try
     // enough candidates to reach them.
     for _ in 0..8 {
-        let Some((n, d)) = ransac_plane(&facets, &mesh.triangles, &avail, tol) else { break };
+        let Some((n, d)) = ransac_plane(&facets, &mesh.triangles, &avail, tol, noisy) else { break };
         // Skip a near-duplicate of an earlier candidate, but still take its facets out of the
         // pool so the next RANSAC run finds a different plane.
         if !candidates.iter().any(|(cn, cd)| dot(*cn, n).abs() > PLANE_PARALLEL_COS && (cd - d).abs() <= tol) {
@@ -563,6 +592,93 @@ mod tests {
         let at = [10.0, 20.0, 30.0];
         assert_eq!(Axis::X.profile_world(at, 1, 2.0), 32.0);
         assert_eq!(Axis::Y.profile_world(at, 1, 2.0), 28.0);
+    }
+
+    /// RM-012: a jittered (noisy) slanted box still yields the cap axis — the dihedral profile
+    /// flags the noise, facet normals are smoothed across non-crease edges and the plane is
+    /// refined robustly on the raw inlier corners.
+    #[test]
+    fn a_noisy_turned_box_keeps_its_axis() {
+        // A plate with a tessellated bore: many small facets, so a 0.05 mm jitter scatters their
+        // dihedral angles past the 5° band and the profile flags the mesh as noisy.
+        let spec = crate::recognize::PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes: vec![crate::recognize::HoleSpec { x: 30.0, y: 20.0, d: 10.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: vec![],
+            slots: vec![],
+            outline_fillet_rs: vec![],
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let b = crate::synth::plate(&spec, 32, [0.0; 3]);
+        let rot = rotation([1.0, 1.0, 1.0], 0.9);
+        let turned = Mesh::new(b.triangles.iter().map(|t| t.map(&rot)).collect());
+        // Deterministic pseudo-gaussian jitter on shared vertices (as noise::tests does).
+        let mut state = 0x2545_F491_4F6C_DD1D_u64;
+        let mut next = move || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut moved: std::collections::HashMap<[u64; 3], Vec3> = std::collections::HashMap::new();
+        let mut jitter = |p: Vec3| -> Vec3 {
+            let k = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
+            *moved.entry(k).or_insert_with(|| {
+                let (u1, u2) = (next().max(1e-12), next());
+                let g = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+                [p[0] + 0.05 * g, p[1] + 0.01 * g, p[2] + 0.01 * g]
+            })
+        };
+        let noisy = Mesh::new(turned.triangles.iter().map(|t| t.map(&mut jitter)).collect());
+        assert!(crate::noise::dihedral_profile(&noisy).noisy, "the jittered box counts as noisy");
+        let cap_axis = rot([0.0, 0.0, 1.0]);
+        let frames = prism_axes(&noisy, 0.1);
+        assert!(
+            frames.iter().any(|frame| {
+                let z = frame.rotate(cap_axis);
+                z[0].abs() < 2e-2 && z[1].abs() < 2e-2 && (z[2] - 1.0).abs() < 2e-2
+            }),
+            "a noisy turned box keeps the cap axis among its hypotheses"
+        );
+        // A clean export is not flagged noisy, so it takes the raw-normal path.
+        assert!(!crate::noise::dihedral_profile(&turned).noisy);
+    }
+
+    /// RM-012: the robust refinement's plane must use this module's offset convention
+    /// (`n·p − d = 0`, as `on_plane` expects), not `robust_plane_fit`'s `n·p + d = 0` —
+    /// otherwise the returned plane rejects its own inliers and the hypothesis is lost.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_robust_refined_plane_matches_on_planes_convention() {
+        // A jittered quad grid on z = 5: noisy enough to take the robust path.
+        let mut tris: Vec<crate::mesh::Triangle> = Vec::new();
+        for i in 0..4 {
+            for j in 0..4 {
+                let (x0, y0) = (f64::from(i) * 10.0, f64::from(j) * 10.0);
+                let (x1, y1) = (x0 + 10.0, y0 + 10.0);
+                let z = |x: f64, y: f64| 5.0 + 0.02 * ((x * 13.0 + y * 7.0) % 1.0 - 0.5);
+                let (a, b, c, d) = ([x0, y0, z(x0, y0)], [x1, y0, z(x1, y0)], [x1, y1, z(x1, y1)], [x0, y1, z(x0, y1)]);
+                tris.push([a, b, c]);
+                tris.push([a, c, d]);
+            }
+        }
+        let mesh = Mesh::new(tris);
+        let facets = facets_of(&mesh);
+        let pool: Vec<usize> = (0..facets.len()).collect();
+        let (n, d) = ransac_plane(&facets, &mesh.triangles, &pool, 0.1, true).expect("a plane");
+        for j in 0..facets.len() {
+            assert!(
+                on_plane(&facets, &mesh.triangles, j, n, d, 0.1),
+                "facet {j} on the returned plane: n·p−d = {}",
+                dot(facets[j].p, n) - d
+            );
+        }
     }
 
     /// RM-011: a symmetric part (a square prism fits along X and Y equally) must give the same
