@@ -259,10 +259,18 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         x
     };
     for (i, &[a, b, c]) in mesh.triangles.iter().enumerate() {
-        for p in [a, b, c] {
+        let corners = [a, b, c];
+        let mut finite = true;
+        for p in corners {
             if p.iter().any(|v| !v.is_finite()) {
                 diag.non_finite_corners += 1;
+                finite = false;
             }
+        }
+        // A triangle with a non-finite corner stays out of the topology maps: NaN would cast to
+        // integer zero and collide with valid zero-valued vertices, falsely closing edges.
+        if !finite {
+            continue;
         }
         if length(cross(sub(b, a), sub(c, a))) == 0.0 {
             diag.degenerate_triangles += 1;
@@ -272,7 +280,6 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         if tri_keys.insert(key, i).is_some() {
             diag.duplicate_triangles += 1;
         }
-        let corners = [a, b, c];
         for e in 0..3 {
             let (first, second) = (vertex_key(corners[e]), vertex_key(corners[(e + 1) % 3]));
             let edge = if first <= second { (first, second) } else { (second, first) };
@@ -296,8 +303,11 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         }
     }
     let mut roots = std::collections::HashSet::new();
-    for i in 0..mesh.triangles.len() {
-        roots.insert(find(&mut parent, i));
+    for (i, tri) in mesh.triangles.iter().enumerate() {
+        // Only finite triangles take part in the component count.
+        if tri.iter().all(|p| p.iter().all(|v| v.is_finite())) {
+            roots.insert(find(&mut parent, i));
+        }
     }
     diag.disconnected_components = roots.len();
     diag
@@ -371,6 +381,19 @@ mod diagnose_tests {
         assert_eq!(d.non_manifold_edges, 0, "{d:?}");
         assert_eq!(d.disconnected_components, 1, "{d:?}");
         assert_eq!(d.boundary_edges, 0, "{d:?}");
+    }
+
+    #[test]
+    fn a_nan_triangle_stays_out_of_the_topology() {
+        // NaN would cast to key zero and collide with the valid triangle's (0,0,0) corner,
+        // falsely reporting a duplicate and closing its boundary edges.
+        let valid = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let broken = [[f64::NAN, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let d = diagnose(&Mesh::new(vec![valid, broken]));
+        assert_eq!(d.non_finite_corners, 1, "{d:?}");
+        assert_eq!(d.duplicate_triangles, 0, "{d:?}");
+        assert_eq!(d.boundary_edges, 3, "{d:?}");
+        assert_eq!(d.disconnected_components, 1, "{d:?}");
     }
 
     #[test]
