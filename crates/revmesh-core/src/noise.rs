@@ -189,3 +189,242 @@ mod tests {
         assert!(within_profile_budget(&big));
     }
 }
+
+/// The facet normals of `mesh`, each smoothed by the area-weighted mean over itself and the
+/// neighbours across shared edges whose dihedral angle is below `crease_deg` (RM-012, local
+/// normal smoothing). Edges at or above the crease angle are not smoothed across, so creases —
+/// and with them thin features — keep their raw normals.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // wired into recognition in the next RM-012 slice
+pub(crate) fn smooth_normals(mesh: &Mesh, crease_deg: f64) -> Vec<Vec3> {
+    let Some(bounds) = mesh.bounds() else { return Vec::new() };
+    let scale = bounds.size().into_iter().fold(0.0, f64::max);
+    let grid = crate::plate::tolerance(scale) / crate::plate::WELD_GRID_TOL;
+    let key = |p: Vec3| -> [i64; 3] { [0, 1, 2].map(|i| (p[i] / grid).round() as i64) };
+    let mut normals: Vec<Vec3> = Vec::with_capacity(mesh.triangles.len());
+    let mut areas: Vec<f64> = Vec::with_capacity(mesh.triangles.len());
+    let mut keys: Vec<[[i64; 3]; 3]> = Vec::with_capacity(mesh.triangles.len());
+    for t in &mesh.triangles {
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let len = length(n);
+        if len == 0.0 {
+            normals.push([0.0; 3]);
+            areas.push(0.0);
+            keys.push([[0; 3]; 3]);
+            continue;
+        }
+        normals.push(n.map(|c| c / len));
+        areas.push(len / 2.0);
+        keys.push([key(t[0]), key(t[1]), key(t[2])]);
+    }
+    let mut edges: BTreeMap<([i64; 3], [i64; 3]), Vec<usize>> = BTreeMap::new();
+    for (i, k) in keys.iter().enumerate() {
+        for (p, q) in [(k[0], k[1]), (k[1], k[2]), (k[2], k[0])] {
+            let (lo, hi) = if p <= q { (p, q) } else { (q, p) };
+            edges.entry((lo, hi)).or_default().push(i);
+        }
+    }
+    let crease = crease_deg.to_radians();
+    let mut neighbours: Vec<Vec<usize>> = vec![Vec::new(); normals.len()];
+    for pair in edges.values() {
+        if pair.len() != 2 {
+            continue;
+        }
+        let (a, b) = (pair[0], pair[1]);
+        let angle = dot(normals[a], normals[b]).clamp(-1.0, 1.0).acos();
+        if angle < crease {
+            neighbours[a].push(b);
+            neighbours[b].push(a);
+        }
+    }
+    normals
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let mut acc = [n[0] * areas[i], n[1] * areas[i], n[2] * areas[i]];
+            for &j in &neighbours[i] {
+                acc = [acc[0] + normals[j][0] * areas[j], acc[1] + normals[j][1] * areas[j], acc[2] + normals[j][2] * areas[j]];
+            }
+            let len = length(acc);
+            if len == 0.0 { *n } else { acc.map(|c| c / len) }
+        })
+        .collect()
+}
+
+/// A plane `(n, d)` with `n·p + d = 0` fitted robustly to raw points (RM-012, robust fits on raw
+/// data): the normal starts as the covariance's smallest eigenvector about the centroid and is
+/// refined by two rounds of Huber reweighting (`huber_delta` in mm) on the point-to-plane
+/// residuals, so outliers such as scan spikes barely move the fit. `None` below three points.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // wired into recognition in the next RM-012 slice
+pub(crate) fn robust_plane_fit(points: &[Vec3], huber_delta: f64) -> Option<(Vec3, f64)> {
+    if points.len() < 3 {
+        return None;
+    }
+    // One fit: the covariance about `center` (weighted), its smallest eigenvector as the normal,
+    // and the offset through `center`. The first round centres on the component-wise median —
+    // robust to outliers, so scan spikes do not tilt the initial normal — later rounds on the
+    // weighted mean, which the Huber weights have already pulled onto the inliers.
+    let fit = |weights: &[f64], center: Vec3| -> (Vec3, f64) {
+        let mut cov = [[0.0; 3]; 3];
+        for (p, w) in points.iter().zip(weights) {
+            for r in 0..3 {
+                for s in 0..3 {
+                    cov[r][s] += w * (p[r] - center[r]) * (p[s] - center[s]);
+                }
+            }
+        }
+        let (eigvals, eigvecs) = crate::surface::jacobi3(cov);
+        let k = (0..3).min_by(|&a, &b| eigvals[a].total_cmp(&eigvals[b])).unwrap_or(0);
+        let mut n = eigvecs[k];
+        // Deterministic sign: the largest component positive.
+        let big = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
+        if n[big] < 0.0 {
+            n = n.map(|c| -c);
+        }
+        (n, -dot(n, center))
+    };
+    let median = |i: usize| {
+        let mut col: Vec<f64> = points.iter().map(|p| p[i]).collect();
+        col.sort_by(f64::total_cmp);
+        col[col.len() / 2]
+    };
+    let mut weights = vec![1.0; points.len()];
+    let mut center: Vec3 = [0, 1, 2].map(median);
+    let (mut n, mut d) = fit(&weights, center);
+    for _ in 0..4 {
+        for (p, w) in points.iter().zip(weights.iter_mut()) {
+            let r = dot(n, *p) + d;
+            *w = if r.abs() <= huber_delta { 1.0 } else { huber_delta / r.abs() };
+        }
+        let wsum: f64 = weights.iter().sum();
+        center = [0, 1, 2].map(|i| points.iter().zip(&weights).map(|(p, w)| p[i] * w).sum::<f64>() / wsum);
+        let (nn, nd) = fit(&weights, center);
+        n = nn;
+        d = nd;
+    }
+    Some((n, d))
+}
+
+#[cfg(test)]
+mod rm012_tests {
+    use super::*;
+    use crate::mesh::Mesh;
+    use crate::recognize::tests::block;
+
+    fn jitter(mesh: &Mesh, amp: f64) -> Mesh {
+        use std::collections::HashMap;
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut moved: HashMap<[u64; 3], Vec3> = HashMap::new();
+        Mesh::new(
+            mesh.triangles
+                .iter()
+                .map(|t| {
+                    t.map(|p| {
+                        let k = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
+                        *moved.entry(k).or_insert_with(|| {
+                            let (u1, u2) = (next().max(1e-12), next());
+                            let g = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+                            [p[0] + amp * g, p[1] + amp * g, p[2] + amp * g]
+                        })
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn mean_angle_to_up(mesh: &Mesh, normals: &[Vec3]) -> f64 {
+        normals.iter().map(|n| dot(*n, [0.0, 0.0, 1.0]).clamp(-1.0, 1.0).acos()).sum::<f64>() / normals.len().max(1) as f64
+    }
+
+    #[test]
+    fn smoothing_dampens_noise_on_flat_faces() {
+        let b = block(60.0, 40.0, 6.0, [0.0; 3]);
+        let noisy = jitter(&b, 0.02);
+        let raw: Vec<Vec3> = noisy
+            .triangles
+            .iter()
+            .map(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                let len = length(n);
+                if len == 0.0 { [0.0; 3] } else { n.map(|c| c / len) }
+            })
+            .collect();
+        let smoothed = smooth_normals(&noisy, 30.0);
+        // Among the facets that are top/bottom in the clean box (|n·z| > 0.9 raw), smoothing
+        // must bring them nearer to ±Z.
+        let up = |n: Vec3| dot(n, [0.0, 0.0, 1.0]).abs();
+        let flat: Vec<usize> = (0..raw.len()).filter(|&i| up(raw[i]) > 0.9).collect();
+        assert!(flat.len() >= 2, "the box has top/bottom facets");
+        let raw_dev: f64 = flat.iter().map(|&i| 1.0 - up(raw[i])).sum::<f64>() / flat.len() as f64;
+        let smooth_dev: f64 = flat.iter().map(|&i| 1.0 - up(smoothed[i])).sum::<f64>() / flat.len() as f64;
+        assert!(smooth_dev < raw_dev, "smoothing must reduce the deviation from ±Z: raw {raw_dev:.5} smoothed {smooth_dev:.5}");
+        let _ = mean_angle_to_up(&noisy, &raw);
+    }
+
+    #[test]
+    fn smoothing_keeps_crease_normals_raw() {
+        // A box's side faces meet the top at 90°: above the crease angle, so their smoothed
+        // normals equal the raw ones exactly — thin features are not rounded away.
+        let b = block(60.0, 40.0, 6.0, [0.0; 3]);
+        let smoothed = smooth_normals(&b, 30.0);
+        for (t, s) in b.triangles.iter().zip(&smoothed) {
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            let len = length(n);
+            if len == 0.0 {
+                continue;
+            }
+            let raw = n.map(|c| c / len);
+            assert_eq!(*s, raw, "a 90° crease facet keeps its raw normal");
+        }
+    }
+
+    #[test]
+    fn robust_plane_fit_ignores_outliers() {
+        let mut pts: Vec<Vec3> = Vec::new();
+        for x in 0..7 {
+            for y in 0..7 {
+                pts.push([x as f64 * 10.0, y as f64 * 10.0, 5.0]);
+            }
+        }
+        // Scan spikes far off the plane.
+        for i in 0..5 {
+            pts.push([i as f64 * 13.0, 17.0, 50.0]);
+        }
+        let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
+        assert!((dot(n, [0.0, 0.0, 1.0]).abs() - 1.0).abs() < 1e-3, "normal is ±Z: {n:?}");
+        // The fit passes through the inliers (z=5), not through the spikes (z=50): a plain
+        // least-squares fit of the same points is tilted by the spikes, the robust one is not.
+        let plain = {
+            let w = vec![1.0; pts.len()];
+            let ws: f64 = w.iter().sum();
+            let c: Vec3 = [0, 1, 2].map(|i| pts.iter().zip(&w).map(|(p, w)| p[i] * w).sum::<f64>() / ws);
+            let mut cov = [[0.0; 3]; 3];
+            for (p, w) in pts.iter().zip(&w) {
+                for r in 0..3 {
+                    for s in 0..3 {
+                        cov[r][s] += w * (p[r] - c[r]) * (p[s] - c[s]);
+                    }
+                }
+            }
+            let (vals, vecs) = crate::surface::jacobi3(cov);
+            let k = (0..3).min_by(|&a, &b| vals[a].total_cmp(&vals[b])).unwrap_or(0);
+            (vecs[k], -dot(vecs[k], c))
+        };
+        let res = |(n, d): (Vec3, f64)| pts[..49].iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max);
+        assert!(res((n, d)) < 0.5, "robust fit hugs the inliers: max residual {}", res((n, d)));
+        assert!(
+            res((n, d)) < res(plain) / 5.0,
+            "robust {res} must beat plain {res_plain} by a factor of 5",
+            res = res((n, d)),
+            res_plain = res(plain)
+        );
+        // Deterministic: same input, same fit.
+        assert_eq!(robust_plane_fit(&pts, 0.5), Some((n, d)));
+        assert_eq!(robust_plane_fit(&pts[..2], 0.5), None);
+    }
+}
