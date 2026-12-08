@@ -216,7 +216,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 5.4
     },
     "filament-clip.stl": {
@@ -307,7 +307,7 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 3.7
     },
     "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
