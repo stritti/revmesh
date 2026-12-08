@@ -1,7 +1,7 @@
 //! # revmesh-plugin
 //!
 //! The SolidCraft side of revmesh: a WebAssembly component in the `importer-plugin` world of
-//! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.57.0). It reads the file
+//! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.58.0). It reads the file
 //! SolidCraft hands it, lets [`revmesh_core`] do the work, and writes the design back.
 //!
 //! Memory is the tight budget (128 MiB by default), so nothing is held twice: the STL is parsed
@@ -105,7 +105,7 @@ impl Guest for Importer {
         }
         let mut probes = None;
         if !import::design_is_mesh_body(&result.design) {
-            control::progress(0.57, locale.text("progress.checking"));
+            control::progress(0.58, locale.text("progress.checking"));
             let mut staged = Vec::new();
             let (check, probed) =
                 result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));

@@ -304,7 +304,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       und liefert die eigentliche Drehung `Frame`, die diese Achse auf +Z bringt; wenn keine
       Hauptachse passt, läuft `recognize` die Z-Pipeline in diesem Frame und liefert
       `Recognition::Slanted { prism, frame, offset }`.
-      Nur auf Erkennungsseite: SolidCraft 0.57.0s Skizzen auf Ursprungsebenen und
+      Nur auf Erkennungsseite: SolidCraft 0.58.0s Skizzen auf Ursprungsebenen und
       translate-only-Verschiebungen können ein schräges Prisma in der gepinnten Version nicht
       platzieren, daher behält der Import das Netz und meldet, was erkannt wurde (`revmesh.slanted`);
       parametrisches Schreiben braucht Konstruktionsebenen oder einen neueren Pin)
@@ -471,7 +471,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
-      gelistet; SolidCraft 0.57 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      gelistet; SolidCraft 0.58 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
       Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
       Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
