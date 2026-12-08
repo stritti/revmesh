@@ -144,7 +144,7 @@
           "stage": "cuts"
         },
         "creality-ender-extruder-knob.stl": {
-          "blocker": "reason.combined.curved_surface",
+          "blocker": "reason.combined.tilted",
           "curved_pct": 35.3,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -471,7 +471,7 @@
       "total": 58
     }
   },
-  "revision": "c4dbb6054fed352769dcd5c3b3e8ef31e22c8b87",
+  "revision": "1e74b07cc0b65ef8989d6d8227424d2f289e7db8",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
