@@ -33,7 +33,12 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    Parameternamen wie der direkte Pfad, per Test bewiesen. Der Platten-Adapter ist eingebaut
    (**unreleased**, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
    durch den Plan, sodass dort keine host-spezifische Erkennungslogik bleibt; die anderen
-   Erkennungsarten folgen mit ihren Adaptern.
+   Erkennungsarten folgen mit ihren Adaptern. Das Parameter-Rebuild-Gate ist gestärkt
+   (**unreleased**, RM-024): `cargo xtask check` baut das editierte Design nach dem Hochsetzen
+   eines treibenden Parameters auf dem gepinnten Host neu, exportiert das rebuilt Teil und
+   erkennt es erneut — jede Position und jeder Durchmesser eines einfachen Lochs muss weiterhin
+   zu den aufgelösten `hole_<i>_*`-Werten des editierten Designs passen (mustererzeugte Löcher
+   bleiben über die nativen Ausdrucks-Tests gepinnt).
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation. Die Evaluate-Seite
    ist geprobt (**unreleased**, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos

@@ -31,7 +31,12 @@ The following gates precede new broad recognisers. No item below is marked shipp
    maps a recognised plate and emits the identical design and parameter names as the direct path,
    proven by test. The plate adapter is in place (**unreleased**, RM-006): the shared import path —
    both plugins use it — routes plates through the plan, so no host-specific recognition logic
-   remains there; the other recognition kinds follow with their adapters.
+   remains there; the other recognition kinds follow with their adapters. The parameter-rebuild
+   gate is strengthened (**unreleased**, RM-024): `cargo xtask check` now rebuilds the edited
+   design on the pinned host after bumping a driving parameter, exports the rebuilt part and
+   re-recognises it — every plain hole's position and diameter must still match the edited
+   design's resolved `hole_<i>_*` values (pattern-generated holes stay pinned by the native
+   expression tests).
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation. The evaluate
    side is probed (**unreleased**, RM-007): the sandbox self-check runs all five `evaluate`

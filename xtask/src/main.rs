@@ -320,6 +320,116 @@ fn check_param_rebuilds(
     Ok(failures)
 }
 
+/// RM-024: after bumping the first driving parameter by 1 (mm/deg) and rebuilding on the pinned
+/// host, the edited geometry must still honour the parametric relationships — the rebuilt STL is
+/// re-recognised and every hole's position and diameter is compared with the edited design's
+/// resolved parameter values (`hole_<i>_y`/`hole_<i>_z`/`hole_<i>_d`). Plates without holes are
+/// skipped; the relationship expressions themselves are pinned by the native expression tests.
+fn check_edited_relationships(
+    cli: &str,
+    source: &revmesh_core::mesh::Mesh,
+    imported: &revmesh_core::ImportResult,
+    name: &str,
+    stem: &str,
+    design_path: &Path,
+    out: &Path,
+) -> Result<Vec<String>, String> {
+    use revmesh_core::recognize::Recognition;
+    let mut failures: Vec<String> = Vec::new();
+    let Recognition::Plate { plate, .. } = revmesh_core::recognize::recognize(source) else { return Ok(failures) };
+    if plate.holes.is_empty() {
+        return Ok(failures);
+    }
+    // Pattern-generated holes (hole_grid_*/hole_row_*/hole_circle_* params) are pinned by the
+    // native expression tests; here only the plain hole_<i>_* relationships are asserted.
+    if imported
+        .design
+        .params
+        .iter()
+        .any(|p| p.name.starts_with("hole_grid_") || p.name.starts_with("hole_row_") || p.name.starts_with("hole_circle_"))
+    {
+        return Ok(failures);
+    }
+    let Some((param, value)) = driving_lengths(&imported.design.params).into_iter().next() else { return Ok(failures) };
+
+    // Bump the driving parameter, save the edited design, rebuild and export it on the host.
+    let edited_path = out.join(format!("{stem}-edited.json"));
+    let mut changes = serde_json::Map::new();
+    changes.insert(param.clone(), serde_json::json!(format!("{} mm", value + 1.0)));
+    let script = serde_json::json!({ "commands": [{ "command": "parameters.change", "params": { "changes": changes } }] });
+    let run = run_script(cli, &script, &out.join(format!("{stem}-edit.script.json")), design_path, &edited_path)?;
+    if !run.status.success() {
+        failures.push(format!("{name}: run after changing {param} failed: {}", String::from_utf8_lossy(&run.stderr).trim()));
+        return Ok(failures);
+    }
+    let edited_stl = out.join(format!("{stem}-edited.stl"));
+    let export = Command::new(cli)
+        .args(["run", "--in", &edited_path.to_string_lossy(), "--out", &edited_stl.to_string_lossy(), "--quiet"])
+        .output()
+        .map_err(|e| format!("running {cli} run: {e}"))?;
+    if !export.status.success() {
+        failures.push(format!("{name}: exporting the edited design failed: {}", String::from_utf8_lossy(&export.stderr).trim()));
+        return Ok(failures);
+    }
+    let edited_mesh = revmesh_core::stl::parse(&fs::read(&edited_stl).map_err(|e| format!("{}: {e}", edited_stl.display()))?)
+        .map_err(|e| format!("{}: {e}", edited_stl.display()))?;
+    let Recognition::Plate { plate: edited_plate, offset } = revmesh_core::recognize::recognize(&edited_mesh) else {
+        failures.push(format!("{name}: the edited rebuild no longer recognises as a plate"));
+        return Ok(failures);
+    };
+    // The design puts the plate's corner at the origin; the recognised mesh keeps the file's
+    // frame, so the hole centres move into the design frame by the recognised offset.
+    let to_design_frame = |x: f64, y: f64| (x + offset[0], y + offset[1]);
+
+    // The edited design's resolved parameter values are the relationships the geometry must show.
+    let edited_eval = eval_json(cli, &edited_path, &out.join(format!("{stem}-edited.eval.json")))?;
+    let mut values: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
+    for p in edited_eval["params"].as_array().map_or(&[][..], Vec::as_slice) {
+        if let (Some(n), Some(v)) = (p["name"].as_str(), p["value"].as_f64()) {
+            values.insert(n.to_owned(), v);
+        }
+    }
+    let tol = 0.2;
+    // Z-extruded plates name the hole centres `hole_<i>_x`/`hole_<i>_y`, plates extruded along
+    // X or Y `hole_<i>_y`/`hole_<i>_z`; the diameter is `hole_<i>_d` in both.
+    let expected: Vec<(f64, f64, f64)> = (1..=plate.holes.len())
+        .filter_map(|i| {
+            let d = values.get(&format!("hole_{i}_d")).copied()?;
+            let (a, b) = match (values.get(&format!("hole_{i}_x")), values.get(&format!("hole_{i}_y"))) {
+                (Some(&a), Some(&b)) => (a, b),
+                _ => (values.get(&format!("hole_{i}_y")).copied()?, values.get(&format!("hole_{i}_z")).copied()?),
+            };
+            Some((a, b, d))
+        })
+        .collect();
+    if expected.len() != plate.holes.len() {
+        failures.push(format!("{name}: edited design has no hole_<i> position/diameter params for every hole"));
+        return Ok(failures);
+    }
+    if edited_plate.holes.len() != expected.len() {
+        failures.push(format!("{name}: edited rebuild has {} holes, expected {}", edited_plate.holes.len(), expected.len()));
+        return Ok(failures);
+    }
+    for (ey, ez, ed) in &expected {
+        let matched = edited_plate.holes.iter().any(|h| {
+            let (hx, hy) = to_design_frame(h.x, h.y);
+            (h.d - ed).abs() <= tol
+                && (((hx - ey).abs() <= tol && (hy - ez).abs() <= tol) || ((hx - ez).abs() <= tol && (hy - ey).abs() <= tol))
+        });
+        if !matched {
+            failures.push(format!("{name}: no hole at ({ey:.2}, {ez:.2}) d={ed:.2} in the edited rebuild after {param} +1 mm"));
+        }
+    }
+    if failures.is_empty() {
+        println!("ok   {name}: edited rebuild after {param} +1 mm keeps all {} hole relationship(s)", expected.len());
+    } else {
+        for f in &failures {
+            println!("FAIL {f}");
+        }
+    }
+    Ok(failures)
+}
+
 /// Runs `solidcraft-cli run <script> --in <design> --save <out>` and returns the output.
 fn run_script(
     cli: &str,
@@ -499,6 +609,7 @@ fn check(root: &Path) -> Result<(), String> {
         let eval_volume = eval["total"]["volume_mm3"].as_f64().unwrap_or(f64::NAN);
 
         failures.extend(check_param_rebuilds(&cli, &imported, &name, &stem, &design_path, &out)?);
+        failures.extend(check_edited_relationships(&cli, &source, &imported, &name, &stem, &design_path, &out)?);
 
         // Export the rebuilt part and compare it with the source mesh.
         let rebuilt_path = out.join(format!("{stem}-rebuilt.stl"));
