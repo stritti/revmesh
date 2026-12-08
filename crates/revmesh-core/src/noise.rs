@@ -290,9 +290,54 @@ pub(crate) fn robust_plane_fit(points: &[Vec3], huber_delta: f64) -> Option<(Vec
         col.sort_by(f64::total_cmp);
         col[col.len() / 2]
     };
+    // Outlier-resistant seed: bounded deterministic consensus. The plain unweighted covariance
+    // fit can be dragged to a near-perpendicular plane by far scan spikes, which the Huber
+    // refinement then reinforces — so seed from the best of a bounded set of deterministic
+    // point triples, scored by the median absolute residual over a strided sample.
+    #[allow(clippy::many_single_char_names)] // the indices a b c, the plane n d, as in the geometry
+    let seed = {
+        let cap = 24.min(points.len());
+        let stride = (points.len() / cap).max(1);
+        let idx: Vec<usize> = (0..points.len()).step_by(stride).take(cap).collect();
+        let score_stride = (points.len() / 128).max(1);
+        let mut best: Option<(Vec3, f64, f64)> = None;
+        for &a in &idx {
+            for &b in &idx {
+                if b <= a {
+                    continue;
+                }
+                for &c in &idx {
+                    if c <= b {
+                        continue;
+                    }
+                    let cr = cross(sub(points[b], points[a]), sub(points[c], points[a]));
+                    let l = length(cr);
+                    if l <= 1e-12 {
+                        continue;
+                    }
+                    let mut nn = cr.map(|x| x / l);
+                    let big = (0..3).max_by(|&r, &s| nn[r].abs().total_cmp(&nn[s].abs())).unwrap_or(0);
+                    if nn[big] < 0.0 {
+                        nn = nn.map(|x| -x);
+                    }
+                    let dd = -dot(nn, points[a]);
+                    let mut res: Vec<f64> = (0..points.len()).step_by(score_stride).map(|i| (dot(nn, points[i]) + dd).abs()).collect();
+                    res.sort_by(f64::total_cmp);
+                    let med = res[res.len() / 2];
+                    if best.as_ref().is_none_or(|&(_, _, bm)| med < bm) {
+                        best = Some((nn, dd, med));
+                    }
+                }
+            }
+        }
+        best
+    };
     let mut weights = vec![1.0; points.len()];
     let mut center: Vec3 = [0, 1, 2].map(median);
-    let (mut n, mut d) = fit(&weights, center);
+    let (mut n, mut d) = match seed {
+        Some((n, d, _)) => (n, d),
+        None => fit(&weights, center),
+    };
     for _ in 0..4 {
         for (p, w) in points.iter().zip(weights.iter_mut()) {
             let r = dot(n, *p) + d;
@@ -428,6 +473,27 @@ mod rm012_tests {
         // Deterministic: same input, same fit.
         assert_eq!(robust_plane_fit(&pts, 0.5), Some((n, d)));
         assert_eq!(robust_plane_fit(&pts[..2], 0.5), None);
+    }
+
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn robust_plane_fit_survives_stronger_spikes() {
+        // Same 49-point grid as robust_plane_fit_ignores_outliers, but the five spikes sit at
+        // z = 100: the initial plane must be seeded by consensus, not by the spike-tilted
+        // covariance, so the fit still hugs the inliers.
+        let mut pts: Vec<Vec3> = Vec::new();
+        for x in 0..7 {
+            for y in 0..7 {
+                pts.push([f64::from(x) * 10.0, f64::from(y) * 10.0, 5.0]);
+            }
+        }
+        for i in 0..5 {
+            pts.push([f64::from(i) * 13.0, 17.0, 100.0]);
+        }
+        let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
+        assert!((dot(n, [0.0, 0.0, 1.0]).abs() - 1.0).abs() < 1e-3, "normal is ±Z: {n:?}");
+        let max_res = pts[..49].iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max);
+        assert!(max_res < 0.5, "max inlier residual {max_res}");
     }
 
     #[test]
