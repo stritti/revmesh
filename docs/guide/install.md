@@ -28,8 +28,8 @@ it in one command (CI job `example-cli`). Or unpack the zip into the per-user pl
 `~/.local/share/solidcraft/plugins/` (Linux), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows),
 `~/Library/Application Support/SolidCraft/plugins/` (macOS).
 
-revmesh 0.2.x targets SolidCraft 0.57: the plugin interface is vendored unchanged from SolidCraft
-v0.57.0 and CI tests against `solidcraft-cli` 0.57.0 (see
+revmesh 0.2.x targets SolidCraft 0.58: the plugin interface is vendored unchanged from SolidCraft
+v0.58.0 and CI tests against `solidcraft-cli` 0.58.0 (see
 [Compatibility](https://github.com/stritti/revmesh#compatibility) in the README). SolidCraft's
 plugin support is experimental, so a different SolidCraft version may refuse the package or need a
 different revmesh — keep both up to date.

@@ -47,7 +47,7 @@ crates/
     src/convert.rs     adapting a recognised design to the open document (issue #70)
     tests/data/        fixtures and golden designs
   revmesh-plugin/   the importer component: craft:plugin@0.2.0, importer-plugin world
-    wit/plugin.wit     vendored from SolidCraft v0.57.0, shared with revmesh-convert
+    wit/plugin.wit     vendored from SolidCraft v0.58.0, shared with revmesh-convert
   revmesh-convert/  the command component: craft:plugin@0.2.0, panel-plugin world (command-plugin
                     plus a docked panel) — reads a selected mesh body and writes the recognised
                     history back (issue #70); its Mesh bodies panel lists the convertible bodies
@@ -119,10 +119,10 @@ densely banded mesh — 133 MiB at 333k triangles), so `recognize` only tries Z 
 triangles and a larger part lying along X or Y falls back to a mesh body instead of trapping the
 component. A mesh body is written with each corner once, shared by index
 (`design::shared_vertices`, sorted corner numbers, 24 extra bytes per triangle while writing):
-SolidCraft 0.57 reads a design of an older format through a bounded JSON tree and refused the
+SolidCraft 0.58 reads a design of an older format through a bounded JSON tree and refused the
 unshared layout (one vertex per triangle corner) from about 480k triangles on ("JSON expands past
 its memory budget"); shared, the design is about a third of the size. Measured with SolidCraft
-0.57 (`solidcraft-cli plugin test`, 128 MiB): a mesh body of 1.32 million triangles (63 MiB of
+0.58 (`solidcraft-cli plugin test`, 128 MiB): a mesh body of 1.32 million triangles (63 MiB of
 binary STL) imports in about 4.4 s. `large_mesh_bench` ([development](development.md)) measures
 time and peak heap per import stage.
 
