@@ -48,6 +48,27 @@ keinem der aufgeführten Produkte verbunden.
 > (siehe [PR #34](https://github.com/stritti/revmesh/pull/34)). meshwright.dev und mehrere GitHub-Projekte
 > namens *Meshwright* (Mesh-Reparatur für den 3D-Druck) sind weitere unverwandte Produkte.
 
+## SolidCraft Convert Mesh und revmesh-Dateiimport im Vergleich {#solidcraft-convert-mesh-vs-revmesh}
+
+Nutze **Convert Mesh**, wenn du aus einem Netz in der offenen Konstruktion einen Volumenkörper
+brauchst. Nutze den **revmesh-Dateiimport**, wenn du Maße und Features zurückgewinnen willst,
+die sich ändern und neu aufbauen lassen.
+
+| | SolidCraft Convert Mesh | revmesh-Dateiimport |
+|---|---|---|
+| Ausgangspunkt und Ablauf | Mesh-Body in der offenen Konstruktion auswählen und **Surface › Mesh › Convert Mesh** (`mesh.convert`) aufrufen. | Eine STL-, OBJ- oder PLY-Datei mit revmesh importieren. Sie öffnet sich als neue, ungespeicherte Konstruktion. |
+| Ergebnis | **Standard** nutzt analytische Flächen bei konstantem Querschnitt, sonst entsteht bei einem geschlossenen Netz ein facettierter Volumenkörper. **Reconstruct** passt Ebenen, Zylinder, Kegel, Kugeln und Tori an; einzelne Facetten können bleiben. | Bei erfolgreicher Erkennung baut revmesh das Teil aus Features wie Skizzen, Extrusionen, Bohrungen und Mustern mit editierbaren Parametern auf. Ein nicht erkanntes Teil kann ein Netz bleiben; der Importbericht nennt den Grund. |
+| Was sich bearbeiten lässt | Am erzeugten Volumenkörper weiterarbeiten. Der native Befehl verspricht nicht, Skizzen, Feature-Historie oder treibende Maße des Ausgangsmodells zurückzugewinnen. | Ein erkanntes treibendes Maß oder einen Musterparameter ändern und SolidCraft die Konstruktion neu aufbauen lassen. |
+
+Bei der [L-förmigen Eckplatte](/de/guide/examples#eckplatte) dokumentiert revmesh ein editierbares
+Bohrungsmuster mit `hole_row_1_pitch = 22 mm`. Änderst du diesen Parameter, ändert sich der
+Lochabstand. Entscheidend für den Vergleich ist, ob sich ein Maß ändern und die Konstruktion
+neu aufbauen lässt, nicht nur, ob die Konvertierung einen Volumenkörper liefert.
+
+Der Vergleich beruht auf der Dokumentation; ein direkter Praxistest der Eckplatte mit beiden
+Verfahren steht aus. Siehe das [Datei-Handbuch für SolidCraft v0.58.0](https://github.com/tangency-labs/solidcraft/blob/v0.58.0/docs/book/src/guide/files.md)
+und die [revmesh-Anleitung](/de/guide/use#einen-mesh-body-konvertieren).
+
 ## Netz zu B-rep in CAD-Apps (bearbeitbarer Volumenkörper, keine Feature-Historie)
 
 | Werkzeug | Lizenz | Kosten | Besonderheiten | Feature-Historie? |

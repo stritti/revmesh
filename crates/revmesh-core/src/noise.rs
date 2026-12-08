@@ -276,7 +276,8 @@ pub(crate) fn robust_plane_fit(points: &[Vec3], huber_delta: f64) -> Option<(Vec
         }
         let (eigvals, eigvecs) = crate::surface::jacobi3(cov);
         let k = (0..3).min_by(|&a, &b| eigvals[a].total_cmp(&eigvals[b])).unwrap_or(0);
-        let mut n = eigvecs[k];
+        // jacobi3 returns the eigenvectors as COLUMNS (vecs[row][col]): extract column k.
+        let mut n = [eigvecs[0][k], eigvecs[1][k], eigvecs[2][k]];
         // Deterministic sign: the largest component positive.
         let big = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
         if n[big] < 0.0 {
@@ -337,7 +338,7 @@ mod rm012_tests {
         )
     }
 
-    fn mean_angle_to_up(mesh: &Mesh, normals: &[Vec3]) -> f64 {
+    fn mean_angle_to_up(_mesh: &Mesh, normals: &[Vec3]) -> f64 {
         normals.iter().map(|n| dot(*n, [0.0, 0.0, 1.0]).clamp(-1.0, 1.0).acos()).sum::<f64>() / normals.len().max(1) as f64
     }
 
@@ -384,16 +385,17 @@ mod rm012_tests {
     }
 
     #[test]
+    #[allow(clippy::many_single_char_names)]
     fn robust_plane_fit_ignores_outliers() {
         let mut pts: Vec<Vec3> = Vec::new();
         for x in 0..7 {
             for y in 0..7 {
-                pts.push([x as f64 * 10.0, y as f64 * 10.0, 5.0]);
+                pts.push([f64::from(x) * 10.0, f64::from(y) * 10.0, 5.0]);
             }
         }
         // Scan spikes far off the plane.
         for i in 0..5 {
-            pts.push([i as f64 * 13.0, 17.0, 50.0]);
+            pts.push([f64::from(i) * 13.0, 17.0, 50.0]);
         }
         let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
         assert!((dot(n, [0.0, 0.0, 1.0]).abs() - 1.0).abs() < 1e-3, "normal is ±Z: {n:?}");
@@ -426,5 +428,19 @@ mod rm012_tests {
         // Deterministic: same input, same fit.
         assert_eq!(robust_plane_fit(&pts, 0.5), Some((n, d)));
         assert_eq!(robust_plane_fit(&pts[..2], 0.5), None);
+    }
+
+    #[test]
+    fn robust_plane_fit_recovers_a_tilted_plane() {
+        // A 7x7 grid on z = 2x + 3y + 5: the normal must come from the eigenvector COLUMN, so
+        // the fit is (2, 3, -1)/sqrt(14) with small residuals, not a wrong row-based vector.
+        let pts: Vec<Vec3> =
+            (0..7).flat_map(|x| (0..7).map(move |y| [f64::from(x), f64::from(y), 2.0 * f64::from(x) + 3.0 * f64::from(y) + 5.0])).collect();
+        let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
+        let expect = [-2.0, -3.0, 1.0].map(|c| c / 14.0_f64.sqrt());
+        let align = dot(n, expect).abs();
+        assert!((align - 1.0).abs() < 1e-3, "normal {n:?} vs expected {expect:?}");
+        let max_res = pts.iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max);
+        assert!(max_res < 0.5, "max residual {max_res}");
     }
 }
