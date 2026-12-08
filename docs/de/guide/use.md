@@ -62,6 +62,8 @@ Der native Befehl baut einen Volumenkörper auf, garantiert aber keine Feature-H
 Bohrungen und treibende Maße zurückgewinnen willst, importiere die ursprüngliche Netzdatei wie
 oben beschrieben mit revmesh. Welche Merkmale editierbar werden, hängt von der Erkennung ab.
 
+[Beide Wege und ihre Bearbeitungsmöglichkeiten im Vergleich](/de/guide/comparison#solidcraft-convert-mesh-vs-revmesh).
+
 ## Grenzen
 
 Netz-Eingabe (STL, OBJ, PLY): bis 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
