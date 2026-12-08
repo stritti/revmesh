@@ -950,7 +950,7 @@ fn fit_cone_center(qs: &[P2], ss: &[f64], cen_q: &[P2], cen_n: &[P2]) -> Option<
 /// The eigen decomposition of a symmetric 3x3 matrix by Jacobi rotations: the eigenvalues and
 /// the eigenvectors as columns (`vecs[row][col]`).
 #[allow(clippy::many_single_char_names, clippy::needless_range_loop)] // the indices p, q, r, c, k, as in the rotation
-fn jacobi3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
+pub(crate) fn jacobi3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
     let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for _ in 0..64 {
         let (mut p, mut q, mut big) = (0, 1, 0.0f64);
