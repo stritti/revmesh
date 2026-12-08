@@ -49,6 +49,9 @@ Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at thi
 | RM-031 | P3 | External agent contract | 002,005,021 | typed plans, isolated test document, consent and allowlist |
 | RM-032 | P3 | MCP prototype | 031 | bounded best-valid-candidate loop; no production auto-commit |
 
+See the [Untessellator spike](untessellator-spike.md) for measurements and acceptance
+gates for using external surface-fit evidence in RM-014–016 without changing recognition.
+
 Run existing 8.4 mid-height edge work and safe 8.2 partial recognition in parallel once baseline gates are available. Do not postpone the highest observed corpus blocker behind a broad rewrite. RM-022 and RM-024 start as soon as dependencies allow, before approximate replacement.
 
 ## Acceptance specification
