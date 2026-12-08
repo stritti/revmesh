@@ -88,7 +88,7 @@
           "stage": "faces"
         },
         "bambu-lab-p1p-ptfe-tube-bracket.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 16.2,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -123,7 +123,7 @@
           "stage": "faces"
         },
         "cardboard-spool-adapter.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 6.7,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -312,7 +312,7 @@
           "stage": "cuts"
         },
         "print-in-place-simple-hinge-no-supports-needed.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 3.7,
           "reason": "reason.face.no_top_outline",
           "result": "mesh",

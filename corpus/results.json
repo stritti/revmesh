@@ -62,7 +62,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 16.2
     },
     "corner-bracket-collection.stl": {
@@ -258,7 +258,7 @@
       "result": "mesh",
       "reason": "reason.face.no_top_outline",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 3.7
     },
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
@@ -328,7 +328,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 6.7
     },
     "flashforge-adventurer-5m-enclosure.stl": {

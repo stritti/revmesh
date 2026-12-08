@@ -185,7 +185,14 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
         !wall_taken_full[index - 1]
     });
     drop(wall_taken_full);
-    match try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol) {
+    // Drop the full-sized scratch array before enriching the refusal: holding it while
+    // `into_tilted_detail` allocates another facet array can exceed the 128 MiB WASM limit.
+    let plain = {
+        let result = try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol);
+        drop(facets_full);
+        result
+    };
+    match plain {
         Ok(out) => Ok(out),
         Err(why) => Err(match step_refusal {
             Some(s) => furthest_refusal(s, why),
