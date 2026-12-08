@@ -60,6 +60,8 @@ The native command builds a solid but does not promise a revmesh-style feature h
 editable sketches, extrusions, holes and driving dimensions where revmesh recognises them, import
 the original mesh file with the revmesh plugin as described above.
 
+[Compare both workflows and what you can edit](/guide/comparison#solidcraft-convert-mesh-vs-revmesh).
+
 ## Limits
 
 Mesh input (STL, OBJ, PLY): up to 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
