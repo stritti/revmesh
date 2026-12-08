@@ -55,6 +55,97 @@ pub struct SurfaceIr {
     pub regions: Vec<SurfaceRegion>,
 }
 
+/// One region's adjacency (RM-015): the regions it shares a boundary with and how many boundary
+/// corners the shared boundary has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegionAdjacency {
+    /// The region's index into [`SurfaceIr::regions`].
+    pub region: usize,
+    /// The neighbouring regions (sorted indices), sharing at least one boundary corner.
+    pub neighbours: Vec<usize>,
+    /// Boundary corners shared with each neighbour, in the same order as `neighbours`.
+    pub boundary_corners: Vec<usize>,
+}
+
+/// The adjacency of a surface IR: per-region neighbours over shared boundary corners, and the
+/// region components connected through them (disconnected components explicit).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SurfaceAdjacency {
+    /// Per-region adjacency, in region order.
+    pub regions: Vec<RegionAdjacency>,
+    /// The connected components of regions, each sorted; a multi-body or disconnected-surface
+    /// mesh has more than one.
+    pub components: Vec<Vec<usize>>,
+}
+
+/// The adjacency of `ir`: two regions are neighbours when facets of one share a quantised corner
+/// with facets of the other — the oriented boundary between them is that shared corner set.
+/// Components union regions across shared boundaries (union-find, deterministic order).
+#[must_use]
+pub fn adjacency(ir: &SurfaceIr, facets: &[Facet]) -> SurfaceAdjacency {
+    use std::collections::HashMap;
+    // corner -> the regions whose facets meet there
+    let mut at: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    for (ri, region) in ir.regions.iter().enumerate() {
+        for &f in region.facets() {
+            for pt in &facets[f].0 {
+                let entry = at.entry(corner_key(*pt)).or_default();
+                if !entry.contains(&ri) {
+                    entry.push(ri);
+                }
+            }
+        }
+    }
+    let mut regions: Vec<RegionAdjacency> = ir
+        .regions
+        .iter()
+        .enumerate()
+        .map(|(ri, _)| RegionAdjacency { region: ri, neighbours: Vec::new(), boundary_corners: Vec::new() })
+        .collect();
+    // corner -> (region, region) pairs sharing it
+    let mut pair_corners: HashMap<(usize, usize), usize> = HashMap::new();
+    for ids in at.values() {
+        for a in 0..ids.len() {
+            for b in (a + 1)..ids.len() {
+                let (x, y) = if ids[a] < ids[b] { (ids[a], ids[b]) } else { (ids[b], ids[a]) };
+                *pair_corners.entry((x, y)).or_insert(0) += 1;
+            }
+        }
+    }
+    for (&(x, y), &corners) in &pair_corners {
+        regions[x].neighbours.push(y);
+        regions[x].boundary_corners.push(corners);
+        regions[y].neighbours.push(x);
+        regions[y].boundary_corners.push(corners);
+    }
+    for r in &mut regions {
+        let mut order: Vec<usize> = (0..r.neighbours.len()).collect();
+        order.sort_by_key(|&i| r.neighbours[i]);
+        r.neighbours = order.iter().map(|&i| r.neighbours[i]).collect();
+        r.boundary_corners = order.iter().map(|&i| r.boundary_corners[i]).collect();
+    }
+    // components over the region graph
+    let mut parent: Vec<usize> = (0..ir.regions.len()).collect();
+    for r in &regions {
+        for &n in &r.neighbours {
+            let (ra, rb) = (find(&mut parent, r.region), find(&mut parent, n));
+            if ra != rb {
+                parent[ra] = rb;
+            }
+        }
+    }
+    let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+    for ri in 0..ir.regions.len() {
+        by_root.entry(find(&mut parent, ri)).or_default().push(ri);
+    }
+    let mut components: Vec<Vec<usize>> = by_root.into_values().collect();
+    for c in &mut components {
+        c.sort_unstable();
+    }
+    components.sort_by_key(|c| c[0]);
+    SurfaceAdjacency { regions, components }
+}
+
 /// Groups `facets` into bounded plane regions: facets on one quantised plane (normal to 1e-3,
 /// offset to `16 * tol`) that share a corner. Each group is one region; the quantisation matches
 /// the combined pipeline's plane counting, so a coplanar face is one region even when its
@@ -1022,6 +1113,57 @@ mod tests {
                 [cx + radius * angle.cos(), cy + radius * angle.sin()]
             })
             .collect()
+    }
+
+    /// RM-015: a plate with a bore has plane regions (top, bottom, sides) and one cylinder
+    /// region (the bore wall); the bore is adjacent to the top and bottom, the sides to both, and
+    /// all regions form one component.
+    #[test]
+    fn adjacency_of_a_plate_with_a_bore() {
+        let spec = crate::recognize::PlateSpec {
+            x: 60.0,
+            y: 40.0,
+            z: 6.0,
+            holes: vec![crate::recognize::HoleSpec { x: 30.0, y: 20.0, d: 10.0, head: None, blind: None }],
+            cutouts: vec![],
+            pads: vec![],
+            pockets: vec![],
+            bosses: vec![],
+            side_bosses: vec![],
+            slots: vec![],
+            outline_fillet_rs: vec![],
+            edge_fillet_r: None,
+            top_edge_fillet: None,
+            bottom_edge_fillet: None,
+        };
+        let mesh = synth::plate(&spec, 32, [0.0; 3]);
+        let facets = facets_of(&mesh);
+        let ir = segment(&facets, 0.01);
+        let adj = adjacency(&ir, &facets);
+        assert_eq!(adj.regions.len(), ir.regions.len());
+        assert_eq!(adj.components.len(), 1, "one connected surface: {:?}", adj.components);
+        let cyl = ir.regions.iter().position(|r| matches!(r, SurfaceRegion::Cylinder { .. })).expect("a bore cylinder region");
+        assert!(adj.regions[cyl].neighbours.len() >= 2, "the bore touches top and bottom: {:?}", adj.regions[cyl].neighbours);
+        // Every adjacency is symmetric.
+        for r in &adj.regions {
+            for &n in &r.neighbours {
+                assert!(adj.regions[n].neighbours.contains(&r.region), "symmetric at {} <-> {}", r.region, n);
+            }
+        }
+    }
+
+    /// RM-015: two disconnected blocks give two region components.
+    #[test]
+    fn adjacency_marks_disconnected_components() {
+        let b1 = crate::recognize::tests::block(10.0, 10.0, 10.0, [0.0; 3]);
+        let b2 = crate::recognize::tests::block(10.0, 10.0, 10.0, [100.0; 3]);
+        let mut mesh = b1.triangles.clone();
+        mesh.extend(b2.triangles.clone());
+        let facets = facets_of(&Mesh::new(mesh));
+        let ir = segment(&facets, 0.01);
+        let adj = adjacency(&ir, &facets);
+        assert_eq!(adj.components.len(), 2, "two disconnected components: {:?}", adj.components);
+        assert!(adj.regions.iter().all(|r| !r.neighbours.is_empty()));
     }
 
     fn facets_of(mesh: &Mesh) -> Vec<Facet> {
