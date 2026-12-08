@@ -32,7 +32,7 @@ Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at thi
 | RM-014 | P1 | Robust surface fitting | 009 | outliers and ill-conditioned patches detected; model selection |
 | RM-015 | P1 | Surface adjacency | 009 | oriented boundaries and neighbours, disconnected components explicit |
 | RM-016 | P1 | Trimmed intersections | 014,015 | circle, ellipse, line, conic and near-degenerate cases |
-| RM-017 | P1 | General cone/sphere/torus | 014 | distinguish existing local blends from general surfaces — note (2026-12-07): at the pinned design format (no freeform features, no rotation in `move`) general surfaces are report-quality only; they do not move the conversion rate, see `research/printables-corpus.md` |
+| RM-017 | P1 | General cone/sphere/torus | 014 | distinguish existing local blends from general surfaces — first slice done (**unreleased**, 2026-12-07): the tilted residue is classified as a cylinder of any axis, sphere or cone (`surface::classify_curved`) and the refusal reports `reason.combined.curved_surface` with kind and parameters — 9 of the 17 corpus `tilted` parts now name their surface. At the pinned design format (no freeform features, no rotation in `move`) this is report-quality only; it does not move the conversion rate, see `research/printables-corpus.md` |
 | RM-018 | P1 | Design-intent constraints | 009 | linked dimensions and false-symmetry negative tests |
 | RM-019 | P1 | Revolve reconstruction | 007,017 | validated shaft/stepped bore and non-axisymmetric remainder |
 | RM-020 | P1 | Candidate selection | 003,018 | bounded alternatives; hard validity gates precede scoring |

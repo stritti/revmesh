@@ -81,28 +81,28 @@
           "stage": "silhouettes"
         },
         "arduino-uno-mounting-plate.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 1.4,
           "reason": "reason.boss.unknown",
           "result": "mesh",
           "stage": "faces"
         },
         "bambu-lab-p1p-ptfe-tube-bracket.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 16.2,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
           "stage": "faces"
         },
         "bambu-lab-x1-spacer-for-spoolholder.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 4.9,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
           "stage": "faces"
         },
         "bike-wall-mount-clip.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 8.2,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -123,14 +123,14 @@
           "stage": "faces"
         },
         "cardboard-spool-adapter.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 6.7,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
           "stage": "faces"
         },
         "chip-clip-9000-standard-and-easy-open-versions.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 8.4,
           "reason": "reason.boss.unknown",
           "result": "mesh",
@@ -165,7 +165,7 @@
           "stage": "silhouettes"
         },
         "filament-clip-v8.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 9.0,
           "reason": "reason.face.several_outlines",
           "result": "mesh",
@@ -256,7 +256,7 @@
           "stage": "silhouettes"
         },
         "lboxx-mounting-plate.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 5.5,
           "reason": "reason.plate.not_closed",
           "result": "mesh",
@@ -277,7 +277,7 @@
           "stage": "cuts"
         },
         "milwaukee-packout-wall-mount.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 2.8,
           "reason": "reason.face.touches",
           "result": "mesh",
@@ -312,7 +312,7 @@
           "stage": "cuts"
         },
         "print-in-place-simple-hinge-no-supports-needed.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 3.7,
           "reason": "reason.face.no_top_outline",
           "result": "mesh",
@@ -361,7 +361,7 @@
           "stage": "silhouettes"
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 1.6,
           "reason": "reason.face.several_outlines",
           "result": "mesh",
@@ -375,7 +375,7 @@
           "stage": "extrusions"
         },
         "unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 2.5,
           "reason": "reason.boss.unknown",
           "result": "mesh",
@@ -419,7 +419,7 @@
           "stage": "cuts"
         },
         "y-rod-holder.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 4.5,
           "reason": "reason.boss.unknown",
           "result": "mesh",
@@ -471,7 +471,7 @@
       "total": 58
     }
   },
-  "revision": "6ed6ff0e1a816a381305187bef21221b616ed5b1",
+  "revision": "4193a92e334669aef0be03e8ead9254a96d0e5c1",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

@@ -197,6 +197,40 @@ fn tilted_faces_are_refused() {
     assert_eq!(recognize_combined(&tetra), Err(Reason::new("reason.combined.not_two_axes")));
 }
 
+/// A part whose tilted surface is a cylinder of a diagonal axis is refused with the surface
+/// named (roadmap 10.4, RM-017): `reason.combined.curved_surface` with the kind and parameters,
+/// at the pinned format a report improvement, not a conversion.
+#[test]
+fn a_tilted_cylinder_is_reported_as_a_curved_surface() {
+    // A tube along the diagonal axis (1,1,0)/√2: every wall facet is tilted to every axis.
+    let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
+    let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
+    let e2: Vec3 = [0.0, 0.0, 1.0];
+    let mut triangles = Vec::new();
+    let ring = |t: f64, th: f64, r: f64| -> Vec3 {
+        let p = [r * th.cos(), r * th.sin()];
+        [t * axis[0] + p[0] * e1[0] + p[1] * e2[0], t * axis[1] + p[0] * e1[1] + p[1] * e2[1], t * axis[2] + p[0] * e1[2] + p[1] * e2[2]]
+    };
+    for i in 0..24 {
+        let th0 = 2.0 * std::f64::consts::PI * f64::from(i) / 24.0;
+        let th1 = 2.0 * std::f64::consts::PI * f64::from(i + 1) / 24.0;
+        let (a, b, c, d) = (ring(-10.0, th0, 5.0), ring(-10.0, th1, 5.0), ring(10.0, th1, 5.0), ring(10.0, th0, 5.0));
+        triangles.extend([[a, b, c], [a, c, d]]);
+    }
+    let mesh = crate::mesh::Mesh::new(triangles);
+    // The enrichment applies when the tilted faces are the furthest refusal (the corpus parts);
+    // here the tube's other attempts get further, so drive the enrichment directly.
+    let refusal = Box::new(super::Refusal { reason: super::TILTED, core: None });
+    let enriched = refusal.into_tilted_detail(&mesh, 0.01);
+    assert_eq!(enriched.reason.id(), "reason.combined.curved_surface", "{:?}", enriched.reason);
+    let msg = enriched.reason.message(crate::i18n::Locale::En);
+    assert!(msg.contains("cylinder"), "{msg}");
+    assert!(msg.contains("5.00"), "{msg}");
+    // A non-tilted refusal is passed through unchanged.
+    let other = Box::new(super::Refusal { reason: super::INSIDE, core: None });
+    assert_eq!(other.into_tilted_detail(&mesh, 0.01).reason.id(), "reason.combined.inside");
+}
+
 /// Of the attempts' refusals the one from the later stage is kept; on a tie the later attempt's.
 #[test]
 fn the_furthest_refusal_is_kept() {
