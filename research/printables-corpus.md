@@ -112,7 +112,7 @@ meshes, by the combined recogniser's furthest stage:
 
 | furthest stage | parts | blocker |
 |---|---|---|
-| faces | 17 | `reason.combined.tilted` — doubly curved or slanted surface left after the bands |
+| faces | 17 | `reason.combined.curved_surface` (15 — RM-017 names the surface: cylinder of any axis, sphere, cone or torus, with its parameters) and `reason.combined.tilted` (2) — doubly curved or slanted surface left after the bands |
 | cuts | 13 | `inside` (11), `cuts_overlap`, `too_many_inside` — drafted walls; the pinned design format cannot emit prismatic drafts (cones only) |
 | silhouettes | 11 | `too_many_edges` (8), `silhouette_open` (2), `silhouette_self_touching` |
 | extrusions | 2 | `not_two_axes` |
@@ -126,12 +126,17 @@ silhouette split/chaining, and scale-relative noise tolerance for hairline silho
 the Platsa enclosure from `silhouette_open` to `cuts/inside` — under the opt-in `approximate`
 policy (RM-021) it now converts as the parametric sharp core; on the default policy the rate is
 unchanged. The two genuinely open silhouettes (print-in-place hinge clearances, leftovers
-longer than the part itself) still refuse, as they should.
+longer than the part itself) still refuse, as they should. On 2026-12-07 RM-017 (general
+curved surfaces) landed in two slices (#228, #229): `surface::classify_curved` classifies the
+tilted residue as a cylinder of any axis, sphere, cone or torus and the refusal reports
+`reason.combined.curved_surface` with the kind and parameters — 15 of the 17 `faces` parts now
+name their surface; the rate is unchanged.
 
 **The honest ceiling:** at the pinned SolidCraft version the design format has no freeform
 surfaces and `move` has no rotation (the placement probe says unsupported), so the 17
-`faces/tilted` parts — genuinely curved clips, hooks, mounts with big rounds — cannot be
+`faces` parts — genuinely curved clips, hooks, mounts with big rounds — cannot be
 written parametrically at all, and the drafted `cuts/inside` parts only via the opt-in
-approximate fallback. General surface recognition (RM-017) would improve the reports (exact
-reasons instead of `tilted`), not the rate. The next real rate gains need host-side features
-(draft angles on extrudes, rotation in `move`, freeform bodies), not more recogniser work.
+approximate fallback. General surface recognition (RM-017, done 2026-12-07) names 15 of the
+17 exactly, which improves the reports, not the rate. The next real rate gains need host-side
+features (draft angles on extrudes, rotation in `move`, freeform bodies), not more recogniser
+work.
