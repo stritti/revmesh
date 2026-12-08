@@ -3,18 +3,18 @@ layout: home
 
 hero:
   name: revmesh
-  text: STL / OBJ / PLY rein, bearbeitbare Konstruktion raus
-  tagline: Ein SolidCraft-Plugin, das aus einer STL eine Konstruktion macht, die du weiterbearbeiten kannst — jede Größe ein benannter Parameter; ändere ihn, und das Teil wird neu aufgebaut.
+  text: Ändere das Bauteil, nicht die Dreiecke
+  tagline: "Importiere STL, OBJ oder PLY in SolidCraft. Erkennt revmesh das Teil, kannst du Maße wie Lochabstand oder Plattendicke ändern, ohne es neu zu zeichnen."
   image:
     src: /stl-to-design.svg
-    alt: 'Animiert: Aus einer STL-Datei wird eine bearbeitbare SolidCraft-Konstruktion mit einem Parameter für jede Größe'
+    alt: "Illustration: Aus einer triangulierten STL wird eine bearbeitbare Konstruktion in SolidCraft"
   actions:
     - theme: brand
-      text: Installation
+      text: revmesh installieren
       link: /de/guide/install
     - theme: alt
-      text: Beispiele
-      link: /de/guide/examples
+      text: Konkretes Beispiel ansehen
+      link: /de/guide/examples#eckplatte
     - theme: alt
       text: Anwendung
       link: /de/guide/use
@@ -23,18 +23,28 @@ hero:
       link: https://github.com/stritti/revmesh
 
 features:
-  - title: Bearbeitbar, kein totes Netz
-    details: Die Platte, ihre Bohrungen und ihre verrundeten Ecken kommen als benannte Parameter wie base_x oder hole_1_d an. Ändere einen im Parameter-Panel von SolidCraft, und das Teil wird neu aufgebaut — du machst dort weiter, wo die STL aufgehört hat.
-  - title: Erkennt, woraus das Teil besteht
-    details: Platten mit beliebiger Kontur, runde Bohrungen, Langlöcher, Zapfen, Taschen und Verrundungen werden aus dem Netz herausgearbeitet und als bearbeitbare Operationen neu aufgebaut statt als Dreiecke.
-  - title: Nichts zusätzlich zu installieren
-    details: Das Plugin läuft in SolidCraft selbst — kein Python, numpy oder OpenCascade auf deinem Rechner.
-  - title: Ehrlich, wenn es etwas nicht kann
-    details: Jeder Import endet mit einem Bericht. Was nicht erkannt wird, bleibt ein Mesh-Body, und der Bericht sagt warum — kein stiller Verlust.
+  - title: Vorhandene Teile passend machen
+    details: "Passe einen heruntergeladenen Winkel an ein anderes Lochbild an oder mach eine Platte für den nächsten Druck dicker. Die erkannten Maße änderst du direkt in SolidCraft."
+  - title: Mit Skizzen und Features weiterarbeiten
+    details: "Bei erfolgreicher Erkennung bekommst du eine Historie mit Skizzen, Extrusionen, Bohrungen oder Mustern. Änderst du einen Parameter, baut SolidCraft die betroffenen Features neu auf."
+  - title: Sehen, was erkannt wurde
+    details: "Der Importbericht zeigt, was sich geändert hat und woran die Erkennung gegebenenfalls scheitert. Lässt sich ein Teil nicht rekonstruieren, bleibt das Netz erhalten."
+    link: /de/guide/recognition
+    linkText: Was revmesh erkennt
+  - title: Direkt in SolidCraft arbeiten
+    details: "Installiere das Plugin und importiere deine Datei direkt in SolidCraft. Du brauchst weder Python noch eine separate CAD-Toolchain."
 ---
 
-::: warning Status: frühe Phase
-Die Pipeline läuft Ende-zu-Ende — Netz rein, bearbeitbare Konstruktion raus, getestet in SolidCraft 0.58.Teile, die noch nicht erkannt werden, bleiben ein Mesh-Body, mit dem Grund im Importbericht. Was genau
-erkannt wird, steht unter [Was auto erkennt](/de/guide/recognition); was geplant ist, auf der
-[Roadmap](/de/guide/roadmap).
-:::
+## So änderst du den Lochabstand einer Eckplatte
+
+Die [Eckplatte aus den Beispielen](/de/guide/examples#eckplatte) hat drei Bohrungen am langen
+Schenkel. revmesh baut daraus ein Muster mit **22 mm Lochabstand** (`hole_row_1_pitch`).
+Ändere dieses eine Maß in SolidCraft, statt die Platte neu zu zeichnen oder jede Bohrung
+einzeln zu verschieben.
+
+Wenn das Netz schon im Entwurf liegt und du nur einen Volumenkörper brauchst, nutze SolidCrafts
+eingebauten Befehl **Convert Mesh**. Möchtest du aus der Originaldatei editierbare Maße
+zurückgewinnen, lohnt sich der Import mit revmesh.
+[So unterscheiden sich die beiden Wege](/de/guide/use#einen-mesh-body-konvertieren).
+
+Geplante Verbesserungen findest du auf der [Roadmap](/de/guide/roadmap).
