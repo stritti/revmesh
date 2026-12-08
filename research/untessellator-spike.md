@@ -77,7 +77,10 @@ done
 Record per-group parameters and deviations from the JSON and the face/facet counts from console
 output. Keep the external STL and generated JSON, GLB and STEP files out of Git.
 
-## Next experiment and go/no-go
+## Host follow-up and go/no-go
+
+See the [SolidCraft host check](untessellator-host-check.md) for the measured control and
+initial bracket comparison.
 
 1. **Control:** exercise the existing revmesh file-import workflow on the pinned SolidCraft host.
    Set `hole_row_1_pitch` from 22 to 24 mm. Confirm the three 5 mm bores stay on the same row
