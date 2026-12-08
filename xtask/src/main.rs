@@ -413,8 +413,7 @@ fn check_edited_relationships(
     for (ey, ez, ed) in &expected {
         let matched = edited_plate.holes.iter().any(|h| {
             let (hx, hy) = to_design_frame(h.x, h.y);
-            (h.d - ed).abs() <= tol
-                && (((hx - ey).abs() <= tol && (hy - ez).abs() <= tol) || ((hx - ez).abs() <= tol && (hy - ey).abs() <= tol))
+            hole_matches(hx, hy, h.d, *ey, *ez, *ed, tol)
         });
         if !matched {
             failures.push(format!("{name}: no hole at ({ey:.2}, {ez:.2}) d={ed:.2} in the edited rebuild after {param} +1 mm"));
@@ -428,6 +427,13 @@ fn check_edited_relationships(
         }
     }
     Ok(failures)
+}
+
+/// Whether a rebuilt hole at `(hx, hy)` with diameter `hd` matches the expected centre `(ex, ey)`
+/// and diameter `ed` within `tol`. A plate is a Z extrusion, so the hole coordinates are defined
+/// in order: a transposed position (ex, ey) vs (ey, ex) must not match.
+fn hole_matches(hx: f64, hy: f64, hd: f64, ex: f64, ey: f64, ed: f64, tol: f64) -> bool {
+    (hx - ex).abs() <= tol && (hy - ey).abs() <= tol && (hd - ed).abs() <= tol
 }
 
 /// Runs `solidcraft-cli run <script> --in <design> --save <out>` and returns the output.
