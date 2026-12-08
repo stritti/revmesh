@@ -640,26 +640,31 @@ fn fit_torus(facets: &[Facet], group: &[usize], pts: &[Vec3], vals: &[f64; 3], v
             let s0 = s0c + sqm[0];
             let major = majorc + sqm[1];
             let on = sqc.iter().all(|w| ((w[0] - s0c).hypot(w[1] - majorc) - minor).abs() <= atol + 0.05 * minor);
-            // The facet planes must hug the tube circle, like the cylinder's sagitta check: a
-            // ring with a square tube cross-section has its corners on the tube circle but its
-            // flat walls cut far deeper and is no torus.
-            let chord_min = group
-                .iter()
-                .flat_map(|&i| {
-                    let tri: Vec<P2> = facets[i]
-                        .0
-                        .iter()
-                        .map(|p| {
-                            let (s, q) = tproj(*p);
-                            [s - sqm[0], (q[0] - c2[0]).hypot(q[1] - c2[1]) - sqm[1]]
-                        })
-                        .collect();
-                    (0..3).map(move |e2| dist_point_segment([s0c, majorc], tri[e2], tri[(e2 + 1) % 3]))
-                })
-                .fold(f64::INFINITY, f64::min);
+            // The facets must hug the tube circle in 3D, like the cylinder's sagitta check:
+            // every edge midpoint and facet centroid's distance from the tube circle (measured
+            // in the point's meridian plane) may not exceed the sagitta allowance. A ring with a
+            // square tube cross-section or a coarsely polygonal major sweep has its corners on
+            // the tube circle but its flat walls cut far deeper, and is no torus.
+            let dev = |p: Vec3| -> f64 {
+                let (s, q) = tproj(p);
+                ((q[0] - c2[0]).hypot(q[1] - c2[1]) - major).hypot(s - s0) - minor
+            };
+            let support_ok = group.iter().all(|&i| {
+                let tri = facets[i].0;
+                let mid = |a: usize, b: usize| -> Vec3 {
+                    [tri[a][0].midpoint(tri[b][0]), tri[a][1].midpoint(tri[b][1]), tri[a][2].midpoint(tri[b][2])]
+                };
+                let cen = [
+                    (tri[0][0] + tri[1][0] + tri[2][0]) / 3.0,
+                    (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0,
+                    (tri[0][2] + tri[1][2] + tri[2][2]) / 3.0,
+                ];
+                [(0_usize, 1_usize), (1, 2), (2, 0)].iter().all(|&(a, b)| dev(mid(a, b)) >= -(atol + 0.15 * minor))
+                    && dev(cen) >= -(atol + 0.15 * minor)
+            });
             // A real torus: the tube circle does not swallow the axis (minor < major) and its
             // centre sits in the torus's centre plane (s0 ≈ 0).
-            if on && chord_min >= minor - (atol + 0.15 * minor) && minor < major {
+            if on && support_ok && minor < major {
                 // s0 is the torus centre's axial coordinate (a translation along the axis), not a
                 // fitting error: reconstruct the centre at s0.
                 let centre = [
@@ -1117,6 +1122,45 @@ mod tests {
         }
         let surface = classify_curved(&facets, 0.05);
         assert!(surface.is_none(), "a square tube ring is no torus: {surface:?}");
+    }
+
+    /// A ring with a coarsely polygonal major circumference (4 major-angle subdivisions) is no
+    /// torus either: its outer circumferential edge midpoints deviate from the tube circle far
+    /// beyond the sagitta allowance, which the 3D support check rejects.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_coarse_major_sweep_ring_is_no_torus() {
+        let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
+        let e2: Vec3 = [0.0, 0.0, 1.0];
+        let (major, minor) = (12.0, 3.0);
+        let pt = |t: f64, th: f64| -> Vec3 {
+            let q = major + minor * th.cos();
+            let s = minor * th.sin();
+            let radial = [q * t.cos(), q * t.sin()];
+            [
+                s * axis[0] + radial[0] * e1[0] + radial[1] * e2[0],
+                s * axis[1] + radial[0] * e1[1] + radial[1] * e2[1],
+                s * axis[2] + radial[0] * e1[2] + radial[1] * e2[2],
+            ]
+        };
+        let mut facets = Vec::new();
+        let (nt, nth) = (4, 24);
+        for i in 0..nt {
+            for j in 0..nth {
+                let t0 = 2.0 * std::f64::consts::PI * f64::from(i) / f64::from(nt);
+                let t1 = 2.0 * std::f64::consts::PI * f64::from(i + 1) / f64::from(nt);
+                let th0 = 2.0 * std::f64::consts::PI * f64::from(j) / f64::from(nth);
+                let th1 = 2.0 * std::f64::consts::PI * f64::from(j + 1) / f64::from(nth);
+                for t in [[pt(t0, th0), pt(t0, th1), pt(t1, th1)], [pt(t0, th0), pt(t1, th1), pt(t1, th0)]] {
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l = length(n);
+                    facets.push((t, n.map(|x| x / l)));
+                }
+            }
+        }
+        let surface = classify_curved(&facets, 0.05);
+        assert!(surface.is_none(), "a coarse major sweep ring is no torus: {surface:?}");
     }
 
     #[test]
