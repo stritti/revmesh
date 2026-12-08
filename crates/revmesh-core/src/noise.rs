@@ -41,6 +41,11 @@ const ANGLE_BAND_DEG: f64 = 5.0;
 /// unaffected.
 pub(crate) const MAX_PROFILE_TRIANGLES: usize = 100_000;
 
+/// The dihedral angle below which [`smooth_normals`] smooths across a shared edge (RM-012): well
+/// above the 5° plane-parallel band, so creases (typically 90°) are never smoothed across and
+/// thin features keep their raw normals.
+pub(crate) const SMOOTH_CREASE_DEG: f64 = 45.0;
+
 /// Whether the profile of `mesh` fits the memory budget (see [`MAX_PROFILE_TRIANGLES`]).
 pub(crate) fn within_profile_budget(mesh: &Mesh) -> bool {
     mesh.triangles.len() <= MAX_PROFILE_TRIANGLES
