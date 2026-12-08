@@ -58,7 +58,7 @@ fn hexagonal_cut_out_is_not_a_hole() {
     assert_eq!(plate.cutouts[0].corners[0], [37.5, 20.67]);
 }
 
-/// A 70 x 40 x 6 plate exported from SolidCraft 0.57 with a 16 x 20 rectangular and a
+/// A 70 x 40 x 6 plate exported from SolidCraft 0.58 with a 16 x 20 rectangular and a
 /// hexagonal cut-out (7 mm to its corners) and an Ø5 hole.
 #[test]
 fn recognises_polygonal_cut_outs() {
