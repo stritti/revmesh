@@ -17,7 +17,9 @@
 //! - `check`: imports every `plugin/revmesh/tests/*.{stl,obj,ply}`, and checks the rebuild against the
 //!   source mesh through SolidCraft (`solidcraft-cli eval` for feature errors and volume,
 //!   `run --out` to export the rebuilt part), measuring the volume error and the surface
-//!   deviation with mesh2cad's gate. Takes the CLI as `plugin-test` does.
+//!   deviation with mesh2cad's gate; then pins the transaction safety on the pinned host
+//!   (RM-022): a failed write leaves nothing written and one `edit.undo` restores a deleted
+//!   feature. Takes the CLI as `plugin-test` does.
 //! - `skills`: checks that the agent skills mirrors (`.github/skills/`, `.claude/skills/`,
 //!   `.vibe/skills/`) are byte-for-byte copies of the canonical `.agents/skills/`; `skills --sync`
 //!   rewrites the mirrors from it.
@@ -318,6 +320,126 @@ fn check_param_rebuilds(
     Ok(failures)
 }
 
+/// Runs `solidcraft-cli run <script> --in <design> --save <out>` and returns the output.
+fn run_script(
+    cli: &str,
+    script: &serde_json::Value,
+    script_path: &Path,
+    in_path: &Path,
+    save: &Path,
+) -> Result<std::process::Output, String> {
+    fs::write(script_path, script.to_string()).map_err(|e| format!("{}: {e}", script_path.display()))?;
+    Command::new(cli)
+        .args(["run", &script_path.to_string_lossy(), "--in", &in_path.to_string_lossy(), "--save", &save.to_string_lossy(), "--quiet"])
+        .output()
+        .map_err(|e| format!("running {cli} run: {e}"))
+}
+
+/// Runs `solidcraft-cli eval <design> --json-out` and parses the reply.
+fn eval_json(cli: &str, design_path: &Path, out_path: &Path) -> Result<serde_json::Value, String> {
+    let eval = Command::new(cli)
+        .args(["eval", &design_path.to_string_lossy(), "--json-out", &out_path.to_string_lossy(), "--quiet"])
+        .output()
+        .map_err(|e| format!("running {cli} eval: {e}"))?;
+    if !eval.status.success() {
+        return Err(format!("eval of {} failed: {}", design_path.display(), String::from_utf8_lossy(&eval.stderr).trim()));
+    }
+    serde_json::from_str(&fs::read_to_string(out_path).map_err(|e| format!("{}: {e}", out_path.display()))?)
+        .map_err(|e| format!("{}: {e}", out_path.display()))
+}
+
+/// RM-022: pinned-host transaction-safety tests on a mesh-only fixture — a failed write leaves
+/// nothing written and the input untouched (restoration), a `timeline.delete` really removes the
+/// feature, and a single `edit.undo` after it restores the feature (the conversion's delete step
+/// is one undo step, as the plan's atomic shape pins in core).
+fn check_transaction_safety(cli: &str, tests: &Path, out: &Path) -> Result<Vec<String>, String> {
+    let mut failures: Vec<String> = Vec::new();
+    let mut meshes: Vec<PathBuf> = fs::read_dir(tests)
+        .map_err(|e| format!("{}: {e}", tests.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|e| matches!(e.to_str(), Some("stl" | "obj" | "ply"))))
+        .collect();
+    meshes.sort();
+    let mut base: Option<(String, revmesh_core::ImportResult)> = None;
+    for mesh_file in &meshes {
+        let name = mesh_file.file_name().map_or_else(|| "part".into(), |n| n.to_string_lossy().into_owned());
+        let bytes = fs::read(mesh_file).map_err(|e| format!("{}: {e}", mesh_file.display()))?;
+        let Ok(imported) = revmesh_core::import(&bytes, &name, &revmesh_core::ImportOptions::default()) else { continue };
+        if imported.design.features.len() == 1
+            && matches!(imported.design.features[0].kind, revmesh_core::design::FeatureKind::MeshImport { .. })
+        {
+            base = Some((name, imported));
+            break;
+        }
+    }
+    let Some((name, imported)) = base else {
+        return Err("no mesh-only fixture found for the transaction-safety tests".into());
+    };
+    let base_path = out.join("txn-base.json");
+    fs::write(&base_path, imported.design.to_json_pretty()).map_err(|e| format!("{}: {e}", base_path.display()))?;
+    let feature = imported.design.features[0].name.clone();
+
+    // A failed write (timeline.delete of an unknown feature) writes nothing: no --save file,
+    // and the input design is untouched.
+    let failed_save = out.join("txn-failed.json");
+    let _ = fs::remove_file(&failed_save);
+    let failed_script = out.join("txn-failed.script.json");
+    let script = serde_json::json!({"commands":[{"command":"timeline.delete","params":{"features":["NoSuchFeature"]}}]});
+    let run = run_script(cli, &script, &failed_script, &base_path, &failed_save)?;
+    if run.status.success() || failed_save.exists() {
+        failures.push(format!("{name}: a failed timeline.delete must fail the run and write nothing"));
+        println!("FAIL {name}: failed write was not rolled back");
+    }
+
+    // A successful delete removes the feature…
+    let deleted_save = out.join("txn-deleted.json");
+    let script = serde_json::json!({"commands":[{"command":"timeline.delete","params":{"features":[feature]}}]});
+    let run = run_script(cli, &script, &out.join("txn-deleted.script.json"), &base_path, &deleted_save)?;
+    let base_eval = eval_json(cli, &base_path, &out.join("txn-base.eval.json"))?;
+    let base_features = base_eval["timeline"].as_array().map_or(0, Vec::len);
+    if run.status.success() {
+        let deleted_eval = eval_json(cli, &deleted_save, &out.join("txn-deleted.eval.json"))?;
+        let deleted_features = deleted_eval["timeline"].as_array().map_or(0, Vec::len);
+        if deleted_features != base_features.saturating_sub(1) {
+            failures.push(format!("{name}: timeline.delete left {deleted_features} of {base_features} features"));
+        }
+    } else {
+        failures.push(format!("{name}: timeline.delete of the mesh import failed: {}", String::from_utf8_lossy(&run.stderr).trim()));
+    }
+
+    // …and one edit.undo after it restores the feature and the volume.
+    let undone_save = out.join("txn-undone.json");
+    let script = serde_json::json!({"commands":[
+        {"command":"timeline.delete","params":{"features":[imported.design.features[0].name.clone()]}},
+        {"command":"edit.undo"}
+    ]});
+    let run = run_script(cli, &script, &out.join("txn-undone.script.json"), &base_path, &undone_save)?;
+    if run.status.success() {
+        let undone_eval = eval_json(cli, &undone_save, &out.join("txn-undone.eval.json"))?;
+        let undone_features = undone_eval["timeline"].as_array().map_or(0, Vec::len);
+        // Both volumes must be present and finite before comparing: a missing volume would
+        // fall back to NaN, whose comparison is false, silently satisfying the check.
+        let base_volume = base_eval["total"]["volume_mm3"].as_f64();
+        let undone_volume = undone_eval["total"]["volume_mm3"].as_f64();
+        let volume_restored = match (base_volume, undone_volume) {
+            (Some(b), Some(u)) if b.is_finite() && u.is_finite() => (b - u).abs() <= 1e-6 * b.abs().max(1.0),
+            _ => false,
+        };
+        if undone_features != base_features || !volume_restored {
+            failures.push(format!("{name}: one edit.undo did not restore the deleted feature ({undone_features} of {base_features}, volume {undone_volume:?} vs {base_volume:?})"));
+            println!("FAIL {name}: undo left {undone_features}/{base_features} features");
+        } else {
+            println!(
+                "ok   {name}: failed write rolled back, one edit.undo restored the deleted feature ({undone_features}/{base_features}, volume {undone_volume:.3?} mm3)"
+            );
+        }
+    } else {
+        failures.push(format!("{name}: edit.undo after timeline.delete failed: {}", String::from_utf8_lossy(&run.stderr).trim()));
+        println!("FAIL {name}: edit.undo exited {}", run.status.code().unwrap_or(-1));
+    }
+    Ok(failures)
+}
+
 /// Checks every plugin test fixture's rebuild against the source mesh, the way mesh2cad checks
 /// the scripts it writes:
 ///
@@ -417,6 +539,7 @@ fn check(root: &Path) -> Result<(), String> {
     if checked == 0 {
         return Err("no fixture imported".into());
     }
+    failures.extend(check_transaction_safety(&cli, &tests, &out)?);
     if failures.is_empty() {
         println!("all {checked} rebuilds within mesh2cad's gate (volume error <= 1%, deviation <= max(4 * 0.1% of the diagonal, 0.1 mm))");
         Ok(())
