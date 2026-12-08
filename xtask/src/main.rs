@@ -417,14 +417,20 @@ fn check_transaction_safety(cli: &str, tests: &Path, out: &Path) -> Result<Vec<S
     if run.status.success() {
         let undone_eval = eval_json(cli, &undone_save, &out.join("txn-undone.eval.json"))?;
         let undone_features = undone_eval["timeline"].as_array().map_or(0, Vec::len);
-        let base_volume = base_eval["total"]["volume_mm3"].as_f64().unwrap_or(f64::NAN);
-        let undone_volume = undone_eval["total"]["volume_mm3"].as_f64().unwrap_or(f64::NAN);
-        if undone_features != base_features || (base_volume - undone_volume).abs() > 1e-6 * base_volume.abs().max(1.0) {
-            failures.push(format!("{name}: one edit.undo did not restore the deleted feature ({undone_features} of {base_features}, volume {undone_volume} vs {base_volume})"));
+        // Both volumes must be present and finite before comparing: a missing volume would
+        // fall back to NaN, whose comparison is false, silently satisfying the check.
+        let base_volume = base_eval["total"]["volume_mm3"].as_f64();
+        let undone_volume = undone_eval["total"]["volume_mm3"].as_f64();
+        let volume_restored = match (base_volume, undone_volume) {
+            (Some(b), Some(u)) if b.is_finite() && u.is_finite() => (b - u).abs() <= 1e-6 * b.abs().max(1.0),
+            _ => false,
+        };
+        if undone_features != base_features || !volume_restored {
+            failures.push(format!("{name}: one edit.undo did not restore the deleted feature ({undone_features} of {base_features}, volume {undone_volume:?} vs {base_volume:?})"));
             println!("FAIL {name}: undo left {undone_features}/{base_features} features");
         } else {
             println!(
-                "ok   {name}: failed write rolled back, one edit.undo restored the deleted feature ({undone_features}/{base_features}, volume {undone_volume:.3} mm3)"
+                "ok   {name}: failed write rolled back, one edit.undo restored the deleted feature ({undone_features}/{base_features}, volume {undone_volume:.3?} mm3)"
             );
         }
     } else {
