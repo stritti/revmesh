@@ -231,9 +231,14 @@ pub struct MeshDiagnostics {
     pub disconnected_components: usize,
 }
 
-/// A snapped corner as a hashable key.
+/// A snapped corner as a hashable key: the rounded micrometre count, so sub-millimetre
+/// coordinates keep their precision instead of truncating to whole millimetres.
 fn vertex_key(p: Vec3) -> [i64; 3] {
-    [snap_mm(p[0]) as i64, snap_mm(p[1]) as i64, snap_mm(p[2]) as i64]
+    [
+        (snap_mm(p[0]) * SNAP_PER_MM).round() as i64,
+        (snap_mm(p[1]) * SNAP_PER_MM).round() as i64,
+        (snap_mm(p[2]) * SNAP_PER_MM).round() as i64,
+    ]
 }
 
 /// Diagnoses a mesh's geometry and connectivity: non-finite corners, degenerate and duplicate
@@ -273,7 +278,9 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
             let edge = if first <= second { (first, second) } else { (second, first) };
             let entry = edge_use.entry(edge).or_insert((0, i));
             entry.0 += 1;
-            if entry.0 == 2 {
+            // Union every incident triangle from the second on with the stored representative:
+            // three or more triangles on one edge are all edge-connected.
+            if entry.0 >= 2 {
                 let (x, y) = (find(&mut parent, i), find(&mut parent, entry.1));
                 if x != y {
                     parent[x] = y;
@@ -349,6 +356,21 @@ mod diagnose_tests {
         let d = diagnose(&m);
         assert_eq!(d.non_manifold_edges, 1);
         assert_eq!(d.boundary_edges, 6);
+        // All three triangles share the edge, so they are one component.
+        assert_eq!(d.disconnected_components, 1);
+    }
+
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_clean_sub_millimetre_tetrahedron_diagnoses_all_zero() {
+        // 0.5 mm legs: vertex keys must keep the micrometre precision, not truncate to 0 mm.
+        let (a, b, c, d) = ([0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]);
+        let m = Mesh::new(vec![[a, b, c], [a, c, d], [a, d, b], [b, d, c]]);
+        let d = diagnose(&m);
+        assert_eq!(d.duplicate_triangles, 0, "{d:?}");
+        assert_eq!(d.non_manifold_edges, 0, "{d:?}");
+        assert_eq!(d.disconnected_components, 1, "{d:?}");
+        assert_eq!(d.boundary_edges, 0, "{d:?}");
     }
 
     #[test]
