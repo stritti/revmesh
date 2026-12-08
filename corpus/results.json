@@ -293,7 +293,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 35.3
     },
     "223022422260-to-2280-m2-adapter-ssd.stl": {
@@ -307,7 +307,7 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "blocker": "reason.combined.curved_surface",
       "curved_pct": 3.7
     },
     "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
