@@ -415,6 +415,16 @@ pub(crate) fn prism_axes(mesh: &Mesh, tol: f64) -> Vec<Frame> {
             break;
         }
     }
+    // Canonical order (RM-011): the same hypotheses whatever order the triangles came in.
+    out.sort_by(|a, b| {
+        a.w.iter()
+            .zip(b.w.iter())
+            .map(|(x, y)| x.total_cmp(y))
+            .chain(a.u.iter().zip(b.u.iter()).map(|(x, y)| x.total_cmp(y)))
+            .chain(a.v.iter().zip(b.v.iter()).map(|(x, y)| x.total_cmp(y)))
+            .find(|o| *o != std::cmp::Ordering::Equal)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     out
 }
 
@@ -500,17 +510,22 @@ mod tests {
         // The same box turned about (1, 1, 1): the caps give the axis.
         let rot = rotation([1.0, 1.0, 1.0], 0.9);
         let turned = Mesh::new(b.triangles.iter().map(|t| t.map(&rot)).collect());
-        let frame = prism_axes(&turned, 0.01).into_iter().next().expect("a slanted box has an axis");
-        // The cap normal (Z after the turn) becomes +Z, not the rotation axis itself.
-        let z = frame.rotate(rot([0.0, 0.0, 1.0]));
-        assert!(z[0].abs() < 1e-6 && z[1].abs() < 1e-6 && (z[2] - 1.0).abs() < 1e-6, "{z:?}");
-        // A zero-area facet in front does not shift the facet indices: same axis.
+        // The cap normal (Z after the turn) becomes +Z under one of the hypotheses — not the
+        // rotation axis itself.
+        let cap_axis = rot([0.0, 0.0, 1.0]);
+        let frames = prism_axes(&turned, 0.01);
+        assert!(
+            frames.iter().any(|frame| {
+                let z = frame.rotate(cap_axis);
+                z[0].abs() < 1e-6 && z[1].abs() < 1e-6 && (z[2] - 1.0).abs() < 1e-6
+            }),
+            "a slanted box has the cap axis among its hypotheses"
+        );
+        // A zero-area facet in front does not shift the facet indices: same hypotheses.
         let mut with_degenerate = turned.triangles.clone();
         with_degenerate.insert(0, [[1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]);
         let turned2 = Mesh::new(with_degenerate);
-        let frame2 = prism_axes(&turned2, 0.01).into_iter().next().expect("degenerate facet must not break the axis");
-        let z2 = frame2.rotate(rot([0.0, 0.0, 1.0]));
-        assert!(z2[0].abs() < 1e-6 && z2[1].abs() < 1e-6 && (z2[2] - 1.0).abs() < 1e-6, "{z2:?}");
+        assert_eq!(frames, prism_axes(&turned2, 0.01), "degenerate facet must not change the hypotheses");
     }
 
     /// A triangular prism whose caps are single triangles still gets its axis, and a tilt of
@@ -548,5 +563,22 @@ mod tests {
         let at = [10.0, 20.0, 30.0];
         assert_eq!(Axis::X.profile_world(at, 1, 2.0), 32.0);
         assert_eq!(Axis::Y.profile_world(at, 1, 2.0), 28.0);
+    }
+
+    /// RM-011: a symmetric part (a square prism fits along X and Y equally) must give the same
+    /// alignment hypotheses whatever order its triangles come in — the strided sample pool and
+    /// the largest-first candidate order make the RANSAC deterministic, and the output frames
+    /// are canonically ordered, so no PCA-style axis guess depends on input order.
+    #[test]
+    fn symmetric_and_permuted_fixtures_give_identical_hypotheses() {
+        let rot = rotation([0.3, 0.7, 1.0], 0.9);
+        let square = crate::recognize::tests::block(20.0, 20.0, 60.0, [0.0; 3]);
+        let turned = Mesh::new(square.triangles.iter().map(|t| t.map(&rot)).collect());
+        let forward = prism_axes(&turned, 0.01);
+        assert!(!forward.is_empty(), "a turned square prism has hypotheses");
+        let mut reversed = turned.triangles.clone();
+        reversed.reverse();
+        let backward = prism_axes(&Mesh::new(reversed), 0.01);
+        assert_eq!(forward, backward, "triangle order must not change the hypotheses");
     }
 }
