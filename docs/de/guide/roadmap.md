@@ -98,7 +98,9 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
    seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
    46 als Mesh behaltenen Teilen (insgesamt 12 von 58 erkannt) stoppen 17 an zu jeder Achse
-   geneigten Flächen (doppelt gekrümmte oder schräge Fläche nach den Kantenbändern), 11 an
+   geneigten Flächen (15 davon jetzt als Zylinder beliebiger Achse, Kugel, Kegel oder Torus
+   über `reason.combined.curved_surface` benannt, RM-017; doppelt gekrümmte oder schräge Fläche
+   nach den Kantenbändern), 11 an
    Silhouetten (8 zu viele Kanten, 2 offen, 1 selbstberührend), 13 an Cuts innerhalb der Umrisse
    (entworfene Wände: das gepinnte Design-Format kann keine prismatischen Entwürfe), 2 an nur
    einer Extrusion, 2 an der Kantenband-Prüfung und 1 an einer Bohrung (**unveröffentlicht**).

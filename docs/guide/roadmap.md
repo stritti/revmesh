@@ -91,8 +91,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    Y too, **unreleased**). The corpus records per part how far the combined recogniser gets
    (`stage` and `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's
    corpus comment lists the parts that got further): of the 46 kept as meshes (12 of 58
-   recognised overall), 17 stop at faces tilted to every axis (doubly curved or slanted surface
-   left after the bands), 11 at silhouettes (8 too many edges, 2 open, 1 self-touching), 13 at
+   recognised overall), 17 stop at faces tilted to every axis (15 of them now named as a
+   cylinder of any axis, sphere, cone or torus via `reason.combined.curved_surface`, RM-017;
+   doubly curved or slanted surface left after the bands), 11 at silhouettes (8 too many edges, 2 open, 1 self-touching), 13 at
    cuts inside the outlines (drafted walls: the pinned design format cannot emit prismatic
    drafts), 2 at a single extrusion, 2 at the edge-band check and 1 at a hole (**unreleased**).
    Every part has a chain of blockers, so the recogniser work goes part by part; the five other near misses
