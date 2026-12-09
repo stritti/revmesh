@@ -157,6 +157,7 @@
   "reason.combined.silhouette_self_touching": "its silhouette touches itself at a corner",
   "reason.combined.tilted": "it is not a combination of extrusions: a face is tilted to every axis",
   "reason.combined.curved_surface": "it is not a combination of extrusions: it has a {kind} surface ({detail}) that the design format cannot write",
+  "reason.combined.revolved_surface": "it is not a combination of extrusions: it is a surface of revolution ({kind}, {detail}) that the design format cannot write",
   "reason.combined.too_many_edges": "its silhouette has more than {max} edges",
   "reason.combined.too_many_inside": "it is not a combination of extrusions: more than {max} faces lie inside its outlines",
   "reason.combined.too_many_planes": "it is not a combination of extrusions: it has more than {max} flat faces (curved sides are not recognised yet)",

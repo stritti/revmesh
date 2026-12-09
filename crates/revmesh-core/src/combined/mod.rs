@@ -59,7 +59,7 @@ const BAND: Reason = Reason::new("reason.combined.edge_band");
 /// parts closer to recognition shows even while each still has a blocker left (all-or-nothing
 /// recognition would hide it).
 pub(crate) const STAGES: [(&str, &[&str]); 9] = [
-    ("faces", &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface"]),
+    ("faces", &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface", "reason.combined.revolved_surface"]),
     ("planes", &["reason.combined.too_many_planes"]),
     (
         "silhouettes",
@@ -221,13 +221,28 @@ impl Refusal {
                 (*t, n.map(|c| c / len))
             })
             .collect();
-        let Some(surface) = crate::surface::classify_curved(&facets, tol) else {
-            return Box::new(self);
-        };
-        Box::new(Refusal {
-            reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
-            core: self.core,
-        })
+        // A whole-part primitive (one component covering all tilted facets) wins; otherwise try
+        // a whole-part surface of revolution before falling back to a patch-level primitive, so
+        // a multi-section lathe is not reported as the sphere one of its bands fits (RM-019).
+        if let Some(surface) = crate::surface::classify_curved_whole(&facets, tol) {
+            return Box::new(Refusal {
+                reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
+                core: self.core,
+            });
+        }
+        if let Some(revolved) = crate::surface::classify_revolve(&facets, tol) {
+            return Box::new(Refusal {
+                reason: Reason::new("reason.combined.revolved_surface").with("kind", revolved.kind()).with("detail", revolved.detail()),
+                core: self.core,
+            });
+        }
+        if let Some(surface) = crate::surface::classify_curved(&facets, tol) {
+            return Box::new(Refusal {
+                reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
+                core: self.core,
+            });
+        }
+        Box::new(self)
     }
 }
 
