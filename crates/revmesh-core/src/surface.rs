@@ -594,11 +594,21 @@ fn jacobi_n(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
 /// `(n_i, m_i)`. Then every facet's normal line must meet the fitted axis within `atol` — checked
 /// per facet, not assumed. A cylinder or cone passes too; callers try the more specific fits first.
 #[must_use]
+#[allow(clippy::many_single_char_names)] // Plücker coordinates (n, m) and the axis (a, m), as in the geometry
 pub fn classify_revolve(facets: &[Facet], tol: f64) -> Option<RevolvedSurface> {
     if facets.len() < 6 {
         return None;
     }
-    let atol = 4.0 * tol;
+    // Normalize coordinates by the part's extent so the scatter's dimensionless normals and its
+    // coordinate-dependent moments weigh equally whatever the part's size; the tolerance and
+    // the triangulation allowance scale back to world units below.
+    let s = facets.iter().flat_map(|(t, _)| t.iter()).map(|c| length(*c)).fold(0.0, f64::max);
+    if !(s.is_finite() && s > 1e-12) {
+        return None;
+    }
+    let scaled: Vec<Facet> = facets.iter().map(|(t, n)| ([t[0].map(|c| c / s), t[1].map(|c| c / s), t[2].map(|c| c / s)], *n)).collect();
+    let facets = &scaled[..];
+    let atol = 4.0 * tol / s;
     let mut m = vec![vec![0.0; 6]; 6];
     for (t, n) in facets {
         let c: Vec3 = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
@@ -631,15 +641,15 @@ pub fn classify_revolve(facets: &[Facet], tol: f64) -> Option<RevolvedSurface> {
         }
         let dist = dot(sub(c, base_point), cr).abs() / denom;
         // A triangulated revolve's facet normal line misses the true axis by an amount that
-        // grows with the panel's angular width, so allow 10 % of the facet's longest edge on
-        // top of the strict tolerance (verified: a 64-segment lathe passes at tol = 0.001,
-        // a box still fails).
+        // grows with the panel's angular width, so allow 6 % of the facet's longest edge on
+        // top of the strict tolerance (verified in normalized units: a 64-segment lathe has
+        // miss/h ≈ 0.03–0.04, boxes ≈ 0.08–0.14, so 0.06 separates them at tol = 0.001).
         let h = length(sub(t[0], t[1])).max(length(sub(t[1], t[2]))).max(length(sub(t[2], t[0])));
-        if dist > atol + 0.1 * h {
+        if dist > atol + 0.06 * h {
             return None;
         }
     }
-    Some(RevolvedSurface { axis, base: base_point })
+    Some(RevolvedSurface { axis, base: base_point.map(|c| c * s) })
 }
 
 /// A general curved surface found among the tilted facets — facets whose normal is tilted to
@@ -1389,6 +1399,23 @@ mod tests {
         let surface = classify_revolve(&shifted, 0.001).expect("a translated lathe is still a revolve");
         assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is still Z: {:?}", surface.axis);
         assert!((surface.base[0] - 10.0).abs() < 0.1, "base point moved with the lathe: {:?}", surface.base);
+        // Uniformly scaled by five, still a revolve at the same world tolerance.
+        let big: Vec<Facet> =
+            knob.iter().map(|(t, n)| ([t[0].map(|c| c * 5.0), t[1].map(|c| c * 5.0), t[2].map(|c| c * 5.0)], *n)).collect();
+        let surface = classify_revolve(&big, 0.001).expect("a 5x scaled lathe is still a revolve");
+        assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is still Z: {:?}", surface.axis);
+        // A tall box is not a revolve even at production tolerance.
+        let tall = crate::recognize::tests::block(20.0, 10.0, 20.0, [0.0; 3]);
+        let tall_facets: Vec<Facet> = tall
+            .triangles
+            .iter()
+            .map(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                let l = length(n);
+                (*t, n.map(|c| c / l))
+            })
+            .collect();
+        assert_eq!(classify_revolve(&tall_facets, 0.001), None, "a 20x10x20 box is not a revolve");
         // A plain box: side normals are axis-aligned, the criterion fails (normals of opposite
         // walls are parallel to each other, not all meeting one axis).
         let b = crate::recognize::tests::block(20.0, 10.0, 5.0, [0.0; 3]);
