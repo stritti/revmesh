@@ -47,7 +47,7 @@ pub const PLACEMENT_PROBE: &str = "move.rotate_axis";
 /// The command whose reply [`placement_outcome`] reads: it measures the staged probe design.
 pub const PLACEMENT_COMMAND: &str = "inspect.measure";
 
-/// The probe plate's side in mm; turned by [`PLACEMENT_ANGLE_DEG`] its footprint grows to
+/// The probe plate's side in mm; turned by 45° its footprint grows to
 /// `side * sqrt(2)` along X.
 const PLACEMENT_SIDE: f64 = 10.0;
 
@@ -55,7 +55,7 @@ const PLACEMENT_SIDE: f64 = 10.0;
 const PLACEMENT_ANGLE_DEG: f64 = 45.0;
 
 /// The placement probe's staged design: a minimal plate whose `move` also turns it by
-/// [`PLACEMENT_ANGLE_DEG`] about Z, through the host's `rotate_axis` and `angle` fields. Built
+/// 45° about Z, through the host's `rotate_axis` and `angle` fields. Built
 /// here, in the core, because the plugin crate holds no JSON dependency — it only stages this
 /// string and reads the reply.
 ///
