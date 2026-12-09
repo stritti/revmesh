@@ -517,6 +517,21 @@ pub fn classify_curved(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
     groups.iter().find_map(|g| classify_group(facets, g, tol))
 }
 
+/// Whether a fit's residuals are robustly on it (RM-014): the median within `atol` and at most
+/// 10 % of the samples beyond `3 * atol`, so a few bad facets neither fail a good surface nor
+/// get absorbed by it. Ill-conditioned fits (a near-zero determinant, a huge radius) are
+/// rejected by the callers' own gates.
+fn robust_on(residuals: &[f64], atol: f64) -> bool {
+    if residuals.is_empty() {
+        return false;
+    }
+    let mut sorted = residuals.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let median = sorted[sorted.len() / 2];
+    let outliers = sorted.iter().filter(|&&r| r > 3.0 * atol).count();
+    median <= atol && outliers * 10 <= residuals.len()
+}
+
 /// Fits one tilted component as a cylinder, sphere or cone.
 #[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radius r, slope a, as in the geometry
 #[allow(clippy::too_many_lines)] // cylinder, sphere and cone fits with their basis recomputation
@@ -564,7 +579,8 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
     #[allow(clippy::collapsible_if)]
     if vals[k] / wsum < 0.01 {
         if let Some((c2, r)) = fit_circle2(&qsc) {
-            let on = qsc.iter().all(|q| ((q[0] - c2[0]).hypot(q[1] - c2[1]) - r).abs() <= atol);
+            let res: Vec<f64> = qsc.iter().map(|q| ((q[0] - c2[0]).hypot(q[1] - c2[1]) - r).abs()).collect();
+            let on = robust_on(&res, atol);
             let chord_min = group
                 .iter()
                 .flat_map(|&i| {
@@ -592,7 +608,8 @@ fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedS
     }
     // Sphere: all corners on one sphere, all normals radial (dot(n, p − c) = ±r).
     if let Some((c, r)) = fit_sphere(&pts) {
-        let on = pts.iter().all(|p| (crate::mesh::length(crate::mesh::sub(*p, c)) - r).abs() <= atol);
+        let res: Vec<f64> = pts.iter().map(|p| (crate::mesh::length(crate::mesh::sub(*p, c)) - r).abs()).collect();
+        let on = robust_on(&res, atol);
 
         let radial = nrms.iter().zip(group.iter()).all(|(n, &i)| {
             let sign = crate::mesh::dot(*n, crate::mesh::sub(facets[i].0[0], c)).signum();
@@ -1075,8 +1092,43 @@ mod tests {
         facets
     }
 
+    /// RM-014: a few outlier facets (one corner each pushed off the surface, so they stay
+    /// corner-connected to the wall) neither fail the cylinder nor get absorbed — the median
+    /// residual stays on, the outlier share under the cap.
     #[test]
     #[allow(clippy::many_single_char_names)]
+    fn outlier_facets_do_not_break_a_cylinder() {
+        let mut facets = diagonal_tube(5.0, 10.0);
+        for f in facets.iter_mut().take(4) {
+            f.0[0] = [f.0[0][0] + 0.5, f.0[0][1] - 0.4, f.0[0][2] + 0.3];
+        }
+        // The perturbed facets share their other corners with the wall, so all facets form one
+        // component and the fit really sees the outliers (a strict all-inliers gate would fail).
+        let tilted: Vec<usize> = (0..facets.len()).filter(|&i| facets[i].1.iter().all(|c| c.abs() > 1e-4)).collect();
+        let groups = corner_groups(&facets, &tilted, Some(SHARP_EDGE_NORMAL_DOT));
+        assert_eq!(groups.len(), 1, "one component, outliers included: {groups:?}");
+        assert_eq!(groups[0].len(), facets.len(), "the tested component contains the outliers");
+        let surface = classify_curved(&facets, 0.01).expect("a cylinder despite 4 of 48 outlier corners");
+        let CurvedSurface::Cylinder { radius, .. } = &surface else { panic!("{surface:?}") };
+        assert!((*radius - 5.0).abs() < 0.2, "radius {radius}");
+    }
+
+    /// RM-014: an ill-conditioned patch — collinear corners, no transverse spread — classifies
+    /// as nothing, not as a huge-radius cylinder or sphere.
+    #[test]
+    fn a_collinear_patch_is_ill_conditioned_and_rejected() {
+        let mut facets = Vec::new();
+        for i in 0..8 {
+            let x = f64::from(i);
+            let t: [Vec3; 3] = [[x, 0.0, 1.0], [x + 1.0, 0.0, 1.0], [x + 1.0, 0.0, -1.0]];
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            let l = length(n);
+            facets.push((t, n.map(|c| c / l)));
+        }
+        assert_eq!(classify_curved(&facets, 0.01), None, "collinear points fit no curved surface");
+    }
+
+    #[test]
     fn a_diagonal_cylinder_is_classified() {
         let facets = diagonal_tube(5.0, 10.0);
         let surface = classify_curved(&facets, 0.01).expect("a cylinder");

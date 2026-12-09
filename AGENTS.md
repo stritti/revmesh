@@ -20,7 +20,7 @@ for learnings (`solidcraft-plugin-landscape`).
 
 Every SolidCraft skill opens with the same mandatory conformance gate: before any change that
 touches the plugin boundary, check it against SolidCraft's `docs/plugins.md` — [at the pinned tag
-`v0.58.0`](https://github.com/tangency-labs/solidcraft/blob/v0.58.0/docs/plugins.md) and [at
+`v0.59.0`](https://github.com/tangency-labs/solidcraft/blob/v0.59.0/docs/plugins.md) and [at
 `main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) — for compatibility
 with the host and for full utilization of the plugin interface.
 
