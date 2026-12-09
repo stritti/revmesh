@@ -49,6 +49,27 @@ of the listed products.
 > several GitHub projects called *Meshwright* (mesh repair for 3D printing) are further
 > unrelated products.
 
+## SolidCraft Convert Mesh vs. revmesh import {#solidcraft-convert-mesh-vs-revmesh}
+
+Use **Convert Mesh** when you need a solid from a mesh already in the design. Use the
+**revmesh file importer** when the goal is to recover dimensions and features you can edit
+and rebuild.
+
+| | SolidCraft Convert Mesh | revmesh file import |
+|---|---|---|
+| Input and workflow | Select a mesh body in the open design and choose **Surface › Mesh › Convert Mesh** (`mesh.convert`). | Import an STL, OBJ or PLY file with revmesh. It opens a new, unsaved design. |
+| Result | **Standard** uses analytic faces where its constant-section rule applies, otherwise a faceted solid for a closed mesh. **Reconstruct** fits planes, cylinders, cones, spheres and tori; some facets may remain. | When recognition succeeds, revmesh rebuilds the part as features such as sketches, extrusions, holes and patterns with editable parameters. A part it cannot recognise can remain a mesh, with an import report explaining why. |
+| What you can edit | Work on the resulting solid. The native command does not promise to recover the input’s sketches, feature history or driving dimensions. | Change a recovered driving dimension or pattern parameter and let SolidCraft rebuild the design. |
+
+For the [L-shaped corner plate](/guide/examples#corner-plate), revmesh documents an editable hole
+pattern with `hole_row_1_pitch = 22 mm`. Changing that parameter changes the spacing between
+the holes. The useful comparison is whether a dimension can be changed and the design rebuilt,
+not just whether conversion returns a solid.
+
+This compares documented capabilities; the corner plate has not been tested side by side
+with both conversion methods for this guide. See the [SolidCraft v0.59.0 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.59.0/docs/book/src/guide/files.md)
+and the [revmesh usage guide](/guide/use#converting-a-mesh-body).
+
 ## Mesh to B-rep inside CAD apps (editable solid, no feature history)
 
 | Tool | License | Cost | Special features | Feature history? |

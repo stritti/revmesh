@@ -4,7 +4,7 @@
 # with the importer entry `revmesh.stl`, export the rebuilt design as STL, and check both that
 # the import rebuilt the part parametrically (its loss report is no mesh fallback) and that the
 # rebuilt mesh's volume matches the source mesh within 1 % (the import's own gate, checked
-# with scripts/measure-stl.py --gate).
+# with scripts/measure-stl.py --gate). Then edit the hole pitch and inspect the rebuilt bores.
 #
 #   cargo xtask dist          # target/dist/revmesh-<version>.zip
 #   scripts/example-cli.sh    # SOLIDCRAFT_CLI=... or solidcraft-cli on PATH
@@ -31,7 +31,7 @@ sed -e "s|../../target/dist/revmesh-<version>.zip|$zip|" \
     -e "s|\.\./\.\./target/cli-example/rebuilt-corner-plate\.stl|$work/rebuilt-corner-plate.stl|" \
     "$root/examples/cli/import-corner-plate.json" > "$work/import.json"
 
-"$cli" --plugins-dir "$plugins" run "$work/import.json" --results --json-out "$work/results.json"
+"$cli" --plugins-dir "$plugins" run "$work/import.json" --save "$work/imported.json" --results --json-out "$work/results.json"
 
 python3 - "$work/results.json" <<'PY'
 import json, sys
@@ -66,4 +66,5 @@ if summary.startswith("A mesh of") or codes & {"revmesh.unrecognized", "revmesh.
 PY
 
 python3 "$root/scripts/measure-stl.py" --gate 0.01 "$root/examples/corner-plate.stl" "$work/rebuilt-corner-plate.stl"
+python3 "$root/scripts/check-corner-plate-pitch.py" "$cli" "$work"
 echo "example-cli: ok"
