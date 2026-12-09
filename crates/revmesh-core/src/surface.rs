@@ -61,9 +61,9 @@ pub struct SurfaceIr {
 pub struct RegionAdjacency {
     /// The region's index into [`SurfaceIr::regions`].
     pub region: usize,
-    /// The neighbouring regions (sorted indices), sharing at least one boundary corner.
+    /// The neighbouring regions (sorted indices), sharing at least one boundary edge.
     pub neighbours: Vec<usize>,
-    /// Boundary corners shared with each neighbour, in the same order as `neighbours`.
+    /// Corners on the boundary edges shared with each neighbour, in the same order as `neighbours`.
     pub boundary_corners: Vec<usize>,
 }
 
@@ -78,18 +78,22 @@ pub struct SurfaceAdjacency {
     pub components: Vec<Vec<usize>>,
 }
 
-/// The adjacency of `ir`: two regions are neighbours when facets of one share a quantised corner
-/// with facets of the other — the oriented boundary between them is that shared corner set.
-/// Components union regions across shared boundaries (union-find, deterministic order).
+/// The adjacency of `ir`: two regions are neighbours when facets of one share a quantised boundary
+/// edge with facets of the other — regions that only meet at a corner are not adjacent. The
+/// oriented boundary between neighbours is that shared edge set. Components union regions across
+/// shared boundaries (union-find, deterministic order).
 #[must_use]
 pub fn adjacency(ir: &SurfaceIr, facets: &[Facet]) -> SurfaceAdjacency {
-    use std::collections::HashMap;
-    // corner -> the regions whose facets meet there
-    let mut at: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    use std::collections::{BTreeSet, HashMap};
+    // edge (ordered corner-key pair) -> the regions whose facets have that edge
+    let mut at: HashMap<([i64; 3], [i64; 3]), Vec<usize>> = HashMap::new();
     for (ri, region) in ir.regions.iter().enumerate() {
         for &f in region.facets() {
-            for pt in &facets[f].0 {
-                let entry = at.entry(corner_key(*pt)).or_default();
+            let pts = &facets[f].0;
+            for e in 0..3 {
+                let (p, q) = (corner_key(pts[e]), corner_key(pts[(e + 1) % 3]));
+                let key = if p <= q { (p, q) } else { (q, p) };
+                let entry = at.entry(key).or_default();
                 if !entry.contains(&ri) {
                     entry.push(ri);
                 }
@@ -102,21 +106,24 @@ pub fn adjacency(ir: &SurfaceIr, facets: &[Facet]) -> SurfaceAdjacency {
         .enumerate()
         .map(|(ri, _)| RegionAdjacency { region: ri, neighbours: Vec::new(), boundary_corners: Vec::new() })
         .collect();
-    // corner -> (region, region) pairs sharing it
-    let mut pair_corners: HashMap<(usize, usize), usize> = HashMap::new();
-    for ids in at.values() {
+    // edge -> (region, region) pairs sharing it; per pair, the corners on the shared edges
+    let mut pair_corners: HashMap<(usize, usize), BTreeSet<[i64; 3]>> = HashMap::new();
+    for (key, ids) in &at {
         for a in 0..ids.len() {
             for b in (a + 1)..ids.len() {
                 let (x, y) = if ids[a] < ids[b] { (ids[a], ids[b]) } else { (ids[b], ids[a]) };
-                *pair_corners.entry((x, y)).or_insert(0) += 1;
+                let corners = pair_corners.entry((x, y)).or_default();
+                corners.insert(key.0);
+                corners.insert(key.1);
             }
         }
     }
-    for (&(x, y), &corners) in &pair_corners {
+    for (&(x, y), corners) in &pair_corners {
+        let n = corners.len();
         regions[x].neighbours.push(y);
-        regions[x].boundary_corners.push(corners);
+        regions[x].boundary_corners.push(n);
         regions[y].neighbours.push(x);
-        regions[y].boundary_corners.push(corners);
+        regions[y].boundary_corners.push(n);
     }
     for r in &mut regions {
         let mut order: Vec<usize> = (0..r.neighbours.len()).collect();
@@ -1298,6 +1305,23 @@ mod tests {
         let adj = adjacency(&ir, &facets);
         assert_eq!(adj.components.len(), 2, "two disconnected components: {:?}", adj.components);
         assert!(adj.regions.iter().all(|r| !r.neighbours.is_empty()));
+    }
+
+    /// RM-015: regions that only meet at a corner are not neighbours — on an octahedron with one
+    /// plane region per face, each face shares boundary edges with exactly three others, not six.
+    #[test]
+    fn adjacency_uses_shared_boundary_edges_not_corners() {
+        let v: [Vec3; 6] = [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
+        let tris = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [0, 3, 5], [3, 1, 5], [1, 2, 5], [2, 0, 5]];
+        let mesh = Mesh::new(tris.iter().map(|f| [v[f[0]], v[f[1]], v[f[2]]]).collect());
+        let facets = facets_of(&mesh);
+        let ir = segment(&facets, 0.01);
+        let adj = adjacency(&ir, &facets);
+        assert_eq!(adj.regions.len(), 8, "one plane region per face, got {}", adj.regions.len());
+        for r in &adj.regions {
+            assert_eq!(r.neighbours.len(), 3, "face {} has exactly three edge-neighbours: {:?}", r.region, r.neighbours);
+        }
+        assert_eq!(adj.components.len(), 1, "the octahedron surface is one component");
     }
 
     fn facets_of(mesh: &Mesh) -> Vec<Facet> {
