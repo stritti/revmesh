@@ -1239,17 +1239,6 @@ mod tests {
     /// residual stays on, the outlier share under the cap.
     #[test]
     #[allow(clippy::many_single_char_names)]
-<<<<<<< HEAD
-    /// RM-014: a few outlier facets (corners pushed off the surface) neither fail the cylinder
-    /// nor get absorbed — the median residual stays on, the outlier share under the cap.
-    #[test]
-    fn outlier_facets_do_not_break_a_cylinder() {
-        let mut facets = diagonal_tube(5.0, 10.0);
-        for f in facets.iter_mut().take(4) {
-            f.0 = f.0.map(|p| [p[0] + 0.5, p[1] - 0.4, p[2] + 0.3]);
-        }
-        let surface = classify_curved(&facets, 0.01).expect("a cylinder despite 4 of 48 outlier facets");
-=======
     fn outlier_facets_do_not_break_a_cylinder() {
         let mut facets = diagonal_tube(5.0, 10.0);
         for f in facets.iter_mut().take(4) {
@@ -1262,7 +1251,6 @@ mod tests {
         assert_eq!(groups.len(), 1, "one component, outliers included: {groups:?}");
         assert_eq!(groups[0].len(), facets.len(), "the tested component contains the outliers");
         let surface = classify_curved(&facets, 0.01).expect("a cylinder despite 4 of 48 outlier corners");
->>>>>>> origin/main
         let CurvedSurface::Cylinder { radius, .. } = &surface else { panic!("{surface:?}") };
         assert!((*radius - 5.0).abs() < 0.2, "radius {radius}");
     }
@@ -1273,11 +1261,7 @@ mod tests {
     fn a_collinear_patch_is_ill_conditioned_and_rejected() {
         let mut facets = Vec::new();
         for i in 0..8 {
-<<<<<<< HEAD
-            let x = i as f64;
-=======
             let x = f64::from(i);
->>>>>>> origin/main
             let t: [Vec3; 3] = [[x, 0.0, 1.0], [x + 1.0, 0.0, 1.0], [x + 1.0, 0.0, -1.0]];
             let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
             let l = length(n);

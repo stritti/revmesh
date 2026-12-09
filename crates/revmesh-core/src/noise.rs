@@ -281,12 +281,8 @@ pub(crate) fn robust_plane_fit(points: &[Vec3], huber_delta: f64) -> Option<(Vec
         }
         let (eigvals, eigvecs) = crate::surface::jacobi3(cov);
         let k = (0..3).min_by(|&a, &b| eigvals[a].total_cmp(&eigvals[b])).unwrap_or(0);
-<<<<<<< HEAD
-        let mut n = eigvecs[k];
-=======
         // jacobi3 returns the eigenvectors as COLUMNS (vecs[row][col]): extract column k.
         let mut n = [eigvecs[0][k], eigvecs[1][k], eigvecs[2][k]];
->>>>>>> origin/main
         // Deterministic sign: the largest component positive.
         let big = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
         if n[big] < 0.0 {
@@ -299,11 +295,6 @@ pub(crate) fn robust_plane_fit(points: &[Vec3], huber_delta: f64) -> Option<(Vec
         col.sort_by(f64::total_cmp);
         col[col.len() / 2]
     };
-<<<<<<< HEAD
-    let mut weights = vec![1.0; points.len()];
-    let mut center: Vec3 = [0, 1, 2].map(median);
-    let (mut n, mut d) = fit(&weights, center);
-=======
     // Outlier-resistant seed: bounded deterministic consensus. The plain unweighted covariance
     // fit can be dragged to a near-perpendicular plane by far scan spikes, which the Huber
     // refinement then reinforces — so seed from the best of a bounded set of deterministic
@@ -352,7 +343,6 @@ pub(crate) fn robust_plane_fit(points: &[Vec3], huber_delta: f64) -> Option<(Vec
         Some((n, d, _)) => (n, d),
         None => fit(&weights, center),
     };
->>>>>>> origin/main
     for _ in 0..4 {
         for (p, w) in points.iter().zip(weights.iter_mut()) {
             let r = dot(n, *p) + d;
@@ -398,11 +388,7 @@ mod rm012_tests {
         )
     }
 
-<<<<<<< HEAD
-    fn mean_angle_to_up(mesh: &Mesh, normals: &[Vec3]) -> f64 {
-=======
     fn mean_angle_to_up(_mesh: &Mesh, normals: &[Vec3]) -> f64 {
->>>>>>> origin/main
         normals.iter().map(|n| dot(*n, [0.0, 0.0, 1.0]).clamp(-1.0, 1.0).acos()).sum::<f64>() / normals.len().max(1) as f64
     }
 
@@ -449,28 +435,17 @@ mod rm012_tests {
     }
 
     #[test]
-<<<<<<< HEAD
-=======
     #[allow(clippy::many_single_char_names)]
->>>>>>> origin/main
     fn robust_plane_fit_ignores_outliers() {
         let mut pts: Vec<Vec3> = Vec::new();
         for x in 0..7 {
             for y in 0..7 {
-<<<<<<< HEAD
-                pts.push([x as f64 * 10.0, y as f64 * 10.0, 5.0]);
-=======
                 pts.push([f64::from(x) * 10.0, f64::from(y) * 10.0, 5.0]);
->>>>>>> origin/main
             }
         }
         // Scan spikes far off the plane.
         for i in 0..5 {
-<<<<<<< HEAD
-            pts.push([i as f64 * 13.0, 17.0, 50.0]);
-=======
             pts.push([f64::from(i) * 13.0, 17.0, 50.0]);
->>>>>>> origin/main
         }
         let (n, d) = robust_plane_fit(&pts, 0.5).expect("enough points");
         assert!((dot(n, [0.0, 0.0, 1.0]).abs() - 1.0).abs() < 1e-3, "normal is ±Z: {n:?}");
@@ -504,8 +479,6 @@ mod rm012_tests {
         assert_eq!(robust_plane_fit(&pts, 0.5), Some((n, d)));
         assert_eq!(robust_plane_fit(&pts[..2], 0.5), None);
     }
-<<<<<<< HEAD
-=======
 
     #[test]
     #[allow(clippy::many_single_char_names)]
@@ -541,5 +514,4 @@ mod rm012_tests {
         let max_res = pts.iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max);
         assert!(max_res < 0.5, "max residual {max_res}");
     }
->>>>>>> origin/main
 }
