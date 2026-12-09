@@ -8,7 +8,10 @@ use std::path::PathBuf;
 use revmesh_core::Locale;
 use revmesh_core::design::Param;
 
-use super::{Package, driving_angles, driving_lengths, file_tree, module_file, repository, skills, tree_diff, write_tree, zip_package};
+use super::{
+    Package, driving_angles, driving_lengths, file_tree, hole_matches, holes_assignable, module_file, repository, skills, tree_diff,
+    write_tree, zip_package,
+};
 
 /// A fresh, empty folder for one test, removed again when the guard drops.
 struct TempDir(PathBuf);
@@ -145,4 +148,30 @@ fn skills_check_fails_on_drift_and_sync_repairs_it() {
     assert!(error.contains(".claude/skills/demo/SKILL.md"), "{error}");
     skills(&root.0, true).expect("sync");
     skills(&root.0, false).expect("in sync again");
+}
+
+#[test]
+fn hole_matches_in_the_defined_coordinate_order() {
+    assert!(hole_matches(10.0, 20.0, 4.0, 10.0, 20.0, 4.0, 0.2));
+    assert!(hole_matches(10.1, 19.9, 4.1, 10.0, 20.0, 4.0, 0.2));
+}
+
+#[test]
+fn hole_matches_rejects_a_transposed_position() {
+    // Expected centre (10, 20): a rebuilt hole at (20, 10) must not match.
+    assert!(!hole_matches(20.0, 10.0, 4.0, 10.0, 20.0, 4.0, 0.2));
+    // Nor a wrong diameter at the right position.
+    assert!(!hole_matches(10.0, 20.0, 6.0, 10.0, 20.0, 4.0, 0.2));
+}
+
+#[test]
+fn holes_assignable_requires_a_one_to_one_match() {
+    let expected = vec![(10.0, 10.0, 4.0), (10.3, 10.0, 4.0)];
+    // Both expectations fall within tol of the first rebuilt hole, leaving the second unchecked.
+    let actual = vec![(10.15, 10.0, 4.0), (20.0, 20.0, 4.0)];
+    assert!(!holes_assignable(&expected, &actual, 0.2));
+    let actual_ok = vec![(10.0, 10.0, 4.0), (10.3, 10.0, 4.0)];
+    assert!(holes_assignable(&expected, &actual_ok, 0.2));
+    // Different counts are never assignable.
+    assert!(!holes_assignable(&expected, &actual_ok[..1], 0.2));
 }
