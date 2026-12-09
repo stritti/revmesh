@@ -175,3 +175,56 @@ fn holes_assignable_requires_a_one_to_one_match() {
     // Different counts are never assignable.
     assert!(!holes_assignable(&expected, &actual_ok[..1], 0.2));
 }
+
+mod design_format_tests {
+    use super::super::design_format::{BodySignature, compare, differences, fixtures, saved_format, signatures};
+    use revmesh_core::design::FORMAT;
+
+    #[test]
+    fn the_saved_format_is_read_from_the_design() {
+        assert_eq!(saved_format(r#"{"format": "solidcraft/84", "features": []}"#).as_deref(), Some("solidcraft/84"));
+        assert_eq!(saved_format(r#"{"features": []}"#), None);
+        assert_eq!(saved_format("not json"), None);
+    }
+
+    #[test]
+    fn the_gate_fails_while_the_host_saves_another_format() {
+        assert!(compare(FORMAT).is_ok());
+        let error = compare("solidcraft/999").expect_err("another format fails");
+        assert!(error.contains("solidcraft/999") && error.contains(FORMAT), "{error}");
+        assert!(error.contains("cargo xtask design-format --from"), "{error}");
+    }
+
+    fn body(name: &str, volume: f64) -> BodySignature {
+        BodySignature { name: name.into(), faces: 6, edges: 12, volume, area: 240.0 }
+    }
+
+    #[test]
+    fn signatures_are_read_from_an_eval_reply_sorted_by_name() {
+        let eval = serde_json::json!({"bodies": [
+            {"name": "Body2", "faces": 6, "edges": 12, "volume_mm3": 50.0, "area_mm2": 240.0},
+            {"name": "Body1", "faces": 6, "edges": 12, "volume_mm3": 100.0, "area_mm2": 240.0},
+        ]});
+        assert_eq!(signatures(&eval), vec![body("Body1", 100.0), body("Body2", 50.0)]);
+        assert_eq!(signatures(&serde_json::json!({})), Vec::<BodySignature>::new());
+    }
+
+    #[test]
+    fn rebuilds_differ_only_beyond_rounding() {
+        assert_eq!(differences(&[body("Body1", 100.0)], &[body("Body1", 100.000_000_01)]), Vec::<String>::new());
+        assert_eq!(differences(&[body("Body1", 100.0)], &[body("Body1", 101.0)]).len(), 1);
+        assert_eq!(differences(&[body("Body1", 100.0)], &[]).len(), 1);
+        let mut renamed = body("Body1", 100.0);
+        renamed.name = "Body3".into();
+        assert_eq!(differences(&[body("Body1", 100.0)], &[renamed]).len(), 1);
+    }
+
+    #[test]
+    fn the_equivalence_imports_every_mesh_fixture() {
+        let meshes = fixtures(&super::super::workspace_root()).expect("the fixture folders exist");
+        assert!(meshes.iter().any(|m| m.ends_with("plugin/revmesh/tests/plate-holes.stl")), "{meshes:?}");
+        assert!(meshes.iter().any(|m| m.ends_with("examples/corner-plate.stl")), "{meshes:?}");
+        assert!(meshes.iter().all(|m| m.extension().is_some_and(|e| matches!(e.to_str(), Some("stl" | "obj" | "ply")))));
+        assert!(meshes.windows(2).all(|w| w[0] <= w[1]), "sorted");
+    }
+}

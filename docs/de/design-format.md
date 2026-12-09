@@ -7,15 +7,41 @@ erneut.
 
 ## Version
 
-`"format": "solidcraft/63"`. SolidCraft 0.59.0 aktualisiert ältere Versionen beim Öffnen einer Datei (es
-speichert `solidcraft/68`), daher ist das Schreiben einer festen Version sicher, solange SolidCraft sie noch
-liest.
+`"format": "solidcraft/84"`: SolidCraft 0.59.0 speichert selbst `solidcraft/84`, und revmesh schreibt genau
+dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
+seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
+jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
+älteren Builds festlegen. Zwei Gates halten das Format aktuell: der Workflow `SolidCraft version` vergleicht
+`FORMAT` bei jedem PR und wöchentlich mit dem höchsten `crates/doc/src/format/v<N>` am gepinnten Tag, und
+`cargo xtask plugin-test` (auch `cargo xtask design-format`) vergleicht es mit dem Format, das das gepinnte
+`solidcraft-cli` speichert.
+
+### Das Format upgraden
+
+Speichert ein SolidCraft-Release ein neueres Format, schlagen beide Gates fehl. Dann:
+
+1. Die Änderungsdateien `crates/doc/src/format/v<N>/*.rs` jedes neuen Formats am Release-Tag in
+   tangency-labs/solidcraft lesen, vor allem die mit `pub fn step` (sie schreiben ältere Designs beim
+   Öffnen um) und die, die ein Feature betreffen, das revmesh schreibt.
+2. `FORMAT` in `crates/revmesh-core/src/design/mod.rs` anheben und
+   `SOLIDCRAFT_CLI=… cargo xtask design-format --from solidcraft/<alt>` ausführen: Es importiert jedes
+   Fixture (`plugin/revmesh/tests`, `examples`) mit den Standardoptionen und mit `align` + `approximate`,
+   baut jedes Design einmal als `<alt>` (von SolidCraft aktualisiert) und einmal als `FORMAT` (wie
+   geschrieben gelesen) und schlägt fehl, wenn sich ein Körper in Name, Flächen, Kanten, Volumen oder
+   Oberfläche unterscheidet. Ein Unterschied heißt, dass ein Upgrade-Schritt ändert, was revmesh schreibt:
+   dann schreiben, was der Schritt schreibt (oder das neue Feld, das er einführt), statt nur umzubenennen.
+3. Die Golden-Designs mit ihren dokumentierten Befehlen neu erzeugen
+   (`crates/revmesh-core/tests/data/plate-with-hole.json`, `plugin/revmesh-convert/tests/mesh-*.json`)
+   und diese Seite aktualisieren (EN und DE).
+
+Der Sprung von 63 auf 84 (SolidCraft 0.59.0) hat alle 106 Fixture-Designs identisch neu gebaut; das
+Upgrade fügte nur die zwei oben genannten Altlast-Flags hinzu.
 
 ## Obere Ebene
 
 ```json
 {
-  "format": "solidcraft/63", "name": "", "units": "mm",
+  "format": "solidcraft/84", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
@@ -43,7 +69,7 @@ zu Features (Skizzen-Bemaßungen) und werden von einem Ausdruck getrieben.
 | `fillet` | `edge_names`, `edges` (ein Punkt pro Kante), `radius` | Siehe unten. |
 | `box` | `corner` (drei Ausdrücke: die niedrigste Ecke), `length` (X), `width` (Y), `height` (Z), `operation: "join"` oder `"cut"` | SolidCrafts Box-Primitive. |
 | `cylinder` | `base` (drei Ausdrücke: Mittelpunkt der Grundfläche), `axis: [0, 0, 1]`, `radius`, `height`, `operation: "join"` | SolidCrafts eigener Zylinder-Primitive speichert `radius` als `"(10 mm) / 2"`, wenn man ihm einen Durchmesser gibt; revmesh schreibt `"boss_<n>_d / 2"`. |
-| `move` | `bodies: ["Body1"]`, `translate: [x, y, z]` (drei Ausdrücke) | Verschiebt den ganzen Body; spätere Features nutzen Weltkoordinaten. Die Flächennamen der Extrusion (`F2:side:l1`) bleiben danach gültig. |
+| `move` | `bodies: ["Body1"]`, `translate: [x, y, z]` (drei Ausdrücke) | Verschiebt den ganzen Body; spätere Features nutzen Weltkoordinaten. Die Flächennamen der Extrusion (`F2:side:l1`) bleiben danach gültig. Das Format dreht Bodies auch: `rotate_axis` (eine Richtung) und `angle` (ein Ausdruck), um `origin` (drei Ausdrücke, Standard der Ursprung); revmesh schreibt sie bisher nur in der Placement-Probe, die misst, dass SolidCraft den Body wirklich dreht (RM-008). |
 | `pattern` | `features: [ids]`, `pattern: {"type": "rectangular", dir1, count1, spacing1, dir2?, count2?, spacing2?}` oder `{"type": "circular", origin: [3 Ausdrücke], axis, count, angle: "360 deg"}` | Anzahlen inklusive des Originals und Ausdrücke; ein als Anzahl genutzter Parameter darf keine Einheit haben (`"unit": ""`), SolidCraft verweigert eine Länge. Richtungen und die Achse sind Zahlen. |
 | `mesh_import` | `file`, `meshes: [{name, positions, triangles}]` | Flache `x,y,z`-Positionen, jede verschiedene Ecke einmal, und flache Ecken-Indizes darauf (drei pro Dreieck); `body_names` listet die Bodies. Eine Position ist eine einfachgenaue Zahl, wenn sie den Roundtrip übersteht (die Präzision des STL selbst, damit die Datei klein bleibt), sonst eine doppeltgenaue — Teile weit vom Ursprung behalten so ihre Präzision. |
 

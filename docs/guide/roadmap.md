@@ -43,9 +43,12 @@ The following gates precede new broad recognisers. No item below is marked shipp
    commands on the staged design and records each in the report's `details.probes` (schema
    `revmesh.probe/1`), unsupported operations explicit with the host's answer. The placement probe
    is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
-   carry a rotation; with the pinned host's translate-only moves that is explicitly unsupported,
-   so slanted parts keep pose-or-refuse (the mesh is kept) and the import's `align` option stays
-   the separate, explicitly tested reorientation; rollback probes remain open.
+   turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
+   the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
+   ignores) and measures that the staged plate really turned: SolidCraft 0.59.0 answers
+   supported. Writing slanted parts with a turned `move` is the next step; until then they keep
+   pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
+   explicitly tested reorientation; rollback probes remain open.
 4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
    Top/bottom edge chamfers at **any angle** (not only 45°) are recognised now (**unreleased**, roadmap 8.4):
    the band verification takes the strip plane's own angle (5°–85° from the face) and the design emits the
@@ -291,10 +294,10 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       the proper rotation `Frame` taking that axis to +Z; when no principal axis fits,
       `recognize` runs the Z pipeline in that frame and returns
       `Recognition::Slanted { prism, frame, offset }`.
-      Recognition-side only: SolidCraft 0.59.0's origin-plane sketches and translate-only moves
-      cannot place a slanted prism at the pinned version, so the import keeps the mesh and
-      reports what was recognised (`revmesh.slanted`); writing it parametrically needs
-      construction planes or a newer pin)
+      Recognition-side only: revmesh writes origin-plane sketches and translate-only moves, so
+      the import keeps the mesh and reports what was recognised (`revmesh.slanted`); the design
+      format `solidcraft/84` turns bodies in `move` (`rotate_axis` + `angle`, probed supported),
+      which is the way to write it parametrically)
    2. (done in v0.2.0: a fixed-seed RANSAC circle in `plate/geometry.rs::ransac_circle` augmenting the
       algebraic `fit_circle` — 3-point minimal samples, inliers within tolerance, the
       iteration count adapted to the inlier ratio — behind `round_hole` in `plate/holes.rs`:
