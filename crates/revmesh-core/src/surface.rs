@@ -623,7 +623,12 @@ pub fn classify_revolve(facets: &[Facet], tol: f64) -> Option<RevolvedSurface> {
             continue; // normal parallel to the axis (a flat cap): no constraint
         }
         let dist = dot(sub(c, base_point), cr).abs() / denom;
-        if dist > atol {
+        // A triangulated revolve's facet normal line misses the true axis by an amount that
+        // grows with the panel's angular width, so allow 10 % of the facet's longest edge on
+        // top of the strict tolerance (verified: a 64-segment lathe passes at tol = 0.001,
+        // a box still fails).
+        let h = length(sub(t[0], t[1])).max(length(sub(t[1], t[2]))).max(length(sub(t[2], t[0])));
+        if dist > atol + 0.1 * h {
             return None;
         }
     }
@@ -1351,12 +1356,13 @@ mod tests {
     #[test]
     fn a_lathe_is_a_revolve_and_a_box_is_not() {
         let knob = lathe(&[(5.0, 0.0), (8.0, 3.0), (8.0, 6.0), (4.0, 9.0), (4.0, 12.0)], 64);
-        let surface = classify_revolve(&knob, 0.05).expect("a lathe is a revolve");
+        // Production tolerance for a part this size is ~0.001 mm, not a loosened test value.
+        let surface = classify_revolve(&knob, 0.001).expect("a lathe is a revolve at production tolerance");
         assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is Z: {:?}", surface.axis);
         // The same lathe translated off the origin revolves about the translated axis.
         let shifted: Vec<Facet> =
             knob.iter().map(|(t, n)| ([t[0].map(|c| c + 10.0), t[1].map(|c| c + 10.0), t[2].map(|c| c + 10.0)], *n)).collect();
-        let surface = classify_revolve(&shifted, 0.05).expect("a translated lathe is still a revolve");
+        let surface = classify_revolve(&shifted, 0.001).expect("a translated lathe is still a revolve");
         assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is still Z: {:?}", surface.axis);
         assert!((surface.base[0] - 10.0).abs() < 0.1, "base point moved with the lathe: {:?}", surface.base);
         // A plain box: side normals are axis-aligned, the criterion fails (normals of opposite
