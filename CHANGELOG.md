@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.10.0](https://github.com/stritti/revmesh/compare/v0.9.0...v0.10.0) (2026-12-09)
+
+
+### Features
+
+* **bench:** noise benchmark track with pinned levels, seeds and input checksums (RM-025) ([#250](https://github.com/stritti/revmesh/issues/250)) ([caa316b](https://github.com/stritti/revmesh/commit/caa316b572b03f5d855d64abdfe5e9b70057e4b6))
+* **combined:** recognise top/bottom edge chamfers at any angle (roadmap 8.4) ([#210](https://github.com/stritti/revmesh/issues/210)) ([9024cb3](https://github.com/stritti/revmesh/commit/9024cb3e4fdc78b584c208f1a6db2d03ec36d12b))
+* **core:** classify a torus among the tilted residue (RM-017, torus slice) ([#229](https://github.com/stritti/revmesh/issues/229)) ([637b381](https://github.com/stritti/revmesh/commit/637b381f47d8527576f504e589e04937ae9472aa))
+* **core:** classify the tilted residue as a general surface (RM-017, first slice) ([#228](https://github.com/stritti/revmesh/issues/228)) ([bb79b9c](https://github.com/stritti/revmesh/commit/bb79b9c988c896ee36580f48e7c9e89f27b76258))
+* **core:** local normal smoothing and robust plane fit (RM-012, first slice) ([#239](https://github.com/stritti/revmesh/issues/239)) ([b03cfbe](https://github.com/stritti/revmesh/commit/b03cfbee199af59224d364df5f6a222e93ffec82))
+* **core:** mesh diagnostics (RM-010) — degenerate, duplicate, boundary, non-manifold, components ([#236](https://github.com/stritti/revmesh/issues/236)) ([70648c2](https://github.com/stritti/revmesh/commit/70648c2acd37a82b8b27d8a054424b6ba9330d44))
+* **core:** surface IR with bounded plane/cylinder regions (RM-009) ([#219](https://github.com/stritti/revmesh/issues/219)) ([9aeb372](https://github.com/stritti/revmesh/commit/9aeb372927018370f71e21e5565aaa797a0a5e83))
+* **core:** trimmed plane intersections (RM-016) — circle, ellipse, lines, tangent, degenerate ([#245](https://github.com/stritti/revmesh/issues/245)) ([897e294](https://github.com/stritti/revmesh/commit/897e294053935cd8b83dbc720300f877d6c47bc4))
+* **import:** graded fallback to the sharp core on late combined refusals (RM-021) ([#214](https://github.com/stritti/revmesh/issues/214)) ([686a1d3](https://github.com/stritti/revmesh/commit/686a1d39db0b586eca70791273f0229da776fe92))
+* **panel:** profile/reason cells and explicit approximate/align options (RM-023) ([#249](https://github.com/stritti/revmesh/issues/249)) ([742d7d7](https://github.com/stritti/revmesh/commit/742d7d7772561d32bf82a751a9420dd52ea0d302))
+* **partial:** plug pockets (recesses that do not go right through) as openings ([#220](https://github.com/stritti/revmesh/issues/220)) ([6d6282e](https://github.com/stritti/revmesh/commit/6d6282e56988041330cba26805f2c3bbf33aa482))
+* **recognize:** adaptive noise healing in prism_axes (RM-012 wired in) ([#240](https://github.com/stritti/revmesh/issues/240)) ([b064082](https://github.com/stritti/revmesh/commit/b064082c751d7fcf2a255038a1f0f1820b5216a2))
+* **recognize:** canonical order for prism alignment hypotheses (RM-011) ([#238](https://github.com/stritti/revmesh/issues/238)) ([15a480b](https://github.com/stritti/revmesh/commit/15a480bf9e15a2eba0a38d35c96ecb1e9ede6d77))
+* **recognize:** volume gate precedes band scoring in stack selection (RM-020) ([#248](https://github.com/stritti/revmesh/issues/248)) ([54f894d](https://github.com/stritti/revmesh/commit/54f894d59126a1ee2d403ffdec92f9af7b86fa43))
+* **surface:** detect surfaces of revolution (RM-019, first slice) ([#247](https://github.com/stritti/revmesh/issues/247)) ([cb76404](https://github.com/stritti/revmesh/commit/cb764043d7630d95431d4ff5ccc65ab2a5f6a0c0))
+* **surface:** region adjacency with explicit components (RM-015) ([#244](https://github.com/stritti/revmesh/issues/244)) ([d6930ae](https://github.com/stritti/revmesh/commit/d6930ae40a3c58266e84dc7f3bc6e09d7136650a))
+* **surface:** robust residual gate for curved-surface fits (RM-014) ([#243](https://github.com/stritti/revmesh/issues/243)) ([9a47931](https://github.com/stritti/revmesh/commit/9a47931619ac3ea1eb7484f665bd3f2a3c6d5a19))
+
+
+### Bug Fixes
+
+* **combined:** chain silhouettes over redundant duplicate pieces (roadmap 8.3) ([#209](https://github.com/stritti/revmesh/issues/209)) ([d6a4376](https://github.com/stritti/revmesh/commit/d6a4376e2bcee794ebf1dc0ad08855efb906e365))
+* **combined:** drop sub-100*eps sliver leftovers when chaining silhouettes (roadmap 8.3) ([#216](https://github.com/stritti/revmesh/issues/216)) ([30a60fd](https://github.com/stritti/revmesh/commit/30a60fd7cd6d66547ab998956b27133ec6542739))
+* **combined:** raise the plane cap 256 → 4096 (roadmap 8.3) ([#218](https://github.com/stritti/revmesh/issues/218)) ([bb2ede5](https://github.com/stritti/revmesh/commit/bb2ede59de3fcadc585f2c6526e4cb48766a1db7))
+* **combined:** treat hairline silhouette gaps as export noise, scale-relative ([#225](https://github.com/stritti/revmesh/issues/225)) ([6110840](https://github.com/stritti/revmesh/commit/611084097bbe3b3085fe206e2dbf12f6ea4640e9))
+
+
+### Performance
+
+* **combined:** grid-accelerated silhouette split, inside test and chaining ([#221](https://github.com/stritti/revmesh/issues/221)) ([8b53f4d](https://github.com/stritti/revmesh/commit/8b53f4da317aa8d79b608f39afc7956961c25ebe))
+* import large STL files faster, leaner and up to 1.3M triangles ([#215](https://github.com/stritti/revmesh/issues/215)) ([6ca049b](https://github.com/stritti/revmesh/commit/6ca049b8e2465d62176f7b276a6503c007f01cdc))
+
+
+### Documentation
+
+* compare native mesh conversion with revmesh import ([#234](https://github.com/stritti/revmesh/issues/234)) ([529c9e1](https://github.com/stritti/revmesh/commit/529c9e1998c119a8b8bd26684d7922b48ec1582b))
+* consolidate the 2026-12-07 state (rate 12/58, merged PRs [#219](https://github.com/stritti/revmesh/issues/219)–[#222](https://github.com/stritti/revmesh/issues/222)) ([#226](https://github.com/stritti/revmesh/issues/226)) ([2e0ecc5](https://github.com/stritti/revmesh/commit/2e0ecc5559cb51b43a6c77820f7df2acfee99b37))
+* **corpus:** record what blocks the cuts/inside and edge_bands clusters (roadmap 8.2/8.3) ([#213](https://github.com/stritti/revmesh/issues/213)) ([0c15246](https://github.com/stritti/revmesh/commit/0c15246e0401452cdeea9aaaed8346a4267b4390))
+* explain native mesh conversion after plugin retirement ([#227](https://github.com/stritti/revmesh/issues/227)) ([6ed6ff0](https://github.com/stritti/revmesh/commit/6ed6ff0e1a816a381305187bef21221b616ed5b1))
+* highlight practical benefits of revmesh ([#237](https://github.com/stritti/revmesh/issues/237)) ([b1345af](https://github.com/stritti/revmesh/commit/b1345afc4c7ab45d517210ce0eb2bc8de5ab49fb))
+* mark RM-017 done after [#228](https://github.com/stritti/revmesh/issues/228)/[#229](https://github.com/stritti/revmesh/issues/229) (15/17 tilted parts name their surface) ([#232](https://github.com/stritti/revmesh/issues/232)) ([6f734aa](https://github.com/stritti/revmesh/commit/6f734aa52724b2916ab46ce5ff5f0556e535c3c6))
+* **research:** benchmark Untessellator surface evidence (RM-014) ([#241](https://github.com/stritti/revmesh/issues/241)) ([c37f888](https://github.com/stritti/revmesh/commit/c37f888d3c92fb3d6912b81cff68337ba20c8722))
+* **skills:** add github PR review loop skill ([#223](https://github.com/stritti/revmesh/issues/223)) ([4c73b52](https://github.com/stritti/revmesh/commit/4c73b52e686fef5736cb1f1d11220f6c0868ce82))
+
 ## [0.9.0](https://github.com/stritti/revmesh/compare/v0.8.0...v0.9.0) (2026-12-05)
 
 
