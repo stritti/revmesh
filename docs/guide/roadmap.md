@@ -96,8 +96,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    Y too, **unreleased**). The corpus records per part how far the combined recogniser gets
    (`stage` and `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's
    corpus comment lists the parts that got further): of the 46 kept as meshes (12 of 58
-   recognised overall), 17 stop at faces tilted to every axis (doubly curved or slanted surface
-   left after the bands), 11 at silhouettes (8 too many edges, 2 open, 1 self-touching), 13 at
+   recognised overall), 17 stop at faces tilted to every axis (15 of them now named as a
+   cylinder of any axis, sphere, cone or torus via `reason.combined.curved_surface`, RM-017;
+   doubly curved or slanted surface left after the bands), 11 at silhouettes (8 too many edges, 2 open, 1 self-touching), 13 at
    cuts inside the outlines (drafted walls: the pinned design format cannot emit prismatic
    drafts), 2 at a single extrusion, 2 at the edge-band check and 1 at a hole (**unreleased**).
    Every part has a chain of blockers, so the recogniser work goes part by part; the five other near misses
@@ -290,7 +291,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       the proper rotation `Frame` taking that axis to +Z; when no principal axis fits,
       `recognize` runs the Z pipeline in that frame and returns
       `Recognition::Slanted { prism, frame, offset }`.
-      Recognition-side only: SolidCraft 0.58.0's origin-plane sketches and translate-only moves
+      Recognition-side only: SolidCraft 0.59.0's origin-plane sketches and translate-only moves
       cannot place a slanted prism at the pinned version, so the import keeps the mesh and
       reports what was recognised (`revmesh.slanted`); writing it parametrically needs
       construction planes or a newer pin)
@@ -446,7 +447,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.58 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.59 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
