@@ -749,6 +749,26 @@ pub fn classify_curved(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
     groups.iter().find_map(|g| classify_group(facets, g, tol))
 }
 
+/// Like [`classify_curved`], but only fits when one component covers every tilted facet — a
+/// whole-part primitive. A patch-level fit (one band of a multi-section lathe, say) returns
+/// `None` here, so callers can try a whole-part surface of revolution before settling for the
+/// patch's primitive.
+#[must_use]
+pub fn classify_curved_whole(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
+    let tilted: Vec<usize> = (0..facets.len()).filter(|&i| facets[i].1.iter().all(|c| c.abs() > 1e-4)).collect();
+    if tilted.is_empty() {
+        return None;
+    }
+    let mut groups = corner_groups(facets, &tilted, Some(SHARP_EDGE_NORMAL_DOT));
+    groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
+    for g in &groups {
+        if let Some(surface) = classify_group(facets, g, tol) {
+            return (g.len() == tilted.len()).then_some(surface);
+        }
+    }
+    None
+}
+
 /// Whether a fit's residuals are robustly on it (RM-014): the median within `atol` and at most
 /// 10 % of the samples beyond `3 * atol`, so a few bad facets neither fail a good surface nor
 /// get absorbed by it. Ill-conditioned fits (a near-zero determinant, a huge radius) are
@@ -1416,6 +1436,10 @@ mod tests {
             })
             .collect();
         assert_eq!(classify_revolve(&tall_facets, 0.001), None, "a 20x10x20 box is not a revolve");
+        // The knob's bands split at the profile kinks, so no single primitive covers the whole
+        // part, but the whole part is a revolve.
+        assert!(classify_curved_whole(&knob, 0.001).is_none(), "no whole-part primitive for a multi-band lathe");
+        assert!(classify_curved(&knob, 0.001).is_some(), "a band still fits a patch-level primitive");
         // A plain box: side normals are axis-aligned, the criterion fails (normals of opposite
         // walls are parallel to each other, not all meeting one axis).
         let b = crate::recognize::tests::block(20.0, 10.0, 5.0, [0.0; 3]);
