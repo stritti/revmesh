@@ -304,11 +304,23 @@ fn ransac_plane(facets: &[Facet], triangles: &[crate::mesh::Triangle], pool: &[u
     // and keep whichever fit hugs the inliers better, so scan spikes do not tilt the plane.
     if noisy {
         let pts: Vec<Vec3> = inliers.iter().flat_map(|&j| triangles[facets[j].idx]).collect();
+<<<<<<< HEAD
         if let Some(robust) = crate::noise::robust_plane_fit(&pts, tol) {
             let res = |(n, d): (Vec3, f64)| {
                 inliers
                     .iter()
                     .map(|&j| triangles[facets[j].idx].iter().map(|p| (dot(n, *p) + d).abs()).fold(0.0, f64::max))
+=======
+        if let Some((rn, rd)) = crate::noise::robust_plane_fit(&pts, tol) {
+            // robust_plane_fit returns n·p + d = 0; this module's convention is n·p − d = 0
+            // (on_plane, opposite_plane, frame_for_plane), so negate the offset and score both
+            // fits with the same residual convention.
+            let robust = (rn, -rd);
+            let res = |(n, d): (Vec3, f64)| {
+                inliers
+                    .iter()
+                    .map(|&j| triangles[facets[j].idx].iter().map(|p| (dot(n, *p) - d).abs()).fold(0.0, f64::max))
+>>>>>>> origin/main
                     .fold(0.0, f64::max)
             };
             if res(robust) < res(mean_fit) {
@@ -617,13 +629,20 @@ mod tests {
         let rot = rotation([1.0, 1.0, 1.0], 0.9);
         let turned = Mesh::new(b.triangles.iter().map(|t| t.map(&rot)).collect());
         // Deterministic pseudo-gaussian jitter on shared vertices (as noise::tests does).
+<<<<<<< HEAD
         use std::collections::HashMap;
+=======
+>>>>>>> origin/main
         let mut state = 0x2545_F491_4F6C_DD1D_u64;
         let mut next = move || {
             state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             (state >> 11) as f64 / (1u64 << 53) as f64
         };
+<<<<<<< HEAD
         let mut moved: HashMap<[u64; 3], Vec3> = HashMap::new();
+=======
+        let mut moved: std::collections::HashMap<[u64; 3], Vec3> = std::collections::HashMap::new();
+>>>>>>> origin/main
         let mut jitter = |p: Vec3| -> Vec3 {
             let k = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
             *moved.entry(k).or_insert_with(|| {
@@ -647,6 +666,40 @@ mod tests {
         assert!(!crate::noise::dihedral_profile(&turned).noisy);
     }
 
+<<<<<<< HEAD
+=======
+    /// RM-012: the robust refinement's plane must use this module's offset convention
+    /// (`n·p − d = 0`, as `on_plane` expects), not `robust_plane_fit`'s `n·p + d = 0` —
+    /// otherwise the returned plane rejects its own inliers and the hypothesis is lost.
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_robust_refined_plane_matches_on_planes_convention() {
+        // A jittered quad grid on z = 5: noisy enough to take the robust path.
+        let mut tris: Vec<crate::mesh::Triangle> = Vec::new();
+        for i in 0..4 {
+            for j in 0..4 {
+                let (x0, y0) = (f64::from(i) * 10.0, f64::from(j) * 10.0);
+                let (x1, y1) = (x0 + 10.0, y0 + 10.0);
+                let z = |x: f64, y: f64| 5.0 + 0.02 * ((x * 13.0 + y * 7.0) % 1.0 - 0.5);
+                let (a, b, c, d) = ([x0, y0, z(x0, y0)], [x1, y0, z(x1, y0)], [x1, y1, z(x1, y1)], [x0, y1, z(x0, y1)]);
+                tris.push([a, b, c]);
+                tris.push([a, c, d]);
+            }
+        }
+        let mesh = Mesh::new(tris);
+        let facets = facets_of(&mesh);
+        let pool: Vec<usize> = (0..facets.len()).collect();
+        let (n, d) = ransac_plane(&facets, &mesh.triangles, &pool, 0.1, true).expect("a plane");
+        for j in 0..facets.len() {
+            assert!(
+                on_plane(&facets, &mesh.triangles, j, n, d, 0.1),
+                "facet {j} on the returned plane: n·p−d = {}",
+                dot(facets[j].p, n) - d
+            );
+        }
+    }
+
+>>>>>>> origin/main
     /// RM-011: a symmetric part (a square prism fits along X and Y equally) must give the same
     /// alignment hypotheses whatever order its triangles come in — the strided sample pool and
     /// the largest-first candidate order make the RANSAC deterministic, and the output frames

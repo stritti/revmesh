@@ -5,8 +5,8 @@ importer (STL/OBJ/PLY file → new design); the ask is to select a mesh body alr
 design (from SolidCraft's own *File › Open*, or revmesh's mesh fallback) and convert it in place.
 
 Sources checked 2026-11-26: the vendored `crates/revmesh-plugin/wit/plugin.wit`
-(`craft:plugin@0.2.0`, from SolidCraft **v0.58.0**), SolidCraft's `docs/plugins.md` at tag v0.58.0,
-command schemas via `solidcraft-cli 0.58.0 exec engine.describe`, and
+(`craft:plugin@0.2.0`, from SolidCraft **v0.59.0**), SolidCraft's `docs/plugins.md` at tag v0.59.0,
+command schemas via `solidcraft-cli 0.59.0 exec engine.describe`, and
 [gridfinity-solidcraft](https://github.com/tharje/gridfinity-solidcraft)'s package as a working
 `commands@0.2` example (its `edit` entry edits a picked body in the open design).
 
@@ -83,7 +83,7 @@ command schemas via `solidcraft-cli 0.58.0 exec engine.describe`, and
 ## Open questions for the implementation
 
 - `geometry-ref` → body name: confirm the exact field shapes in `document.inspect`'s `bodies` /
-  `selection` on 0.58.0 (the ref is "stable across edits"; the inspect reply uses names).
+  `selection` on 0.59.0 (the ref is "stable across edits"; the inspect reply uses names).
 - `model.mesh`'s `frame`: apply it when positions are in the owning component's coordinates.
 - Verify `timeline.add` accepts every feature kind the design writer emits (plate sketch, extrude,
   holes, fillet, patterns) with a plugin-test case.
@@ -114,7 +114,7 @@ The open questions above, answered:
   carries the loss report (`summary` "A 60 x 40 x 6 mm plate") and the model ends with one body of
   14,400 mm³; the tetrahedron is recognised as nothing and stays a mesh with code
   `revmesh.unrecognized`.
-- Two review findings from the first PR round, both verified against the v0.58.0 engine and
+- Two review findings from the first PR round, both verified against the v0.59.0 engine and
   covered by cases `convert-plate-keeps-sibling.json` (a second, coincident mesh body keeps its
   full 16,262.122388520482 mm³ while the plate converts beside it) and
   `convert-shared-import.json` (a body sharing its `mesh_import` with another is refused with
@@ -143,7 +143,7 @@ the volume gate within 1 % (`convert::volume_gate`, the import's own
 `plate::MAX_VOLUME_ERROR` — the decision lives in the core with native tests, the plugin only
 reads the measurement). `runtime.commands` lists exactly those seven commands; the manifest's
 limits are fuel 10¹¹, 128 MiB, 30 s (the host's command-deadline ceiling is 30,000 ms, importers
-get 600,000 ms — verified at v0.58.0).
+get 600,000 ms — verified at v0.59.0).
 
 `cargo xtask component` / `dist` / `plugin-test` now handle both packages (`PACKAGES` in
 `xtask/src/main.rs`); CI builds and size-checks both components (importer ≤ 64 MiB, command

@@ -231,9 +231,20 @@ pub struct MeshDiagnostics {
     pub disconnected_components: usize,
 }
 
+<<<<<<< HEAD
 /// A snapped corner as a hashable key.
 fn vertex_key(p: Vec3) -> [i64; 3] {
     [snap_mm(p[0]) as i64, snap_mm(p[1]) as i64, snap_mm(p[2]) as i64]
+=======
+/// A snapped corner as a hashable key: the rounded micrometre count, so sub-millimetre
+/// coordinates keep their precision instead of truncating to whole millimetres.
+fn vertex_key(p: Vec3) -> [i64; 3] {
+    [
+        (snap_mm(p[0]) * SNAP_PER_MM).round() as i64,
+        (snap_mm(p[1]) * SNAP_PER_MM).round() as i64,
+        (snap_mm(p[2]) * SNAP_PER_MM).round() as i64,
+    ]
+>>>>>>> origin/main
 }
 
 /// Diagnoses a mesh's geometry and connectivity: non-finite corners, degenerate and duplicate
@@ -254,11 +265,27 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         x
     };
     for (i, &[a, b, c]) in mesh.triangles.iter().enumerate() {
+<<<<<<< HEAD
         for p in [a, b, c] {
             if p.iter().any(|v| !v.is_finite()) {
                 diag.non_finite_corners += 1;
             }
         }
+=======
+        let corners = [a, b, c];
+        let mut finite = true;
+        for p in corners {
+            if p.iter().any(|v| !v.is_finite()) {
+                diag.non_finite_corners += 1;
+                finite = false;
+            }
+        }
+        // A triangle with a non-finite corner stays out of the topology maps: NaN would cast to
+        // integer zero and collide with valid zero-valued vertices, falsely closing edges.
+        if !finite {
+            continue;
+        }
+>>>>>>> origin/main
         if length(cross(sub(b, a), sub(c, a))) == 0.0 {
             diag.degenerate_triangles += 1;
         }
@@ -267,6 +294,7 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         if tri_keys.insert(key, i).is_some() {
             diag.duplicate_triangles += 1;
         }
+<<<<<<< HEAD
         let corners = [a, b, c];
         for e in 0..3 {
             let (first, second) = (vertex_key(corners[e]), vertex_key(corners[(e + 1) % 3]));
@@ -274,6 +302,28 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
             let entry = edge_use.entry(edge).or_insert((0, i));
             entry.0 += 1;
             if entry.0 == 2 {
+=======
+        // Count each distinct nonzero undirected edge once per triangle: a triangle with
+        // repeated corners (degenerate) would otherwise count the same edge twice or add a
+        // zero-length edge, inflating the topology diagnostics.
+        let mut edges: Vec<([i64; 3], [i64; 3])> = Vec::new();
+        for e in 0..3 {
+            let (first, second) = (vertex_key(corners[e]), vertex_key(corners[(e + 1) % 3]));
+            if first == second {
+                continue;
+            }
+            let edge = if first <= second { (first, second) } else { (second, first) };
+            if !edges.contains(&edge) {
+                edges.push(edge);
+            }
+        }
+        for &edge in &edges {
+            let entry = edge_use.entry(edge).or_insert((0, i));
+            entry.0 += 1;
+            // Union every incident triangle from the second on with the stored representative:
+            // three or more triangles on one edge are all edge-connected.
+            if entry.0 >= 2 {
+>>>>>>> origin/main
                 let (x, y) = (find(&mut parent, i), find(&mut parent, entry.1));
                 if x != y {
                     parent[x] = y;
@@ -289,8 +339,16 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
         }
     }
     let mut roots = std::collections::HashSet::new();
+<<<<<<< HEAD
     for i in 0..mesh.triangles.len() {
         roots.insert(find(&mut parent, i));
+=======
+    for (i, tri) in mesh.triangles.iter().enumerate() {
+        // Only finite triangles take part in the component count.
+        if tri.iter().all(|p| p.iter().all(|v| v.is_finite())) {
+            roots.insert(find(&mut parent, i));
+        }
+>>>>>>> origin/main
     }
     diag.disconnected_components = roots.len();
     diag
@@ -349,6 +407,50 @@ mod diagnose_tests {
         let d = diagnose(&m);
         assert_eq!(d.non_manifold_edges, 1);
         assert_eq!(d.boundary_edges, 6);
+<<<<<<< HEAD
+=======
+        // All three triangles share the edge, so they are one component.
+        assert_eq!(d.disconnected_components, 1);
+    }
+
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_clean_sub_millimetre_tetrahedron_diagnoses_all_zero() {
+        // 0.5 mm legs: vertex keys must keep the micrometre precision, not truncate to 0 mm.
+        let (a, b, c, d) = ([0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]);
+        let m = Mesh::new(vec![[a, b, c], [a, c, d], [a, d, b], [b, d, c]]);
+        let d = diagnose(&m);
+        assert_eq!(d.duplicate_triangles, 0, "{d:?}");
+        assert_eq!(d.non_manifold_edges, 0, "{d:?}");
+        assert_eq!(d.disconnected_components, 1, "{d:?}");
+        assert_eq!(d.boundary_edges, 0, "{d:?}");
+    }
+
+    #[test]
+    #[allow(clippy::many_single_char_names)]
+    fn a_degenerate_triangle_does_not_inflate_edge_counts() {
+        // [a, b, b] repeats the undirected edge (a, b) in its edge loop; it must count once.
+        let (a, b, c) = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let m = Mesh::new(vec![[a, b, c], [a, b, b]]);
+        let d = diagnose(&m);
+        assert_eq!(d.degenerate_triangles, 1, "{d:?}");
+        assert_eq!(d.non_manifold_edges, 0, "{d:?}");
+        assert_eq!(d.boundary_edges, 2, "{d:?}");
+        assert_eq!(d.disconnected_components, 1, "{d:?}");
+    }
+
+    #[test]
+    fn a_nan_triangle_stays_out_of_the_topology() {
+        // NaN would cast to key zero and collide with the valid triangle's (0,0,0) corner,
+        // falsely reporting a duplicate and closing its boundary edges.
+        let valid = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let broken = [[f64::NAN, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let d = diagnose(&Mesh::new(vec![valid, broken]));
+        assert_eq!(d.non_finite_corners, 1, "{d:?}");
+        assert_eq!(d.duplicate_triangles, 0, "{d:?}");
+        assert_eq!(d.boundary_edges, 3, "{d:?}");
+        assert_eq!(d.disconnected_components, 1, "{d:?}");
+>>>>>>> origin/main
     }
 
     #[test]

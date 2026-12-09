@@ -103,7 +103,9 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
    seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
    46 als Mesh behaltenen Teilen (insgesamt 12 von 58 erkannt) stoppen 17 an zu jeder Achse
-   geneigten Flächen (doppelt gekrümmte oder schräge Fläche nach den Kantenbändern), 11 an
+   geneigten Flächen (15 davon jetzt als Zylinder beliebiger Achse, Kugel, Kegel oder Torus
+   über `reason.combined.curved_surface` benannt, RM-017; doppelt gekrümmte oder schräge Fläche
+   nach den Kantenbändern), 11 an
    Silhouetten (8 zu viele Kanten, 2 offen, 1 selbstberührend), 13 an Cuts innerhalb der Umrisse
    (entworfene Wände: das gepinnte Design-Format kann keine prismatischen Entwürfe), 2 an nur
    einer Extrusion, 2 an der Kantenband-Prüfung und 1 an einer Bohrung (**unveröffentlicht**).
@@ -312,7 +314,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       und liefert die eigentliche Drehung `Frame`, die diese Achse auf +Z bringt; wenn keine
       Hauptachse passt, läuft `recognize` die Z-Pipeline in diesem Frame und liefert
       `Recognition::Slanted { prism, frame, offset }`.
-      Nur auf Erkennungsseite: SolidCraft 0.58.0s Skizzen auf Ursprungsebenen und
+      Nur auf Erkennungsseite: SolidCraft 0.59.0s Skizzen auf Ursprungsebenen und
       translate-only-Verschiebungen können ein schräges Prisma in der gepinnten Version nicht
       platzieren, daher behält der Import das Netz und meldet, was erkannt wurde (`revmesh.slanted`);
       parametrisches Schreiben braucht Konstruktionsebenen oder einen neueren Pin)
@@ -479,7 +481,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
-      gelistet; SolidCraft 0.58 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      gelistet; SolidCraft 0.59 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
       Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
       Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
