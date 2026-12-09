@@ -3089,3 +3089,33 @@ fn near_symmetric_features_keep_their_true_values() {
     assert_eq!(param("hole_1_x"), Some("base_cx - base_x / 2 + 29.9 mm"), "not snapped to the centre");
     assert_eq!(param("base_y"), Some("40.1 mm"), "not snapped to a square");
 }
+
+/// RM-020: the hard validity gate precedes scoring — a stack candidate whose volume does not
+/// match the mesh never beats a volume-valid one, whatever the band counts; on equal validity the
+/// fewer bands win.
+#[test]
+fn the_volume_gate_precedes_band_scoring() {
+    use super::better_stack;
+    use crate::recognize::stack::{Band, StackSpec};
+    let band = |h: f64| Band {
+        outline: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+        cutouts: vec![],
+        holes: vec![],
+        from: 0.0,
+        to: h,
+        chamfer: None,
+    };
+    let spec = |bands: usize, h: f64| StackSpec { size: [10.0, 10.0, h * bands as f64], bands: vec![band(h); bands], holes: vec![] };
+    let measured = 10.0 * 10.0 * 5.0; // 500 mm³
+    let valid = spec(1, 5.0); // volume 500: matches
+    let invalid_fewer = spec(1, 4.0); // volume 400: off the gate, fewer... same bands, wrong volume
+    let invalid_more = spec(2, 2.5); // volume 500 but two bands
+    assert!(better_stack(&invalid_fewer, &valid, measured), "a volume-valid candidate beats an invalid one");
+    assert!(!better_stack(&valid, &invalid_fewer, measured), "an invalid candidate never beats a valid one");
+    assert!(better_stack(&invalid_more, &valid, measured), "valid beats valid-but-more-bands? no: valid has fewer bands");
+    assert!(!better_stack(&valid, &invalid_more, measured));
+    let two = spec(2, 2.5); // volume 500, two bands
+    let one = spec(1, 5.0); // volume 500, one band
+    assert!(!better_stack(&one, &two, measured), "equal validity: fewer bands already best");
+    assert!(better_stack(&two, &one, measured), "equal validity: fewer bands win");
+}
