@@ -6,27 +6,36 @@
 [![Docs](https://img.shields.io/badge/docs-stritti.github.io%2Frevmesh-3e7bd6.svg)](https://stritti.github.io/revmesh/)
 [![Listed on solidcraft-plugins](https://img.shields.io/badge/listed_on-solidcraft--plugins-3e7bd6)](https://tharje.github.io/solidcraft-plugins/)
 
+**Adapt an existing part instead of redrawing it.** revmesh imports STL, OBJ and PLY files into
+[SolidCraft](https://github.com/tangency-labs/solidcraft). When it recognises a part, it
+rebuilds it as an editable design with named dimensions.
+
+## What you can do with revmesh
+
+- **Make a downloaded part fit.** Change a bracket’s hole spacing or a plate’s thickness for your
+  next print. SolidCraft rebuilds the affected features from the edited dimensions.
+- **Start from a feature history.** Work with recovered sketches, extrusions, holes and patterns
+  instead of re-creating them from triangles.
+- **See where recognition stops.** The import report explains what was recovered. If a part
+  cannot be reconstructed, revmesh keeps the mesh.
+
+Try the [L-shaped corner plate](https://stritti.github.io/revmesh/guide/examples#corner-plate):
+its three-hole pattern has a **22 mm pitch** (`hole_row_1_pitch`). Change that one parameter to
+space the holes differently. See [recognised features](docs/guide/recognition.md) or the
+[German project guide](https://stritti.github.io/revmesh/de/).
+
 ![A NEMA 17 motor plate: STL mesh in, parametric sketch, extrude and holes out](docs/public/examples/nema17-motor-plate.png)
 
-**Open STL, OBJ and PLY files in [SolidCraft](https://github.com/tangency-labs/solidcraft) as editable designs.**
-
-revmesh is a SolidCraft importer plugin. Instead of a dead triangle mesh, it recognises what
-the part was made of (plates, holes, slots, fillets, …) and writes a parametric feature history:
-a sketch, an extrusion, holes and fillets, driven by named parameters such as `base_x` or
-`hole_1_d`. Change a parameter and SolidCraft rebuilds the part.
+If you only need a solid from a mesh already in your SolidCraft design, use the built-in
+[Convert Mesh command](docs/guide/use.md#converting-a-mesh-body). revmesh is for recovering
+editable dimensions and features from the source file.
 
 The recognition is informed by the published references listed under
 [Research and literature](docs/guide/comparison.md#research-and-literature) —
 [mesh2cad](https://github.com/emirmrkaljevic/mesh2cad) (MIT) is one of them, and revmesh writes
 its parameter names. It is written in Rust, so it runs inside SolidCraft's WebAssembly sandbox
-without Python, numpy or OpenCascade.
-
-> **Status: early.** The plugin pipeline works end to end: mesh in, design out, tested in
-> SolidCraft 0.58. Recognition finds plates: any outline of straight sides or circular arc sides, round outlines and elliptical outlines (rectangles, L-shapes, brackets, chamfered or slanted sides, bulges, stadium ends, circles, ellipses) extruded along Z — or along X or Y, a part
-> standing upright —, its corners parallel to that axis sharp or all rounded, each with its own radius,
-> with round through holes; and boxes with all twelve edges rounded with one radius. Everything
-> else is imported as a mesh body, with the reason in the
-> import report. See the [roadmap](#roadmap).
+without Python, numpy or OpenCascade. revmesh is in early development. For current limitations and planned work, see the
+[roadmap](#roadmap).
 
 ## Install
 
@@ -59,7 +68,7 @@ when set), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Applicatio
 
 | revmesh | SolidCraft |
 |---|---|
-| 0.2.x (current) | 0.58.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.58.0**, and CI runs the plugin tests against `solidcraft-cli` 0.58.0 |
+| 0.2.x (current) | 0.59.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.59.0**, and CI runs the plugin tests against `solidcraft-cli` 0.59.0 |
 
 SolidCraft's plugin runtime is experimental, so a different SolidCraft version may refuse the
 package or need a different revmesh — keep both up to date. The
@@ -289,7 +298,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
-[`docs/plugins.md` at the pinned tag `v0.58.0`](https://github.com/tangency-labs/solidcraft/blob/v0.58.0/docs/plugins.md)
+[`docs/plugins.md` at the pinned tag `v0.59.0`](https://github.com/tangency-labs/solidcraft/blob/v0.59.0/docs/plugins.md)
 and [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md).
 
 ## Contributing

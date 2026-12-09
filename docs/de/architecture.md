@@ -46,7 +46,7 @@ crates/
     src/import.rs      die ganze Pipeline und die Importoptionen
     tests/data/        Fixtures und Golden Designs
   revmesh-plugin/   die Komponente: craft:plugin@0.2.0, Welt importer-plugin
-    wit/plugin.wit     vendored aus SolidCraft v0.58.0
+    wit/plugin.wit     vendored aus SolidCraft v0.59.0
 plugin/revmesh/     das Paket: plugin.json, icons/ (das SVG, das SolidCraft im Plugins-Menü zeigt), die gebaute .wasm, SolidCraft-Testfälle
 xtask/                 Component-Wrapping, Packaging, Plugin-Tests
 ```
@@ -111,10 +111,10 @@ Die Überlegung und die abgewogenen Optionen stehen in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
 Ein Netz-Body wird mit jeder Ecke einmal geschrieben und per Index geteilt
 (`design::shared_vertices`, sortierte Eckennummern, 24 zusätzliche Bytes pro Dreieck beim
-Schreiben): SolidCraft 0.58 liest eine Konstruktion eines älteren Formats über einen begrenzten
+Schreiben): SolidCraft 0.59 liest eine Konstruktion eines älteren Formats über einen begrenzten
 JSON-Baum und lehnte das ungeteilte Layout (eine Ecke pro Dreiecksecke) ab etwa 480.000 Dreiecken
 ab („JSON expands past its memory budget“); geteilt ist die Konstruktion etwa ein Drittel so groß.
-Gemessen mit SolidCraft 0.58 (`solidcraft-cli plugin test`, 128 MiB): ein Netz-Body mit 1,32
+Gemessen mit SolidCraft 0.59 (`solidcraft-cli plugin test`, 128 MiB): ein Netz-Body mit 1,32
 Millionen Dreiecken (63 MiB binäres STL) importiert in etwa 4,4 s. `large_mesh_bench`
 ([Entwicklung](development.md)) misst Zeit und Spitzen-Heap je Importstufe.
 
