@@ -1,0 +1,1971 @@
+{
+ "inputs_sha256": {
+  "ascii-bad.stl": "21125ccb67c43ebd5e5464e4aec0b1f070ae8e34fc941f037ee1b9caaa9311c0",
+  "blind-holes.stl": "2905cdbdd641ea3b5e0227fdabc530f55983b48289f37ffec47476cd0b9f78db",
+  "block-60x40x6.stl": "d5d3e5e32cbf96c36596a1279e63272c48295e7fa9b007003d1eb31116b7fe42",
+  "boss-bottom.stl": "c456d6dfa80d1acfd22ab161cfc3e8fba982e7c71391ecb2ebd020e1da62a61a",
+  "boss-draft-chamfer.stl": "b03b4824aa6261eaea1dea06b3ee93eee10cefd963ec8f2ee5a0edaef1843e5f",
+  "boss-fillet.stl": "d979315b1ea8233c22dbaccf786094cefbec2e754c74c8b17122a9ee96fb0750",
+  "boss-hole.stl": "48e2b4c6d07fd8a25d2423e4c522ad5d6081c97223b081a95f99298045c35f83",
+  "bosses.stl": "46337de8a76fd5139200f70a46a2c09263112b9a3690e28a4785e80e4d9c890a",
+  "broken.stl": "757152b491974cab8d7ff3f4fc0a9efbf68a3db52e77d07b043673e1cb01a3fa",
+  "combined-3.stl": "6168685e09ee01eeeae07fbef6f7530e4c093d81f47fde03f416a67522dfaca8",
+  "combined-arcs.stl": "4360cdcd53fe5bdf6b056926fcb0fa3b8dc973c9d75980ca41597eedf8026be1",
+  "combined-chamfers.stl": "9f3dd6674a24199032160e602cfb619eb1a9d337689636215e5010894ef46f5e",
+  "combined-cuts.stl": "d276d9d4f1c6d70efd8f55757e89b7b29b2ab15522158dceb5388b5d13185084",
+  "combined-holes.stl": "d9912fc81d62a1818e2fb8b99ae9f9c948e34a6f20694867b245314e2bf888c9",
+  "combined-pocket.stl": "c89b309208ddd4ac36dce7d526eda5900e5f4f8d96d43c9f8ff4572d3edb0771",
+  "combined-steps.stl": "b4ad826989de4146bb68789326e99ee4e11ac6a61ed2b03b767dfcf6cbbd4a03",
+  "combined-tapers.stl": "7637b7247d67ba8ad8244510a00ca992d9e8ddd7086680773394e6779f2b5672",
+  "combined-traps.stl": "8020dfac90af2b05ffe9626070ec59fadc145091f0a737e195d7ccdd365713f5",
+  "combined-windows.stl": "753705c3a860c52dfbb22c3daf0077609e322b79da18855e2fc755b3051e2a5d",
+  "combined.stl": "c58daa51a688e92f2532e2529fa1a4aa43d5c6ebc976811bee48b2c824d67fc3",
+  "cutout-arc.stl": "b27e63b59803818026fd167e6b14cc03b9cfa2972bb1507c2288a59d08fa1845",
+  "cutouts.stl": "f315dec4d4d153c8937537b88ae1edebd5bd7a1b151a89d3aa10a55ee779791b",
+  "ellipse-cutout.stl": "81af81f4a56d1e54765dd06a210824862a248a5c74a03f977a39d3ecd54d2f3d",
+  "ellipse.stl": "396df1237d29be9715560b85bddd587da711715121c4e5021860520885ad0b73",
+  "empty.stl": "cae5bfc3f6f573c0b068c554e6f065779f715d2624a4c69a557b38750f00cf3c",
+  "hole-rims.stl": "84e1d89dbb810ad1ad23b866d651b548b90f6d3fbc8eb8d23b80085c1939f707",
+  "l-bracket.stl": "39786a7bdfd90f20e52de5333cd208d62d7da8c03fef3ecfce111286471b522b",
+  "l-inside-hole.stl": "c728d5bb5be745e2cee7f5bb517f7aa994cfd01188100dd4a31cab99d7a56bab",
+  "mixed-corners.stl": "d893122b09fc18e218d32f9091ae5c394ad3b0aa834d73dca4c804635347062f",
+  "mixed-radii.stl": "da1f5dd4e63e8f9b2038a438d49827c14ac7770a045f15766d8a3e7d23281ece",
+  "nan.stl": "529e49d9b8b8529c5285a16deb758e77c1de7761094f2a8239e1dc52d439d375",
+  "offset-pockets.stl": "23862fda65691e970527af6185886a44708fbd900ef3812e88c07f46b2e1c382",
+  "plate-holes.stl": "fcd401d635a2cc033c2970d28011094e5c407737a25e9b2f9520ade07c21218b",
+  "plate-patterns.stl": "5cd696d69ce6744f42b4e668c5e5692fe3a083fa55621360e2a3ca47dcc719fa",
+  "pockets.stl": "6220b512bc5c6e5797baf48e0db49585b9d5b6d0b725d1da95ae2de7dba7a744",
+  "rounded-bar-y.stl": "446cf22c95b296363291f5ca1e210f85bd71611e51f7c2325cb6d1111826c707",
+  "rounded-box.stl": "6acf1218fa7e25206af9a21a9d4788797ca0ef64a384e2ac4ca4ab65e6aaa489",
+  "side-boss.stl": "e7c110cf08f07adf44dc9cdaf3943b6d9a240d46e2c6dccf7af1949c88c7d231",
+  "slots.stl": "ae174a3098fdabeaf11ae1f9b14626d3b8a6e483a3cf14efb7489bfaec69bacc",
+  "solidcraft-l-bracket.stl": "0a24317feccfa34e13667b6064fbe201c09aa1b1ae79ada10d30c2edd2d2073a",
+  "stack-hole.stl": "63c5aeafd91caa8bf36efbb285235e55bee7096146cf60105eb85ad8dd7c35ad",
+  "stack-y.stl": "c48dadb5074c29329adfc7667d7e95a0f5ee11054410f1682030b49cf74eb56b",
+  "stack.stl": "6fb16347aba4e8123b58951b53b23f303ed4862fe1c7d6ab9816ead1522850f4",
+  "stadium.stl": "cea694eebde4a5c04a067d012d08be39bdffb4a80480fe8f36ed77debd41cddd",
+  "stepped-holes.stl": "c0f0951ff28f70ce3136ca3fce475dacf90f90a2a9b05a0fe8868bdf166ded80",
+  "tetra.stl": "a52d57edcbccd26bd6fc9e268b368fd641e2dbef35dc57c9cc8d928c398922cc",
+  "truncated.stl": "5517fc97df258ee44c93caccea1dbaa2df15f6cee8a58b347d11c07a2c1baa7f",
+  "x-plate.stl": "48fe224425f52883f662a61177775e2a9a2692e91605cc6f0d448bba37d7545b"
+ },
+ "levels": [
+  0.0,
+  0.05,
+  0.2
+ ],
+ "parts": {
+  "ascii-bad.stl": {
+   "result": "unparseable"
+  },
+  "blind-holes.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "block-60x40x6.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "boss-bottom.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "boss-draft-chamfer.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "boss-fillet.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "boss-hole.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "bosses.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "broken.stl": {
+   "result": "unparseable"
+  },
+  "combined-3.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-arcs.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-chamfers.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-cuts.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-holes.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-pocket.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-steps.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-tapers.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-traps.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined-windows.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "combined.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "combined"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "combined"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "cutout-arc.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "cutouts.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "ellipse-cutout.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "ellipse.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "empty.stl": {
+   "result": "unparseable"
+  },
+  "hole-rims.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "l-bracket.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "l-inside-hole.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "mixed-corners.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "mixed-radii.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "nan.stl": {
+   "result": "unparseable"
+  },
+  "offset-pockets.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "plate-holes.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "plate-patterns.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "pockets.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "rounded-bar-y.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "rounded-box.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "side-boss.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "slots.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "solidcraft-l-bracket.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "stack-hole.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "stack"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "stack"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "stack"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "stack-y.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "stack"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "stack"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "stack"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "stack.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "stack"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "stack"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "stack"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "stadium.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "stepped-holes.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "plate"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "plate"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "tetra.stl": {
+   "0": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  },
+  "truncated.stl": {
+   "result": "unparseable"
+  },
+  "x-plate.stl": {
+   "0": {
+    "1592590337": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590338": {
+     "reason": null,
+     "result": "profile"
+    },
+    "1592590339": {
+     "reason": null,
+     "result": "profile"
+    }
+   },
+   "0.05": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   },
+   "0.2": {
+    "1592590337": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590338": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    },
+    "1592590339": {
+     "reason": "reason.face.no_top_outline",
+     "result": "mesh"
+    }
+   }
+  }
+ },
+ "seeds": [
+  1592590337,
+  1592590338,
+  1592590339
+ ]
+}
