@@ -3032,3 +3032,60 @@ fn a_spent_budget_stops_recognition_with_the_budget_reason() {
     // The corpus classifier is not budgeted: it measures what recognition does.
     assert_eq!(classify(&mesh).0, "plate");
 }
+
+/// RM-018, linked dimensions: a hole's position is expressed on the base's parameters
+/// (`base_cx - base_x / 2 + <offset>`), so resizing the base moves the hole with it.
+#[test]
+fn a_holes_position_is_linked_to_the_base() {
+    let spec = PlateSpec {
+        x: 60.0,
+        y: 40.0,
+        z: 6.0,
+        holes: vec![HoleSpec { x: 7.0, y: 9.0, d: 6.0, head: None, blind: None }],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        slots: vec![],
+        outline_fillet_rs: Vec::new(),
+        edge_fillet_r: None,
+        top_edge_fillet: None,
+        bottom_edge_fillet: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("valid");
+    let param = |name: &str| {
+        json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
+    };
+    assert_eq!(param("hole_1_x"), Some("base_cx - base_x / 2 + 7 mm"));
+    assert_eq!(param("hole_1_y"), Some("base_cy - base_y / 2 + 9 mm"));
+    assert_eq!(param("hole_1_d"), Some("6 mm"));
+}
+
+/// RM-018, false-symmetry negative test: a hole near — but not at — the centre keeps its true
+/// offset; it is not snapped to `base_cx`/`base_cy`. Same for a nearly-square outline.
+#[test]
+fn near_symmetric_features_keep_their_true_values() {
+    let spec = PlateSpec {
+        x: 60.0,
+        y: 40.1,
+        z: 6.0,
+        holes: vec![HoleSpec { x: 29.9, y: 20.0, d: 6.0, head: None, blind: None }],
+        cutouts: vec![],
+        pads: vec![],
+        pockets: vec![],
+        bosses: vec![],
+        side_bosses: Vec::new(),
+        slots: vec![],
+        outline_fillet_rs: Vec::new(),
+        edge_fillet_r: None,
+        top_edge_fillet: None,
+        bottom_edge_fillet: None,
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("valid");
+    let param = |name: &str| {
+        json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"))
+    };
+    assert_eq!(param("hole_1_x"), Some("base_cx - base_x / 2 + 29.9 mm"), "not snapped to the centre");
+    assert_eq!(param("base_y"), Some("40.1 mm"), "not snapped to a square");
+}
