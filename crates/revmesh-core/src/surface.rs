@@ -1234,11 +1234,10 @@ mod tests {
         facets
     }
 
-    #[test]
-    #[allow(clippy::many_single_char_names)]
     /// RM-014: a few outlier facets (corners pushed off the surface) neither fail the cylinder
     /// nor get absorbed — the median residual stays on, the outlier share under the cap.
     #[test]
+    #[allow(clippy::many_single_char_names)]
     fn outlier_facets_do_not_break_a_cylinder() {
         let mut facets = diagonal_tube(5.0, 10.0);
         for f in facets.iter_mut().take(4) {
@@ -1255,7 +1254,7 @@ mod tests {
     fn a_collinear_patch_is_ill_conditioned_and_rejected() {
         let mut facets = Vec::new();
         for i in 0..8 {
-            let x = i as f64;
+            let x = f64::from(i);
             let t: [Vec3; 3] = [[x, 0.0, 1.0], [x + 1.0, 0.0, 1.0], [x + 1.0, 0.0, -1.0]];
             let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
             let l = length(n);
