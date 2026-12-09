@@ -221,17 +221,24 @@ impl Refusal {
                 (*t, n.map(|c| c / len))
             })
             .collect();
-        if let Some(surface) = crate::surface::classify_curved(&facets, tol) {
+        // A whole-part primitive (one component covering all tilted facets) wins; otherwise try
+        // a whole-part surface of revolution before falling back to a patch-level primitive, so
+        // a multi-section lathe is not reported as the sphere one of its bands fits (RM-019).
+        if let Some(surface) = crate::surface::classify_curved_whole(&facets, tol) {
             return Box::new(Refusal {
                 reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
                 core: self.core,
             });
         }
-        // RM-019: a surface of revolution (every normal line meets one axis) is reported as a
-        // revolve when no cylinder/sphere/cone fit is more specific.
         if let Some(revolved) = crate::surface::classify_revolve(&facets, tol) {
             return Box::new(Refusal {
                 reason: Reason::new("reason.combined.revolved_surface").with("kind", revolved.kind()).with("detail", revolved.detail()),
+                core: self.core,
+            });
+        }
+        if let Some(surface) = crate::surface::classify_curved(&facets, tol) {
+            return Box::new(Refusal {
+                reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
                 core: self.core,
             });
         }
