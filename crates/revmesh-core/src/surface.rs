@@ -1234,16 +1234,23 @@ mod tests {
         facets
     }
 
-    /// RM-014: a few outlier facets (corners pushed off the surface) neither fail the cylinder
-    /// nor get absorbed — the median residual stays on, the outlier share under the cap.
+    /// RM-014: a few outlier facets (one corner each pushed off the surface, so they stay
+    /// corner-connected to the wall) neither fail the cylinder nor get absorbed — the median
+    /// residual stays on, the outlier share under the cap.
     #[test]
     #[allow(clippy::many_single_char_names)]
     fn outlier_facets_do_not_break_a_cylinder() {
         let mut facets = diagonal_tube(5.0, 10.0);
         for f in facets.iter_mut().take(4) {
-            f.0 = f.0.map(|p| [p[0] + 0.5, p[1] - 0.4, p[2] + 0.3]);
+            f.0[0] = [f.0[0][0] + 0.5, f.0[0][1] - 0.4, f.0[0][2] + 0.3];
         }
-        let surface = classify_curved(&facets, 0.01).expect("a cylinder despite 4 of 48 outlier facets");
+        // The perturbed facets share their other corners with the wall, so all facets form one
+        // component and the fit really sees the outliers (a strict all-inliers gate would fail).
+        let tilted: Vec<usize> = (0..facets.len()).filter(|&i| facets[i].1.iter().all(|c| c.abs() > 1e-4)).collect();
+        let groups = corner_groups(&facets, &tilted, Some(SHARP_EDGE_NORMAL_DOT));
+        assert_eq!(groups.len(), 1, "one component, outliers included: {groups:?}");
+        assert_eq!(groups[0].len(), facets.len(), "the tested component contains the outliers");
+        let surface = classify_curved(&facets, 0.01).expect("a cylinder despite 4 of 48 outlier corners");
         let CurvedSurface::Cylinder { radius, .. } = &surface else { panic!("{surface:?}") };
         assert!((*radius - 5.0).abs() < 0.2, "radius {radius}");
     }
