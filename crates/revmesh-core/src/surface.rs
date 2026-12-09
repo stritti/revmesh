@@ -1366,6 +1366,7 @@ mod tests {
         assert_eq!(classify_revolve(&box_facets, 0.01), None);
     }
 
+    #[allow(clippy::many_single_char_names)]
     fn diagonal_tube(radius: f64, half_len: f64) -> Vec<Facet> {
         let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
         let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
