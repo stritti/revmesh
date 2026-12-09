@@ -9,7 +9,7 @@
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
   },
   "host": {
-    "solidcraft_version": "0.58.0",
+    "solidcraft_version": "0.59.0",
     "vendored_wit_sha256": "128a089b2605ea769d5a7011bed228bb64657e3e291f98853dfc4d6c2c882f91"
   },
   "results": {
@@ -471,7 +471,7 @@
       "total": 58
     }
   },
-  "revision": "8534d52d24407efa404a2698b3bdefb4fe1079b6",
+  "revision": "837a5ce98bf691ab3f0c6293a0050d9071461119",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
