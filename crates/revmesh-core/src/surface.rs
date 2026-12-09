@@ -511,6 +511,123 @@ fn solve3(sys: [[f64; 4]; 3]) -> Option<([f64; 2], f64)> {
     Some(([det(col_x) / det_base, det(col_y) / det_base], det(col_z) / det_base))
 }
 
+/// A surface of revolution found among the tilted facets (RM-019): every facet's normal line
+/// meets one axis, so the part is a profile revolved about it (a shaft, a knob). At the pinned
+/// design format there is no revolve feature, so like [`CurvedSurface`] it is reported, not
+/// converted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RevolvedSurface {
+    /// The unit axis of revolution.
+    pub axis: Vec3,
+    /// A point on the axis.
+    pub base: Vec3,
+}
+
+impl RevolvedSurface {
+    /// The reason argument `kind`.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        "revolve"
+    }
+
+    /// The reason argument `detail`: the axis as a direction.
+    #[must_use]
+    pub fn detail(&self) -> String {
+        format!("axis ({:.3}, {:.3}, {:.3})", self.axis[0], self.axis[1], self.axis[2])
+    }
+}
+
+/// Cyclic Jacobi eigenvalue decomposition of a small symmetric matrix; returns (eigenvalues,
+/// eigenvectors as columns).
+#[allow(clippy::many_single_char_names)] // the matrix a, its size n, indices r/c/k
+#[allow(clippy::needless_range_loop)] // indexed by the elimination column
+fn jacobi_n(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = a.len();
+    let mut v: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
+    for _ in 0..100 {
+        let mut big = 0.0;
+        let (mut p, mut q) = (0, 1);
+        for r in 0..n {
+            for c in (r + 1)..n {
+                if a[r][c].abs() > big {
+                    big = a[r][c].abs();
+                    p = r;
+                    q = c;
+                }
+            }
+        }
+        if big < 1e-15 {
+            break;
+        }
+        let theta = 0.5 * (2.0 * a[p][q]).atan2(a[q][q] - a[p][p]);
+        let (cs, sn) = (theta.cos(), theta.sin());
+        for k in 0..n {
+            let (akp, akq) = (a[k][p], a[k][q]);
+            a[k][p] = cs * akp - sn * akq;
+            a[k][q] = sn * akp + cs * akq;
+        }
+        for k in 0..n {
+            let (apk, aqk) = (a[p][k], a[q][k]);
+            a[p][k] = cs * apk - sn * aqk;
+            a[q][k] = sn * apk + cs * aqk;
+        }
+        for k in 0..n {
+            let (vkp, vkq) = (v[k][p], v[k][q]);
+            v[k][p] = cs * vkp - sn * vkq;
+            v[k][q] = sn * vkp + cs * vkq;
+        }
+    }
+    ((0..n).map(|i| a[i][i]).collect(), v)
+}
+
+/// Whether `facets` form a surface of revolution about one axis (RM-019). Every facet's normal
+/// line meets the axis, so the axis is the line intersecting all normal lines — fitted in Plücker
+/// coordinates: a line `(a, m = b × a)` intersects the normal line `(n_i, m_i = c_i × n_i)` iff
+/// `a·m_i + n_i·m = 0`, so the axis is the smallest eigenvector of the 6×6 scatter matrix of
+/// `(n_i, m_i)`. Then every facet's normal line must meet the fitted axis within `atol` — checked
+/// per facet, not assumed. A cylinder or cone passes too; callers try the more specific fits first.
+#[must_use]
+pub fn classify_revolve(facets: &[Facet], tol: f64) -> Option<RevolvedSurface> {
+    if facets.len() < 6 {
+        return None;
+    }
+    let atol = 4.0 * tol;
+    let mut m = vec![vec![0.0; 6]; 6];
+    for (t, n) in facets {
+        let c: Vec3 = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+        let mi = cross(c, *n);
+        let l: [f64; 6] = [n[0], n[1], n[2], mi[0], mi[1], mi[2]];
+        for r in 0..6 {
+            for c2 in 0..6 {
+                m[r][c2] += l[r] * l[c2];
+            }
+        }
+    }
+    let (vals, vecs) = jacobi_n(m);
+    let k = (0..6).min_by(|&a, &b| vals[a].total_cmp(&vals[b])).unwrap_or(0);
+    let mut axis: Vec3 = [vecs[0][k], vecs[1][k], vecs[2][k]];
+    let len = length(axis);
+    if len < 1e-9 {
+        return None;
+    }
+    axis = axis.map(|c| c / len);
+    let mv: Vec3 = [vecs[3][k], vecs[4][k], vecs[5][k]];
+    let base_point = cross(axis, mv);
+    for (t, n) in facets {
+        let c: Vec3 = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+        let cr = cross(axis, *n);
+        let denom = length(cr);
+        if denom < 1e-9 {
+            continue; // normal parallel to the axis (a flat cap): no constraint
+        }
+        let dist = dot(sub(c, base_point), cr).abs() / denom;
+        if dist > atol {
+            return None;
+        }
+    }
+    Some(RevolvedSurface { axis, base: base_point })
+}
+
 /// A general curved surface found among the tilted facets — facets whose normal is tilted to
 /// every coordinate axis, which no axis-aligned extrusion's side can be (roadmap 10.4, RM-017).
 /// At the pinned design format such a surface cannot be written, so it is reported, not
@@ -1207,6 +1324,48 @@ mod tests {
     /// A faceted tube along the diagonal axis (1,1,0)/√2: its wall facets tilted to every axis
     /// classify as one cylinder of that axis and the tube's radius (RM-017).
     #[allow(clippy::many_single_char_names)]
+    /// A lathe about the Z axis: the profile (radius, height) revolved — a knob/shaft shape.
+    fn lathe(profile: &[(f64, f64)], nseg: usize) -> Vec<Facet> {
+        let mut facets = Vec::new();
+        for i in 0..profile.len() - 1 {
+            let (r0, z0) = profile[i];
+            let (r1, z1) = profile[i + 1];
+            for j in 0..nseg {
+                let th0 = 2.0 * std::f64::consts::PI * j as f64 / nseg as f64;
+                let th1 = 2.0 * std::f64::consts::PI * (j + 1) as f64 / nseg as f64;
+                let p = |r: f64, z: f64, th: f64| [r * th.cos(), r * th.sin(), z];
+                let (a, b, c, d) = (p(r0, z0, th0), p(r0, z0, th1), p(r1, z1, th1), p(r1, z1, th0));
+                for t in [[a, b, c], [a, c, d]] {
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    let l = length(n);
+                    facets.push((t, n.map(|x| x / l)));
+                }
+            }
+        }
+        facets
+    }
+
+    /// RM-019: a knob (a lathe about Z with varying radius) classifies as a revolve; a box does not.
+    #[test]
+    fn a_lathe_is_a_revolve_and_a_box_is_not() {
+        let knob = lathe(&[(5.0, 0.0), (8.0, 3.0), (8.0, 6.0), (4.0, 9.0), (4.0, 12.0)], 64);
+        let surface = classify_revolve(&knob, 0.05).expect("a lathe is a revolve");
+        assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is Z: {:?}", surface.axis);
+        // A plain box: side normals are axis-aligned, the criterion fails (normals of opposite
+        // walls are parallel to each other, not all meeting one axis).
+        let b = crate::recognize::tests::block(20.0, 10.0, 5.0, [0.0; 3]);
+        let box_facets: Vec<Facet> = b
+            .triangles
+            .iter()
+            .map(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                let l = length(n);
+                (*t, n.map(|c| c / l))
+            })
+            .collect();
+        assert_eq!(classify_revolve(&box_facets, 0.01), None);
+    }
+
     fn diagonal_tube(radius: f64, half_len: f64) -> Vec<Facet> {
         let axis: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 0.0];
         let e1: Vec3 = [std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, 0.0];
