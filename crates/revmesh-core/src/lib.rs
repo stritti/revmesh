@@ -45,6 +45,7 @@ pub(crate) mod stack;
 pub mod stl;
 pub mod surface;
 pub mod synth;
+pub mod trim;
 pub mod version;
 
 pub use format::{Format, MeshError, MeshReader};
