@@ -125,13 +125,14 @@ pub(crate) fn fixtures(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(meshes)
 }
 
-/// Rebuilds `design` labelled `format` and returns its bodies, or the eval's error.
-fn rebuild(cli: &str, design: &serde_json::Value, format: &str, path: &Path) -> Result<Vec<BodySignature>, String> {
+/// Rebuilds `design` labelled `format`: `Ok(Ok(bodies))`, `Ok(Err(eval error))` when SolidCraft
+/// fails the rebuild, and `Err` when the design cannot even be written (never counted as a match).
+fn rebuild(cli: &str, design: &serde_json::Value, format: &str, path: &Path) -> Result<Result<Vec<BodySignature>, String>, String> {
     let mut labelled = design.clone();
     labelled["format"] = serde_json::Value::from(format);
     fs::write(path, labelled.to_string()).map_err(|e| format!("{}: {e}", path.display()))?;
     let out = path.with_extension("eval.json");
-    Ok(signatures(&super::eval_json(cli, path, &out)?))
+    Ok(super::eval_json(cli, path, &out).map(|eval| signatures(&eval)))
 }
 
 /// `--from <old>`: every fixture's design rebuilds the same labelled `old` and labelled
@@ -140,8 +141,9 @@ pub(crate) fn equivalence(root: &Path, cli: &str, from: &str, out: &Path) -> Res
     if from == FORMAT {
         return Err(format!("--from {from} is the format revmesh writes already: name the old format"));
     }
+    fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut failures = Vec::new();
-    let mut compared = 0;
+    let (mut compared, mut failing_both) = (0, 0);
     for mesh in fixtures(root)? {
         let name = mesh.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let bytes = fs::read(&mesh).map_err(|e| format!("{}: {e}", mesh.display()))?;
@@ -149,18 +151,26 @@ pub(crate) fn equivalence(root: &Path, cli: &str, from: &str, out: &Path) -> Res
         for (tag, options) in [("default", revmesh_core::ImportOptions::default()), ("align", aligned)] {
             let Ok(imported) = revmesh_core::import(&bytes, &name, &options) else { continue };
             let design: serde_json::Value = serde_json::from_str(&imported.design.to_json()).map_err(|e| format!("{name}: {e}"))?;
-            let old = rebuild(cli, &design, from, &out.join("from.json"));
-            let new = rebuild(cli, &design, FORMAT, &out.join("new.json"));
-            compared += 1;
+            let old = rebuild(cli, &design, from, &out.join("from.json"))?;
+            let new = rebuild(cli, &design, FORMAT, &out.join("new.json"))?;
             match (old, new) {
-                (Ok(old), Ok(new)) => failures.extend(differences(&old, &new).into_iter().map(|d| format!("{name} ({tag}): {d}"))),
-                (Err(_), Err(_)) => {} // fails either way: not the bump's doing (plugin-test covers it)
+                (Ok(old), Ok(new)) => {
+                    compared += 1;
+                    failures.extend(differences(&old, &new).into_iter().map(|d| format!("{name} ({tag}): {d}")));
+                }
+                // fails either way: not the bump's doing (plugin-test covers it), and not a match
+                (Err(_), Err(_)) => failing_both += 1,
                 (old, new) => failures.push(format!("{name} ({tag}): {from} {:?}, {FORMAT} {:?}", old.err(), new.err())),
             }
         }
     }
+    if compared == 0 {
+        return Err(format!("no fixture design rebuilt in SolidCraft ({failing_both} failed with both labels): nothing was compared"));
+    }
     if failures.is_empty() {
-        println!("design format: {compared} fixture designs rebuild the same as {from} and as {FORMAT}");
+        println!(
+            "design format: {compared} fixture designs rebuild the same as {from} and as {FORMAT} ({failing_both} fail to rebuild with both labels)"
+        );
         Ok(())
     } else {
         Err(format!("{} of {compared} designs rebuild differently:\n{}", failures.len(), failures.join("\n")))
