@@ -612,13 +612,15 @@ pub fn classify_revolve(facets: &[Facet], tol: f64) -> Option<RevolvedSurface> {
     }
     let (vals, vecs) = jacobi_n(m);
     let k = (0..6).min_by(|&a, &b| vals[a].total_cmp(&vals[b])).unwrap_or(0);
-    let mut axis: Vec3 = [vecs[0][k], vecs[1][k], vecs[2][k]];
-    let len = length(axis);
+    // The scatter rows are (n_i, m_i) and the axis (a, m) satisfies n_i·m + m_i·a = 0, so the
+    // smallest eigenvector decodes as (moment, axis) — moment in the first three components.
+    let raw: Vec3 = [vecs[3][k], vecs[4][k], vecs[5][k]];
+    let len = length(raw);
     if len < 1e-9 {
         return None;
     }
-    axis = axis.map(|c| c / len);
-    let mv: Vec3 = [vecs[3][k], vecs[4][k], vecs[5][k]];
+    let axis = raw.map(|c| c / len);
+    let mv: Vec3 = [vecs[0][k], vecs[1][k], vecs[2][k]].map(|c| c / len);
     let base_point = cross(axis, mv);
     for (t, n) in facets {
         let c: Vec3 = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
@@ -1375,6 +1377,12 @@ mod tests {
         let knob = lathe(&[(5.0, 0.0), (8.0, 3.0), (8.0, 6.0), (4.0, 9.0), (4.0, 12.0)], 64);
         let surface = classify_revolve(&knob, 0.05).expect("a lathe is a revolve");
         assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is Z: {:?}", surface.axis);
+        // The same lathe translated off the origin revolves about the translated axis.
+        let shifted: Vec<Facet> =
+            knob.iter().map(|(t, n)| ([t[0].map(|c| c + 10.0), t[1].map(|c| c + 10.0), t[2].map(|c| c + 10.0)], *n)).collect();
+        let surface = classify_revolve(&shifted, 0.05).expect("a translated lathe is still a revolve");
+        assert!((surface.axis[2].abs() - 1.0).abs() < 1e-2, "axis is still Z: {:?}", surface.axis);
+        assert!((surface.base[0] - 10.0).abs() < 0.1, "base point moved with the lathe: {:?}", surface.base);
         // A plain box: side normals are axis-aligned, the criterion fails (normals of opposite
         // walls are parallel to each other, not all meeting one axis).
         let b = crate::recognize::tests::block(20.0, 10.0, 5.0, [0.0; 3]);
