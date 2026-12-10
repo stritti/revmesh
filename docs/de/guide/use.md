@@ -56,7 +56,7 @@ Befehlspalette (`mesh.convert`).
   bleiben. Der Modus setzt einen einzelnen geschlossenen Körper voraus.
 
 Es gelten SolidCrafts eigene Anforderungen an das Netz, siehe
-[Datei-Handbuch für SolidCraft v0.60.1](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/docs/book/src/guide/files.md).
+[Datei-Handbuch für SolidCraft v0.60.2](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/book/src/guide/files.md).
 
 Der native Befehl baut einen Volumenkörper auf, garantiert aber keine Feature-Historie wie revmesh. Wenn du bearbeitbare Skizzen, Extrusionen,
 Bohrungen und treibende Maße zurückgewinnen willst, importiere die ursprüngliche Netzdatei wie

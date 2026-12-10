@@ -47,7 +47,7 @@ crates/
     src/convert.rs     adapting a recognised design to the open document (issue #70)
     tests/data/        fixtures and golden designs
   revmesh-plugin/   the importer component: craft:plugin@0.2.0, importer-plugin world
-    wit/plugin.wit     vendored from SolidCraft v0.60.1, shared with revmesh-convert
+    wit/plugin.wit     vendored from SolidCraft v0.60.2, shared with revmesh-convert
   revmesh-convert/  the command component: craft:plugin@0.2.0, panel-plugin world (command-plugin
                     plus a docked panel) — reads a selected mesh body and writes the recognised
                     history back (issue #70); its Mesh bodies panel lists the convertible bodies
