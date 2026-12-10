@@ -269,6 +269,41 @@ fn in_cut(spec: &CombinedSpec, p: Vec3) -> bool {
     })
 }
 
+/// Whether the whole segment from `p` to `q` lies in the spec's cuts: it is split where it
+/// crosses a cut's ring or the planes its span ends at, and each piece is tested at its middle
+/// (and the segment at its ends) — the cuts hold a piece all along or not at all.
+fn all_in_cut(spec: &CombinedSpec, p: Vec3, q: Vec3) -> bool {
+    let at = |t: f64| [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    let mut ts = vec![0.0, 1.0];
+    for c in &spec.cuts {
+        let (a, b) = (c.axis.rotate(p), c.axis.rotate(q));
+        for level in [c.from, c.to] {
+            if (b[2] - a[2]).abs() > 1e-15 {
+                ts.push((level - a[2]) / (b[2] - a[2]));
+            }
+        }
+        let (e0, e1) = ([a[0], a[1]], [b[0], b[1]]);
+        let d = sub(e1, e0);
+        for ring in std::iter::once(&c.outline).chain(&c.islands) {
+            for (&r0, &r1) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                let e = sub(r1, r0);
+                let den = d[0] * e[1] - d[1] * e[0];
+                if den.abs() < 1e-15 {
+                    continue;
+                }
+                let g = sub(r0, e0);
+                let (t, v) = ((g[0] * e[1] - g[1] * e[0]) / den, (g[0] * d[1] - g[1] * d[0]) / den);
+                if (0.0..=1.0).contains(&v) {
+                    ts.push(t);
+                }
+            }
+        }
+    }
+    let mut ts: Vec<f64> = ts.into_iter().filter(|t| (0.0..=1.0).contains(t)).collect();
+    ts.sort_by(f64::total_cmp);
+    in_cut(spec, p) && in_cut(spec, q) && ts.windows(2).all(|w| w[1] - w[0] < 1e-12 || in_cut(spec, at(f64::midpoint(w[0], w[1]))))
+}
+
 /// Opening `k` of the Z outline `e` as a ring with the material on its left (reversed: the
 /// opening runs counter-clockwise round its void), its arc sides reversed with it, as an outline
 /// of its own (the band check's and the volume's view of a window's rim).
@@ -618,18 +653,15 @@ fn verify_ring(
         // Where a cut opening on this face takes the edge away (a notch under a bar), there is
         // no edge to treat: such a gap in the strip is covered too.
         let gone = |from: f64, to: f64| {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a sample count, at least 1
-            let steps = (to - from).ceil().max(1.0) as usize;
-            (0..=steps).all(|k| {
-                let d = from + (to - from) * k as f64 / steps as f64;
-                // Just under the strip, all the way from its crease to its inner edge on the
-                // face: the cut takes the strip itself, edge and all, there. A cut whose outline
-                // follows the strip (its own chamfer) still holds every point.
-                (0..=4).all(|j| {
-                    let f = f64::from(j) / 4.0;
-                    let (o, w) = (leg * f + 4.0 * tol, r * (1.0 - f) + 4.0 * tol);
-                    in_cut(spec, [a[0] + u[0] * d - outward[0] * o, a[1] + u[1] * d - outward[1] * o, edge_z - s * w])
-                })
+            // Just under the strip, all the way from its crease to its inner edge on the face:
+            // the cut takes the strip itself, edge and all, there — along the whole gap, not at
+            // samples (two cuts may leave a web between them). A cut whose outline follows the
+            // strip (its own chamfer) still holds every line.
+            (0..=4).all(|j| {
+                let f = f64::from(j) / 4.0;
+                let (o, w) = (leg * f + 4.0 * tol, r * (1.0 - f) + 4.0 * tol);
+                let at = |d: f64| [a[0] + u[0] * d - outward[0] * o, a[1] + u[1] * d - outward[1] * o, edge_z - s * w];
+                all_in_cut(spec, at(from), at(to))
             })
         };
         // The length of the side a cut takes the edge away from where the cut's own outline holds

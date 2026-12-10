@@ -1427,6 +1427,17 @@ fn a_cut_below_the_crease_does_not_excuse_a_gap() {
     below.cuts[0].outline = vec![[5.0, 35.0], [15.0, 35.0], [15.0, 37.499], [5.0, 37.499]];
     below.cuts[0].to = 30.0;
     assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
+    // Nor two cuts that take the edge either side of a thin web between them (a web between
+    // samples once passed): the gap is checked all along.
+    let notch = |x0: f64, x1: f64| crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[x0, 37.0], [x1, 37.0], [x1, 40.0], [x0, 40.0]],
+        from: 20.0,
+        to: 30.0,
+        islands: Vec::new(),
+    };
+    below.cuts = vec![notch(5.0, 10.3), notch(10.5, 15.0)];
+    assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
 }
 
 /// The corner-overlap integral squares the cotangent (roadmap 8.4 review): with every side of a
@@ -2728,4 +2739,19 @@ fn a_bore_runs_on_no_further_than_the_opening_it_ends_in() {
     let lo: f64 = hole["base"][0].as_str().expect("base").strip_prefix("hole_1_from - ").expect("run on").parse().expect("mm");
     let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").expect("run on").parse().expect("mm");
     assert!(lo > 0.0 && lo <= 0.1 && both - lo > 0.0 && both - lo <= 0.1, "{hole}");
+}
+
+/// A wall that juts into the bore's disc between the nine lines once sampled (Codex review of
+/// #265) still bounds the run-on: the whole swept disc is checked, so the cylinder stops short
+/// of the step at x = 20.1 instead of cutting a recess into it.
+#[test]
+fn a_bore_run_on_stops_at_a_wall_between_its_rim_lines() {
+    use crate::recognize::CombinedHole;
+    let window = vec![[20.0, 5.0], [22.0, 5.0], [22.0, 20.6], [20.1, 20.6], [20.1, 20.8], [22.0, 20.8], [22.0, 35.0], [20.0, 35.0]];
+    let mut spec = windowed(window, Vec::new());
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
+    assert!(both <= 0.05 + 1e-9, "{hole}");
 }
