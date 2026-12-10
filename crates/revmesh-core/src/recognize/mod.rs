@@ -722,6 +722,20 @@ pub fn combined_progress(mesh: &Mesh) -> CombinedProgress {
 
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
+/// Whether stack candidate `cand` beats the current `best` (RM-020): the hard validity gate
+/// first — a candidate whose volume does not match the mesh never replaces a volume-valid best,
+/// and a volume-valid candidate replaces an invalid one whatever the band counts; on equal
+/// validity the fewer bands win (the caller's axis order breaks ties).
+fn better_stack(best: &crate::recognize::StackSpec, cand: &crate::recognize::StackSpec, measured: f64) -> bool {
+    let best_ok = crate::check::volume_matches(best.volume(), measured);
+    let cand_ok = crate::check::volume_matches(cand.volume(), measured);
+    match (best_ok, cand_ok) {
+        (true, false) => false,
+        (false, true) => true,
+        _ => cand.bands.len() < best.bands.len(),
+    }
+}
+
 fn axes_to_try(mesh: &Mesh, max_rotated_triangles: usize) -> impl Iterator<Item = Axis> {
     let rotate = mesh.triangles.len() <= max_rotated_triangles;
     Axis::ALL.into_iter().filter(move |&axis| axis == Axis::Z || rotate)
@@ -844,8 +858,10 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate:
         reason = Some(combined_refusal);
     }
     // As mesh2cad, a union of partial extrusions when the intersection misses. A part whose
-    // faces all lie square to the axes is a stack along each of them: the fewest bands win, the
-    // first of Z, X and Y on a tie.
+    // faces all lie square to the axes is a stack along each of them. RM-020: the hard validity
+    // gate (the volume check) precedes scoring — a volume-invalid candidate never wins over a
+    // valid one; among equal validity the fewest bands win, the first of Z, X and Y on a tie.
+    let measured = mesh.volume();
     let mut best: Option<Recognition> = None;
     for axis in axes_to_try(mesh, max_rotated_triangles) {
         if !budget.spend(1) {
@@ -853,11 +869,11 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate:
         }
         let source = in_axis_frame(mesh, axis);
         if let Ok((spec, offset)) = crate::stack::recognize_stack(&source) {
-            let fewer = match &best {
-                Some(Recognition::Stack { spec: b, .. }) => spec.bands.len() < b.bands.len(),
+            let better = match &best {
+                Some(Recognition::Stack { spec: b, .. }) => better_stack(b, &spec, measured),
                 _ => true,
             };
-            if fewer {
+            if better {
                 best = Some(Recognition::Stack { spec, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis });
             }
         }

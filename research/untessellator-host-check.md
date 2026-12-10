@@ -6,7 +6,7 @@ It does not add Untessellator to the importer or change the fallback.
 ## Corner plate: the pitch really moves the bores
 
 The test imports the vendored STL through `file.import` with `revmesh.stl` on
-SolidCraft CLI 0.59.0 using the WASM package built from revmesh main at `b03cfbe`.
+SolidCraft CLI 0.60.1 using the WASM package built from revmesh main at `b03cfbe`.
 It saves the imported design, changes `hole_row_1_pitch` through the host's
 parameter interface, and remeasures the finished body with `inspect.holes`.
 

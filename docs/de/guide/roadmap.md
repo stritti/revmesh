@@ -45,10 +45,12 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    auf dem gestagten Design aus und zeichnet jedes in `details.probes` des Berichts auf (Schema
    `revmesh.probe/1`), nicht unterstützte Operationen explizit mit der Antwort des Hosts. Der
    Placement-Probe ist ebenfalls drin (**unreleased**, RM-008): `details.probes.placement` zeichnet
-   auf, ob ein `move` eine Rotation tragen kann; bei den translate-only Moves des gepinnten Hosts
-   ist das explizit unsupported, sodass schräge Teile Pose-erhalten-oder-ablehnen bleiben (das Netz
-   bleibt) und die `align`-Option die separate, explizit getestete Neuausrichtung bleibt; Rollback-Probes
-   bleiben offen.
+   auf, ob ein `move` einen Body drehen kann. Seit dem Upgrade des Design-Formats auf `solidcraft/84`
+   (**unreleased**) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
+   Feld `rotation` ignoriert der Host) und misst, dass die gestagte Platte sich wirklich gedreht hat:
+   SolidCraft 0.60.1 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
+   nächste Schritt; bis dahin bleiben sie Pose-erhalten-oder-ablehnen (das Netz bleibt) und die
+   `align`-Option die separate, explizit getestete Neuausrichtung; Rollback-Probes bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
    Kantenfasen an Ober-/Unterseite unter **jedem Winkel** (nicht nur 45°) werden jetzt erkannt (**unreleased**, Roadmap 8.4):
    Die Band-Verifikation übernimmt den Winkel der Streifenebene selbst (5°–85° zur Fläche), das Design gibt beide
@@ -314,10 +316,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       und liefert die eigentliche Drehung `Frame`, die diese Achse auf +Z bringt; wenn keine
       Hauptachse passt, läuft `recognize` die Z-Pipeline in diesem Frame und liefert
       `Recognition::Slanted { prism, frame, offset }`.
-      Nur auf Erkennungsseite: SolidCraft 0.59.0s Skizzen auf Ursprungsebenen und
-      translate-only-Verschiebungen können ein schräges Prisma in der gepinnten Version nicht
-      platzieren, daher behält der Import das Netz und meldet, was erkannt wurde (`revmesh.slanted`);
-      parametrisches Schreiben braucht Konstruktionsebenen oder einen neueren Pin)
+      Nur auf Erkennungsseite: revmesh schreibt Skizzen auf Ursprungsebenen und
+      translate-only-Verschiebungen, daher behält der Import das Netz und meldet, was erkannt wurde
+      (`revmesh.slanted`); das Design-Format `solidcraft/84` dreht Bodies im `move` (`rotate_axis` +
+      `angle`, als supported geprobt), das ist der Weg zum parametrischen Schreiben)
    2. (erledigt in v0.2.0: ein fixed-seed RANSAC-Kreis in `plate/geometry.rs::ransac_circle`, der den algebraischen
       `fit_circle` ergänzt — 3-Punkt-Minimalproben, Inlier innerhalb der Toleranz, die Iterationszahl an
       das Inlier-Verhältnis angepasst — hinter `round_hole` in `plate/holes.rs`: ein Rand-Ring mit
@@ -481,7 +483,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
-      gelistet; SolidCraft 0.59 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      gelistet; SolidCraft 0.60 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
       Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
       Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
