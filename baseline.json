@@ -9,7 +9,7 @@
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
   },
   "host": {
-    "solidcraft_version": "0.59.0",
+    "solidcraft_version": "0.60.0",
     "vendored_wit_sha256": "128a089b2605ea769d5a7011bed228bb64657e3e291f98853dfc4d6c2c882f91"
   },
   "results": {

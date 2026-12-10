@@ -182,7 +182,7 @@ mod design_format_tests {
 
     #[test]
     fn the_saved_format_is_read_from_the_design() {
-        assert_eq!(saved_format(r#"{"format": "solidcraft/84", "features": []}"#).as_deref(), Some("solidcraft/84"));
+        assert_eq!(saved_format(r#"{"format": "solidcraft/85", "features": []}"#).as_deref(), Some("solidcraft/85"));
         assert_eq!(saved_format(r#"{"features": []}"#), None);
         assert_eq!(saved_format("not json"), None);
     }
