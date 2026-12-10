@@ -339,6 +339,11 @@ fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -
     };
     if at.iter().all(|k| k.is_some() && *k == at[0]) {
         let a = &arcs[at[0].unwrap_or(0)];
+        // Only a cut round the circle is pushed out whole: one whose corners lie on part of the
+        // rim has a closing wall across the inside, which must stay where it is.
+        if !inside(&cut, a.centre) {
+            return cut;
+        }
         let out: Vec<[f64; 2]> = cut.iter().map(|&p| push(p, a)).collect();
         return if clear(&cut, &out, a, true) { out } else { cut };
     }
@@ -1297,6 +1302,10 @@ mod arc_tab_tests {
         let mut spiked: Vec<[f64; 2]> = (0..72).filter(|&k| k != 3).map(|k| on_circle(f64::from(k) * 5.0, 10.0)).collect();
         spiked.splice(3..3, [on_circle(14.9, 10.0), on_circle(14.9, 12.0), on_circle(15.1, 12.0), on_circle(15.1, 10.0)]);
         assert_eq!(pushed_off_arcs(pocket.clone(), &e, &spiked, 1e-3), pocket);
+        // A segment of the rim, its closing wall across the disc (Codex review of #268): not
+        // pushed out whole, which would move the pocket out of the part.
+        let segment = vec![on_circle(0.0, 10.0), on_circle(10.0, 10.0), on_circle(20.0, 10.0)];
+        assert_eq!(pushed_off_arcs(segment.clone(), &e, &ring, 1e-3), segment);
         // Off the rim: unchanged.
         let inner = vec![on_circle(0.0, 5.0), on_circle(90.0, 5.0), on_circle(180.0, 5.0)];
         assert_eq!(pushed_off_arcs(inner.clone(), &e, &ring, 1e-3), inner);
