@@ -49,118 +49,12 @@ use crate::reason::Reason;
 /// profile's walls measured in the Z frame (another axis's profile is rotated into it), a
 /// combined part's per extrusion ("extrude z side 1", "extrude z cut 1 side 2", "extrude z hole
 /// 1"), a stack's per band ("band 2 side 1"). Empty for an unrecognised mesh.
-#[allow(clippy::too_many_lines)] // one arm per recognition kind, each with its own frame
 pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)> {
     match found {
-        Recognition::Plate { plate, .. } => {
-            // A side boss's surface is no wall of the plate (roadmap 3.10): strip them before
-            // measuring, as the top bosses' surfaces keep the report from running at all.
-            if let Some((stripped, _)) = (!plate.side_bosses.is_empty()).then(|| crate::plate::strip_side_bosses(mesh)).flatten() {
-                crate::plate::face_deviations_spec(&stripped, Some(plate))
-            } else {
-                crate::plate::face_deviations_spec(mesh, Some(plate))
-            }
-        }
+        Recognition::Plate { plate, .. } => plate_deviations(mesh, plate),
         Recognition::Profile { axis, .. } => crate::plate::face_deviations(&axis.rotate_mesh(mesh)),
-        Recognition::Combined { spec, .. } => {
-            // The combined spec's frame: the bounding box's corner at the origin in world
-            // coordinates, then rotated per axis (along Y the profile's second coordinate is
-            // −Z). An axis with no outline of its own (one that only a cut or a hole runs
-            // along) gets the box's side as the outline, so the cut's and hole's walls are found.
-            let bounds = mesh.bounds().expect("recognised meshes are not empty");
-            let in_frame =
-                |axis: Axis| Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| axis.rotate(crate::mesh::sub(p, bounds.min)))).collect());
-            let box_side = |axis: Axis| {
-                let [u, v] = axis.profile_axes();
-                let lo = if axis.profile_sign(1) < 0.0 { -spec.size[v] } else { 0.0 };
-                vec![[0.0, lo], [spec.size[u], lo], [spec.size[u], lo + spec.size[v]], [0.0, lo + spec.size[v]]]
-            };
-            let mut axes: Vec<Axis> = spec.extrusions.iter().map(|e| e.axis).collect();
-            for extra in spec.cuts.iter().map(|c| c.axis).chain(spec.holes.iter().map(|h| h.axis)) {
-                if !axes.contains(&extra) {
-                    axes.push(extra);
-                }
-            }
-            let mut out = Vec::new();
-            for axis in axes {
-                let extrusion = spec.extrusions.iter().find(|e| e.axis == axis);
-                let outline: Vec<[f64; 2]> = extrusion.map_or_else(|| box_side(axis), |e| e.outline.clone());
-                // The design numbers `cutout_<n>_*` across all extrusions in spec order.
-                let cutout_base: usize = spec.extrusions.iter().take_while(|e| e.axis != axis).map(|e| e.cutouts.len()).sum();
-                let cutouts: Vec<CutoutSpec> = extrusion.map_or_else(Vec::new, |e| {
-                    e.cutouts
-                        .iter()
-                        .map(|c| CutoutSpec {
-                            corners: c.clone(),
-                            arcs: Vec::new(),
-                            splines: Vec::new(),
-                            fillet_rs: Vec::new(),
-                            ellipse: None,
-                        })
-                        .collect()
-                });
-                // The cut's design-wide number travels with it, so the report's `cut <n>` matches
-                // the design's `cut_<n>_*` parameters across axes.
-                let cuts: Vec<(usize, Vec<[f64; 2]>)> =
-                    spec.cuts.iter().enumerate().filter(|(_, c)| c.axis == axis).map(|(i, c)| (i, c.outline.clone())).collect();
-                let circles: Vec<(usize, [f64; 2], f64)> =
-                    spec.holes.iter().enumerate().filter(|(_, h)| h.axis == axis).map(|(i, h)| (i, h.centre, h.d / 2.0)).collect();
-                let prefix = format!("extrude {}", axis.letter().to_ascii_lowercase());
-                out.extend(crate::plate::walls_deviations(
-                    &in_frame(axis),
-                    &outline,
-                    &cutouts,
-                    &cuts,
-                    &circles,
-                    cutout_base,
-                    (0.0, spec.size[axis.index()]),
-                    &prefix,
-                ));
-            }
-            out
-        }
-        Recognition::Stack { spec, axis, .. } => {
-            // The stack spec's frame: the mesh rotated into the axis's frame, rebased to that
-            // frame's lowest corner (as `recognize_stack` does).
-            let rotated = axis.rotate_mesh(mesh);
-            let min = rotated.bounds().expect("recognised meshes are not empty").min;
-            let in_frame = Mesh::new(rotated.triangles.iter().map(|t| t.map(|p| crate::mesh::sub(p, min))).collect());
-            let mut out = Vec::new();
-            for (k, band) in spec.bands.iter().enumerate() {
-                let cutouts: Vec<CutoutSpec> = band
-                    .cutouts
-                    .iter()
-                    .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
-                    .collect();
-                // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
-                let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();
-                // The band's round holes (roadmap 8.4), labelled with their design-wide
-                // `hole_<n>` number, so a hole's bore walls are measured against its circle.
-                let circles: Vec<(usize, [f64; 2], f64)> = band
-                    .holes
-                    .iter()
-                    .filter_map(|g| {
-                        let key = (crate::mesh::snap_mm(g.centre[0]), crate::mesh::snap_mm(g.centre[1]), crate::mesh::snap_mm(2.0 * g.r));
-                        spec.holes.iter().position(|h| (h.x, h.y, h.d) == key).map(|i| (i, g.centre, g.r))
-                    })
-                    .collect();
-                let prefix = format!("band {}", k + 1);
-                out.extend(crate::plate::walls_deviations(
-                    &in_frame,
-                    &band.outline,
-                    &cutouts,
-                    &[],
-                    &circles,
-                    cutout_base,
-                    (band.from, band.to),
-                    &prefix,
-                ));
-                // Roadmap 3.12: the top band's chamfer faces are measured against their planes,
-                // labelled `band <k> chamfer <i>`.
-                out.extend(chamfer_deviations(&in_frame, band, &prefix));
-            }
-            out
-        }
+        Recognition::Combined { spec, .. } => combined_deviations(mesh, spec),
+        Recognition::Stack { spec, axis, .. } => stack_deviations(mesh, spec, *axis),
         // The mesh rotated into the prism's frame is a Z prism there.
         Recognition::Slanted { frame, .. } => crate::plate::face_deviations(&frame.rotate_mesh(mesh)),
         Recognition::SlantedCombined { spec, frame, .. } => {
@@ -169,6 +63,127 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
         }
         Recognition::Unrecognized { .. } => Vec::new(),
     }
+}
+
+/// A plate's wall deviations, stripping side bosses first (roadmap 3.10): a side boss's
+/// surface is no wall of the plate, and the top bosses' surfaces keep the report from running.
+fn plate_deviations(mesh: &Mesh, plate: &PlateSpec) -> Vec<(String, f64)> {
+    if let Some((stripped, _)) = (!plate.side_bosses.is_empty()).then(|| crate::plate::strip_side_bosses(mesh)).flatten() {
+        crate::plate::face_deviations_spec(&stripped, Some(plate))
+    } else {
+        crate::plate::face_deviations_spec(mesh, Some(plate))
+    }
+}
+
+/// A combined part's per-extrusion wall deviations. The frame is the bounding box's corner at
+/// the origin, rotated per axis (along Y the profile's second coordinate is −Z). An axis with
+/// no outline of its own (one that only a cut or a hole runs along) gets the box's side as the
+/// outline, so the cut's and hole's walls are found.
+fn combined_deviations(mesh: &Mesh, spec: &CombinedSpec) -> Vec<(String, f64)> {
+    let bounds = mesh.bounds().expect("recognised meshes are not empty");
+    let in_frame = |axis: Axis| Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| axis.rotate(crate::mesh::sub(p, bounds.min)))).collect());
+    let box_side = |axis: Axis| {
+        let [u, v] = axis.profile_axes();
+        let lo = if axis.profile_sign(1) < 0.0 { -spec.size[v] } else { 0.0 };
+        vec![[0.0, lo], [spec.size[u], lo], [spec.size[u], lo + spec.size[v]], [0.0, lo + spec.size[v]]]
+    };
+    let mut axes: Vec<Axis> = spec.extrusions.iter().map(|e| e.axis).collect();
+    for extra in spec.cuts.iter().map(|c| c.axis).chain(spec.holes.iter().map(|h| h.axis)) {
+        if !axes.contains(&extra) {
+            axes.push(extra);
+        }
+    }
+    let mut out = Vec::new();
+    for axis in axes {
+        out.extend(combined_axis_deviations(spec, axis, &in_frame, &box_side));
+    }
+    out
+}
+
+/// One axis's wall deviations within a combined part: the extrusion's outline, its cutouts,
+/// cuts and holes, all numbered design-wide so the report matches the design's parameters.
+fn combined_axis_deviations(
+    spec: &CombinedSpec,
+    axis: Axis,
+    in_frame: &impl Fn(Axis) -> Mesh,
+    box_side: &impl Fn(Axis) -> Vec<[f64; 2]>,
+) -> Vec<(String, f64)> {
+    let extrusion = spec.extrusions.iter().find(|e| e.axis == axis);
+    let outline: Vec<[f64; 2]> = extrusion.map_or_else(|| box_side(axis), |e| e.outline.clone());
+    // The design numbers `cutout_<n>_*` across all extrusions in spec order.
+    let cutout_base: usize = spec.extrusions.iter().take_while(|e| e.axis != axis).map(|e| e.cutouts.len()).sum();
+    let cutouts: Vec<CutoutSpec> = extrusion.map_or_else(Vec::new, |e| {
+        e.cutouts
+            .iter()
+            .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+            .collect()
+    });
+    // The cut's design-wide number travels with it, so the report's `cut <n>` matches
+    // the design's `cut_<n>_*` parameters across axes.
+    let cuts: Vec<(usize, Vec<[f64; 2]>)> =
+        spec.cuts.iter().enumerate().filter(|(_, c)| c.axis == axis).map(|(i, c)| (i, c.outline.clone())).collect();
+    let circles: Vec<(usize, [f64; 2], f64)> =
+        spec.holes.iter().enumerate().filter(|(_, h)| h.axis == axis).map(|(i, h)| (i, h.centre, h.d / 2.0)).collect();
+    let prefix = format!("extrude {}", axis.letter().to_ascii_lowercase());
+    crate::plate::walls_deviations(
+        &in_frame(axis),
+        &outline,
+        &cutouts,
+        &cuts,
+        &circles,
+        cutout_base,
+        (0.0, spec.size[axis.index()]),
+        &prefix,
+    )
+}
+
+/// A stack's per-band wall deviations. The frame is the mesh rotated into the axis's frame,
+/// rebased to that frame's lowest corner (as `recognize_stack` does).
+fn stack_deviations(mesh: &Mesh, spec: &StackSpec, axis: Axis) -> Vec<(String, f64)> {
+    let rotated = axis.rotate_mesh(mesh);
+    let min = rotated.bounds().expect("recognised meshes are not empty").min;
+    let in_frame = Mesh::new(rotated.triangles.iter().map(|t| t.map(|p| crate::mesh::sub(p, min))).collect());
+    let mut out = Vec::new();
+    for (k, band) in spec.bands.iter().enumerate() {
+        out.extend(band_deviations(&in_frame, spec, band, k));
+    }
+    out
+}
+
+/// One band's wall and chamfer deviations, labelled `band <k> …` and `band <k> chamfer <i>`.
+fn band_deviations(in_frame: &Mesh, spec: &StackSpec, band: &stack::Band, k: usize) -> Vec<(String, f64)> {
+    let cutouts: Vec<CutoutSpec> = band
+        .cutouts
+        .iter()
+        .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+        .collect();
+    // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
+    let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();
+    // The band's round holes (roadmap 8.4), labelled with their design-wide `hole_<n>` number,
+    // so a hole's bore walls are measured against its circle.
+    let circles: Vec<(usize, [f64; 2], f64)> = band
+        .holes
+        .iter()
+        .filter_map(|g| {
+            let key = (crate::mesh::snap_mm(g.centre[0]), crate::mesh::snap_mm(g.centre[1]), crate::mesh::snap_mm(2.0 * g.r));
+            spec.holes.iter().position(|h| (h.x, h.y, h.d) == key).map(|i| (i, g.centre, g.r))
+        })
+        .collect();
+    let prefix = format!("band {}", k + 1);
+    let mut out = crate::plate::walls_deviations(
+        in_frame,
+        &band.outline,
+        &cutouts,
+        &[],
+        &circles,
+        cutout_base,
+        (band.from, band.to),
+        &prefix,
+    );
+    // Roadmap 3.12: the top band's chamfer faces are measured against their planes,
+    // labelled `band <k> chamfer <i>`.
+    out.extend(chamfer_deviations(in_frame, band, &prefix));
+    out
 }
 
 /// The per-face surface deviation of a stack band's chamfer faces (roadmap 3.12), measured
@@ -697,7 +712,7 @@ pub fn combined_progress(mesh: &Mesh) -> CombinedProgress {
     // MAX_SIMPLIFY_TRIANGLES the mesh is kept as a mesh straight away, and a mesh that still
     // exceeds MAX_RECOGNITION_TRIANGLES after the one lossless simplification is too — record
     // the size blocker instead of running recognition on an input the import never attempts.
-    let size_blocked = || CombinedProgress { stage: 0, name: crate::combined::STAGES[0].0, of, blocker: Some("revmesh.too_large") };
+    let size_blocked = || CombinedProgress { stage: 0, name: crate::combined::STAGES[0].name, of, blocker: Some("revmesh.too_large") };
     if mesh.triangles.len() > crate::import::MAX_SIMPLIFY_TRIANGLES {
         return size_blocked();
     }
@@ -715,7 +730,7 @@ pub fn combined_progress(mesh: &Mesh) -> CombinedProgress {
         Ok(_) => CombinedProgress::recognised(),
         Err(why) => {
             let stage = crate::combined::stage(&why);
-            CombinedProgress { stage, name: crate::combined::STAGES[stage].0, of, blocker: Some(why.id()) }
+            CombinedProgress { stage, name: crate::combined::STAGES[stage].name, of, blocker: Some(why.id()) }
         }
     }
 }
