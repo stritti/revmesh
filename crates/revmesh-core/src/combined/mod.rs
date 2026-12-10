@@ -212,15 +212,7 @@ impl Refusal {
         if self.reason.id() != TILTED.id() {
             return Box::new(self);
         }
-        let facets: Vec<crate::surface::Facet> = mesh
-            .triangles
-            .iter()
-            .map(|t| {
-                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-                let len = length(n);
-                (*t, n.map(|c| c / len))
-            })
-            .collect();
+        let facets = crate::surface::facets(mesh);
         // A whole-part primitive (one component covering all tilted facets) wins; otherwise try
         // a whole-part surface of revolution before falling back to a patch-level primitive, so
         // a multi-section lathe is not reported as the sphere one of its bands fits (RM-019).
