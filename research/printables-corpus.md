@@ -143,7 +143,7 @@ work.
 
 **Revision 2026-12-09:** part of that ceiling was revmesh's own pinned design format
 (`solidcraft/63`) and a probe artefact, not the host. revmesh now writes `solidcraft/84`, the
-format SolidCraft 0.59.0 saves, which has extrude draft (`extent.taper`) and turned moves
+format SolidCraft 0.60.0 saves, which has extrude draft (`extent.taper`) and turned moves
 (`rotate_axis` + `angle`); the placement probe staged a `rotation` field the host ignores and
 now measures a real turn (supported). Drafted `cuts/inside` parts and slanted parts are therefore
 recogniser work again; freeform surfaces still need host features.
