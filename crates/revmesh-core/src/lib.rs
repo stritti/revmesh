@@ -46,6 +46,7 @@ pub(crate) mod simplify;
 pub(crate) mod stack;
 pub mod stl;
 pub mod surface;
+pub mod sweep;
 pub mod synth;
 pub mod trim;
 pub mod version;
