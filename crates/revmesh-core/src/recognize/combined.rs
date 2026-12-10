@@ -337,6 +337,9 @@ pub struct TopEdge {
     /// Per opening of the Z outline, per side (from its corner `i` to `i + 1`): the window's rim
     /// edges the band runs round too; empty when no opening's edge is carried.
     pub cutout_carried: Vec<Vec<bool>>,
+    /// The length of carried edges a cut opening on the face takes away (a notch under the
+    /// edge): the cut removes the strip's wedge there, so the treatment's volume leaves it out.
+    pub cut_away: f64,
 }
 
 /// The intersection of two or three outlines (or one, with cuts or holes), each extruded along its
@@ -479,6 +482,7 @@ impl CombinedSpec {
                     })
                     .sum();
                 crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried) + rims
+                    - crate::combined::edges::strip_section(t.r, t.chamfer) * t.cut_away
             })
         };
         // A treatment on a mid-height step edge (roadmap 8.4) removes its strip from the sharp

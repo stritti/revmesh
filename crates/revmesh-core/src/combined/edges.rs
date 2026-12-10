@@ -155,8 +155,10 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     let mut settled = Treatment::Unset;
     let mut outline_carried = Vec::new();
     let mut cutout_carried = Vec::with_capacity(rings.len() - 1);
+    let mut cut_away = 0.0;
     for (k, (ring, facets)) in rings.iter().zip(&parts).enumerate() {
         let t = if facets.is_empty() { None } else { verify_ring(spec, ring, facets, r, settled, tol, at_top)? };
+        cut_away += t.as_ref().map_or(0.0, |t| t.cut_away);
         let carried = t.as_ref().map_or_else(|| vec![false; ring.outline.len()], |t| t.carried.clone());
         if let Some(t) = t.as_ref().filter(|t| t.carried.iter().any(|&c| c)) {
             settled = t.chamfer.map_or(Treatment::Round, Treatment::Chamfer);
@@ -175,7 +177,7 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         Treatment::Round => None,
         Treatment::Chamfer(angle) => Some(angle),
     };
-    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried: outline_carried, cutout_carried }))
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried: outline_carried, cutout_carried, cut_away }))
 }
 
 /// The angle from the face most of the band's chamfer strips beside straight sides lie at, by
@@ -184,7 +186,8 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
 /// a straight side's chamfer plane (a round, or only arc strips).
 fn strip_angle(z_ext: &Extrusion, facets: &[([Vec3; 3], Vec3)], r: f64, edge_z: f64, s: f64, tol: f64) -> Option<f64> {
     let n = z_ext.outline.len();
-    let mut votes: Vec<(f64, f64)> = Vec::new();
+    // Per bucket: the facets' area, the sum of their angles, their count.
+    let mut votes: std::collections::BTreeMap<i64, (f64, f64, usize)> = std::collections::BTreeMap::new();
     for (t, nrm) in facets {
         for i in 0..n {
             let (a, len, outward, arc) = side_frame(z_ext, i);
@@ -204,22 +207,29 @@ fn strip_angle(z_ext: &Extrusion, facets: &[([Vec3; 3], Vec3)], r: f64, edge_z: 
             let tan = angle.to_radians().tan();
             if beside && t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol) {
                 let area = crate::mesh::length(crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]))) / 2.0;
-                votes.push(((angle * 10.0).round() / 10.0, area));
+                // The vote's bucket (a tenth of a degree) with its area, its angle kept unrounded.
+                #[allow(clippy::cast_possible_truncation)] // an angle in tenths of a degree, below 850
+                let bucket = (angle * 10.0).round() as i64;
+                let entry = votes.entry(bucket).or_insert((0.0, 0.0, 0));
+                *entry = (entry.0 + area, entry.1 + angle, entry.2 + 1);
                 break;
             }
         }
     }
-    let mut best: Option<(f64, f64)> = None;
-    for &(angle, _) in &votes {
-        let area: f64 = votes.iter().filter(|v| (v.0 - angle).abs() <= 0.15).map(|v| v.1).sum();
-        if best.is_none_or(|(_, b)| area > b) {
-            best = Some((angle, area));
+    // The bucket whose own and neighbouring buckets hold the most area wins (linear in the
+    // facets: the votes are summed per bucket first).
+    let around = |b: i64| (b - 1..=b + 1).filter_map(|k| votes.get(&k));
+    let mut best: Option<(i64, f64)> = None;
+    for &b in votes.keys() {
+        let area: f64 = around(b).map(|v| v.0).sum();
+        if best.is_none_or(|(_, a)| area > a) {
+            best = Some((b, area));
         }
     }
-    // The angle itself from the agreeing facets' mean, not the rounded vote.
-    best.map(|(angle, _)| {
-        let near: Vec<f64> = votes.iter().filter(|v| (v.0 - angle).abs() <= 0.15).map(|v| v.0).collect();
-        let mean = near.iter().sum::<f64>() / near.len() as f64;
+    // The angle itself from the agreeing facets' mean of their own angles, not the bucket.
+    best.map(|(b, _)| {
+        let (sum, count) = around(b).fold((0.0, 0_usize), |(s, c), v| (s + v.1, c + v.2));
+        let mean = sum / count as f64;
         if (mean - 45.0).abs() < 0.05 { 45.0 } else { mean }
     })
 }
@@ -563,6 +573,7 @@ fn verify_ring(
     }
     // Full coverage: every carried straight side is treated along its length, within the corner
     // zones.
+    let mut cut_away = 0.0;
     for i in 0..n {
         if !carried[i] || !straight(i) {
             continue;
@@ -599,19 +610,45 @@ fn verify_ring(
                 in_cut(spec, p)
             })
         };
+        // The length of the side a cut takes the edge away from where the cut's own outline holds
+        // the strip's wedge (a notch read from its floor): the cut removes the wedge there
+        // already, so the treatment's volume leaves it out. A cut whose outline leaves the wedge
+        // standing (read from its chamfered end walls) leaves it to the treatment.
+        let gap = |from: f64, to: f64| {
+            let (from, to) = (from.clamp(0.0, len), to.clamp(0.0, len));
+            let d = f64::midpoint(from, to);
+            let p = [a[0] + u[0] * d - outward[0] * leg / 3.0, a[1] + u[1] * d - outward[1] * leg / 3.0, edge_z - s * r / 3.0];
+            if to > from && in_cut(spec, p) { to - from } else { 0.0 }
+        };
         for &(lo, hi) in &intervals {
-            if lo <= reach + tol || gone(reach.max(0.0) + leg, lo.min(len) - leg) {
+            if lo <= reach + tol {
+                reach = reach.max(hi);
+            } else if gone(reach.max(0.0) + leg, lo.min(len) - leg) {
+                cut_away += gap(reach, lo);
                 reach = reach.max(hi);
             }
         }
-        if reach < len - leg - tol && !gone(reach.max(0.0) + leg, len - leg) {
-            return Err(unsupported());
+        if reach < len - leg - tol {
+            if !gone(reach.max(0.0) + leg, len - leg) {
+                return Err(unsupported());
+            }
+            cut_away += gap(reach, len);
         }
     }
     if matches!((common, chamfer), (Treatment::Round, Some(_)) | (Treatment::Chamfer(_), None)) {
         return Err(unsupported()); // a round on one ring, a chamfer on another
     }
-    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried, cutout_carried: Vec::new() }))
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried, cutout_carried: Vec::new(), cut_away }))
+}
+
+/// The cross-section of a treatment's strip along a straight edge, the volume it removes per unit
+/// length: a chamfer at angle φ from the face removes ½·leg·depth, with `v` the band's depth and
+/// the horizontal leg v / tan φ, so v² / (2 tan φ); a round of radius `v` removes v²·(1 − π/4).
+pub(crate) fn strip_section(v: f64, chamfer: Option<f64>) -> f64 {
+    match chamfer {
+        Some(deg) => v * v / 2.0 / deg.to_radians().tan(),
+        None => v * v * (1.0 - std::f64::consts::FRAC_PI_4),
+    }
 }
 
 /// The volume a round or 45° chamfer of value `v` on the carried sides of the Z outline at the
@@ -623,13 +660,8 @@ fn verify_ring(
 /// (overlap `g(t)²·tan(turn/2)` per corner, the turn signed), corners rounded with radius `v`
 /// blend as sphere octants (Steiner: `π·g(t)²` all round).
 pub(crate) fn edge_removed(v: f64, chamfer: Option<f64>, outline: &Extrusion, carried: &[bool]) -> f64 {
-    // A chamfer at angle φ from the face removes ½·leg·depth per unit length; `v` is the band's
-    // depth, the horizontal leg is v / tan φ, so the cross-section is v² / (2 tan φ).
     let cot = chamfer.map(|deg| deg.to_radians().tan().recip());
-    let per_unit = match cot {
-        Some(c) => v * v / 2.0 * c,
-        None => v * v * (1.0 - std::f64::consts::FRAC_PI_4),
-    };
+    let per_unit = strip_section(v, chamfer);
     // i2 = ∫₀^v g(t)² dt with the chamfer's plan width g(t) = (v − t)·cot φ, so v³·cot²φ / 3.
     let i2 = match cot {
         Some(c) => v * v * v / 3.0 * c * c,

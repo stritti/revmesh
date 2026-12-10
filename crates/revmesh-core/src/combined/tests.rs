@@ -1303,6 +1303,97 @@ fn recognises_a_top_edge_chamfer_on_a_combined_part() {
     assert!(spec.describe().contains("2.5 mm chamfer on one top edge"), "{}", spec.describe());
 }
 
+/// The stepped L with a 45° chamfer of `c` on the arm's top edge along y = 40, interrupted by a
+/// notch x in [5, 15], y in [37, 40], z in [20, 30] cut down from the top through that edge.
+fn stepped_l_notched_chamfer(c: f64) -> Mesh {
+    let mut t: Vec<[Vec3; 3]> = Vec::new();
+    let top = 30.0;
+    let (nx0, nx1, ny, nz) = (5.0, 15.0, 37.0, 20.0);
+    let section: Vec<P2> = vec![[0.0, 0.0], [40.0, 0.0], [40.0, top - c], [40.0 - c, top], [0.0, top]];
+    face(&mut t, &L_PLAN, 0.0, false);
+    face(&mut t, &LOW, 10.0, true);
+    let high_top: Vec<P2> = vec![
+        [0.0, 0.0],
+        [30.0, 0.0],
+        [30.0, 15.0],
+        [20.0, 15.0],
+        [20.0, 40.0 - c],
+        [nx1, 40.0 - c],
+        [nx1, ny],
+        [nx0, ny],
+        [nx0, 40.0 - c],
+        [0.0, 40.0 - c],
+    ];
+    face(&mut t, &high_top, top, true);
+    x_wall(&mut t, 0.0, &section, -1.0, true);
+    let arm_side: Vec<P2> = vec![[15.0, 0.0], [40.0, 0.0], [40.0, top - c], [40.0 - c, top], [15.0, top]];
+    x_wall(&mut t, 20.0, &arm_side, 1.0, true);
+    x_wall(&mut t, 30.0, &[[0.0, 10.0], [15.0, 10.0], [15.0, top], [0.0, top]], 1.0, true);
+    // The wall along y = 40: below the notch over the arm's length, under the chamfer beside it.
+    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, nz);
+    wall(&mut t, [20.0, 40.0], [nx1, 40.0], nz, top - c);
+    wall(&mut t, [nx0, 40.0], [0.0, 40.0], nz, top - c);
+    wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, top);
+    wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0);
+    wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, 10.0);
+    wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, 10.0);
+    wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, top);
+    // The chamfer's two pieces either side of the notch.
+    for (x0, x1) in [(0.0, nx0), (nx1, 20.0)] {
+        quad(&mut t, [x0, 40.0 - c, top], [x0, 40.0, top - c], [x1, 40.0, top - c], [x1, 40.0 - c, top], [0.0, 1.0, 1.0]);
+    }
+    // The notch: its floor, its back wall and its two ends (the chamfered section's corner).
+    face(&mut t, &[[nx0, ny], [nx1, ny], [nx1, 40.0], [nx0, 40.0]], nz, true);
+    wall(&mut t, [nx1, ny], [nx0, ny], nz, top);
+    let end: Vec<P2> = vec![[ny, nz], [40.0, nz], [40.0, top - c], [40.0 - c, top], [ny, top]];
+    x_wall(&mut t, nx0, &end, 1.0, true);
+    x_wall(&mut t, nx1, &end, -1.0, true);
+    Mesh::new(t)
+}
+
+/// A chamfer a notch interrupts (Codex review of #265): where the notch's cut removes the
+/// chamfer's wedge itself (its outline read from its floor, a rectangle), the treatment's volume
+/// leaves the notch's width out; where the cut's outline leaves the wedge standing (read from its
+/// chamfered end walls, as recognised here), the chamfer removes it, so the whole side counts.
+#[test]
+fn a_chamfer_a_notch_interrupts_counts_its_wedge_once() {
+    let mesh = stepped_l_notched_chamfer(2.5);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.cut_away.abs() < 1e-9, "{t:?}");
+    assert!((spec.volume() - mesh.volume()).abs() < 1e-3, "{} vs {}", spec.volume(), mesh.volume());
+    // The same notch as a cut down from the top: its rectangle takes the wedge too.
+    let h = 0.5_f64.sqrt();
+    let band = super::edges::Band {
+        facets: mesh
+            .triangles
+            .iter()
+            .filter(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                (n[1] / crate::mesh::length(n) - h).abs() < 1e-6
+            })
+            .map(|t| (*t, [0.0, h, h]))
+            .collect(),
+        indices: Vec::new(),
+    };
+    assert_eq!(band.facets.len(), 4);
+    let mut down = spec.clone();
+    down.top_edge = None;
+    down.cuts = vec![crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[5.0, 37.0], [15.0, 37.0], [15.0, 40.0], [5.0, 40.0]],
+        from: 20.0,
+        to: 30.0,
+        islands: Vec::new(),
+    }];
+    down.top_edge = super::edges::verify_band(&down, &band, 0.001, true).expect("the chamfer either side of the notch");
+    let t = down.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!((t.cut_away - 10.0).abs() < 1e-6, "{t:?}");
+    assert!((down.volume() - mesh.volume()).abs() < 1e-3, "{} vs {}", down.volume(), mesh.volume());
+}
+
 /// The corner-overlap integral squares the cotangent (roadmap 8.4 review): with every side of a
 /// 20 x 20 outline chamfered at 60° to a depth of 8 mm, g(t) = (v − t)·cot 60° and
 /// ∫g²dt = v³cot²/3 — the removed volume is ≈ 1250.45 mm³, not ≈ 1083.88 (one factor of cot).
@@ -1356,6 +1447,11 @@ fn chamfer_strips_at_differing_angles_are_refused() {
     let band = super::edges::Band { facets: vec![strip(20.0, 1.0, 60.0), strip(0.0, -1.0, 60.0)], indices: vec![0, 1] };
     let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("one common angle").expect("a chamfer");
     assert!((t.chamfer.expect("chamfer") - 60.0).abs() < 0.5, "{t:?}");
+    // An angle off the tenth-degree vote grid keeps its own value (Codex review of #265): the
+    // vote's bucket picks the strips, their own angles give the plane.
+    let band = super::edges::Band { facets: vec![strip(20.0, 1.0, 60.04), strip(0.0, -1.0, 60.04)], indices: vec![0, 1] };
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("one common angle").expect("a chamfer");
+    assert!((t.chamfer.expect("chamfer") - 60.04).abs() < 1e-9, "{t:?}");
 }
 
 /// A non-45° chamfer on a bottom edge swaps the legs (roadmap 8.4 review): SolidCraft measures
@@ -2422,13 +2518,14 @@ fn a_chamfered_window_rim_takes_its_frustum() {
     use crate::recognize::TopEdge;
     let mut spec = windowed(vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], Vec::new());
     let sharp = spec.volume();
-    let rim = TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![false; 4], cutout_carried: vec![vec![true; 4]] };
+    let rim = TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![false; 4], cutout_carried: vec![vec![true; 4]], cut_away: 0.0 };
     spec.top_edge = Some(rim.clone());
     // The 20 x 20 window grows to 22 x 22 over the 1 mm chamfer: (400 + 484 + 440) / 3 − 400.
     let frustum = (400.0 + 484.0 + 440.0) / 3.0 - 400.0;
     assert!((sharp - spec.volume() - frustum).abs() < 1e-9, "{}", sharp - spec.volume());
     // Two adjacent outline sides: two 0.5 mm² strips 40 mm long, less their mitre's v³ / 3.
-    spec.top_edge = Some(TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![true, true, false, false], cutout_carried: Vec::new() });
+    spec.top_edge =
+        Some(TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![true, true, false, false], cutout_carried: Vec::new(), cut_away: 0.0 });
     assert!((sharp - spec.volume() - (40.0 - 1.0 / 3.0)).abs() < 1e-9, "{}", sharp - spec.volume());
     // The design chamfers the window's rim edges, numbered after the outline's lines.
     spec.top_edge = Some(rim);
