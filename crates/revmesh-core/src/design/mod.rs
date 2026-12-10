@@ -15,7 +15,7 @@ mod tests;
 
 pub use sketch::{
     Constraint, EllipseDimensions, Link, PointExprs, PolygonAngle, Sketch, SketchCurve, SketchPoint, SlotDimensions, axis_aligned,
-    dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch, line_arc_tangent, polygon_sketch,
+    dimensioned_angle, dimensioned_sides, dimensioned_sides_for_angle, ellipse_sketch, line_arc_tangent, loops_sketch, polygon_sketch,
     polygon_sketch_arcs, polygon_sketch_dimensioned, polygons_sketch, polygons_sketch_dimensioned, rectangle_sketch, slot_sketch,
 };
 

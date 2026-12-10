@@ -217,14 +217,14 @@ mod tests {
 
     fn plugin_json(path: &str) -> serde_json::Value {
         let full = format!("{}/{path}", env!("CARGO_MANIFEST_DIR"));
-        serde_json::from_str(&fs::read_to_string(&full).expect("plugin.json reads")).expect("plugin.json parses")
+        serde_json::from_str(&fs::read_to_string(&full).expect("manifest reads")).expect("manifest parses")
     }
 
-    const MANIFESTS: &[&str] = &["../../plugin/revmesh/plugin.json", "../../plugin/revmesh-convert/plugin.json"];
+    const MANIFESTS: &[&str] = &["../../plugin/revmesh/plugin.json", "../../plugin/revmesh-convert/legacy-manifest.json"];
 
     #[test]
     fn the_english_catalog_holds_the_manifest_texts() {
-        // Each package's plugin.json is its English manifest: localizing it to English changes
+        // Each manifest source contains English texts: localizing it to English changes
         // nothing, so the catalog and the manifests cannot drift apart.
         for path in MANIFESTS {
             let original = plugin_json(path);

@@ -1,7 +1,6 @@
-//! `ui-provider.describe`: the docked panel declared in `plugin.json` (`runtime.ui`), as the WIT
-//! records the host compares with the manifest. The declarations are read from the very
-//! manifest this package ships, localized the way `cargo xtask dist` localizes it, so the
-//! component and its `plugin.json` cannot disagree in any language.
+//! `ui-provider.describe`: the docked panel declaration for the retired command.
+//! Read it from the archived manifest and localize it just as before, so the component and
+//! the retained manifest stay in sync.
 
 use crate::craft::plugin::ui::{
     ButtonSpec, Column, Declarations, DockZone, Field, FieldKind, FormSpec, Layout, Node, PanelSpec, SelectionMode, TableSpec, Widget,
@@ -10,11 +9,11 @@ use revmesh_core::Locale;
 use revmesh_core::i18n::localize_manifest;
 use serde_json::Value;
 
-const MANIFEST: &str = include_str!("../../../plugin/revmesh-convert/plugin.json");
+const MANIFEST: &str = include_str!("../../../plugin/revmesh-convert/legacy-manifest.json");
 
-/// The panel declarations of the shipped manifest, in `locale`.
+/// The panel declarations of the archived manifest, in `locale`.
 pub(crate) fn describe(locale: Locale) -> Declarations {
-    let mut manifest: Value = serde_json::from_str(MANIFEST).expect("plugin.json is JSON");
+    let mut manifest: Value = serde_json::from_str(MANIFEST).expect("legacy-manifest.json is JSON");
     localize_manifest(&mut manifest, locale);
     let ui = &manifest["runtime"]["ui"];
     Declarations {
