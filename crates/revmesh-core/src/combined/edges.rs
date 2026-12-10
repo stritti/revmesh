@@ -622,12 +622,14 @@ fn verify_ring(
             let steps = (to - from).ceil().max(1.0) as usize;
             (0..=steps).all(|k| {
                 let d = from + (to - from) * k as f64 / steps as f64;
-                // Just past the strip's crease, and just under the face past the strip's inner
-                // edge: the cut takes the edge from the face down past the crease there. A cut
-                // whose outline follows the strip (its own chamfer) still holds both.
-                let o = leg + 4.0 * tol;
-                let at = |w: f64| [a[0] + u[0] * d - outward[0] * o, a[1] + u[1] * d - outward[1] * o, edge_z - s * w];
-                in_cut(spec, at(r + 4.0 * tol)) && in_cut(spec, at(4.0 * tol))
+                // Just under the strip, all the way from its crease to its inner edge on the
+                // face: the cut takes the strip itself, edge and all, there. A cut whose outline
+                // follows the strip (its own chamfer) still holds every point.
+                (0..=4).all(|j| {
+                    let f = f64::from(j) / 4.0;
+                    let (o, w) = (leg * f + 4.0 * tol, r * (1.0 - f) + 4.0 * tol);
+                    in_cut(spec, [a[0] + u[0] * d - outward[0] * o, a[1] + u[1] * d - outward[1] * o, edge_z - s * w])
+                })
             })
         };
         // The length of the side a cut takes the edge away from where the cut's own outline holds

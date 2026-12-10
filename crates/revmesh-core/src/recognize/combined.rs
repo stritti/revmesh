@@ -190,6 +190,20 @@ pub(crate) fn taper_volume(r: f64, c: f64) -> f64 {
     std::f64::consts::PI * c / 3.0 * (r * r + r * (r - c) + (r - c) * (r - c))
 }
 
+/// Where the segment from `p` to `q` crosses the segment from `a` to `b`, as the fraction of the
+/// way from `p` to `q`; `None` when they are parallel or miss.
+#[allow(clippy::many_single_char_names)] // the segments' ends and the solution, as in the formula
+fn crossing(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<f64> {
+    let (d, e) = ([q[0] - p[0], q[1] - p[1]], [b[0] - a[0], b[1] - a[1]]);
+    let den = d[0] * e[1] - d[1] * e[0];
+    if den.abs() < 1e-15 {
+        return None;
+    }
+    let f = [a[0] - p[0], a[1] - p[1]];
+    let (t, u) = ((f[0] * e[1] - f[1] * e[0]) / den, (f[0] * d[1] - f[1] * d[0]) / den);
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
 /// An extrusion's axis, its outline and its openings, their arc sides traced.
 type TracedRings = (Axis, Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>);
 
@@ -979,24 +993,64 @@ impl CombinedSpec {
     }
 
     /// How far a bore inside the part is written on past its end (`hi`: its far end) into the
-    /// opening there: half the empty space across the bore's whole disc, sampled every 0.05 mm
-    /// up to 1 mm, so at most half a millimetre.
+    /// opening there: half the empty space before the first wall, at most half a millimetre. Each
+    /// of nine lines across the bore's disc (its axis and eight round its rim) runs on until it
+    /// first crosses a ring of an extrusion or cut, or the box; the shortest such run, if empty,
+    /// bounds the space.
+    #[allow(clippy::many_single_char_names)] // the hole, its radius, the offset, the run-on
     fn overrun(&self, h: &CombinedHole, hi: bool) -> f64 {
-        let traced: Vec<_> = self
+        let traced: Vec<TracedRings> = self
             .extrusions
             .iter()
             .map(|e| (e.axis, e.traced_outline(), (0..e.cutouts.len()).map(|k| e.traced_cutout(k)).collect::<Vec<_>>()))
             .collect();
         let r = h.d / 2.0 * 0.99;
-        let disc = [[0.0, 0.0], [r, 0.0], [-r, 0.0], [0.0, r], [0.0, -r]];
-        let mut free = 0.0;
-        for k in 1..=20 {
-            let d = f64::from(k) * 0.05;
-            let w = if hi { h.to + d } else { h.from - d };
-            if disc.iter().any(|o| self.material_at(&traced, h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], w]))) {
-                break;
+        let (start, sign) = if hi { (h.to, 1.0) } else { (h.from, -1.0) };
+        let mut free: f64 = 1.0;
+        for k in 0..9 {
+            let o = if k == 0 {
+                [0.0, 0.0]
+            } else {
+                let th = std::f64::consts::FRAC_PI_4 * f64::from(k);
+                [r * th.cos(), r * th.sin()]
+            };
+            let at = |d: f64| h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], start + sign * d]);
+            // Where the line, run on 1 mm, first crosses a boundary of the spec's material.
+            let mut first = 1.0_f64;
+            let mut cross = |d: f64| {
+                if d > 1e-9 && d < first {
+                    first = d;
+                }
+            };
+            let a = h.axis.index();
+            cross(sign * (0.0 - start));
+            cross(sign * (self.size[a] - start));
+            let rings = |axis: Axis, rings: Vec<&Vec<[f64; 2]>>, cross: &mut dyn FnMut(f64)| {
+                if axis == h.axis {
+                    return;
+                }
+                let (q0, q1) = (axis.rotate(at(0.0)), axis.rotate(at(1.0)));
+                for ring in rings {
+                    let n = ring.len();
+                    for i in 0..n {
+                        if let Some(t) = crossing([q0[0], q0[1]], [q1[0], q1[1]], ring[i], ring[(i + 1) % n]) {
+                            cross(t);
+                        }
+                    }
+                }
+            };
+            for (axis, outline, cutouts) in &traced {
+                rings(*axis, std::iter::once(outline).chain(cutouts).collect(), &mut cross);
             }
-            free = d;
+            for c in &self.cuts {
+                if c.axis == h.axis {
+                    cross(sign * (c.from - start));
+                    cross(sign * (c.to - start));
+                } else {
+                    rings(c.axis, std::iter::once(&c.outline).chain(&c.islands).collect(), &mut cross);
+                }
+            }
+            free = free.min(if self.material_at(&traced, at(first / 2.0)) { 0.0 } else { first });
         }
         snap_mm(free / 2.0)
     }

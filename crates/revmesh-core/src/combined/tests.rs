@@ -1423,6 +1423,10 @@ fn a_cut_below_the_crease_does_not_excuse_a_gap() {
         islands: Vec::new(),
     }];
     assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
+    // Nor one from the face down behind the strip, short of the edge.
+    below.cuts[0].outline = vec![[5.0, 35.0], [15.0, 35.0], [15.0, 37.499], [5.0, 37.499]];
+    below.cuts[0].to = 30.0;
+    assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
 }
 
 /// The corner-overlap integral squares the cotangent (roadmap 8.4 review): with every side of a
@@ -2675,6 +2679,20 @@ fn a_bore_run_on_respects_a_rounded_outline_corner() {
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
     let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
     assert!(both <= 0.1 + 1e-9, "{hole}");
+}
+
+/// A thin wall between two openings past a bore's end stops its run-on (Codex review of #265),
+/// however thin: the run-on is bounded by the first wall the bore's lines cross, not by samples.
+#[test]
+fn a_bore_run_on_stops_at_a_thin_wall_between_openings() {
+    use crate::recognize::CombinedHole;
+    let mut spec = windowed(vec![[20.0, 5.0], [20.255, 5.0], [20.255, 35.0], [20.0, 35.0]], Vec::new());
+    spec.extrusions[0].cutouts.push(vec![[20.295, 5.0], [22.0, 5.0], [22.0, 35.0], [20.295, 35.0]]);
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
+    assert!((both - 0.1275).abs() <= 0.001, "{hole}");
 }
 
 /// A bore through an inner wall, from one opening into another, is drilled from where its wall
