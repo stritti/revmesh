@@ -111,9 +111,13 @@ Quelle, Autor und Lizenz jedes Teils: `printables-checked` (diese sieben, eingec
 ausgewählt, CC0 oder CC BY; wie und was ihre Quote sagt: `research/printables-corpus.md`). Die
 letzten beiden werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
 `target/corpus/` ab (jede per SHA-256 geprüft). `python3 scripts/corpus.py results` importiert jedes
-Teil und schreibt `corpus/results.json` neu, aus der die Doku-Seite
+Teil, baut jedes erkannte Design mit `solidcraft-cli run` nach (`SOLIDCRAFT_CLI` setzen, wie für
+`cargo xtask check`) und schreibt `corpus/results.json` neu, aus der die Doku-Seite
 [Kompatibilität](/de/guide/compatibility) gebaut wird; ändert eine Änderung das Ergebnis eines Teils,
-das Skript laufen lassen und die Datei mit committen. Der Test `printables` prüft den eingecheckten
+das Skript laufen lassen und die Datei mit committen. Ein Teil zählt nur als erkannt, wenn
+SolidCraft sein Design innerhalb des Gates von `cargo xtask check` nachbaut (`rebuild: "ok"`): eines,
+das die App nicht bauen kann (`"failed"`), ist der Netzkörper, auf den der Selbsttest des Plugins
+zurückfällt, eines, das neben dem Netz landet (`"deviates"`), nur eine Näherung. Der Test `printables` prüft den eingecheckten
 Satz dagegen, der CI-Job `recognition rate` die geladenen; in einem Pull Request hinterlässt dieser
 Job außerdem einen Kommentar, wie viele Teile erkannt werden und was sich gegenüber main ändert
 (`python3 scripts/corpus.py comment base.json head.json`). Er druckt außerdem jeden Satz pro Datei

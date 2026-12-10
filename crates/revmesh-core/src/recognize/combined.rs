@@ -163,6 +163,91 @@ fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     inside
 }
 
+/// How far a cut's side that runs along its outline's boundary is pushed out (see [`tabbed`]), in mm.
+const CUT_TAB: f64 = 1.0;
+
+/// The cut's outline `cut` with every side that runs along a straight side of the outline `e`
+/// extruded along the same axis pushed out by [`CUT_TAB`]: the side `a → b` becomes
+/// `a → a' → b' → b`, a tab outside the part, where nothing is left to cut. A cut whose wall lies
+/// in the part's own wall leaves SolidCraft's boolean two coincident faces, which it either
+/// refuses or keeps as a sliver; with the tab the cut's wall runs outside the part. A tab that
+/// would reach back into the outline (a notch beside the side) is left out, and that side stays.
+#[allow(clippy::many_single_char_names)] // a, b, p, q, d, u as in the geometry
+fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
+    let ring = e.traced_outline();
+    let n = e.outline.len();
+    let on_side = |a: [f64; 2], b: [f64; 2]| {
+        (0..n).any(|j| {
+            if e.arcs.get(j).copied().flatten().is_some() {
+                return false;
+            }
+            let (p, q) = (e.outline[j], e.outline[(j + 1) % n]);
+            let d = [q[0] - p[0], q[1] - p[1]];
+            let len = d[0].hypot(d[1]);
+            if len <= tol {
+                return false;
+            }
+            let u = [d[0] / len, d[1] / len];
+            // Both ends on the side (across it within `tol`, along it inside it), running the
+            // same way: the cut lies on the part's side of it.
+            let along = |x: [f64; 2]| (x[0] - p[0]) * u[0] + (x[1] - p[1]) * u[1];
+            let across = |x: [f64; 2]| ((x[1] - p[1]) * u[0] - (x[0] - p[0]) * u[1]).abs();
+            let same_way = (b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1] > tol;
+            same_way && [a, b].iter().all(|&x| across(x) <= tol && along(x) >= -tol && along(x) <= len + tol)
+        })
+    };
+    let mut out = Vec::with_capacity(cut.len());
+    let m = cut.len();
+    for i in 0..m {
+        let (a, b) = (cut[i], cut[(i + 1) % m]);
+        out.push(a);
+        if !on_side(a, b) {
+            continue;
+        }
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let len = d[0].hypot(d[1]);
+        // Outwards: the right of a counter-clockwise ring's side.
+        let w = [d[1] / len * CUT_TAB, -d[0] / len * CUT_TAB];
+        let (a2, b2) = ([a[0] + w[0], a[1] + w[1]].map(snap_mm), [b[0] + w[0], b[1] + w[1]].map(snap_mm));
+        if tab_clear(&ring, a, b, a2, b2, tol) {
+            out.push(a2);
+            out.push(b2);
+        }
+    }
+    out
+}
+
+/// Whether the tab `a → a2 → b2 → b` stays clear of the outline `ring`: no corner of the ring
+/// inside it and no side of the ring crossing its three outer sides (it meets the ring along
+/// `a → b` only).
+#[allow(clippy::many_single_char_names)] // the tab's corners and the crossing test's points
+fn tab_clear(ring: &[[f64; 2]], a: [f64; 2], b: [f64; 2], a2: [f64; 2], b2: [f64; 2], tol: f64) -> bool {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let len = d[0].hypot(d[1]);
+    let u = [d[0] / len, d[1] / len];
+    let out = [u[1], -u[0]];
+    let depth = (a2[0] - a[0]) * out[0] + (a2[1] - a[1]) * out[1];
+    let within = |x: [f64; 2]| {
+        let (s, t) = ((x[0] - a[0]) * u[0] + (x[1] - a[1]) * u[1], (x[0] - a[0]) * out[0] + (x[1] - a[1]) * out[1]);
+        s > tol && s < len - tol && t > tol && t <= depth + tol
+    };
+    if ring.iter().any(|&x| within(x)) {
+        return false;
+    }
+    // Proper crossings only: a ring side touching the tab at `a` or `b` runs along `a → b`.
+    let crosses = |p: [f64; 2], q: [f64; 2], r: [f64; 2], s: [f64; 2]| {
+        let cross = |o: [f64; 2], x: [f64; 2], y: [f64; 2]| (x[0] - o[0]) * (y[1] - o[1]) - (x[1] - o[1]) * (y[0] - o[0]);
+        let (d1, d2, d3, d4) = (cross(r, s, p), cross(r, s, q), cross(p, q, r), cross(p, q, s));
+        let e = tol * tol.max(1.0) * 1e-3;
+        ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e))
+    };
+    let k = ring.len();
+    !(0..k).any(|i| {
+        let (p, q) = (ring[i], ring[(i + 1) % k]);
+        crosses(p, q, a, a2) || crosses(p, q, a2, b2) || crosses(p, q, b2, b)
+    })
+}
+
 /// Corners of the polygon a circle's volume is taken with: as large as the circle, so where the
 /// part is as deep all over the hole the volume is exact.
 const CIRCLE_CORNERS: u32 = 256;
@@ -674,7 +759,9 @@ impl CombinedSpec {
             b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from))).param(Param::user_expr(format!("cut_{n}_0"), start_expr));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
             // Its islands' by `cut_<n>_island_<k>_<i>_len` / `_angle`, after the outline's lines.
-            let polygons = [vec![c.outline.clone()], c.islands.clone()].concat();
+            let outline =
+                self.extrusions.iter().find(|e| e.axis == c.axis).map_or_else(|| c.outline.clone(), |e| tabbed(&c.outline, e, self.tol()));
+            let polygons = [vec![outline.clone()], c.islands.clone()].concat();
             let (mut lens, mut angles) = (Vec::new(), Vec::new());
             for (k, poly) in polygons.iter().enumerate() {
                 let prefix = if k == 0 { format!("cut_{n}") } else { format!("cut_{n}_island_{k}") };
@@ -699,7 +786,7 @@ impl CombinedSpec {
                     profiles: if c.islands.is_empty() {
                         Profiles::All
                     } else {
-                        Profiles::Curves { loops: vec![(1..=c.outline.len()).map(|i| format!("l{i}")).collect()] }
+                        Profiles::Curves { loops: vec![(1..=outline.len()).map(|i| format!("l{i}")).collect()] }
                     },
                     // The start stays driven by `cut_<n>_0` less the move's start, even where the
                     // two are equal now: after an edit they need not stay equal.

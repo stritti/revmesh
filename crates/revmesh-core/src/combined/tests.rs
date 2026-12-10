@@ -976,10 +976,10 @@ fn a_curved_wall_off_the_outline_is_refused() {
     };
     let wall = |axis| CurvedWall { axis, centre: [10.0, 10.0], r: 5.0, facets: vec![] };
     // Along an axis without an outline.
-    let err = super::with_arcs(spec.clone(), &[wall(Axis::Z)], false, 0.01).expect_err("refused");
+    let err = super::with_arcs(spec.clone(), &[wall(Axis::Z)], 0.01).expect_err("refused");
     assert_eq!(err.id(), "reason.combined.curved");
     // Along the ramp's axis, whose outline has straight sides only.
-    let err = super::with_arcs(spec, &[wall(Axis::X)], false, 0.01).expect_err("refused");
+    let err = super::with_arcs(spec, &[wall(Axis::X)], 0.01).expect_err("refused");
     assert_eq!(err.id(), "reason.combined.curved");
 }
 
@@ -2255,4 +2255,67 @@ fn edge_chamfers_run_round_arc_sides() {
     // The design names the arc sides' edges too.
     let json = spec.to_design("hinge").to_json_pretty();
     assert!(json.contains(":side:a1|F") && json.contains(":side:a2|F"), "arc edges chamfered");
+}
+
+/// The points of the sketch `name` in the design JSON `json`, the origin left out.
+fn sketch_points(json: &serde_json::Value, name: &str) -> Vec<[f64; 2]> {
+    let sketch = json["features"].as_array().expect("features").iter().find(|f| f["name"] == name).expect("the sketch");
+    sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["id"] != "origin" && p.get("link").is_none())
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .collect()
+}
+
+/// A cut's side in the part's own wall (a slot opening on the side) is written pushed 1 mm out
+/// as a tab, so SolidCraft's boolean meets no coincident walls (nylock-mod-spacer-tool failed
+/// to rebuild, or kept a sliver, without it); a tab that would reach into the outline beside it
+/// (a notch narrower than the tab) is left out.
+#[test]
+fn cut_sides_in_the_part_wall_are_pushed_out() {
+    use crate::recognize::{Cut, Extrusion};
+    let slot = Cut { axis: Axis::Z, outline: vec![[0.0, 5.0], [8.0, 5.0], [8.0, 15.0], [0.0, 15.0]], from: 8.0, to: 10.0, islands: vec![] };
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+        }],
+        cuts: vec![slot],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let volume = spec.volume();
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("json");
+    let points = sketch_points(&json, "Cut1Sketch");
+    // The side on x = 0 runs from (0, 15) to (0, 5): it goes out to x = -1 and back.
+    assert_eq!(points, vec![[0.0, 5.0], [8.0, 5.0], [8.0, 15.0], [0.0, 15.0], [-1.0, 15.0], [-1.0, 5.0]]);
+    // The spec (and its volume) keep the cut as recognised: only the sketch carries the tab.
+    assert!((spec.volume() - volume).abs() < 1e-9 && (volume - (4000.0 - 8.0 * 10.0 * 2.0)).abs() < 1e-6, "{volume}");
+
+    // A notch 0.5 mm wide beside the side: the tab would cross its far wall, so the side stays.
+    let notched = CombinedSpec {
+        extrusions: vec![Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [10.5, 20.0], [10.5, 5.0], [10.0, 5.0], [10.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+        }],
+        cuts: vec![Cut {
+            axis: Axis::Z,
+            outline: vec![[5.0, 10.0], [10.0, 10.0], [10.0, 15.0], [5.0, 15.0]],
+            from: 8.0,
+            to: 10.0,
+            islands: vec![],
+        }],
+        ..spec
+    };
+    let json: serde_json::Value = serde_json::from_str(&notched.to_design_at("", [0.0; 3]).to_json()).expect("json");
+    assert_eq!(sketch_points(&json, "Cut1Sketch"), vec![[5.0, 10.0], [10.0, 10.0], [10.0, 15.0], [5.0, 15.0]]);
 }

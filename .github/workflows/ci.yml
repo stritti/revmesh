@@ -67,6 +67,16 @@ jobs:
           cat corpus-rate.md >> "$GITHUB_STEP_SUMMARY"
       - name: download the corpora that are not vendored (corpus/*.json)
         run: python3 scripts/corpus.py fetch
+      # `corpus.py results` rebuilds every recognised part in SolidCraft: a part counts as
+      # recognised only when the app builds its design and the rebuild matches the mesh.
+      - name: Download solidcraft-cli ${{ env.SOLIDCRAFT_VERSION }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$SOLIDCRAFT_VERSION" -R tangency-labs/solidcraft \
+            -p "solidcraft-$SOLIDCRAFT_VERSION-linux-x86_64.tar.gz" -O "$RUNNER_TEMP/solidcraft.tar.gz"
+          tar xzf "$RUNNER_TEMP/solidcraft.tar.gz" -C "$RUNNER_TEMP"
+          echo "SOLIDCRAFT_CLI=$RUNNER_TEMP/solidcraft-$SOLIDCRAFT_VERSION-linux-x86_64/bin/solidcraft-cli" >> "$GITHUB_ENV"
       - name: Prusa MK3S parts (CAD-exported, GPL-2.0, downloaded not vendored)
         run: |
           echo "### Prusa MK3S parts" >> "$GITHUB_STEP_SUMMARY"
