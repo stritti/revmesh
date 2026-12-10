@@ -14,9 +14,9 @@ on:
         required: false
         type: string
 
+# Each job asks for what it needs; the workflow default is read-only.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 # Pull requests and commits made with the workflow's own GITHUB_TOKEN start no workflows, so the
 # release PR would never get its CI checks and could not be merged once they are required.
@@ -28,6 +28,9 @@ jobs:
   release-please:
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -41,7 +44,7 @@ jobs:
             echo "::error::The repository secret RELEASE_PLEASE_TOKEN is missing; see docs/releasing.md."
             exit 1
           fi
-      - uses: googleapis/release-please-action@v5
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
@@ -55,8 +58,8 @@ jobs:
     if: needs.release-please.outputs.pr_branch != ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked] the token must stay configured for the `git push` below
           ref: ${{ needs.release-please.outputs.pr_branch }}
           # Pushing with this token, not GITHUB_TOKEN, makes the commit start CI on the release PR.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
@@ -77,6 +80,8 @@ jobs:
     # serialized per release (concurrency below), so the push run and the release-event run
     # cannot clobber each other's assets.
     if: ${{ always() && (inputs.tag != '' || github.event.release.tag_name != '' || needs.release-please.outputs.release_created == 'true') }}
+    permissions:
+      contents: write # attach the zips to the draft release and publish it
     concurrency:
       group: publish-plugin-${{ inputs.tag || github.event.release.tag_name || needs.release-please.outputs.tag_name }}
       cancel-in-progress: false
@@ -84,10 +89,12 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || needs.release-please.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-      - uses: Swatinem/rust-cache@v2
+      # No build cache here: the released zips are built from scratch, so a poisoned cache
+      # entry cannot reach a release.
       - run: cargo xtask dist
       - name: Attach the plugin to the release and publish it
         env:

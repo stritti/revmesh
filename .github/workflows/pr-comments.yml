@@ -11,6 +11,7 @@ name: PR comments
 # names really has the run's head commit, and posts the Markdown as text.
 
 on:
+  # zizmor: ignore[dangerous-triggers] by design, see above: no PR code is checked out or run
   workflow_run:
     workflows: [CI]
     types: [completed]

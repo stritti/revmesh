@@ -1,0 +1,48 @@
+# Fuzz targets for the parsers of untrusted mesh files (STL, OBJ, PLY) and the import pipeline.
+# Run with a nightly toolchain: `cargo +nightly fuzz run stl` (see docs/development.md).
+# Kept out of the main workspace: cargo-fuzz needs nightly and its own lockfile.
+[package]
+name = "revmesh-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+revmesh-core = { path = "../crates/revmesh-core" }
+
+# A workspace of its own, so the root workspace (stable toolchain, coverage gate) ignores it.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "stl"
+path = "fuzz_targets/stl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "obj"
+path = "fuzz_targets/obj.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ply"
+path = "fuzz_targets/ply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import"
+path = "fuzz_targets/import.rs"
+test = false
+doc = false
+bench = false

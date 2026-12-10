@@ -155,6 +155,29 @@ plugin test` in der echten Sandbox zu importieren) und `DUMP=<Ordner>` schreibt 
 jeden Bericht: Eine Änderung an Zeit oder Speicher muss jede geschriebene Datei gleich lassen
 (`diff -r` vorher gegen nachher).
 
+## Fuzzing
+
+Die Leser für STL, OBJ und PLY bekommen nicht vertrauenswürdige Bytes, deshalb werden sie mit
+[cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) (libFuzzer) gefuzzt. `fuzz/` ist
+ein Crate außerhalb des Haupt-Workspaces, weil cargo-fuzz eine Nightly-Toolchain braucht. Ziele:
+
+- `stl`, `obj`, `ply`: der Leser auf beliebigen Bytes. Er darf nicht paniken, und das Lesen im
+  Speicher und das Lesen in Stücken (die Stückgröße kommt aus dem ersten Eingabebyte) müssen
+  übereinstimmen.
+- `import`: der ganze Import (Lesen, Prüfungen, Erkennung, Design) auf beliebigem binärem STL. Er
+  darf einen Fehler liefern, aber nicht paniken.
+
+```sh
+rustup toolchain install nightly --profile minimal && cargo +nightly install cargo-fuzz --locked
+scripts/fuzz-seed.sh stl                     # fuzz/corpus/stl mit den Fixtures füllen
+cd fuzz && cargo +nightly fuzz run --sanitizer none stl -- -max_total_time=60 -max_len=16384
+```
+
+Ein Absturz legt seine Eingabe in `fuzz/artifacts/<Ziel>/` ab. Mach daraus zuerst einen Unit-Test
+neben dem Leser, dann behebe ihn. Der Workflow `Fuzz` läuft für jedes Ziel 60 s bei Pull Requests,
+die den Core ändern, und jede Nacht 30 min. `crates/revmesh-core/tests/parsers_proptest.rs` prüft
+dieselben Eigenschaften bei jedem `cargo test` (proptest).
+
 ## Geplante Regressions-Gates (Roadmap 10.1)
 
 Bestehende xtask- und Korpus-Prüfungen erweitern: deterministische flächengewichtete bidirektionale Oberflächenstichproben (RMS, P95/P99, maximaler Stichprobenabstand, Abdeckung), Topologie und gültiger Host-Rebuild, Volumen nur bei geschlossenen Körpern sowie Parameteränderungstests mit erwarteten geometrischen Beziehungen. WASM-Speicherspitze, Laufzeit und Fuel erfassen, soweit der Host sie bereitstellt; fehlende Messwerte sind unbekannt. Metamorphische Tests für Rotation, Translation, Skalierung/Einheit, Dreiecksreihenfolge und Tessellierung, Negativfälle mit gleichem Volumen aber falscher Geometrie sowie Abbruch/Rollback für Convert ergänzen. Kleine PR-Fixtures und größere lizenzierte, gepinnte Nightly-Korpora nutzen. Synthetisches Rauschen gegen verrauschte und saubere Referenz prüfen. Siehe [Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).
