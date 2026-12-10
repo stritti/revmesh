@@ -1,8 +1,12 @@
 name: PR title
 
 # Pull requests are squash-merged, so the title becomes the commit release-please reads.
+#
+# Triggered by `pull_request`, not `pull_request_target`: GitHub blocks `pull_request_target` on
+# public repositories by default (every run ended in startup_failure). The check only reads the
+# PR title through the API, so the read-only token `pull_request` gets, also for forks, is enough.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
