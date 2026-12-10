@@ -48,7 +48,7 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    auf, ob ein `move` einen Body drehen kann. Seit dem Upgrade des Design-Formats auf `solidcraft/84`
    (**unreleased**) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
    Feld `rotation` ignoriert der Host) und misst, dass die gestagte Platte sich wirklich gedreht hat:
-   SolidCraft 0.60.0 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
+   SolidCraft 0.60.1 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
    nächste Schritt; bis dahin bleiben sie Pose-erhalten-oder-ablehnen (das Netz bleibt) und die
    `align`-Option die separate, explizit getestete Neuausrichtung; Rollback-Probes bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.

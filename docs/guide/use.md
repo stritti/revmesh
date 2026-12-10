@@ -54,7 +54,7 @@ palette (`mesh.convert`).
   keep facets where no suitable surface fits or joins its neighbours. It requires a single
   closed body.
 
-SolidCraft applies its own mesh requirements; see the [SolidCraft v0.60.0 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.60.0/docs/book/src/guide/files.md).
+SolidCraft applies its own mesh requirements; see the [SolidCraft v0.60.1 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/docs/book/src/guide/files.md).
 
 The native command builds a solid but does not promise a revmesh-style feature history. To recover
 editable sketches, extrusions, holes and driving dimensions where revmesh recognises them, import

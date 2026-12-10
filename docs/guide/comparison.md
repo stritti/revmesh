@@ -67,7 +67,7 @@ the holes. The useful comparison is whether a dimension can be changed and the d
 not just whether conversion returns a solid.
 
 This compares documented capabilities; the corner plate has not been tested side by side
-with both conversion methods for this guide. See the [SolidCraft v0.60.0 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.60.0/docs/book/src/guide/files.md)
+with both conversion methods for this guide. See the [SolidCraft v0.60.1 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/docs/book/src/guide/files.md)
 and the [revmesh usage guide](/guide/use#converting-a-mesh-body).
 
 ## Mesh to B-rep inside CAD apps (editable solid, no feature history)
