@@ -11,6 +11,19 @@ use crate::mesh::{Vec3, cross, dot, length, sub};
 /// One facet: its corners and its unit normal.
 pub type Facet = ([Vec3; 3], Vec3);
 
+/// The facets of `mesh`: each triangle with its unit normal (indices match `mesh.triangles`).
+#[must_use]
+pub fn facets(mesh: &crate::mesh::Mesh) -> Vec<Facet> {
+    mesh.triangles
+        .iter()
+        .map(|tri| {
+            let normal = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+            let len = length(normal);
+            (*tri, normal.map(|coord| coord / len))
+        })
+        .collect()
+}
+
 /// A bounded surface region: the kind, its parameters, and the facets it covers (indices into
 /// the facet slice the IR was built from).
 #[derive(Debug, Clone, PartialEq)]
@@ -291,7 +304,7 @@ pub fn segment(facets: &[Facet], tol: f64) -> SurfaceIr {
 }
 
 /// The quantised corner key of a point.
-fn corner_key(pt: Vec3) -> [i64; 3] {
+pub(crate) fn corner_key(pt: Vec3) -> [i64; 3] {
     [((pt[0] * 1e6).round()) as i64, ((pt[1] * 1e6).round()) as i64, ((pt[2] * 1e6).round()) as i64]
 }
 
@@ -1298,7 +1311,7 @@ mod tests {
             bottom_edge_fillet: None,
         };
         let mesh = synth::plate(&spec, 32, [0.0; 3]);
-        let facets = facets_of(&mesh);
+        let facets = facets(&mesh);
         let ir = segment(&facets, 0.01);
         let adj = adjacency(&ir, &facets);
         assert_eq!(adj.regions.len(), ir.regions.len());
@@ -1320,7 +1333,7 @@ mod tests {
         let b2 = crate::recognize::tests::block(10.0, 10.0, 10.0, [100.0; 3]);
         let mut mesh = b1.triangles.clone();
         mesh.extend(b2.triangles.clone());
-        let facets = facets_of(&Mesh::new(mesh));
+        let facets = facets(&Mesh::new(mesh));
         let ir = segment(&facets, 0.01);
         let adj = adjacency(&ir, &facets);
         assert_eq!(adj.components.len(), 2, "two disconnected components: {:?}", adj.components);
@@ -1334,7 +1347,7 @@ mod tests {
         let v: [Vec3; 6] = [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
         let tris = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [0, 3, 5], [3, 1, 5], [1, 2, 5], [2, 0, 5]];
         let mesh = Mesh::new(tris.iter().map(|f| [v[f[0]], v[f[1]], v[f[2]]]).collect());
-        let facets = facets_of(&mesh);
+        let facets = facets(&mesh);
         let ir = segment(&facets, 0.01);
         let adj = adjacency(&ir, &facets);
         assert_eq!(adj.regions.len(), 8, "one plane region per face, got {}", adj.regions.len());
@@ -1344,21 +1357,10 @@ mod tests {
         assert_eq!(adj.components.len(), 1, "the octahedron surface is one component");
     }
 
-    fn facets_of(mesh: &Mesh) -> Vec<Facet> {
-        mesh.triangles
-            .iter()
-            .map(|tri| {
-                let normal = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
-                let len = length(normal);
-                (*tri, normal.map(|coord| coord / len))
-            })
-            .collect()
-    }
-
     #[test]
     fn a_box_is_six_bounded_plane_regions() {
         let mesh = synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]], &[], 5.0, [0.0; 3]);
-        let ir = segment(&facets_of(&mesh), 0.01);
+        let ir = segment(&facets(&mesh), 0.01);
         let planes: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Plane { .. })).collect();
         assert_eq!(planes.len(), 6, "{ir:?}");
         let total: usize = planes.iter().map(|r| r.facets().len()).sum();
@@ -1373,7 +1375,7 @@ mod tests {
             8.0,
             [0.0; 3],
         );
-        let facets = facets_of(&mesh);
+        let facets = facets(&mesh);
         let ir = segment(&facets, 0.01);
         let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
         assert_eq!(cylinders.len(), 1, "{ir:?}");
@@ -2013,7 +2015,7 @@ mod tests {
         // The four side faces of a box have their corners on one circle, but their chords cut
         // far deeper than a real cylindrical wall's sagitta, so no cylinder may be reported.
         let mesh = synth::prism(&[[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]], &[], 8.0, [0.0; 3]);
-        let ir = segment(&facets_of(&mesh), 0.01);
+        let ir = segment(&facets(&mesh), 0.01);
         assert!(ir.regions.iter().all(|r| matches!(r, SurfaceRegion::Plane { .. })), "{ir:?}");
     }
 
@@ -2023,7 +2025,7 @@ mod tests {
         let mkbox = |dx: f64| synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [dx, 0.0, 0.0]);
         let mut mesh = mkbox(0.0);
         mesh.triangles.extend(mkbox(20.0).triangles);
-        let ir = segment(&facets_of(&mesh), 0.01);
+        let ir = segment(&facets(&mesh), 0.01);
         let tops: Vec<_> =
             ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Plane { normal, .. } if (normal[2] - 1.0).abs() < 1e-3)).collect();
         assert_eq!(tops.len(), 2, "two disjoint coplanar tops: {ir:?}");
@@ -2040,7 +2042,7 @@ mod tests {
         );
         let shifted = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 1000.0, p[1] + 1000.0, p[2]])).collect());
         for m in [&mesh, &shifted] {
-            let ir = segment(&facets_of(m), 0.001);
+            let ir = segment(&facets(m), 0.001);
             let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
             assert_eq!(cylinders.len(), 1, "one cylinder even translated: {ir:?}");
             let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
@@ -2093,7 +2095,7 @@ mod tests {
     fn a_folded_patch_beyond_tolerance_is_no_plane_region() {
         let t1 = [[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [0.0, 100.0, -0.04]];
         let t2 = [[100.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, -100.0, -0.04]];
-        let facets = facets_of(&Mesh::new(vec![t1, t2]));
+        let facets = facets(&Mesh::new(vec![t1, t2]));
         let regions = plane_regions(&facets, 0.001);
         assert!(regions.is_empty(), "a folded patch is not one plane: {regions:?}");
     }
@@ -2107,7 +2109,7 @@ mod tests {
         let arc = ArcSide { centre: [0.0, 0.0], r: 5.0, cw: false };
         let outline = synth::faceted_polygon(&[[-5.0, 0.0], [5.0, 0.0]], &[Some(arc), None], &[], 12);
         let mesh = synth::prism(&outline, &[], 8.0, [0.0; 3]);
-        let ir = segment(&facets_of(&mesh), 0.001);
+        let ir = segment(&facets(&mesh), 0.001);
         let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
         assert_eq!(cylinders.len(), 1, "the arc wall is one cylinder despite the straight wall: {ir:?}");
         let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
@@ -2128,7 +2130,7 @@ mod tests {
         };
         for segments in [24, 2000, 4096] {
             let mesh = synth::prism(&[[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]], &[fine(segments)], 8.0, [0.0; 3]);
-            let ir = segment(&facets_of(&mesh), 0.001);
+            let ir = segment(&facets(&mesh), 0.001);
             let cylinders: Vec<_> = ir.regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).collect();
             assert_eq!(cylinders.len(), 1, "one cylinder at {segments} segments: {ir:?}");
             let SurfaceRegion::Cylinder { radius, .. } = &cylinders[0] else { unreachable!() };
@@ -2144,7 +2146,7 @@ mod tests {
         let arc = ArcSide { centre: [0.0, 0.0], r: 5.0, cw: false };
         let outline = synth::faceted_polygon(&[[-5.0, 0.0], [5.0, 0.0]], &[Some(arc), None], &[], 12);
         let mesh = synth::prism(&outline, &[], 8.0, [0.0; 3]);
-        let facets = facets_of(&mesh);
+        let facets = facets(&mesh);
         let base = cylinder_regions(&facets, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
         let covered = |regions: &[SurfaceRegion]| -> usize {
             regions.iter().filter(|r| matches!(r, SurfaceRegion::Cylinder { .. })).map(|r| r.facets().len()).sum()
@@ -2167,7 +2169,7 @@ mod tests {
         let arc = ArcSide { centre: [0.0, 0.0], r: 5.0, cw: false };
         let outline = synth::faceted_polygon(&[[-5.0, 0.0], [5.0, 0.0]], &[Some(arc), None], &[], 64);
         let mesh = synth::prism(&outline, &[], 8.0, [0.0; 3]);
-        let facets = facets_of(&mesh);
+        let facets = facets(&mesh);
         let first = cylinder_regions(&facets, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
         for _ in 0..8 {
             let again = cylinder_regions(&facets, &[[0.0, 0.0, 1.0]], 0.01, 0.001);
