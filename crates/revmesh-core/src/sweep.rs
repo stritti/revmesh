@@ -1,97 +1,86 @@
-//! Sweep detection (RM-029): a sweep is a profile carried along a path — on a recognised stack that
-//! means consecutive sections are congruent up to one translation (the path step): same corner
-//! count and winding, corresponding corners shifted by the same vector within tolerance, no scale
-//! and no twist. A section that scales is a loft (RM-028), one that twists is neither. The path's
-//! continuity is the constant step; the rebuild stays open (no sweep feature at the pinned format).
+//! Sweep detection (RM-029), first slice: a profile swept along a straight, oblique path, found
+//! on the mesh itself. The part has the shape [`crate::loft`] looks for — two plane caps facing
+//! down and up a world axis and a ruled side between corresponding section edges — and the two
+//! sections are congruent up to one translation that is not along the axis: every corner of the
+//! top section is its bottom corner moved by the same path vector. A straight extrusion (path
+//! along the axis) is a prism, a scaled or reshaped section is a loft, a twisted one is neither.
+//! Detection only: nothing in the report or the design uses it yet; curved paths (more than two
+//! sections), writing the sweep feature and the rebuild stay open.
 
-use crate::geom2d::{signed_area, sub};
-use crate::recognize::StackSpec;
+use crate::loft::{axis_of, sections_along};
+use crate::mesh::Vec3;
+use crate::recognize::Axis;
+use crate::surface::{Facet, plane_regions};
 
-/// A detected sweep: the section count and the path's total length (sum of the centroid steps).
+/// A detected straight sweep.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SweepInfo {
-    /// The number of sections (bands) along the path.
-    pub sections: usize,
-    /// The path's length in mm: the sum of the centroid steps between consecutive sections.
+    /// The world axis the two section planes are normal to.
+    pub axis: Axis,
+    /// The corner count of the profile.
+    pub corners: usize,
+    /// The path: the translation from the bottom section to the top one, in mm.
+    pub path: Vec3,
+    /// The path's length in mm (it includes the rise along the axis).
     pub path_length: f64,
 }
 
-/// Whether `spec`'s bands form a sweep (RM-029): at least two bands, every outline with the same
-/// corner count and winding, and each consecutive pair congruent up to one translation — every
-/// corresponding corner pair shifted by the same vector within `tol`. A constant outline with no
-/// shift is a prism, not a sweep.
+/// Whether `facets` form a profile swept along a straight path that is not the section planes'
+/// normal (see the module docs), within `tol` (mm).
 #[must_use]
-pub fn classify_sweep(spec: &StackSpec, tol: f64) -> Option<SweepInfo> {
-    if spec.bands.len() < 2 {
-        return None;
-    }
-    let n = spec.bands[0].outline.len();
-    if n < 3 || spec.bands.iter().any(|b| b.outline.len() != n) {
-        return None;
-    }
-    let winding = signed_area(&spec.bands[0].outline).is_sign_positive();
-    if spec.bands.iter().any(|b| signed_area(&b.outline).is_sign_positive() != winding) {
-        return None;
-    }
-    let mut path_length = 0.0;
-    for i in 1..spec.bands.len() {
-        let (prev, cur) = (&spec.bands[i - 1].outline, &spec.bands[i].outline);
-        // The path step: the shift of the first corner pair; every other pair must agree.
-        let step = sub(cur[0], prev[0]);
-        if prev.iter().zip(cur).any(|(a, b)| sub(*b, *a).iter().zip(step).any(|(d, s)| (d - s).abs() > tol)) {
-            return None; // not congruent up to one translation: scaled, twisted or reshaped
+pub fn classify_sweep(facets: &[Facet], tol: f64) -> Option<SweepInfo> {
+    let regions = plane_regions(facets, tol);
+    for axis in 0..3 {
+        let Some(sections) = sections_along(facets, &regions, axis, tol) else { continue };
+        let Some(path) = sections.translated(tol) else { continue };
+        let lateral = (0..3).filter(|&k| k != axis).map(|k| path[k] * path[k]).sum::<f64>().sqrt();
+        if lateral <= tol {
+            continue; // the path runs along the axis: a straight extrusion, not a sweep
         }
-        path_length += step[0].hypot(step[1]);
+        return Some(SweepInfo { axis: axis_of(axis), corners: sections.bottom.len(), path, path_length: crate::mesh::length(path) });
     }
-    if path_length <= tol {
-        return None; // no path: a straight prism, not a sweep
-    }
-    Some(SweepInfo { sections: spec.bands.len(), path_length })
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::recognize::{Band, StackSpec};
+    use crate::loft::tests::{TOL, between, rect};
 
-    fn band(outline: Vec<[f64; 2]>, from: f64, to: f64) -> Band {
-        Band { outline, cutouts: vec![], holes: vec![], from, to, chamfer: None }
-    }
-
-    fn spec(bands: Vec<Band>) -> StackSpec {
-        let size = [40.0, 30.0, bands.last().map(|b| b.to).unwrap_or(0.0)];
-        StackSpec { size, bands, holes: vec![] }
-    }
-
-    fn rect(w: f64, h: f64, dx: f64, dy: f64) -> Vec<[f64; 2]> {
-        vec![[dx, dy], [dx + w, dy], [dx + w, dy + h], [dx, dy + h]]
-    }
-
-    /// A swept bar: three congruent 20x10 sections shifted by (5, 2) each — path length 3·√29.
     #[test]
-    fn a_shifted_congruent_stack_is_a_sweep() {
-        let s = spec(vec![
-            band(rect(20.0, 10.0, 0.0, 0.0), 0.0, 5.0),
-            band(rect(20.0, 10.0, 5.0, 2.0), 5.0, 10.0),
-            band(rect(20.0, 10.0, 10.0, 4.0), 10.0, 15.0),
-        ]);
-        let sweep = classify_sweep(&s, 1e-9).expect("congruent shifted sections are a sweep");
-        assert_eq!(sweep.sections, 3);
-        assert!((sweep.path_length - 2.0 * (29.0f64).sqrt()).abs() < 1e-9, "path {}", sweep.path_length);
+    fn an_oblique_prism_is_a_straight_sweep() {
+        // A 20 x 10 profile moved by (5, 2) while rising 10.
+        let sweep = classify_sweep(&between(&rect(20.0, 10.0, 0.0, 0.0), &rect(20.0, 10.0, 5.0, 2.0), 10.0), TOL).expect("a sweep");
+        assert_eq!((sweep.axis, sweep.corners), (Axis::Z, 4));
+        for (got, want) in sweep.path.iter().zip([5.0, 2.0, 10.0]) {
+            assert!((got - want).abs() < 1e-9, "{sweep:?}");
+        }
+        assert!((sweep.path_length - 129f64.sqrt()).abs() < 1e-9, "{sweep:?}");
     }
 
-    /// A scaled section is a loft, not a sweep; a twisted one is neither; an unshifted stack is
-    /// a prism, not a sweep.
     #[test]
-    fn scaled_twisted_or_straight_stacks_are_no_sweep() {
-        let scaled = spec(vec![band(rect(20.0, 10.0, 0.0, 0.0), 0.0, 5.0), band(rect(10.0, 5.0, 5.0, 2.5), 5.0, 10.0)]);
-        assert_eq!(classify_sweep(&scaled, 1e-9), None, "scaled: a loft");
-        let twisted = spec(vec![
-            band(rect(20.0, 10.0, 0.0, 0.0), 0.0, 5.0),
-            band(vec![[5.0, 2.0], [25.0, 4.0], [23.0, 12.0], [3.0, 10.0]], 5.0, 10.0),
-        ]);
-        assert_eq!(classify_sweep(&twisted, 1e-9), None, "twisted");
-        let straight = spec(vec![band(rect(20.0, 10.0, 0.0, 0.0), 0.0, 5.0), band(rect(20.0, 10.0, 0.0, 0.0), 5.0, 10.0)]);
-        assert_eq!(classify_sweep(&straight, 1e-9), None, "no path: a prism");
+    fn the_sweep_is_found_whatever_corner_the_top_ring_starts_at() {
+        let mut top = rect(20.0, 10.0, 5.0, 2.0);
+        top.rotate_left(2);
+        let bottom: Vec<_> = rect(20.0, 10.0, 0.0, 0.0).into_iter().cycle().skip(2).take(4).collect();
+        assert!(classify_sweep(&between(&bottom, &top, 10.0), TOL).is_some());
+    }
+
+    #[test]
+    fn a_prism_a_loft_and_a_twisted_section_are_no_sweep() {
+        let r = rect(20.0, 10.0, 0.0, 0.0);
+        assert_eq!(classify_sweep(&between(&r, &r, 10.0), TOL), None, "prism: the path is the axis");
+        assert_eq!(classify_sweep(&between(&r, &rect(10.0, 5.0, 5.0, 2.5), 10.0), TOL), None, "scaled: a loft");
+        let (s, c) = 20f64.to_radians().sin_cos();
+        let turned: Vec<_> = rect(20.0, 10.0, -10.0, -5.0).iter().map(|p| [p[0] * c - p[1] * s + 5.0, p[0] * s + p[1] * c]).collect();
+        assert_eq!(classify_sweep(&between(&rect(20.0, 10.0, -10.0, -5.0), &turned, 10.0), TOL), None, "twisted");
+    }
+
+    #[test]
+    fn a_stepped_part_is_no_sweep() {
+        // A block on a block: vertical walls and two up-facing caps, no ruled side.
+        let stairs =
+            crate::synth::stack(&[(rect(20.0, 10.0, 0.0, 0.0), 0.0, 5.0), (rect(10.0, 5.0, 5.0, 2.5), 5.0, 10.0)], &[], 16, [0.0; 3]);
+        assert_eq!(classify_sweep(&crate::surface::facets(&stairs), TOL), None);
     }
 }
