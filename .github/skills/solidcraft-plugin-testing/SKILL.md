@@ -51,7 +51,7 @@ For this skill:
   and limits may have changed).
 - **Design format current — always check this.** revmesh must write the design format the pinned
   SolidCraft saves itself (`FORMAT` in `crates/revmesh-core/src/design/mod.rs`, today
-  `solidcraft/84` for 0.60.0). `cargo xtask design-format` asks the CLI (it saves an empty design and
+  `solidcraft/85` for 0.60.0). `cargo xtask design-format` asks the CLI (it saves an empty design and
   reads its `format`) and fails while revmesh lags; `plugin-test` runs the same gate first, and the
   `SolidCraft version` workflow checks it on every PR against the highest
   `crates/doc/src/format/v<N>` at the pinned tag. A lagging format still opens, but every import then

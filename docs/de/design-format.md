@@ -7,7 +7,7 @@ erneut.
 
 ## Version
 
-`"format": "solidcraft/84"`: SolidCraft 0.60.0 speichert selbst `solidcraft/84`, und revmesh schreibt genau
+`"format": "solidcraft/85"`: SolidCraft 0.60.0 speichert selbst `solidcraft/85`, und revmesh schreibt genau
 dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
 seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
 jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
@@ -34,14 +34,17 @@ Speichert ein SolidCraft-Release ein neueres Format, schlagen beide Gates fehl. 
    (`crates/revmesh-core/tests/data/plate-with-hole.json`, `plugin/revmesh-convert/tests/mesh-*.json`)
    und diese Seite aktualisieren (EN und DE).
 
-Der Sprung von 63 auf 84 (SolidCraft 0.60.0) hat alle 106 Fixture-Designs identisch neu gebaut; das
-Upgrade fügte nur die zwei oben genannten Altlast-Flags hinzu.
+Der Sprung von 63 auf 84 (SolidCraft 0.59.0) hat alle 106 Fixture-Designs identisch neu gebaut; das
+Upgrade fügte nur die zwei oben genannten Altlast-Flags hinzu. Der Sprung von 84 auf 85 (SolidCraft
+0.60.0) hat alle Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from
+solidcraft/84`); die v85-Upgrade-Schritte betreffen Konstruktions-Referenzen, Extrude-Flächennamen,
+Thicken-Häute und Gewindeflanken — nichts davon schreibt revmesh.
 
 ## Obere Ebene
 
 ```json
 {
-  "format": "solidcraft/84", "name": "", "units": "mm",
+  "format": "solidcraft/85", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }

@@ -6,7 +6,7 @@ from hand-written files opened in it. Re-check it with every SolidCraft release.
 
 ## Version
 
-`"format": "solidcraft/84"`: the format SolidCraft 0.60.0 saves `solidcraft/85` itself, and revmesh
+`"format": "solidcraft/85"`: the format SolidCraft 0.60.0 saves `solidcraft/85` itself, and revmesh
 writes exactly that. An older format would still open, but SolidCraft then runs its upgrade steps on
 every import, and those mark each feature with legacy flags (`least_face_piece_order` on every
 feature, `mirror_outward` on every hole) that keep the imported history on an older build's
@@ -33,14 +33,17 @@ When a SolidCraft release saves a newer format, both gates fail. Then:
    (`crates/revmesh-core/tests/data/plate-with-hole.json`, `plugin/revmesh-convert/tests/mesh-*.json`)
    and update this page (EN and DE).
 
-The bump from 63 to 84 (SolidCraft 0.60.0) rebuilt all 106 fixture designs identically; the
-upgrade added only the two legacy flags above.
+The bump from 63 to 84 (SolidCraft 0.59.0) rebuilt all 106 fixture designs identically; the
+upgrade added only the two legacy flags above. The bump from 84 to 85 (SolidCraft 0.60.0) rebuilt
+every fixture design identically (`cargo xtask design-format --from solidcraft/84`); the v85
+upgrade steps touch construction references, extrude face names, thicken skins and tapped-hole
+flanks, none of which revmesh writes.
 
 ## Top level
 
 ```json
 {
-  "format": "solidcraft/84", "name": "", "units": "mm",
+  "format": "solidcraft/85", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
