@@ -14,3 +14,8 @@
 /docs/.vitepress/dist/
 /docs/.vitepress/cache/
 __pycache__/
+# cargo-fuzz working files (corpus, crashes, coverage) and its separate build
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/

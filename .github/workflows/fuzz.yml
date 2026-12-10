@@ -1,0 +1,73 @@
+name: Fuzz
+
+# Coverage-guided fuzzing (cargo-fuzz / libFuzzer) of the readers for untrusted mesh files and
+# of the whole import: a panic, an overflow (debug assertions are on) or a disagreement between
+# the in-memory and the streamed read fails the job and uploads the crashing input. Short runs on
+# pull requests that touch the core, longer ones every night. See docs/development.md.
+
+on:
+  pull_request:
+    paths:
+      - crates/revmesh-core/**
+      - fuzz/**
+      - scripts/fuzz-seed.sh
+      - .github/workflows/fuzz.yml
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        required: false
+        default: "600"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # 60 s per target on pull requests, 30 min per target at night, or the dispatch input.
+  FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '1800' }}
+
+jobs:
+  fuzz:
+    name: fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [stl, obj, ply, import]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo-fuzz needs nightly; the fuzz crate has its own workspace and lockfile, so the
+      # pinned stable toolchain of the main workspace is untouched.
+      - run: rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-fuzz
+      - name: Seed the corpus with the repository's fixtures
+        env:
+          TARGET: ${{ matrix.target }}
+        run: scripts/fuzz-seed.sh "$TARGET"
+      # revmesh-core has no unsafe code, so no sanitizer: the runs are several times faster.
+      # --target: the prebuilt cargo-fuzz is a musl binary and would default to the musl target,
+      # for which the nightly toolchain installed above has no standard library.
+      - name: Fuzz ${{ matrix.target }} for ${{ env.FUZZ_SECONDS }} s
+        working-directory: fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu --sanitizer none "$TARGET" -- -max_total_time="$FUZZ_SECONDS" -max_len=16384
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: fuzz/artifacts/
+          if-no-files-found: ignore

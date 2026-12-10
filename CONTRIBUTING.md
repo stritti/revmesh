@@ -54,8 +54,13 @@ cargo test --workspace
 cargo llvm-cov --workspace --fail-under-lines 80   # coverage gate >= 80% lines, whole workspace (llvm-tools-preview + cargo-llvm-cov)
 cargo deny check            # cargo install cargo-deny
 cargo audit                 # cargo install cargo-audit
+zizmor --strict-collection .github/workflows  # if you changed a workflow; pipx install zizmor
 cargo xtask plugin-test     # if you have SolidCraft
 ```
+
+Pull requests that touch `crates/revmesh-core` also run a short fuzzing round (the `Fuzz`
+workflow); see [Fuzzing](docs/development.md#fuzzing) to run it locally. GitHub Actions are
+pinned to commit SHAs (Dependabot updates them); keep new `uses:` lines pinned the same way.
 
 On every pull request the `PR comments` workflow posts two comments and updates each on every
 push, for pull requests from forks too: the coverage report, and how many real printed parts

@@ -28,7 +28,9 @@ jobs:
     name: rustfmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup component add rustfmt
       - run: cargo fmt --all --check
 
@@ -36,12 +38,14 @@ jobs:
     name: clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: clippy (native, all targets)
-        run: cargo clippy --workspace --all-targets ${{ env.CARGO_LOCKED }} -- -D warnings
+        run: cargo clippy --workspace --all-targets $CARGO_LOCKED -- -D warnings
       - name: clippy (wasm32, plugins)
-        run: cargo clippy -p revmesh-plugin -p revmesh-core --target wasm32-unknown-unknown ${{ env.CARGO_LOCKED }} -- -D warnings
+        run: cargo clippy -p revmesh-plugin -p revmesh-core --target wasm32-unknown-unknown $CARGO_LOCKED -- -D warnings
 
   test:
     name: test (${{ matrix.os }})
@@ -51,30 +55,35 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace ${{ env.CARGO_LOCKED }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --workspace $CARGO_LOCKED
+        shell: bash # $CARGO_LOCKED is an environment variable on Windows too
 
   recognition-rate:
     name: recognition rate on the printables corpus (roadmap 8.3)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: corpus report
         run: |
-          cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- plugin/revmesh/tests/printables | tee corpus-rate.md
+          cargo run -q -p revmesh-core $CARGO_LOCKED --example recognition_rate -- plugin/revmesh/tests/printables | tee corpus-rate.md
           cat corpus-rate.md >> "$GITHUB_STEP_SUMMARY"
       - name: download the corpora that are not vendored (corpus/*.json)
         run: python3 scripts/corpus.py fetch
       - name: Prusa MK3S parts (CAD-exported, GPL-2.0, downloaded not vendored)
         run: |
           echo "### Prusa MK3S parts" >> "$GITHUB_STEP_SUMMARY"
-          cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/prusa | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo run -q -p revmesh-core $CARGO_LOCKED --example recognition_rate -- target/corpus/prusa | tee -a "$GITHUB_STEP_SUMMARY"
       - name: 45 typical printed parts from Printables (CC0 / CC BY, downloaded not vendored)
         run: |
           echo "### Typical printed parts (research/printables-corpus.md)" >> "$GITHUB_STEP_SUMMARY"
-          cargo run -q -p revmesh-core ${{ env.CARGO_LOCKED }} --example recognition_rate -- target/corpus/printables | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo run -q -p revmesh-core $CARGO_LOCKED --example recognition_rate -- target/corpus/printables | tee -a "$GITHUB_STEP_SUMMARY"
       # Measured once at this commit: the PR's comment compares it with the base branch's
       # corpus/results.json (which CI keeps true for main), then the committed file is checked.
       - name: measure every part
@@ -93,7 +102,7 @@ jobs:
           git show "$BASE_SHA:corpus/results.json" > base-results.json 2>/dev/null || echo '{}' > base-results.json
           python3 scripts/corpus.py comment base-results.json corpus-results.json "$HEAD_SHA" | tee corpus-comment/body.md >> "$GITHUB_STEP_SUMMARY"
           echo "$PR_NUMBER" > corpus-comment/pr-number
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           name: corpus-comment
@@ -113,14 +122,22 @@ jobs:
     name: MSRV
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Read rust-version from Cargo.toml
         id: msrv
         run: echo "version=$(grep -m1 '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
-      - run: rustup toolchain install ${{ steps.msrv.outputs.version }} --profile minimal --target wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo +${{ steps.msrv.outputs.version }} check -p revmesh-core ${{ env.CARGO_LOCKED }}
-      - run: cargo +${{ steps.msrv.outputs.version }} check -p revmesh-plugin --target wasm32-unknown-unknown ${{ env.CARGO_LOCKED }}
+      - run: rustup toolchain install "$MSRV" --profile minimal --target wasm32-unknown-unknown
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo "+$MSRV" check -p revmesh-core $CARGO_LOCKED
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
+      - run: cargo "+$MSRV" check -p revmesh-plugin --target wasm32-unknown-unknown $CARGO_LOCKED
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
 
   docs:
     name: docs
@@ -128,16 +145,20 @@ jobs:
     env:
       RUSTDOCFLAGS: -D warnings
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo doc -p revmesh-core --no-deps ${{ env.CARGO_LOCKED }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo doc -p revmesh-core --no-deps $CARGO_LOCKED
 
   deny:
     name: cargo-deny (licences, advisories, bans, sources)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check all
 
@@ -145,18 +166,36 @@ jobs:
     name: cargo-audit (RustSec advisories)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-audit
       - run: cargo audit
+
+  zizmor:
+    name: zizmor (workflow security)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Template injection, excessive permissions, persisted credentials, unpinned or impostor
+      # action commits, dangerous triggers. Suppress a finding only inline, with the reason.
+      # --strict-collection: a workflow that does not parse fails the job instead of being skipped.
+      - run: pipx run zizmor==1.33.1 --strict-collection --format github .github/workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   component:
     name: wasm component and package
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo xtask dist
       - name: Component size
         run: |
@@ -164,7 +203,7 @@ jobs:
           echo "revmesh.wasm: $size bytes" >> "$GITHUB_STEP_SUMMARY"
           # SolidCraft refuses importer components above 64 MiB.
           test "$size" -lt 67108864
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-packages
           path: target/dist/*.zip
@@ -174,8 +213,10 @@ jobs:
     name: SolidCraft plugin tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Download solidcraft-cli ${{ env.SOLIDCRAFT_VERSION }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,8 +232,10 @@ jobs:
     name: Headless CLI example
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Download solidcraft-cli ${{ env.SOLIDCRAFT_VERSION }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -208,20 +251,22 @@ jobs:
     name: "coverage (gate: >= 80% lines, whole workspace)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup component add llvm-tools-preview
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-llvm-cov
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Whole workspace, no source excluded; the job fails below 80% line coverage.
       - run: cargo llvm-cov --workspace --lcov --output-path lcov.info --fail-under-lines 80
       - run: cargo llvm-cov report --workspace --summary-only >> "$GITHUB_STEP_SUMMARY"
-      - uses: codecov/codecov-action@v7
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: lcov.info
           fail_ci_if_error: false
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov
           path: lcov.info
@@ -239,7 +284,7 @@ jobs:
           cargo llvm-cov report --workspace --json --summary-only --output-path coverage.json
           scripts/coverage-markdown.sh coverage.json "$HEAD_SHA" > coverage-comment/body.md
           echo "$PR_NUMBER" > coverage-comment/pr-number
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           name: coverage-comment
@@ -250,7 +295,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [fmt, clippy, test, msrv, docs, deny, audit, component, plugin-test, example-cli, coverage]
+    needs: [fmt, clippy, test, msrv, docs, deny, audit, zizmor, component, plugin-test, example-cli, coverage]
     runs-on: ubuntu-latest
     steps:
       - name: A gate failed
