@@ -2,7 +2,7 @@
 //!
 //! The command side of revmesh (issue #70): a WebAssembly component in the `panel-plugin`
 //! world (`command-plugin` plus a docked panel) of `craft:plugin@0.2.0` (vendored in `crates/revmesh-plugin/wit/plugin.wit`, from
-//! SolidCraft 0.59.0 — shared with the importer crate, so the two never drift apart). One entry,
+//! SolidCraft 0.60.1 — shared with the importer crate, so the two never drift apart). One entry,
 //! `convert`, takes a selected mesh body, reads its mesh with `model.mesh`, recognises it with
 //! [`revmesh_core`] exactly as a file import does, and writes the result back into the open
 //! design: the import feature is deleted (`timeline.delete`), the user parameters are added
@@ -111,8 +111,10 @@ impl UiGuest for Convert {
 fn refresh_panel(locale: Locale) -> Result<usize, PluginError> {
     let inspect = run("document.inspect", &json!({"timeline": "summary", "bodies": true}))?;
     let bodies = panel::mesh_bodies(&inspect).map_err(|e| PluginError::Unsupported(e.message(locale)))?;
-    let cells =
-        panel::cells(&bodies, locale).into_iter().map(|(path, text)| Datum { path, value: UiValue::Text(text) }).collect::<Vec<_>>();
+    let cells = panel::cells(&bodies, panel::PanelOptions::default(), locale)
+        .into_iter()
+        .map(|(path, text)| Datum { path, value: UiValue::Text(text) })
+        .collect::<Vec<_>>();
     host_ui::clear_data(PANEL)?;
     host_ui::set_data(PANEL, &cells)?;
     Ok(bodies.len())

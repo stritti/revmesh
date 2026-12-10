@@ -132,7 +132,7 @@ tilted residue as a cylinder of any axis, sphere, cone or torus and the refusal 
 `reason.combined.curved_surface` with the kind and parameters — 15 of the 17 `faces` parts now
 name their surface; the rate is unchanged.
 
-**The honest ceiling:** at the pinned SolidCraft version the design format has no freeform
+**The honest ceiling** (revised 2026-12-09, see below): at the pinned SolidCraft version the design format has no freeform
 surfaces and `move` has no rotation (the placement probe says unsupported), so the 17
 `faces` parts — genuinely curved clips, hooks, mounts with big rounds — cannot be
 written parametrically at all, and the drafted `cuts/inside` parts only via the opt-in
@@ -140,3 +140,10 @@ approximate fallback. General surface recognition (RM-017, done 2026-12-07) name
 17 exactly, which improves the reports, not the rate. The next real rate gains need host-side
 features (draft angles on extrudes, rotation in `move`, freeform bodies), not more recogniser
 work.
+
+**Revision 2026-12-09:** part of that ceiling was revmesh's own pinned design format
+(`solidcraft/63`) and a probe artefact, not the host. revmesh now writes `solidcraft/84`, the
+format SolidCraft 0.60.1 saves, which has extrude draft (`extent.taper`) and turned moves
+(`rotate_axis` + `angle`); the placement probe staged a `rotation` field the host ignores and
+now measures a real turn (supported). Drafted `cuts/inside` parts and slanted parts are therefore
+recogniser work again; freeform surfaces still need host features.

@@ -34,6 +34,23 @@ pub struct MeshBody {
     /// Whether the conversion can replace it: false when its import feature also builds other
     /// bodies (the conversion would delete them too).
     pub convertible: bool,
+    /// What the recogniser calls the body (the profile: `plate`, `combined`, …), when a probe
+    /// import recognised it (RM-023).
+    pub profile: Option<String>,
+    /// The refusal reason id when the body stays a mesh (`reason.combined.curved_surface`, …),
+    /// so the panel says why, not only that (RM-023).
+    pub reason: Option<String>,
+}
+
+/// The panel's conversion options (RM-023): both default off, so the approximate fallback
+/// (RM-021) and the reorientation (`align`, roadmap 8.5) are explicit user confirmations, never
+/// silent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PanelOptions {
+    /// Convert the graded sharp core as a partial result when exact recognition refuses.
+    pub approximate: bool,
+    /// Align a slanted part to the axes (explicit reorientation) instead of keeping its pose.
+    pub align: bool,
 }
 
 /// The open design's mesh bodies, in `document.inspect` order, from its reply with `timeline`
@@ -59,18 +76,20 @@ pub fn mesh_bodies(inspect: &Value) -> Result<Vec<MeshBody>, ConvertError> {
             let name = body["name"].as_str()?;
             let feature = body["feature"].as_u64().filter(|id| mesh_features.contains(id))?;
             let shared = bodies.iter().any(|other| other["name"].as_str() != Some(name) && other["feature"].as_u64() == Some(feature));
-            Some(MeshBody { name: name.to_owned(), convertible: !shared })
+            Some(MeshBody { name: name.to_owned(), convertible: !shared, profile: None, reason: None })
         })
         .collect();
     Ok(rows)
 }
 
-/// The panel's data cells for `ui.set-data`: one row per mesh body under `/bodies` (`name`, and
-/// `convertible`: ready, or why not) and a summary line in `/info/status`. Values are text; the plugin
+/// The panel's data cells for `ui.set-data` (RM-023): one row per mesh body under `/bodies`
+/// (`name`, `convertible`: ready, or why not, plus `profile` and `reason` when a probe import
+/// knows them), the summary line in `/info/status`, and the option cells under `/options/`
+/// (`approximate`, `align` — explicit confirmations, default off). Values are text; the plugin
 /// clears the panel first, so rows of bodies that are gone do not linger.
 #[must_use]
-pub fn cells(bodies: &[MeshBody], locale: Locale) -> Vec<(String, String)> {
-    let mut cells = Vec::with_capacity(2 * bodies.len() + 1);
+pub fn cells(bodies: &[MeshBody], options: PanelOptions, locale: Locale) -> Vec<(String, String)> {
+    let mut cells = Vec::with_capacity(4 * bodies.len() + 3);
     let summary = match bodies.len() {
         0 => locale.text("panel.none").to_owned(),
         count => locale.format("panel.some", &[("count", &count)]),
@@ -80,7 +99,11 @@ pub fn cells(bodies: &[MeshBody], locale: Locale) -> Vec<(String, String)> {
         let status = if body.convertible { "panel.ready" } else { "panel.shared" };
         cells.push((format!("/bodies/{i}/name"), body.name.clone()));
         cells.push((format!("/bodies/{i}/convertible"), locale.text(status).to_owned()));
+        cells.push((format!("/bodies/{i}/profile"), body.profile.clone().unwrap_or_default()));
+        cells.push((format!("/bodies/{i}/reason"), body.reason.clone().unwrap_or_default()));
     }
+    cells.push(("/options/approximate".to_owned(), if options.approximate { "true" } else { "false" }.to_owned()));
+    cells.push(("/options/align".to_owned(), if options.align { "true" } else { "false" }.to_owned()));
     cells
 }
 
@@ -133,16 +156,28 @@ mod tests {
 
     #[test]
     fn the_cells_list_each_row_and_a_summary() {
-        let rows = [MeshBody { name: "Bracket".into(), convertible: true }, MeshBody { name: "A".into(), convertible: false }];
-        let cells = cells(&rows, Locale::En);
-        assert_eq!(cells.len(), 5);
-        assert_eq!(cells[0].0, "/info/status");
-        assert!(cells[0].1.contains('2'), "{}", cells[0].1);
-        assert_eq!(cells[1], ("/bodies/0/name".to_owned(), "Bracket".to_owned()));
-        assert_eq!(cells[3], ("/bodies/1/name".to_owned(), "A".to_owned()));
-        assert_ne!(cells[2].1, cells[4].1, "ready and shared read differently");
-        let none = super::cells(&[], Locale::De);
-        assert_eq!(none.len(), 1);
+        let rows = [
+            MeshBody { name: "Bracket".into(), convertible: true, profile: Some("plate".into()), reason: None },
+            MeshBody { name: "A".into(), convertible: false, profile: None, reason: Some("reason.combined.shared_import".into()) },
+        ];
+        let rows_cells = cells(&rows, PanelOptions::default(), Locale::En);
+        assert_eq!(rows_cells.len(), 2 * 4 + 3);
+        assert_eq!(rows_cells[0].0, "/info/status");
+        assert!(rows_cells[0].1.contains('2'), "{}", rows_cells[0].1);
+        assert_eq!(rows_cells[1], ("/bodies/0/name".to_owned(), "Bracket".to_owned()));
+        assert_eq!(rows_cells[3], ("/bodies/0/profile".to_owned(), "plate".to_owned()));
+        assert_eq!(rows_cells[4], ("/bodies/0/reason".to_owned(), String::new()));
+        assert_eq!(rows_cells[5], ("/bodies/1/name".to_owned(), "A".to_owned()));
+        assert_eq!(rows_cells[8], ("/bodies/1/reason".to_owned(), "reason.combined.shared_import".to_owned()));
+        assert_ne!(rows_cells[2].1, rows_cells[6].1, "ready and shared read differently");
+        // RM-023: the options are explicit and default off.
+        assert_eq!(rows_cells[rows_cells.len() - 2], ("/options/approximate".to_owned(), "false".to_owned()));
+        assert_eq!(rows_cells[rows_cells.len() - 1], ("/options/align".to_owned(), "false".to_owned()));
+        let on = cells(&rows, PanelOptions { approximate: true, align: true }, Locale::En);
+        assert_eq!(on[on.len() - 2].1, "true");
+        assert_eq!(on[on.len() - 1].1, "true");
+        let none = super::cells(&[], PanelOptions::default(), Locale::De);
+        assert_eq!(none.len(), 3);
         assert_eq!(none[0].1, Locale::De.text("panel.none"));
     }
 

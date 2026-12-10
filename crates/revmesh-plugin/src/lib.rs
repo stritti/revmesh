@@ -1,7 +1,7 @@
 //! # revmesh-plugin
 //!
 //! The SolidCraft side of revmesh: a WebAssembly component in the `importer-plugin` world of
-//! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.59.0). It reads the file
+//! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.60.1). It reads the file
 //! SolidCraft hands it, lets [`revmesh_core`] do the work, and writes the design back.
 //!
 //! Memory is the tight budget (128 MiB by default), so nothing is held twice: the STL is parsed
@@ -105,7 +105,7 @@ impl Guest for Importer {
         }
         let mut probes = None;
         if !import::design_is_mesh_body(&result.design) {
-            control::progress(0.59, locale.text("progress.checking"));
+            control::progress(0.60, locale.text("progress.checking"));
             let mut staged = Vec::new();
             let (check, probed) =
                 result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
@@ -227,8 +227,8 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
 }
 
 /// RM-008: probes whether the host can place a body at an arbitrary pose — stages the minimal
-/// rotated-move design from the core and asks the host to open it. A translate-only move answers
-/// unsupported, explicitly, and slanted parts keep their pose-or-refuse behaviour (kept as a mesh;
+/// turned-move design from the core (`rotate_axis` + `angle`) and measures it: only a body whose
+/// footprint actually turned answers supported. Otherwise the answer is unsupported, explicitly, and slanted parts keep their pose-or-refuse behaviour (kept as a mesh;
 /// the import's `align` option is the separate, explicit reorientation). The plugin crate holds no
 /// JSON dependency, so building and interpreting the probe design stays in the core.
 fn placement_probe() -> revmesh_core::probe::ProbeOutcome {
@@ -244,7 +244,7 @@ fn placement_probe() -> revmesh_core::probe::ProbeOutcome {
         evaluate::reset();
         return revmesh_core::probe::placement_outcome(Err("the probe design could not be staged"));
     }
-    let outcome = evaluate::run("document.inspect", "{}");
+    let outcome = evaluate::run(revmesh_core::probe::PLACEMENT_COMMAND, "{}");
     evaluate::reset();
     let reply = match outcome {
         Ok(reply) => Ok(reply),

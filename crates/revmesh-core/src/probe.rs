@@ -36,14 +36,28 @@ pub fn first_body_name(design_json: &[u8]) -> Option<String> {
     v.get("features")?.get(0)?.get("body_names")?.get(0)?.as_str().map(str::to_owned)
 }
 
-/// The placement probe (RM-008): whether a `move` feature can carry a rotation, i.e. whether the
-/// host can place a body at an arbitrary pose. Probed by staging a minimal design whose move has a
-/// `rotation` field and asking the host to open it.
-pub const PLACEMENT_PROBE: &str = "move.rotation";
+/// The placement probe (RM-008): whether a `move` feature can turn a body, i.e. whether the host
+/// can place a body at an arbitrary pose. Probed by staging a minimal design whose move turns a
+/// 10 x 10 mm plate by 45° about Z and measuring the result: the host's own fields are
+/// `rotate_axis` (a direction) and `angle` (an expression) on `move` (design format 84). Opening
+/// the design is not enough — a field the host does not read is kept and ignored, so only the
+/// measured footprint tells whether the body actually turned.
+pub const PLACEMENT_PROBE: &str = "move.rotate_axis";
 
-/// The placement probe's staged design: a minimal plate whose `move` carries a `rotation` field.
-/// Built here, in the core, because the plugin crate holds no JSON dependency — it only stages
-/// this string and reads the reply.
+/// The command whose reply [`placement_outcome`] reads: it measures the staged probe design.
+pub const PLACEMENT_COMMAND: &str = "inspect.measure";
+
+/// The probe plate's side in mm; turned by 45° its footprint grows to
+/// `side * sqrt(2)` along X.
+const PLACEMENT_SIDE: f64 = 10.0;
+
+/// The turn the probe asks for, in degrees.
+const PLACEMENT_ANGLE_DEG: f64 = 45.0;
+
+/// The placement probe's staged design: a minimal plate whose `move` also turns it by
+/// 45° about Z, through the host's `rotate_axis` and `angle` fields. Built
+/// here, in the core, because the plugin crate holds no JSON dependency — it only stages this
+/// string and reads the reply.
 ///
 /// # Panics
 ///
@@ -52,8 +66,8 @@ pub const PLACEMENT_PROBE: &str = "move.rotation";
 pub fn placement_probe_design() -> String {
     use crate::recognize::PlateSpec;
     let spec = PlateSpec {
-        x: 10.0,
-        y: 10.0,
+        x: PLACEMENT_SIDE,
+        y: PLACEMENT_SIDE,
         z: 1.0,
         holes: vec![],
         cutouts: vec![],
@@ -73,28 +87,49 @@ pub fn placement_probe_design() -> String {
     if let Some(features) = v.get_mut("features").and_then(|f| f.as_array_mut()) {
         for f in features.iter_mut() {
             if f.get("type").and_then(|t| t.as_str()) == Some("move") {
-                f.as_object_mut().expect("a feature is an object").insert("rotation".into(), serde_json::json!(["0", "0", "45 deg"]));
+                let o = f.as_object_mut().expect("a feature is an object");
+                o.insert("rotate_axis".into(), serde_json::json!([0.0, 0.0, 1.0]));
+                o.insert("angle".into(), serde_json::json!(format!("{PLACEMENT_ANGLE_DEG} deg")));
             }
         }
     }
     v.to_string()
 }
 
-/// The placement probe's outcome from the staged design's `document.inspect` reply, or from the
-/// call's error. Unsupported is explicit, with the host's answer as the note.
+/// The placement probe's outcome from the [`PLACEMENT_COMMAND`] reply on the staged design, or
+/// from the call's error. Supported only when the measured body's footprint along X is the turned
+/// plate's (`side * sqrt(2)`), not the plate's own side: unsupported is explicit, with the host's
+/// answer as the note.
 #[must_use]
 pub fn placement_outcome(reply: Result<&str, &str>) -> ProbeOutcome {
     let (supported, note) = match reply {
         Ok(reply) => match serde_json::from_str::<serde_json::Value>(reply) {
             Ok(v) => match v.get("error").and_then(|e| e.as_str()).filter(|e| !e.is_empty()) {
                 Some(reason) => (false, reason.to_owned()),
-                None => (true, "the host opened a move with a rotation".to_owned()),
+                None => match footprint_x(&v) {
+                    Some(width) => {
+                        let turned = PLACEMENT_SIDE * (PLACEMENT_ANGLE_DEG.to_radians().cos() + PLACEMENT_ANGLE_DEG.to_radians().sin());
+                        if (width - turned).abs() < 1e-3 {
+                            (true, format!("the host turned the probe plate: {width:.3} mm wide along X"))
+                        } else {
+                            (false, format!("the host ignored the turn: {width:.3} mm wide along X, {turned:.3} mm expected"))
+                        }
+                    }
+                    None => (false, "the measurement holds no body's bounding box".to_owned()),
+                },
             },
             Err(_) => (false, reply.chars().take(160).collect::<String>()),
         },
         Err(error) => (false, error.to_owned()),
     };
     ProbeOutcome { operation: PLACEMENT_PROBE.to_owned(), supported, note }
+}
+
+/// The first measured body's width along X, from an `inspect.measure` reply's
+/// `bodies[0].bbox.{min,max}`.
+fn footprint_x(reply: &serde_json::Value) -> Option<f64> {
+    let bbox = reply.get("bodies")?.get(0)?.get("bbox")?;
+    Some(bbox.get("max")?.get(0)?.as_f64()? - bbox.get("min")?.get(0)?.as_f64()?)
 }
 
 /// One probed operation's outcome.
@@ -156,7 +191,7 @@ mod tests {
 
     #[test]
     fn the_probe_report_is_versioned_and_round_trips() {
-        let placement = ProbeOutcome { operation: PLACEMENT_PROBE.into(), supported: false, note: "move has no rotation".into() };
+        let placement = ProbeOutcome { operation: PLACEMENT_PROBE.into(), supported: false, note: "the host ignored the turn".into() };
         let report = ProbeReport::new(
             vec![
                 ProbeOutcome { operation: "document.inspect".into(), supported: true, note: "ok".into() },
@@ -226,5 +261,49 @@ mod args_tests {
         assert_eq!(first_body_name(json).as_deref(), Some("bracket"));
         assert_eq!(first_body_name(br#"{"features": []}"#), None);
         assert_eq!(first_body_name(b"not json"), None);
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::*;
+
+    fn measured(min_x: f64, max_x: f64) -> String {
+        serde_json::json!({"bodies": [{"name": "Body1", "bbox": {"min": [min_x, 0.0, 0.0], "max": [max_x, 14.142_135_623_730_951, 1.0]}}]})
+            .to_string()
+    }
+
+    /// The probe design asks for the turn with the host's own fields (format 84), not with a
+    /// field the host would keep and ignore.
+    #[test]
+    fn the_probe_turns_its_move_with_the_hosts_fields() {
+        let v: serde_json::Value = serde_json::from_str(&placement_probe_design()).expect("json");
+        assert_eq!(v["format"], crate::design::FORMAT);
+        let moves: Vec<_> = v["features"].as_array().expect("features").iter().filter(|f| f["type"] == "move").collect();
+        assert_eq!(moves.len(), 1, "{v}");
+        assert_eq!(moves[0]["rotate_axis"], serde_json::json!([0.0, 0.0, 1.0]));
+        assert_eq!(moves[0]["angle"], "45 deg");
+        assert!(moves[0].get("rotation").is_none(), "`rotation` is not a host field");
+    }
+
+    /// Supported only when the measured body really turned: 10 mm x sqrt(2) wide along X.
+    #[test]
+    fn a_turned_footprint_is_supported_and_an_unturned_one_is_not() {
+        let turned = placement_outcome(Ok(&measured(-7.071_067_811_865_475, 7.071_067_811_865_475)));
+        assert!(turned.supported, "{turned:?}");
+        assert_eq!(turned.operation, PLACEMENT_PROBE);
+        let ignored = placement_outcome(Ok(&measured(0.0, 10.0)));
+        assert!(!ignored.supported, "{ignored:?}");
+        assert!(ignored.note.contains("ignored the turn"), "{ignored:?}");
+    }
+
+    #[test]
+    fn errors_and_replies_without_a_body_are_unsupported() {
+        assert!(!placement_outcome(Ok(r#"{"error": "unknown field"}"#)).supported);
+        assert!(!placement_outcome(Ok(r#"{"bodies": []}"#)).supported);
+        assert!(!placement_outcome(Ok("not json")).supported);
+        let failed = placement_outcome(Err("staging failed"));
+        assert!(!failed.supported);
+        assert_eq!(failed.note, "staging failed");
     }
 }

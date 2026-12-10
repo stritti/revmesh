@@ -20,6 +20,9 @@
 //!   deviation with mesh2cad's gate; then pins the transaction safety on the pinned host
 //!   (RM-022): a failed write leaves nothing written and one `edit.undo` restores a deleted
 //!   feature. Takes the CLI as `plugin-test` does.
+//! - `design-format [--from solidcraft/<N>]`: fails while revmesh writes another design format than
+//!   the pinned SolidCraft saves (`plugin-test` runs this gate first); with `--from`, proves a
+//!   format bump rebuilds every fixture the same (see `design_format`).
 //! - `skills`: checks that the agent skills mirrors (`.github/skills/`, `.claude/skills/`,
 //!   `.vibe/skills/`) are byte-for-byte copies of the canonical `.agents/skills/`; `skills --sync`
 //!   rewrites the mirrors from it.
@@ -31,6 +34,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use revmesh_core::Locale;
+
+mod design_format;
 
 /// One shippable package: its component crate and its package folder under `plugin/`.
 struct Package {
@@ -51,9 +56,10 @@ fn main() -> ExitCode {
         "dist" => dist(&root).map(|paths| paths.iter().for_each(|path| println!("package: {}", path.display()))),
         "plugin-test" => component(&root, Locale::En).and_then(|_| plugin_test(&root)),
         "check" => check(&root),
+        "design-format" => design_format_task(&root),
         "skills" => skills(&root, std::env::args().nth(2).as_deref() == Some("--sync")),
         _ => {
-            eprintln!("usage: cargo xtask <component|dist|plugin-test|check|skills [--sync]>");
+            eprintln!("usage: cargo xtask <component|dist|plugin-test|check|design-format [--from solidcraft/<N>]|skills [--sync]>");
             return ExitCode::from(2);
         }
     };
@@ -179,6 +185,7 @@ fn zip_package(root: &Path, package: &Package, locale: Locale) -> Result<PathBuf
 fn plugin_test(root: &Path) -> Result<(), String> {
     note_update(root);
     let cli = cli_path();
+    design_format::gate(&cli, &root.join("target").join("design-format"))?;
     for package in PACKAGES {
         let dir = package.dir.rsplit('/').next().unwrap_or(package.dir);
         let status = Command::new(&cli)
@@ -191,6 +198,22 @@ fn plugin_test(root: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// `cargo xtask design-format [--from solidcraft/<N>]`: the format gate, and with `--from` the
+/// rebuild equivalence of a format bump.
+fn design_format_task(root: &Path) -> Result<(), String> {
+    let cli = cli_path();
+    let out = root.join("target").join("design-format");
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    match args.as_slice() {
+        [] => design_format::gate(&cli, &out),
+        [flag, from] if flag == "--from" => {
+            design_format::equivalence(root, &cli, from, &out)?;
+            design_format::gate(&cli, &out)
+        }
+        _ => Err("usage: cargo xtask design-format [--from solidcraft/<N>]".into()),
+    }
 }
 
 /// `solidcraft-cli` from `$SOLIDCRAFT_CLI`, else from `PATH`, else from SolidCraft's default
