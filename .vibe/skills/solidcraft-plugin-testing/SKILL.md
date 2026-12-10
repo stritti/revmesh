@@ -49,6 +49,18 @@ For this skill:
 - `cargo xtask plugin-test` runs the CLI downloaded at `SOLIDCRAFT_VERSION`; after a version bump,
   re-run it and re-check plugins.md at the new tag (the behaviour of `file.import`, import reports
   and limits may have changed).
+- **Design format current — always check this.** revmesh must write the design format the pinned
+  SolidCraft saves itself (`FORMAT` in `crates/revmesh-core/src/design/mod.rs`, today
+  `solidcraft/84` for 0.59.0). `cargo xtask design-format` asks the CLI (it saves an empty design and
+  reads its `format`) and fails while revmesh lags; `plugin-test` runs the same gate first, and the
+  `SolidCraft version` workflow checks it on every PR against the highest
+  `crates/doc/src/format/v<N>` at the pinned tag. A lagging format still opens, but every import then
+  runs SolidCraft's upgrade steps, which add legacy flags (`least_face_piece_order`,
+  `mirror_outward`) and hide what the current format can express (extrude `taper`, turned `move`).
+  To upgrade: read the new `v<N>/*.rs` change files (above all those with a `pub fn step`), bump
+  `FORMAT`, prove it with `cargo xtask design-format --from solidcraft/<old>` (every fixture
+  rebuilds the same labelled old and new), regenerate the golden designs — see
+  `docs/design-format.md` "Upgrading the format".
 
 ## 1. Native unit tests — `cargo test --workspace`
 
@@ -98,7 +110,8 @@ cargo test --workspace
 cargo deny check          # cargo install cargo-deny
 cargo llvm-cov --workspace --fail-under-lines 80   # coverage gate >= 80% lines, whole workspace (llvm-tools-preview + cargo-llvm-cov)
 cargo xtask dist          # component build + 64 MiB size gate
-cargo xtask plugin-test   # if you have SolidCraft
+cargo xtask design-format # if you have SolidCraft: revmesh writes the format the pinned host saves
+cargo xtask plugin-test   # if you have SolidCraft (runs the design-format gate first)
 ```
 
 ## Coverage gate: at least 80% lines, whole workspace
