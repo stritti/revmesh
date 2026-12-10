@@ -284,9 +284,15 @@ pub fn components(mesh: &Mesh) -> Vec<Mesh> {
     for i in 0..mesh.triangles.len() {
         by_root.entry(find(&mut parent, i)).or_default().push(i);
     }
-    let mut comps: Vec<Mesh> = by_root.into_values().map(|ids| Mesh::new(ids.into_iter().map(|i| mesh.triangles[i]).collect())).collect();
-    comps.sort_by_key(|c| c.triangles.first().map_or_else(|| [0; 3], |t| vertex_key(t[0])));
-    comps
+    let mut comps: Vec<(usize, Mesh)> = by_root
+        .into_values()
+        .map(|ids| {
+            let first = *ids.first().expect("component group is non-empty");
+            (first, Mesh::new(ids.into_iter().map(|i| mesh.triangles[i]).collect()))
+        })
+        .collect();
+    comps.sort_by_key(|(first, _)| *first);
+    comps.into_iter().map(|(_, mesh)| mesh).collect()
 }
 
 /// Diagnoses a mesh's geometry and connectivity: non-finite corners, degenerate and duplicate
@@ -375,7 +381,7 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
 
 #[cfg(test)]
 mod diagnose_tests {
-    use super::{Mesh, diagnose};
+    use super::{Mesh, components, diagnose};
 
     /// A closed tetrahedron: the clean case, everything zero.
     fn tetra() -> Mesh {
@@ -475,5 +481,21 @@ mod diagnose_tests {
         m.triangles.push([[100.0, 100.0, 100.0], [101.0, 100.0, 100.0], [100.0, 101.0, 100.0]]);
         let d = diagnose(&m);
         assert_eq!(d.disconnected_components, 2);
+    }
+
+    #[test]
+    fn components_are_sorted_by_first_triangle_index_even_when_corners_tie() {
+        // Two triangles sharing only one corner: their vertex-key sort keys tie, so ordering must
+        // come from the original triangle index, not the geometry.
+        let shared = [0.0, 0.0, 0.0];
+        let t0 = [shared, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let t1 = [shared, [0.0, 0.0, 1.0], [-1.0, -1.0, 0.0]];
+        let mesh = Mesh::new(vec![t0, t1]);
+        for _ in 0..100 {
+            let comps = components(&mesh);
+            assert_eq!(comps.len(), 2);
+            assert_eq!(comps[0].triangles, vec![t0], "index 0 sorts first despite the tied corner");
+            assert_eq!(comps[1].triangles, vec![t1]);
+        }
     }
 }
