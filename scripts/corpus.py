@@ -18,6 +18,13 @@ file, and `crates/revmesh-core/tests/printables.rs` checks the vendored set agai
 recogniser change that changes a part's result updates it in the same pull request:
 run `results` and commit the file.
 
+`results` needs `SOLIDCRAFT_CLI` (the path of `solidcraft-cli`, the release CI pins): every part a
+recogniser takes is also rebuilt in SolidCraft and compared with the mesh (the example's
+`--rebuild`), and only a part whose design SolidCraft rebuilds within `cargo xtask check`'s gate
+counts as recognised. A design SolidCraft cannot build (`rebuild: "failed"`) is one the plugin's
+self-check replaces by the mesh body, so it counts as a mesh; one that builds off the mesh
+(`"deviates"`) counts as approximate.
+
 `comment` writes the Markdown of the pull request comment CI's `recognition rate` job leaves for
 the `pr-comments` workflow: per set how many parts are recognised at the PR's head, with the
 change against the base branch's `corpus/results.json`, and every part whose result changed.
@@ -30,6 +37,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import urllib.request
@@ -86,7 +94,7 @@ def fetch(name: str, manifest: dict) -> None:
 def measure(manifest: dict) -> dict[str, dict]:
     directory = ROOT / manifest["dir"]
     out = subprocess.run(
-        ["cargo", "run", "-q", "-p", "revmesh-core", "--locked", "--example", "recognition_rate", "--", "--json", str(directory)],
+        ["cargo", "run", "-q", "-p", "revmesh-core", "--locked", "--example", "recognition_rate", "--", "--rebuild", "--json", str(directory)],
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -104,6 +112,7 @@ def measure(manifest: dict) -> dict[str, dict]:
             "reason": rate["reason"],
             "stage": rate["stage"],
             "blocker": rate["blocker"],
+            "rebuild": rate["rebuild"],
             "curved_pct": round(shares["curved"], 1),
         }
     return results
@@ -129,7 +138,15 @@ def stage_rank(result: dict | None) -> int | None:
 RANK = ["mesh", "approximate", "partial", "full"]
 
 
-def kind(result: str) -> str:
+def kind(record: dict) -> str:
+    """What the user gets: a design SolidCraft cannot rebuild is the mesh body the plugin falls back
+    to, one that rebuilds off the mesh only an approximation."""
+    rebuild = record.get("rebuild")
+    if rebuild == "failed":
+        return "mesh"
+    if rebuild == "deviates":
+        return "approximate"
+    result = record["result"]
     return "full" if result in FULL else "partial" if result == "partial" else "approximate" if result == "approximate" else "mesh"
 
 
@@ -146,8 +163,8 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
     totals = {"parts": 0, "full": 0, "partial": 0, "approximate": 0, "dfull": 0, "dpartial": 0, "dapproximate": 0}
     for name in sorted(set(base) | set(head), key=lambda n: list(LABELS).index(n) if n in LABELS else 99):
         now, before = head.get(name, {}), base.get(name, {})
-        count = {k: sum(kind(r["result"]) == k for r in now.values()) for k in ("full", "partial", "approximate", "mesh")}
-        was = {k: sum(kind(r["result"]) == k for r in before.values()) for k in ("full", "partial", "approximate", "mesh")}
+        count = {k: sum(kind(r) == k for r in now.values()) for k in ("full", "partial", "approximate", "mesh")}
+        was = {k: sum(kind(r) == k for r in before.values()) for k in ("full", "partial", "approximate", "mesh")}
         rows.append(
             f"| [{LABELS.get(name, name)}]({PAGE}#{name}) | {len(now)}{delta(len(now) - len(before))} "
             f"| {count['full']}{delta(count['full'] - was['full'])} "
@@ -169,11 +186,16 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
                 arrow = "⬆️" if b > a else "⬇️" if b < a else "↔️"
                 show_stage = lambda r: f"{r['stage']}" + (f" (`{r['blocker']}`)" if r.get("blocker") else "")
                 moved.append((b - a, f"| {arrow} | {LABELS.get(name, name)} | `{file}` | {show_stage(old)} | {show_stage(new)} |"))
-            if old and new and (old["result"], old["reason"]) == (new["result"], new["reason"]):
+            # A rebuild that works is no change (results from before the rebuild was measured
+            # have none); one that fails or deviates is.
+            failed = lambda r: r.get("rebuild") if r.get("rebuild") not in (None, "ok") else None
+            if old and new and (old["result"], old["reason"], failed(old)) == (new["result"], new["reason"], failed(new)):
                 continue
-            better = old and new and RANK.index(kind(new["result"])) - RANK.index(kind(old["result"]))
+            better = old and new and RANK.index(kind(new)) - RANK.index(kind(old))
             mark = "⬆️" if better and better > 0 else "⬇️" if better and better < 0 else "↔️"
-            show = lambda r: "—" if r is None else f"{r['result']}" + (f" (`{r['reason']}`)" if r["reason"] else "")
+            show = lambda r: "—" if r is None else f"{r['result']}" + (f" (`{r['reason']}`)" if r["reason"] else "") + (
+                f", SolidCraft rebuild {r['rebuild']}" if r.get("rebuild") not in (None, "ok") else ""
+            )
             changed.append(f"| {mark} | {LABELS.get(name, name)} | `{file}` | {show(old)} | {show(new)} |")
     parametric = totals["full"] + totals["partial"]
     dpar = totals["dfull"] + totals["dpartial"]
@@ -242,6 +264,8 @@ def main() -> None:
         committed = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.is_file() else None
         print(comment(base, head, committed, args.args[2] if len(args.args) == 3 else ""))
         return
+    if args.command == "results" and not os.environ.get("SOLIDCRAFT_CLI"):
+        sys.exit("results rebuilds every recognised part in SolidCraft: set SOLIDCRAFT_CLI to solidcraft-cli's path")
     sets = manifests()
     for name, manifest in sets.items():
         fetch(name, manifest)

@@ -41,6 +41,8 @@ const text = {
       stack: 'stacked extrusions',
       partial: 'partly recognised',
       slanted: 'slanted (kept as mesh)',
+      rebuild_failed: 'recognised, but SolidCraft cannot rebuild it (kept as mesh)',
+      rebuild_deviates: 'recognised, but the rebuild is off the mesh',
       mesh: 'mesh',
     } as Record<string, string>,
     searches: {} as Record<string, string>,
@@ -71,6 +73,8 @@ const text = {
       stack: 'gestapelte Extrusionen',
       partial: 'teilweise erkannt',
       slanted: 'schräg (bleibt Netz)',
+      rebuild_failed: 'erkannt, aber SolidCraft baut es nicht nach (bleibt Netz)',
+      rebuild_deviates: 'erkannt, aber der Nachbau weicht vom Netz ab',
       mesh: 'Netz',
     } as Record<string, string>,
     searches: {
@@ -95,12 +99,16 @@ const licences: Record<string, [string, string]> = {
   'GPL-2.0': ['GPL 2.0', 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html'],
 }
 
-const isFull = (p: Part) => !['partial', 'mesh', 'slanted', 'approximate'].includes(p.result)
+// What the user gets: a design SolidCraft cannot rebuild falls back to the mesh body in the
+// plugin's self-check, one rebuilt off the mesh is only an approximation (scripts/corpus.py kind).
+const shown = (p: Part) =>
+  p.rebuild === 'failed' ? 'rebuild_failed' : p.rebuild === 'deviates' ? 'rebuild_deviates' : p.result
+const isFull = (p: Part) => !['partial', 'mesh', 'slanted', 'approximate', 'rebuild_failed', 'rebuild_deviates'].includes(shown(p))
 
 function counts(parts: Part[]) {
   const full = parts.filter(isFull).length
-  const partial = parts.filter((p) => p.result === 'partial').length
-  const approximate = parts.filter((p) => p.result === 'approximate').length
+  const partial = parts.filter((p) => shown(p) === 'partial').length
+  const approximate = parts.filter((p) => ['approximate', 'rebuild_deviates'].includes(shown(p))).length
   return { total: parts.length, full, partial, approximate, mesh: parts.length - full - partial - approximate }
 }
 
@@ -118,12 +126,12 @@ const categories = computed(() => {
     const key = part.search ?? ''
     groups.set(key, [...(groups.get(key) ?? []), part])
   }
-  return [...groups].map(([search, parts]) => ({ search, ...counts(parts), recognised: parts.filter((p) => p.result !== 'mesh' && p.result !== 'slanted') }))
+  return [...groups].map(([search, parts]) => ({ search, ...counts(parts), recognised: parts.filter((p) => !['mesh', 'slanted', 'rebuild_failed'].includes(shown(p))) }))
 })
 
 const parts = computed(() => data.sets[props.set ?? ''] ?? [])
 
-const resultType = (p: Part) => (isFull(p) ? 'tip' : p.result === 'partial' ? 'warning' : 'danger')
+const resultType = (p: Part) => (isFull(p) ? 'tip' : ['partial', 'rebuild_deviates'].includes(shown(p)) ? 'warning' : 'danger')
 const reasonText = (p: Part) => (p.reason ? (data.reasons[lang.value][p.reason] ?? p.reason) : '')
 const search = (s?: string) => (s ? (t.value.searches[s] ?? s) : '')
 const anchor = (set: string) => `#${set}`
@@ -199,7 +207,7 @@ const anchor = (set: string) => `#${set}`
           <a v-if="licences[p.licence]" :href="licences[p.licence][1]">{{ licences[p.licence][0] }}</a>
           <template v-else>{{ p.licence }}</template>
         </td>
-        <td><Badge :type="resultType(p)" :text="t.results[p.result] ?? p.result" /></td>
+        <td><Badge :type="resultType(p)" :text="t.results[shown(p)] ?? shown(p)" /></td>
         <td class="reason">
           <code v-if="p.reason" :title="p.reason">{{ reasonText(p) }}</code>
         </td>

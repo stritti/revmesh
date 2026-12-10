@@ -516,7 +516,7 @@ fn recognize_core(
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
     let spec = with_holes(spec, bores, chamfers, tapers, tol).map_err(with_core)?;
-    let spec = with_arcs(spec, walls, top_band.is_some() || bottom_band.is_some(), tol).map_err(with_core)?;
+    let spec = with_arcs(spec, walls, tol).map_err(with_core)?;
     // The bands (roadmap 8.4) are verified against the sharp part's top and bottom edges now that
     // its Z outline has its arc sides, and carried as the part's edge treatments.
     let mut spec = spec;
@@ -540,22 +540,22 @@ fn recognize_core(
     Ok((spec, bounds.min.map(snap_mm)))
 }
 
-/// The spec with each outline along a curved wall's axis (and, with a top or bottom band
-/// `banded`, the Z outline tracing arcs as chords) read as straight and arc sides (see
+/// The spec with each outline along a curved wall's axis (and a Z outline tracing arcs as
+/// chords) read as straight and arc sides (see
 /// [`crate::plate::outline_shape`]; a rounded corner becomes an arc side between its tangent
 /// points), and every curved wall lying on one of its arc sides.
-fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], banded: bool, tol: f64) -> Result<CombinedSpec, Reason> {
+fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> Result<CombinedSpec, Reason> {
     let curved = Reason::new("reason.combined.curved");
     for e in &mut spec.extrusions {
         let mine: Vec<&curves::CurvedWall> = walls.iter().filter(|w| w.axis == e.axis).collect();
         if mine.is_empty() {
             // Walls meshed exactly along the axis (no staggered corners) are no curved walls, but
-            // the outline may still trace arcs as runs of short chords (a clip's round end). With
-            // a top or bottom band to verify they are read as arc sides where that reading
-            // holds: the band runs round them as a torus or cone, which no chord's strip holds.
-            // Otherwise (and without a band) the outline stays as it is.
-            if banded
-                && e.axis == Axis::Z
+            // the Z outline may still trace arcs as runs of short chords (a clip's round end):
+            // they are read as arc sides where that reading holds. A band runs round them as a
+            // torus or cone, which no chord's strip holds, and SolidCraft's booleans meet a
+            // chord's edge where a wall of another outline touches the arc (a profile's step
+            // tangent to a round end), where they fail; the arc meets it cleanly.
+            if e.axis == Axis::Z
                 && e.cutouts.is_empty()
                 && let Some((corners, arcs)) = chords_to_arcs(&e.outline, tol)
             {

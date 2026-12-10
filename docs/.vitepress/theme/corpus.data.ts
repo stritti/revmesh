@@ -21,6 +21,8 @@ export interface Part {
   search?: string
   result: string
   reason: string | null
+  /** SolidCraft's rebuild of the recognised design: ok, failed or deviates (null for a mesh). */
+  rebuild: 'ok' | 'failed' | 'deviates' | null
   curved_pct: number
 }
 

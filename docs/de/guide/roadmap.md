@@ -111,6 +111,12 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Silhouetten (8 zu viele Kanten, 2 offen, 1 selbstberührend), 13 an Cuts innerhalb der Umrisse
    (entworfene Wände: das gepinnte Design-Format kann keine prismatischen Entwürfe), 2 an nur
    einer Extrusion, 2 an der Kantenband-Prüfung und 1 an einer Bohrung (**unveröffentlicht**).
+   Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
+   `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
+   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 14 von 58 erkannt, alle
+   14 in SolidCraft 0.60.1 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden,
+   **unveröffentlicht**).
    Jedes Teil hat eine Kette von Blockern, deshalb geht die
    Erkenner-Arbeit Teil für Teil vor; die fünf übrigen knappen Fehlschläge ohne gekrümmte
    Fläche brauchen je einen größeren neuen Baustein (Taschen mit verrundeten Innenecken,

@@ -73,12 +73,15 @@ def results() -> dict:
     data = json.loads(RESULTS.read_text(encoding="utf-8"))
     by_result: Counter[str] = Counter()
     reasons: Counter[str] = Counter()
+    rebuild: Counter[str] = Counter()
     per_set = {}
     for set_name, parts in data.items():
         set_counts: Counter[str] = Counter()
         for part, entry in parts.items():
             by_result[entry["result"]] += 1
             set_counts[entry["result"]] += 1
+            if entry.get("rebuild"):
+                rebuild[entry["rebuild"]] += 1
             if entry.get("reason"):
                 reasons[entry["reason"]] += 1
         per_set[set_name] = dict(sorted(set_counts.items()))
@@ -89,6 +92,7 @@ def results() -> dict:
             "by_result": dict(sorted(by_result.items())),
             "per_set": per_set,
             "refusal_reasons": dict(sorted(reasons.items())),
+            "solidcraft_rebuild": dict(sorted(rebuild.items())),
         },
     }
 

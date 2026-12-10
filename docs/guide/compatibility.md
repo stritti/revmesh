@@ -3,7 +3,7 @@
 How revmesh does on real printed parts, measured rather than picked: every part below is
 imported the way the plugin imports it, and the tables are generated from that measurement
 (see [How this page is made](#how-this-page-is-made)). **Recognised** parts open as an editable
-design, **partly** recognised ones are editable with some features cut from the mesh's own
+design that SolidCraft rebuilds to match the mesh (checked for every part), **partly** recognised ones are editable with some features cut from the mesh's own
 facets ([Partly recognised parts](/guide/recognition#partly-recognised-parts)), and the rest open
 as a plain mesh body, unchanged.
 
@@ -51,8 +51,11 @@ results say about the next recogniser work is in
 
 Each set is a manifest in [`corpus/`](https://github.com/stritti/revmesh/tree/main/corpus) with
 every part's source, author and licence. `python3 scripts/corpus.py results` downloads the parts
-that are not in the repository (each checked against its SHA-256), imports every part and writes
-`corpus/results.json`, which this page is built from; the reasons' texts are the plugin's own.
+that are not in the repository (each checked against its SHA-256), imports every part, rebuilds every
+recognised design in SolidCraft (`solidcraft-cli run`, the release CI tests against) and compares
+the rebuild with the mesh, and writes `corpus/results.json`. A design SolidCraft cannot build
+counts as a mesh, since the plugin's own check in the app falls back to the mesh body for it; one
+that builds off the mesh counts as not recognised. This page is built from that file; the reasons' texts are the plugin's own.
 CI checks that file against the current recognisers, so the page changes with the pull request
 that changes a result. The parts stay their authors', under the licence named: they are not
 covered by revmesh's MIT licence.
