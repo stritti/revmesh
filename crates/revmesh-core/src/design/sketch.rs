@@ -772,6 +772,84 @@ pub fn polygon_sketch_arcs(
     Sketch { points, curves, constraints, links: vec![], counters }
 }
 
+/// One sketch of several loops, each drawn as [`polygon_sketch_arcs`] draws it (the outline first,
+/// then the openings inside it): their points, curves and constraints follow one another, the
+/// curves numbered per kind across the loops (`l1`.., `a1`..), so a loop's lines and arcs keep
+/// their ids in the order they are drawn. Returns the sketch and each loop's curve ids in order,
+/// which name the outline's loop as the profile.
+#[must_use]
+pub fn loops_sketch(loops: Vec<Sketch>) -> (Sketch, Vec<Vec<String>>) {
+    let mut out = Sketch {
+        points: vec![SketchPoint::new("origin", [0.0, 0.0], true)],
+        curves: vec![],
+        constraints: vec![],
+        links: vec![],
+        counters: Counters { a: 0, e: 0, j: 0, k: 0, l: 0, p: 0, s: 0 },
+    };
+    let mut ids = Vec::with_capacity(loops.len());
+    for sketch in loops {
+        // The loop's points after the origin (index 0, shared) move up by the points so far, its
+        // curves by the curves so far.
+        let p0 = out.points.len() - 1;
+        let c0 = out.curves.len();
+        let pt = |i: usize| if i == 0 { 0 } else { i + p0 };
+        for point in sketch.points.into_iter().skip(1) {
+            let n = out.points.len();
+            out.points.push(SketchPoint { id: format!("p{n}"), ..point });
+        }
+        let mut loop_ids = Vec::new();
+        for curve in sketch.curves {
+            let curve = match curve {
+                SketchCurve::Line { a, b, construction, link, .. } => {
+                    out.counters.l += 1;
+                    SketchCurve::Line { id: format!("l{}", out.counters.l), a: pt(a), b: pt(b), construction, link }
+                }
+                SketchCurve::Arc { c, a, b, construction, .. } => {
+                    out.counters.a += 1;
+                    SketchCurve::Arc { id: format!("a{}", out.counters.a), c: pt(c), a: pt(a), b: pt(b), construction }
+                }
+                SketchCurve::Spline { pts, .. } => {
+                    out.counters.s += 1;
+                    SketchCurve::Spline { id: format!("s{}", out.counters.s), pts: pts.into_iter().map(pt).collect() }
+                }
+                SketchCurve::Ellipse { c, m, r, construction, .. } => {
+                    out.counters.e += 1;
+                    SketchCurve::Ellipse { id: format!("e{}", out.counters.e), c: pt(c), m: pt(m), r, construction }
+                }
+            };
+            loop_ids.push(match &curve {
+                SketchCurve::Line { id, .. }
+                | SketchCurve::Arc { id, .. }
+                | SketchCurve::Ellipse { id, .. }
+                | SketchCurve::Spline { id, .. } => id.clone(),
+            });
+            out.curves.push(curve);
+        }
+        ids.push(loop_ids);
+        for constraint in sketch.constraints {
+            let id = format!("k{}", out.constraints.len() + 1);
+            let c = |i: usize| i + c0;
+            out.constraints.push(match constraint {
+                Constraint::Horizontal { l, .. } => Constraint::Horizontal { id, l: c(l) },
+                Constraint::Vertical { l, .. } => Constraint::Vertical { id, l: c(l) },
+                Constraint::Coincident { p, q, .. } => Constraint::Coincident { id, p: pt(p), q: pt(q) },
+                Constraint::Length { l, value, param, text, .. } => Constraint::Length { id, l: c(l), value, param, text },
+                Constraint::Tangent { a, b, .. } => Constraint::Tangent { id, a: c(a), b: c(b) },
+                Constraint::Equal { a, b, .. } => Constraint::Equal { id, a: c(a), b: c(b) },
+                Constraint::Midpoint { p, l, .. } => Constraint::Midpoint { id, p: pt(p), l: c(l) },
+                Constraint::Diameter { c: k, value, param, .. } => Constraint::Diameter { id, c: c(k), value, param },
+                Constraint::Radius { c: k, value, param, .. } => Constraint::Radius { id, c: c(k), value, param },
+                Constraint::DistanceX { p, q, value, param, .. } => Constraint::DistanceX { id, p: pt(p), q: pt(q), value, param },
+                Constraint::DistanceY { p, q, value, param, .. } => Constraint::DistanceY { id, p: pt(p), q: pt(q), value, param },
+                Constraint::Angle { a, b, value, param, .. } => Constraint::Angle { id, a: c(a), b: c(b), value, param },
+            });
+        }
+    }
+    out.counters.p = out.points.len() - 1;
+    out.counters.k = out.constraints.len();
+    (out, ids)
+}
+
 /// What drives a slot's sketch: model parameters for the distance between the end centres,
 /// the width and the long axis's angle from X, and expressions for where the middle lies.
 #[derive(Debug, Clone, PartialEq)]

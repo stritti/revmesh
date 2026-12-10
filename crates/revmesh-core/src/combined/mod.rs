@@ -466,7 +466,7 @@ fn recognize_core(
         if cutouts.is_empty() && outline.len() == 4 && (area2(&outline) / 2.0 - box_side).abs() <= tol * (size[u] + size[v]) {
             continue;
         }
-        extrusions.push(Extrusion { axis, outline, cutouts, arcs: Vec::new() });
+        extrusions.push(Extrusion { axis, outline, cutouts, arcs: Vec::new(), cutout_arcs: Vec::new() });
     }
     if extrusions.is_empty() {
         // A box with cuts into it: the box is the outline along Z. Added before the fallback
@@ -476,6 +476,7 @@ fn recognize_core(
             outline: vec![[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]],
             cutouts: Vec::new(),
             arcs: Vec::new(),
+            cutout_arcs: Vec::new(),
         });
     }
     // What lies inside the outlines' intersection must be cuts into it.
@@ -550,56 +551,86 @@ fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> 
         let mine: Vec<&curves::CurvedWall> = walls.iter().filter(|w| w.axis == e.axis).collect();
         if mine.is_empty() {
             // Walls meshed exactly along the axis (no staggered corners) are no curved walls, but
-            // the Z outline may still trace arcs as runs of short chords (a clip's round end):
-            // they are read as arc sides where that reading holds. A band runs round them as a
-            // torus or cone, which no chord's strip holds, and SolidCraft's booleans meet a
-            // chord's edge where a wall of another outline touches the arc (a profile's step
-            // tangent to a round end), where they fail; the arc meets it cleanly.
-            if e.axis == Axis::Z
-                && e.cutouts.is_empty()
-                && let Some((corners, arcs)) = chords_to_arcs(&e.outline, tol)
-            {
-                e.outline = corners;
-                e.arcs = arcs;
+            // the Z outline and its openings may still trace arcs as runs of short chords (a
+            // clip's round end, a window's rounded corners): they are read as arc sides where
+            // that reading holds. A band runs round them as a torus or cone, which no chord's
+            // strip holds, and SolidCraft's booleans meet a chord's edge where a wall of another
+            // outline touches the arc (a profile's step tangent to a round end), where they
+            // fail; the arc meets it cleanly.
+            if e.axis == Axis::Z {
+                if let Some((corners, arcs)) = chords_to_arcs(&e.outline, tol) {
+                    e.outline = corners;
+                    e.arcs = arcs;
+                }
+                read_cutout_arcs(e, tol);
             }
             continue;
         }
-        // Only an outline without openings is sketched with arc sides.
-        if !e.cutouts.is_empty() {
-            return Err(curved);
-        }
-        let shape = crate::plate::outline_shape(&e.outline, tol).map_err(|_| curved.clone())?;
-        if shape.ellipse.is_some() || shape.splines.iter().any(Option::is_some) {
-            return Err(curved);
-        }
-        let (corners, mut arcs) = rounded_to_arcs(&shape.corners, &shape.radii, &shape.arcs, tol).ok_or_else(|| curved.clone())?;
-        let corners: Vec<P2> = corners.into_iter().map(|p| p.map(snap_mm)).collect();
-        let n = corners.len();
-        // A drawn circle's round values, where the side's corners still lie on it: a single-
-        // precision export leaves the fit a few hundred-thousandths off.
-        for i in 0..n {
-            if let Some(arc) = arcs[i].as_mut() {
-                let round = |v: f64| (v * 1000.0).round() / 1000.0;
-                let (centre, r) = (arc.centre.map(round), round(arc.r));
-                let on = |p: P2| ((p[0] - centre[0]).hypot(p[1] - centre[1]) - r).abs() <= tol;
-                if on(corners[i]) && on(corners[(i + 1) % n]) {
-                    (arc.centre, arc.r) = (centre, r);
-                }
-            }
-        }
+        let (corners, arcs) = read_arcs(&e.outline, tol).ok_or_else(|| curved.clone())?;
+        e.outline = corners;
+        e.arcs = arcs;
+        read_cutout_arcs(e, tol);
+        // Every curved wall lies on an arc side of the outline or of an opening.
+        let on_ring = |w: &curves::CurvedWall, corners: &[P2], arcs: &[Option<ArcSide>]| {
+            let n = corners.len();
+            (0..n).any(|i| arcs.get(i).copied().flatten().is_some_and(|arc| w.on_arc(&arc, corners[i], corners[(i + 1) % n], tol)))
+        };
         let on_side = |w: &curves::CurvedWall| {
-            (0..n).any(|i| arcs[i].as_ref().is_some_and(|arc| w.on_arc(arc, corners[i], corners[(i + 1) % n], tol)))
+            on_ring(w, &e.outline, &e.arcs) || e.cutouts.iter().zip(&e.cutout_arcs).any(|(corners, arcs)| on_ring(w, corners, arcs))
         };
         if !mine.into_iter().all(on_side) {
             return Err(curved);
         }
-        e.outline = corners;
-        e.arcs = arcs;
     }
     if walls.iter().any(|w| spec.extrusions.iter().all(|e| e.axis != w.axis)) {
         return Err(curved);
     }
     Ok(spec)
+}
+
+/// The ring `ring` (counter-clockwise) read as straight and arc sides (see
+/// [`crate::plate::outline_shape`]; a rounded corner becomes an arc side between its tangent
+/// points), its corners snapped and each arc's centre and radius rounded where its corners still
+/// lie on the round circle; `None` when the reading needs splines or an ellipse, or two roundings
+/// overlap.
+fn read_arcs(ring: &[P2], tol: f64) -> Option<(Vec<P2>, Vec<Option<ArcSide>>)> {
+    let shape = crate::plate::outline_shape(ring, tol).ok()?;
+    if shape.ellipse.is_some() || shape.splines.iter().any(Option::is_some) {
+        return None;
+    }
+    let (corners, mut arcs) = rounded_to_arcs(&shape.corners, &shape.radii, &shape.arcs, tol)?;
+    let corners: Vec<P2> = corners.into_iter().map(|p| p.map(snap_mm)).collect();
+    let n = corners.len();
+    // A drawn circle's round values, where the side's corners still lie on it: a single-
+    // precision export leaves the fit a few hundred-thousandths off.
+    for i in 0..n {
+        if let Some(arc) = arcs[i].as_mut() {
+            let round = |v: f64| (v * 1000.0).round() / 1000.0;
+            let (centre, r) = (arc.centre.map(round), round(arc.r));
+            let on = |p: P2| ((p[0] - centre[0]).hypot(p[1] - centre[1]) - r).abs() <= tol;
+            if on(corners[i]) && on(corners[(i + 1) % n]) {
+                (arc.centre, arc.r) = (centre, r);
+            }
+        }
+    }
+    Some((corners, arcs))
+}
+
+/// Each opening of `e` that traces arcs as runs of chords (a window's rounded corners) read as
+/// straight and arc sides, like the outline; an opening no such reading holds for stays as it is.
+fn read_cutout_arcs(e: &mut Extrusion, tol: f64) {
+    let mut cutout_arcs = Vec::with_capacity(e.cutouts.len());
+    for ring in &mut e.cutouts {
+        // A loop of arcs only is a bore's shape (left to the holes), not a window's.
+        match chords_to_arcs(ring, tol).filter(|(_, arcs)| arcs.iter().any(Option::is_none)) {
+            Some((corners, arcs)) => {
+                *ring = corners;
+                cutout_arcs.push(arcs);
+            }
+            None => cutout_arcs.push(vec![None; ring.len()]),
+        }
+    }
+    e.cutout_arcs = if cutout_arcs.iter().flatten().any(Option::is_some) { cutout_arcs } else { Vec::new() };
 }
 
 /// The outline `outline` read as straight and arc sides when it traces at least one arc as a run
@@ -609,15 +640,8 @@ fn chords_to_arcs(outline: &[P2], tol: f64) -> Option<(Vec<P2>, Vec<Option<ArcSi
     if outline.len() < 8 {
         return None;
     }
-    let shape = crate::plate::outline_shape(outline, tol).ok()?;
-    if shape.ellipse.is_some() || shape.splines.iter().any(Option::is_some) {
-        return None;
-    }
-    if shape.arcs.iter().all(Option::is_none) && shape.radii.iter().all(|&r| r <= 0.0) {
-        return None;
-    }
-    let (corners, arcs) = rounded_to_arcs(&shape.corners, &shape.radii, &shape.arcs, tol)?;
-    Some((corners.into_iter().map(|p| p.map(snap_mm)).collect(), arcs))
+    let (corners, arcs) = read_arcs(outline, tol)?;
+    arcs.iter().any(Option::is_some).then_some((corners, arcs))
 }
 
 /// The corners and arc sides of an outline whose corners `radii` rounds (one radius per corner,
@@ -795,10 +819,23 @@ fn with_holes(
             let k = spec
                 .cuts
                 .iter()
-                .position(|c| c.axis == bore.axis && bore.matches(&c.outline, 2.0 * tol) && (c.from <= tol || c.to >= size[a] - tol))
-                .ok_or(Reason::new("reason.combined.hole"))?;
-            let cut = spec.cuts.remove(k);
-            CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
+                .position(|c| c.axis == bore.axis && bore.matches(&c.outline, 2.0 * tol) && (c.from <= tol || c.to >= size[a] - tol));
+            match k {
+                Some(k) => {
+                    let cut = spec.cuts.remove(k);
+                    CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
+                }
+                // A bore that no outline or cut carries: from a face of the box into an opening
+                // (a screw hole through a frame's bar into its window), or through an inner wall
+                // from one opening into another. Its ends have no floor (a floor would be a
+                // cut's end, matched above): it is drilled as far as its wall runs, and the
+                // volume gates below check the result. One with a countersink or a taper is left
+                // to the cuts it matches.
+                None if chamfer.iter().all(|&c| c <= 0.0) && taper <= 0.0 => {
+                    CombinedHole { axis: bore.axis, centre, d, from: snap_mm(bore.lo), to: snap_mm(bore.hi), chamfer, taper }
+                }
+                None => return Err(Reason::new("reason.combined.hole")),
+            }
         };
         spec.holes.push(hole);
     }
@@ -815,6 +852,7 @@ fn with_holes(
             outline: vec![[0.0, 0.0], [x, 0.0], [x, y], [0.0, y]],
             cutouts: Vec::new(),
             arcs: Vec::new(),
+            cutout_arcs: Vec::new(),
         });
     }
     spec.holes.sort_by(|p, q| {

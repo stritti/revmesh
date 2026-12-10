@@ -116,6 +116,7 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
             outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![crate::recognize::Cut {
             axis: Axis::Y,
@@ -337,7 +338,13 @@ fn writes_an_intersection_of_extrusions() {
 fn volume_of_a_spec() {
     let spec = CombinedSpec {
         size: [60.0, 40.0, 30.0],
-        extrusions: vec![crate::recognize::Extrusion { axis: Axis::X, outline: RAMP.to_vec(), cutouts: vec![], arcs: vec![] }],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::X,
+            outline: RAMP.to_vec(),
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -400,6 +407,7 @@ fn blind_holes_from_the_far_face() {
             outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![],
         holes: vec![crate::recognize::CombinedHole {
@@ -465,6 +473,7 @@ fn crossing_holes_take_the_crossing_once() {
             outline: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![],
         holes: vec![
@@ -780,8 +789,20 @@ fn positions_follow_the_base() {
     let spec = CombinedSpec {
         size: [60.0, 40.0, 30.0],
         extrusions: vec![
-            Extrusion { axis: Axis::Z, outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], cutouts: vec![], arcs: vec![] },
-            Extrusion { axis: Axis::X, outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]], cutouts: vec![], arcs: vec![] },
+            Extrusion {
+                axis: Axis::Z,
+                outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+            Extrusion {
+                axis: Axis::X,
+                outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 40.0], [0.0, 40.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
         ],
         cuts: vec![Cut {
             axis: Axis::Y,
@@ -967,7 +988,7 @@ fn a_curved_wall_off_the_outline_is_refused() {
     use crate::recognize::Extrusion;
     let spec = CombinedSpec {
         size: [60.0, 40.0, 30.0],
-        extrusions: vec![Extrusion { axis: Axis::X, outline: RAMP.to_vec(), cutouts: vec![], arcs: vec![] }],
+        extrusions: vec![Extrusion { axis: Axis::X, outline: RAMP.to_vec(), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -1035,6 +1056,7 @@ fn a_taper_from_the_high_face_points_down() {
             outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [8.0, 10.0], d: 6.0, from: 4.0, to: 10.0, chamfer: [0.0; 2], taper: 1.0 }],
@@ -1082,7 +1104,7 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
     let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
     let spec = CombinedSpec {
         size: [20.0, 20.0, 10.0],
-        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
+        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(4.0, 6.0)] }],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [12.0, 12.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
         top_edge: None,
@@ -1101,7 +1123,7 @@ fn a_through_hole_in_an_island_is_not_taken_twice() {
     let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
     let spec = CombinedSpec {
         size: [20.0, 20.0, 10.0],
-        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![] }],
+        extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(8.0, 12.0)] }],
         holes: vec![CombinedHole { axis: Axis::Z, centre: [10.0, 10.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
         top_edge: None,
@@ -1281,14 +1303,145 @@ fn recognises_a_top_edge_chamfer_on_a_combined_part() {
     assert!(spec.describe().contains("2.5 mm chamfer on one top edge"), "{}", spec.describe());
 }
 
+/// The stepped L with a 45° chamfer of `c` on the arm's top edge along y = 40, interrupted by a
+/// notch x in [5, 15], y in [37, 40], z in [20, 30] cut down from the top through that edge.
+fn stepped_l_notched_chamfer(c: f64) -> Mesh {
+    let mut t: Vec<[Vec3; 3]> = Vec::new();
+    let top = 30.0;
+    let (nx0, nx1, ny, nz) = (5.0, 15.0, 37.0, 20.0);
+    let section: Vec<P2> = vec![[0.0, 0.0], [40.0, 0.0], [40.0, top - c], [40.0 - c, top], [0.0, top]];
+    face(&mut t, &L_PLAN, 0.0, false);
+    face(&mut t, &LOW, 10.0, true);
+    let high_top: Vec<P2> = vec![
+        [0.0, 0.0],
+        [30.0, 0.0],
+        [30.0, 15.0],
+        [20.0, 15.0],
+        [20.0, 40.0 - c],
+        [nx1, 40.0 - c],
+        [nx1, ny],
+        [nx0, ny],
+        [nx0, 40.0 - c],
+        [0.0, 40.0 - c],
+    ];
+    face(&mut t, &high_top, top, true);
+    x_wall(&mut t, 0.0, &section, -1.0, true);
+    let arm_side: Vec<P2> = vec![[15.0, 0.0], [40.0, 0.0], [40.0, top - c], [40.0 - c, top], [15.0, top]];
+    x_wall(&mut t, 20.0, &arm_side, 1.0, true);
+    x_wall(&mut t, 30.0, &[[0.0, 10.0], [15.0, 10.0], [15.0, top], [0.0, top]], 1.0, true);
+    // The wall along y = 40: below the notch over the arm's length, under the chamfer beside it.
+    wall(&mut t, [20.0, 40.0], [0.0, 40.0], 0.0, nz);
+    wall(&mut t, [20.0, 40.0], [nx1, 40.0], nz, top - c);
+    wall(&mut t, [nx0, 40.0], [0.0, 40.0], nz, top - c);
+    wall(&mut t, [0.0, 0.0], [30.0, 0.0], 0.0, top);
+    wall(&mut t, [30.0, 0.0], [60.0, 0.0], 0.0, 10.0);
+    wall(&mut t, [60.0, 0.0], [60.0, 15.0], 0.0, 10.0);
+    wall(&mut t, [60.0, 15.0], [30.0, 15.0], 0.0, 10.0);
+    wall(&mut t, [30.0, 15.0], [20.0, 15.0], 0.0, top);
+    // The chamfer's two pieces either side of the notch.
+    for (x0, x1) in [(0.0, nx0), (nx1, 20.0)] {
+        quad(&mut t, [x0, 40.0 - c, top], [x0, 40.0, top - c], [x1, 40.0, top - c], [x1, 40.0 - c, top], [0.0, 1.0, 1.0]);
+    }
+    // The notch: its floor, its back wall and its two ends (the chamfered section's corner).
+    face(&mut t, &[[nx0, ny], [nx1, ny], [nx1, 40.0], [nx0, 40.0]], nz, true);
+    wall(&mut t, [nx1, ny], [nx0, ny], nz, top);
+    let end: Vec<P2> = vec![[ny, nz], [40.0, nz], [40.0, top - c], [40.0 - c, top], [ny, top]];
+    x_wall(&mut t, nx0, &end, 1.0, true);
+    x_wall(&mut t, nx1, &end, -1.0, true);
+    Mesh::new(t)
+}
+
+/// A chamfer a notch interrupts (Codex review of #265): where the notch's cut removes the
+/// chamfer's wedge itself (its outline read from its floor, a rectangle), the treatment's volume
+/// leaves the notch's width out; where the cut's outline leaves the wedge standing (read from its
+/// chamfered end walls, as recognised here), the chamfer removes it, so the whole side counts.
+#[test]
+fn a_chamfer_a_notch_interrupts_counts_its_wedge_once() {
+    let mesh = stepped_l_notched_chamfer(2.5);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
+    let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
+    assert!(t.cut_away.abs() < 1e-9, "{t:?}");
+    assert!((spec.volume() - mesh.volume()).abs() < 1e-3, "{} vs {}", spec.volume(), mesh.volume());
+    // The same notch as a cut down from the top: its rectangle takes the wedge too.
+    let h = 0.5_f64.sqrt();
+    let band = super::edges::Band {
+        facets: mesh
+            .triangles
+            .iter()
+            .filter(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                (n[1] / crate::mesh::length(n) - h).abs() < 1e-6
+            })
+            .map(|t| (*t, [0.0, h, h]))
+            .collect(),
+        indices: Vec::new(),
+    };
+    assert_eq!(band.facets.len(), 4);
+    let mut down = spec.clone();
+    down.top_edge = None;
+    down.cuts = vec![crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[5.0, 37.0], [15.0, 37.0], [15.0, 40.0], [5.0, 40.0]],
+        from: 20.0,
+        to: 30.0,
+        islands: Vec::new(),
+    }];
+    down.top_edge = super::edges::verify_band(&down, &band, 0.001, true).expect("the chamfer either side of the notch");
+    let t = down.top_edge.as_ref().expect("a top-edge chamfer");
+    assert!((t.cut_away - 10.0).abs() < 1e-6, "{t:?}");
+    assert!((down.volume() - mesh.volume()).abs() < 1e-3, "{} vs {}", down.volume(), mesh.volume());
+}
+
+/// A cut past the crease that leaves the edge above it standing is no gap in the strip
+/// (Codex review of #265): the edge there is untreated, so the band is refused.
+#[test]
+fn a_cut_below_the_crease_does_not_excuse_a_gap() {
+    let mesh = stepped_l_notched_chamfer(2.5);
+    let Recognition::Combined { spec, .. } = recognize(&mesh) else { panic!("not combined") };
+    let h = 0.5_f64.sqrt();
+    let band = super::edges::Band {
+        facets: mesh
+            .triangles
+            .iter()
+            .filter(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                (n[1] / crate::mesh::length(n) - h).abs() < 1e-6
+            })
+            .map(|t| (*t, [0.0, h, h]))
+            .collect(),
+        indices: Vec::new(),
+    };
+    let mut below = spec.clone();
+    below.top_edge = None;
+    below.cuts = vec![crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[5.0, 37.0], [15.0, 37.0], [15.0, 40.0], [5.0, 40.0]],
+        from: 20.0,
+        to: 29.0,
+        islands: Vec::new(),
+    }];
+    assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
+    // Nor one from the face down behind the strip, short of the edge.
+    below.cuts[0].outline = vec![[5.0, 35.0], [15.0, 35.0], [15.0, 37.499], [5.0, 37.499]];
+    below.cuts[0].to = 30.0;
+    assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
+}
+
 /// The corner-overlap integral squares the cotangent (roadmap 8.4 review): with every side of a
 /// 20 x 20 outline chamfered at 60° to a depth of 8 mm, g(t) = (v − t)·cot 60° and
 /// ∫g²dt = v³cot²/3 — the removed volume is ≈ 1250.45 mm³, not ≈ 1083.88 (one factor of cot).
 #[test]
 fn the_chamfer_corner_overlap_squares_the_cotangent() {
     use crate::recognize::Extrusion;
-    let square =
-        Extrusion { axis: Axis::Z, outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]], cutouts: vec![], arcs: vec![] };
+    let square = Extrusion {
+        axis: Axis::Z,
+        outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    };
     let all = vec![true; 4];
     let removed = crate::combined::edges::edge_removed(8.0, Some(60.0), &square, &all);
     assert!((removed - 1250.45).abs() < 0.1, "removed {removed}");
@@ -1307,6 +1460,7 @@ fn chamfer_strips_at_differing_angles_are_refused() {
             outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![],
         holes: vec![],
@@ -1328,6 +1482,11 @@ fn chamfer_strips_at_differing_angles_are_refused() {
     let band = super::edges::Band { facets: vec![strip(20.0, 1.0, 60.0), strip(0.0, -1.0, 60.0)], indices: vec![0, 1] };
     let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("one common angle").expect("a chamfer");
     assert!((t.chamfer.expect("chamfer") - 60.0).abs() < 0.5, "{t:?}");
+    // An angle off the tenth-degree vote grid keeps its own value (Codex review of #265): the
+    // vote's bucket picks the strips, their own angles give the plane.
+    let band = super::edges::Band { facets: vec![strip(20.0, 1.0, 60.04), strip(0.0, -1.0, 60.04)], indices: vec![0, 1] };
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("one common angle").expect("a chamfer");
+    assert!((t.chamfer.expect("chamfer") - 60.04).abs() < 1e-9, "{t:?}");
 }
 
 /// A non-45° chamfer on a bottom edge swaps the legs (roadmap 8.4 review): SolidCraft measures
@@ -1729,12 +1888,13 @@ fn a_slanted_step_edge_is_not_a_world_axis_step_treatment() {
 /// A sharp stepped-L spec (the L plan along Z, the stepped profile along Y), for step-band tests.
 fn stepped_l_spec() -> CombinedSpec {
     use crate::recognize::Extrusion;
-    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()] };
+    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()], cutout_arcs: Vec::new() };
     let y = Extrusion {
         axis: Axis::Y,
         outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, -10.0], [30.0, -10.0], [30.0, -30.0], [0.0, -30.0]],
         cutouts: Vec::new(),
         arcs: vec![None; 6],
+        cutout_arcs: Vec::new(),
     };
     CombinedSpec {
         size: [60.0, 40.0, 30.0],
@@ -1795,6 +1955,7 @@ fn a_failing_upper_level_hypothesis_falls_through_to_the_lower_one() {
         outline: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [10.0, 30.0], [10.0, 13.0], [0.0, 13.0]],
         cutouts: Vec::new(),
         arcs: vec![None; 6],
+        cutout_arcs: Vec::new(),
     });
     let band = concave_step_band(3.0, 0.0, 15.0, 8);
     assert_eq!(band.z_hi, 13.0);
@@ -1809,7 +1970,7 @@ fn a_failing_upper_level_hypothesis_falls_through_to_the_lower_one() {
 #[test]
 fn a_candidate_wall_must_reach_the_bands_level() {
     use crate::recognize::Extrusion;
-    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()] };
+    let z = Extrusion { axis: Axis::Z, outline: L.to_vec(), cutouts: Vec::new(), arcs: vec![None; L.len()], cutout_arcs: Vec::new() };
     // The Y profile (x, -z): two vertical sides at x = 30, one z = 0..10, one z = 20..30, with a
     // floor at z = 20 over x = 30..60.
     let y = Extrusion {
@@ -1817,6 +1978,7 @@ fn a_candidate_wall_must_reach_the_bands_level() {
         outline: vec![[0.0, 0.0], [30.0, 0.0], [30.0, -10.0], [60.0, -10.0], [60.0, -20.0], [30.0, -20.0], [30.0, -30.0], [0.0, -30.0]],
         cutouts: Vec::new(),
         arcs: vec![None; 8],
+        cutout_arcs: Vec::new(),
     };
     let spec = CombinedSpec {
         size: [60.0, 40.0, 30.0],
@@ -2284,6 +2446,7 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
             outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![slot],
         holes: vec![],
@@ -2306,6 +2469,7 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
             outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [10.5, 20.0], [10.5, 5.0], [10.0, 5.0], [10.0, 20.0], [0.0, 20.0]],
             cutouts: vec![],
             arcs: vec![],
+            cutout_arcs: Vec::new(),
         }],
         cuts: vec![Cut {
             axis: Axis::Z,
@@ -2333,4 +2497,235 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
     let json: serde_json::Value = serde_json::from_str(&flush.to_design_at("", [0.0; 3]).to_json()).expect("json");
     let points = sketch_points(&json, "Cut1Sketch");
     assert!(points.iter().all(|p| p[0] <= 10.0), "no tab across the notch: {points:?}");
+}
+
+/// A 40 x 40 x 10 block with a window through it along Z: the window's corners `corners`
+/// (counter-clockwise) and its sides' arcs `arcs` (empty: all straight).
+fn windowed(corners: Vec<[f64; 2]>, arcs: Vec<Option<crate::recognize::ArcSide>>) -> CombinedSpec {
+    use crate::recognize::Extrusion;
+    CombinedSpec {
+        size: [40.0, 40.0, 10.0],
+        extrusions: vec![Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 40.0], [0.0, 40.0]],
+            cutouts: vec![corners],
+            arcs: vec![],
+            cutout_arcs: if arcs.is_empty() { Vec::new() } else { vec![arcs] },
+        }],
+        cuts: vec![],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    }
+}
+
+/// A window with rounded corners is sketched with its arcs after the outline, the lines and arcs
+/// numbered on per kind across the loops, and only the outline's loop is the profile; the volume
+/// keeps the rounded corners' material.
+#[test]
+fn a_window_with_rounded_corners_is_sketched_with_its_arcs() {
+    use crate::recognize::ArcSide;
+    let r = 3.0;
+    let (lo, hi) = (10.0, 30.0);
+    // Counter-clockwise round the window: a straight side, then the corner's arc.
+    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
+    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
+    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
+    let spec = windowed(corners, arcs);
+    let window = 400.0 - (4.0 - std::f64::consts::PI) * r * r;
+    assert!((spec.volume() - (1600.0 - window) * 10.0).abs() < 1e-3, "{}", spec.volume());
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let features = json["features"].as_array().expect("features");
+    let sketch = features.iter().find(|f| f["name"] == "Sketch1").expect("the outline's sketch");
+    let ids: Vec<&str> = sketch["sketch"]["curves"].as_array().expect("curves").iter().map(|c| c["id"].as_str().expect("id")).collect();
+    assert_eq!(ids, ["l1", "l2", "l3", "l4", "l5", "a1", "l6", "a2", "l7", "a3", "l8", "a4"]);
+    let extrude = features.iter().find(|f| f["name"] == "Extrude1").expect("the outline's extrude");
+    assert_eq!(extrude["profiles"]["loops"], serde_json::json!([["l1", "l2", "l3", "l4"]]));
+}
+
+/// A chamfer all round a window's rim removes the window's growth by the chamfer, a frustum: read
+/// with the material on its left (clockwise round the void) the rim's corners turn the other
+/// way, so their mitres add instead of taking away. Two carried sides of the outline meeting at
+/// a sharp corner mitre there too.
+#[test]
+fn a_chamfered_window_rim_takes_its_frustum() {
+    use crate::recognize::TopEdge;
+    let mut spec = windowed(vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], Vec::new());
+    let sharp = spec.volume();
+    let rim = TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![false; 4], cutout_carried: vec![vec![true; 4]], cut_away: 0.0 };
+    spec.top_edge = Some(rim.clone());
+    // The 20 x 20 window grows to 22 x 22 over the 1 mm chamfer: (400 + 484 + 440) / 3 − 400.
+    let frustum = (400.0 + 484.0 + 440.0) / 3.0 - 400.0;
+    assert!((sharp - spec.volume() - frustum).abs() < 1e-9, "{}", sharp - spec.volume());
+    // Two adjacent outline sides: two 0.5 mm² strips 40 mm long, less their mitre's v³ / 3.
+    spec.top_edge =
+        Some(TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![true, true, false, false], cutout_carried: Vec::new(), cut_away: 0.0 });
+    assert!((sharp - spec.volume() - (40.0 - 1.0 / 3.0)).abs() < 1e-9, "{}", sharp - spec.volume());
+    // The design chamfers the window's rim edges, numbered after the outline's lines.
+    spec.top_edge = Some(rim);
+    let json = spec.to_design("").to_json();
+    for l in ["l5", "l6", "l7", "l8"] {
+        assert!(json.contains(&format!(":side:{l}|F")), "{l} chamfered: {json}");
+    }
+}
+
+/// The band of a `c` deep 45° chamfer round the rim of a window at the face `top`, its corners
+/// `corners` counter-clockwise and its sides' arcs `arcs`: a plane strip along each straight side
+/// and a cone of four segments round each rounded corner.
+fn rim_band(corners: &[[f64; 2]], arcs: &[Option<crate::recognize::ArcSide>], c: f64, top: f64) -> super::edges::Band {
+    let h = 0.5_f64.sqrt();
+    let mut facets: Vec<([Vec3; 3], Vec3)> = Vec::new();
+    let n = corners.len();
+    for i in 0..n {
+        let (p, q) = (corners[i], corners[(i + 1) % n]);
+        if let Some(a) = arcs[i] {
+            // The corner's cone: from the rim (radius r, depth c) out to the face (radius r + c).
+            let angle = |v: [f64; 2]| (v[1] - a.centre[1]).atan2(v[0] - a.centre[0]);
+            let (t0, mut t1) = (angle(p), angle(q));
+            if t1 < t0 {
+                t1 += std::f64::consts::TAU;
+            }
+            let at = |th: f64, rad: f64, z: f64| [a.centre[0] + rad * th.cos(), a.centre[1] + rad * th.sin(), z];
+            for k in 0..4 {
+                let (u, w) = (t0 + (t1 - t0) * f64::from(k) / 4.0, t0 + (t1 - t0) * f64::from(k + 1) / 4.0);
+                let m = f64::midpoint(u, w);
+                let nrm = [-m.cos() * h, -m.sin() * h, h];
+                facets.push(([at(u, a.r, top - c), at(w, a.r, top - c), at(w, a.r + c, top)], nrm));
+                facets.push(([at(u, a.r, top - c), at(w, a.r + c, top), at(u, a.r + c, top)], nrm));
+            }
+        } else {
+            // A straight strip, out into the material on the window loop's right.
+            let len = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
+            let o = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+            let nrm = [-o[0] * h, -o[1] * h, h];
+            let (p0, q0) = ([p[0], p[1], top - c], [q[0], q[1], top - c]);
+            let (p1, q1) = ([p[0] + c * o[0], p[1] + c * o[1], top], [q[0] + c * o[0], q[1] + c * o[1], top]);
+            facets.push(([p0, q0, q1], nrm));
+            facets.push(([p0, q1, p1], nrm));
+        }
+    }
+    super::edges::Band { facets, indices: Vec::new() }
+}
+
+/// A window whose corner radii are smaller than its rim chamfer's depth (Codex review of #265):
+/// the chamfer widens the window, so its concave corner cones grow and never collapse; every rim
+/// side is carried and the removed volume is the window's growth, ∫ A(g) − A(0) dg with the
+/// rounded square A(g) = (20 + 2g)² − (4 − π)(1 + g)².
+#[test]
+fn a_window_rim_chamfer_deeper_than_its_corner_radii_is_read() {
+    use crate::recognize::ArcSide;
+    let (r, c) = (1.0, 2.0);
+    let (lo, hi) = (10.0, 30.0);
+    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
+    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
+    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
+    let mut spec = windowed(corners.clone(), arcs.clone());
+    let sharp = spec.volume();
+    let band = rim_band(&corners, &arcs, c, 10.0);
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("a rim chamfer").expect("carried");
+    assert_eq!(t.cutout_carried, vec![vec![true; 8]], "{t:?}");
+    assert!((t.chamfer.expect("a chamfer") - 45.0).abs() < 1e-9 && (t.r - c).abs() < 1e-9, "{t:?}");
+    spec.top_edge = Some(t);
+    let area = |g: f64| (20.0 + 2.0 * g).powi(2) - (4.0 - std::f64::consts::PI) * (r + g).powi(2);
+    // Simpson's rule, exact for the quadratic.
+    let grown = c / 6.0 * (0.0 + 4.0 * (area(c / 2.0) - area(0.0)) + (area(c) - area(0.0)));
+    assert!((sharp - spec.volume() - grown).abs() < 1e-6, "{} vs {grown}", sharp - spec.volume());
+}
+
+/// A rounded window in a narrow frame (Codex review of #265): the band facets are shared out by
+/// their distance to the rim read clockwise round the void, so a corner cone's facet goes to the
+/// window's rim, not to the outer outline that is nearly as far as the arc's ends.
+#[test]
+fn a_rim_cone_in_a_narrow_frame_goes_to_the_window() {
+    use crate::recognize::ArcSide;
+    let (r, c) = (10.0, 1.0);
+    let (lo, hi) = (3.0, 37.0);
+    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
+    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
+    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
+    let spec = windowed(corners.clone(), arcs.clone());
+    let band = rim_band(&corners, &arcs, c, 10.0);
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("a rim chamfer").expect("carried");
+    assert_eq!(t.cutout_carried, vec![vec![true; 8]], "{t:?}");
+    assert!(t.carried.iter().all(|&c| !c), "{t:?}");
+}
+
+/// A chamfer on an outer edge beside a window across a thin wall (Codex review of #265): the
+/// strip's facets go to the edge their deepest corner lies on, though a centroid lies nearer the
+/// window; the window's rim stays sharp.
+#[test]
+fn an_outer_chamfer_beside_a_thin_walled_window_stays_on_the_outline() {
+    let spec = windowed(vec![[1.2, 10.0], [20.0, 10.0], [20.0, 30.0], [1.2, 30.0]], Vec::new());
+    let h = 0.5_f64.sqrt();
+    let (p0, q0, p1, q1) = ([0.0, 40.0, 9.0], [0.0, 0.0, 9.0], [1.0, 40.0, 10.0], [1.0, 0.0, 10.0]);
+    let band = super::edges::Band { facets: vec![([p0, q0, q1], [-h, 0.0, h]), ([p0, q1, p1], [-h, 0.0, h])], indices: Vec::new() };
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("an outer chamfer").expect("carried");
+    assert_eq!(t.carried, vec![false, false, false, true], "{t:?}");
+    assert!(t.cutout_carried.iter().flatten().all(|&c| !c), "{t:?}");
+}
+
+/// A bore ending beside a rounded outline corner (Codex review of #265): the material between
+/// the arc and its chord stops the run-on, so the cylinder runs on only into the opening.
+#[test]
+fn a_bore_run_on_respects_a_rounded_outline_corner() {
+    use crate::recognize::{ArcSide, CombinedHole};
+    let mut spec = windowed(vec![[35.0, 30.0], [35.2, 30.0], [35.2, 38.0], [35.0, 38.0]], Vec::new());
+    let z = &mut spec.extrusions[0];
+    z.outline = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [30.0, 40.0], [0.0, 40.0]];
+    z.arcs = vec![None, None, Some(ArcSide { centre: [30.0, 30.0], r: 10.0, cw: false }), None, None];
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [36.0, 5.0], d: 0.4, from: 20.0, to: 35.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
+    assert!(both <= 0.1 + 1e-9, "{hole}");
+}
+
+/// A thin wall between two openings past a bore's end stops its run-on (Codex review of #265),
+/// however thin: the run-on is bounded by the first wall the bore's lines cross, not by samples.
+#[test]
+fn a_bore_run_on_stops_at_a_thin_wall_between_openings() {
+    use crate::recognize::CombinedHole;
+    let mut spec = windowed(vec![[20.0, 5.0], [20.255, 5.0], [20.255, 35.0], [20.0, 35.0]], Vec::new());
+    spec.extrusions[0].cutouts.push(vec![[20.295, 5.0], [22.0, 5.0], [22.0, 35.0], [20.295, 35.0]]);
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
+    assert!((both - 0.1275).abs() <= 0.001, "{hole}");
+}
+
+/// A bore through an inner wall, from one opening into another, is drilled from where its wall
+/// starts, half a millimetre on into both openings (a cylinder ending in the opening's wall
+/// would leave a skin over it).
+#[test]
+fn a_bore_through_an_inner_wall_runs_into_both_openings() {
+    use crate::recognize::CombinedHole;
+    let mut spec = windowed(vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], Vec::new());
+    spec.holes.push(CombinedHole { axis: Axis::Y, centre: [5.0, -5.0], d: 4.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 });
+    spec.holes.push(CombinedHole { axis: Axis::Y, centre: [20.0, -5.0], d: 4.0, from: 30.0, to: 35.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole2").expect("the inner bore").clone();
+    // Into the window at y = 30 half a millimetre; its far end lies in the wall, not run past.
+    assert_eq!(hole["base"][1], "hole_2_from - 0.5");
+    assert_eq!(hole["height"], "hole_2_depth + 0.5");
+    let params = json["params"].as_array().expect("params");
+    let value = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr").to_owned());
+    assert_eq!(value("hole_2_from").as_deref(), Some("30 mm"));
+    assert_eq!(value("hole_2_depth").as_deref(), Some("5 mm"));
+}
+
+/// A bore between two openings narrower than half a millimetre (Codex review of #265) runs on
+/// into each by half its width only, never into the wall beyond.
+#[test]
+fn a_bore_runs_on_no_further_than_the_opening_it_ends_in() {
+    use crate::recognize::CombinedHole;
+    let mut spec = windowed(vec![[9.8, 5.0], [10.0, 5.0], [10.0, 35.0], [9.8, 35.0]], Vec::new());
+    spec.extrusions[0].cutouts.push(vec![[20.0, 5.0], [20.2, 5.0], [20.2, 35.0], [20.0, 35.0]]);
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let lo: f64 = hole["base"][0].as_str().expect("base").strip_prefix("hole_1_from - ").expect("run on").parse().expect("mm");
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").expect("run on").parse().expect("mm");
+    assert!(lo > 0.0 && lo <= 0.1 && both - lo > 0.0 && both - lo <= 0.1, "{hole}");
 }

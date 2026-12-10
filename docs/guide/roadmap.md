@@ -106,9 +106,12 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    drafts), 2 at a single extrusion, 2 at the edge-band check and 1 at a hole (**unreleased**).
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
-   counts (`rebuild` in `corpus/results.json`); 14 of 58 recognised, all 14 rebuilt in SolidCraft
+   counts (`rebuild` in `corpus/results.json`); 15 of 58 recognised, all 15 rebuilt in SolidCraft
    0.60.1 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
-   ends written as arcs, **unreleased**).
+   ends written as arcs; the shelf bracket since a combined part's windows keep rounded corners as
+   arc sides, a top or bottom chamfer runs round a window's rim too, carried sides may mitre at a
+   sharp corner, and a bore through an inner wall runs from one opening into another,
+   **unreleased**).
    Every part has a chain of blockers, so the recogniser work goes part by part; the five other near misses
    without curved surface each need a larger new piece (pockets with rounded inner corners,
    stacked outlines with a hole inside, 45° faces inside the outlines).
