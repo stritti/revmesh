@@ -71,6 +71,17 @@ fn side_distance(q: P2, a: P2, b: P2, arc: Option<ArcSide>) -> f64 {
     }
 }
 
+/// Whether `q` lies within the sweep of the arc side from `a` to `b` (seen from its centre).
+fn within_sweep(q: P2, a: P2, b: P2, arc: ArcSide, tol: f64) -> bool {
+    let ang = |p: P2| (p[1] - arc.centre[1]).atan2(p[0] - arc.centre[0]);
+    let sweep = arc.sweep(a, b);
+    let t = (ang(q) - ang(a)).rem_euclid(std::f64::consts::TAU);
+    let t = if sweep < 0.0 && t > 1e-9 { t - std::f64::consts::TAU } else { t };
+    // The tolerance as an angle at the point's own distance from the axis.
+    let slack = 2.0 * tol / distance(q, arc.centre).max(tol);
+    if sweep >= 0.0 { t <= sweep + slack || t >= std::f64::consts::TAU - slack } else { t >= sweep - slack }
+}
+
 /// What the plan point `q` hangs off: the nearest side, or the nearer corner when that is closer.
 fn off_of(e: &Extrusion, q: P2) -> Off {
     let n = e.outline.len();
@@ -131,6 +142,8 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     let mut chamfer_angle: Option<f64> = None;
     // Every facet verified as a chamfer strip, re-checked against the retained common angle below.
     let mut chamfer_facets: Vec<(usize, usize)> = Vec::new();
+    // The arc sides whose own strip (a torus or cone, not a corner blend) carries the band.
+    let mut arc_strips = vec![false; n];
     for (fi, (t, nrm)) in band.facets.iter().enumerate() {
         if t.iter().any(|p| s * (p[2] - edge_z) < -r - tol) {
             return Err(BAND); // beyond the crease: no band at this face
@@ -145,8 +158,47 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         let mut facet_chamfer = false;
         for i in 0..n {
             let (a, len, outward, arc) = side_frame(z_ext, i);
-            if arc.is_some() || len <= tol {
-                continue; // a rounded corner's arc side is a blend, checked below
+            if let Some(arc) = arc {
+                // A convex arc side wider than the band (a clip's round end): its strip is the
+                // same chamfer swept round the arc's axis — a cone — so the facet's offset from
+                // the side is its plan distance from the arc's circle.
+                // A rounded corner of the band's own radius is a blend, checked below.
+                let b = z_ext.outline[(i + 1) % n];
+                if arc.cw
+                    || arc.r <= r + tol
+                    || !plan.iter().all(|&p| side_distance(p, a, b, Some(arc)) <= r / 5f64.to_radians().tan() + tol)
+                {
+                    continue;
+                }
+                let off_of_p = |p: &Vec3| distance([p[0], p[1]], arc.centre) - arc.r;
+                let within = plan.iter().all(|&p| within_sweep(p, a, b, arc, tol));
+                if !within || !t.iter().all(|p| off_of_p(p) <= tol) {
+                    continue;
+                }
+                // A chamfer only: a round's strip round an arc (a torus) is not verified on any
+                // real part yet, so such a band stays refused. The facet's angle from the face is
+                // its depth over its plan offset, and its corners must lie on the cone at the
+                // band's one common angle (the first one found).
+                let deep = t.iter().max_by(|p, q| off_of_p(p).total_cmp(&off_of_p(q))).copied().unwrap_or(t[0]);
+                let shallow = t.iter().min_by(|p, q| off_of_p(p).total_cmp(&off_of_p(q))).copied().unwrap_or(t[0]);
+                let du = off_of_p(&deep) - off_of_p(&shallow);
+                if du.abs() <= tol {
+                    continue;
+                }
+                let angle = chamfer_angle.unwrap_or_else(|| ((s * (shallow[2] - deep[2])) / du).atan().to_degrees());
+                let tan = angle.to_radians().tan();
+                if (5.0..85.0).contains(&angle) && t.iter().all(|p| (tan * off_of_p(p) + s * (p[2] - edge_z) + r).abs() <= tol) {
+                    if chamfer_angle.is_none() {
+                        chamfer_angle = Some(angle);
+                    }
+                    facet_chamfer = true;
+                    carried[i] = true;
+                    arc_strips[i] = true;
+                }
+                continue;
+            }
+            if len <= tol {
+                continue;
             }
             let b = z_ext.outline[(i + 1) % n];
             let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
@@ -233,7 +285,12 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     // radius `r` (the sphere octant), verified below.
     let straight = |i: usize| z_ext.arcs.get(i).is_none_or(Option::is_none);
     let all = n > 0 && (0..n).filter(|&i| straight(i)).all(|i| carried[i]);
-    let arcs: Vec<usize> = (0..n).filter(|&i| !straight(i)).collect();
+    // An arc side with a strip of its own is carried like a straight side, and only all round:
+    // the strip's ends would otherwise need a cap the volume does not account for.
+    if arc_strips.iter().any(|&a| a) && !(all && (0..n).all(|i| straight(i) || carried[i])) {
+        return Err(unsupported());
+    }
+    let arcs: Vec<usize> = (0..n).filter(|&i| !straight(i) && !arc_strips[i]).collect();
     if !all {
         if arcs.iter().any(|&i| carried[(i + 1) % n] || carried[(i + n - 1) % n]) {
             return Err(unsupported());
