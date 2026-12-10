@@ -18,7 +18,7 @@
 //! design's mesh bodies in it, picking a row runs `select` (the body is selected in the model),
 //! and its Convert button runs `convert-selected` on the selected body. Which bodies count and the
 //! panel's cells are decided in [`revmesh_core::panel`]; `declarations` hands the host the panel
-//! read from the shipped `plugin.json`.
+//! read from the archived `legacy-manifest.json`.
 //!
 //! The plan of what to write, the reading of every command reply (`document.inspect`,
 //! `model.body_features`, `model.mesh`, `inspect.measure`) and the volume gate live in
