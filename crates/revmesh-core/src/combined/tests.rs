@@ -1394,6 +1394,37 @@ fn a_chamfer_a_notch_interrupts_counts_its_wedge_once() {
     assert!((down.volume() - mesh.volume()).abs() < 1e-3, "{} vs {}", down.volume(), mesh.volume());
 }
 
+/// A cut past the crease that leaves the edge above it standing is no gap in the strip
+/// (Codex review of #265): the edge there is untreated, so the band is refused.
+#[test]
+fn a_cut_below_the_crease_does_not_excuse_a_gap() {
+    let mesh = stepped_l_notched_chamfer(2.5);
+    let Recognition::Combined { spec, .. } = recognize(&mesh) else { panic!("not combined") };
+    let h = 0.5_f64.sqrt();
+    let band = super::edges::Band {
+        facets: mesh
+            .triangles
+            .iter()
+            .filter(|t| {
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                (n[1] / crate::mesh::length(n) - h).abs() < 1e-6
+            })
+            .map(|t| (*t, [0.0, h, h]))
+            .collect(),
+        indices: Vec::new(),
+    };
+    let mut below = spec.clone();
+    below.top_edge = None;
+    below.cuts = vec![crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[5.0, 37.0], [15.0, 37.0], [15.0, 40.0], [5.0, 40.0]],
+        from: 20.0,
+        to: 29.0,
+        islands: Vec::new(),
+    }];
+    assert!(super::edges::verify_band(&below, &band, 0.001, true).is_err());
+}
+
 /// The corner-overlap integral squares the cotangent (roadmap 8.4 review): with every side of a
 /// 20 x 20 outline chamfered at 60° to a depth of 8 mm, g(t) = (v − t)·cot 60° and
 /// ∫g²dt = v³cot²/3 — the removed volume is ≈ 1250.45 mm³, not ≈ 1083.88 (one factor of cot).
