@@ -2535,6 +2535,61 @@ fn a_chamfered_window_rim_takes_its_frustum() {
     }
 }
 
+/// A window whose corner radii are smaller than its rim chamfer's depth (Codex review of #265):
+/// the chamfer widens the window, so its concave corner cones grow and never collapse; every rim
+/// side is carried and the removed volume is the window's growth, ∫ A(g) − A(0) dg with the
+/// rounded square A(g) = (20 + 2g)² − (4 − π)(1 + g)².
+#[test]
+fn a_window_rim_chamfer_deeper_than_its_corner_radii_is_read() {
+    use crate::recognize::ArcSide;
+    let (r, c, h) = (1.0, 2.0, 0.5_f64.sqrt());
+    let (lo, hi) = (10.0, 30.0);
+    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
+    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
+    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
+    let mut spec = windowed(corners.clone(), arcs.clone());
+    let sharp = spec.volume();
+    let mut facets: Vec<([Vec3; 3], Vec3)> = Vec::new();
+    let n = corners.len();
+    for i in 0..n {
+        let (p, q) = (corners[i], corners[(i + 1) % n]);
+        if let Some(a) = arcs[i] {
+            // The corner's cone: from the rim (radius r, depth c) out to the face (radius r + c).
+            let angle = |v: [f64; 2]| (v[1] - a.centre[1]).atan2(v[0] - a.centre[0]);
+            let (t0, mut t1) = (angle(p), angle(q));
+            if t1 < t0 {
+                t1 += std::f64::consts::TAU;
+            }
+            let at = |th: f64, rad: f64, z: f64| [a.centre[0] + rad * th.cos(), a.centre[1] + rad * th.sin(), z];
+            for k in 0..4 {
+                let (u, w) = (t0 + (t1 - t0) * f64::from(k) / 4.0, t0 + (t1 - t0) * f64::from(k + 1) / 4.0);
+                let m = f64::midpoint(u, w);
+                let nrm = [-m.cos() * h, -m.sin() * h, h];
+                facets.push(([at(u, r, 10.0 - c), at(w, r, 10.0 - c), at(w, r + c, 10.0)], nrm));
+                facets.push(([at(u, r, 10.0 - c), at(w, r + c, 10.0), at(u, r + c, 10.0)], nrm));
+            }
+        } else {
+            // A straight strip, out into the material on the window loop's right.
+            let len = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
+            let o = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+            let nrm = [-o[0] * h, -o[1] * h, h];
+            let (p0, q0) = ([p[0], p[1], 10.0 - c], [q[0], q[1], 10.0 - c]);
+            let (p1, q1) = ([p[0] + c * o[0], p[1] + c * o[1], 10.0], [q[0] + c * o[0], q[1] + c * o[1], 10.0]);
+            facets.push(([p0, q0, q1], nrm));
+            facets.push(([p0, q1, p1], nrm));
+        }
+    }
+    let band = super::edges::Band { facets, indices: Vec::new() };
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("a rim chamfer").expect("carried");
+    assert_eq!(t.cutout_carried, vec![vec![true; 8]], "{t:?}");
+    assert!((t.chamfer.expect("a chamfer") - 45.0).abs() < 1e-9 && (t.r - c).abs() < 1e-9, "{t:?}");
+    spec.top_edge = Some(t);
+    let area = |g: f64| (20.0 + 2.0 * g).powi(2) - (4.0 - std::f64::consts::PI) * (r + g).powi(2);
+    // Simpson's rule, exact for the quadratic.
+    let grown = c / 6.0 * (0.0 + 4.0 * (area(c / 2.0) - area(0.0)) + (area(c) - area(0.0)));
+    assert!((sharp - spec.volume() - grown).abs() < 1e-6, "{} vs {grown}", sharp - spec.volume());
+}
+
 /// A bore through an inner wall, from one opening into another, is drilled from where its wall
 /// starts, half a millimetre on into both openings (a cylinder ending in the opening's wall
 /// would leave a skin over it).

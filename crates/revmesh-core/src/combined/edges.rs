@@ -347,9 +347,12 @@ fn verify_ring(
                 // the side is its plan distance from the arc's circle.
                 // A rounded corner of the band's own radius is a blend, checked below.
                 // A concave one (a window's rounded corner, seen from the material) is the
-                // same cone turned inside out: the offset runs in towards its centre.
+                // same cone turned inside out: the offset runs in towards its centre, and the
+                // cone only widens, so its radius may be smaller than the band's.
                 let b = z_ext.outline[(i + 1) % n];
-                if arc.r <= r + tol || !plan.iter().all(|&p| side_distance(p, a, b, Some(arc)) <= r / 5f64.to_radians().tan() + tol) {
+                if (!arc.cw && arc.r <= r + tol)
+                    || !plan.iter().all(|&p| side_distance(p, a, b, Some(arc)) <= r / 5f64.to_radians().tan() + tol)
+                {
                     continue;
                 }
                 let off_of_p =
@@ -693,16 +696,27 @@ pub(crate) fn edge_removed(v: f64, chamfer: Option<f64>, outline: &Extrusion, ca
     // With every side carried the cross-section at depth `t` is the outline eroded by `g(t)`:
     // A(⊖g) = A − g·L + g²·Σκ, with κ = tan(turn/2) at a sharp corner (mitre) and κ = sweep/2
     // at a rounded one (sphere octant; a full turn of rounded corners sums to π, as Steiner's).
+    // A side's direction where it leaves (`end` false) or reaches (`end` true) a corner: an arc's
+    // tangent there, not its chord, so a corner where an arc meets a side tangentially turns by 0.
+    let arc_of = |i: usize| outline.arcs.get(i).copied().flatten();
+    let heading = |i: usize, end: bool| {
+        let (a, b) = (outline.outline[i], outline.outline[(i + 1) % n]);
+        match arc_of(i) {
+            Some(arc) => {
+                let rad = sub(if end { b } else { a }, arc.centre);
+                if arc.cw { [rad[1], -rad[0]] } else { [-rad[1], rad[0]] }
+            }
+            None => sub(b, a),
+        }
+    };
     let kappa: f64 = (0..n)
         .map(|i| {
             let (a, b) = (outline.outline[i], outline.outline[(i + 1) % n]);
-            if let Some(arc) = outline.arcs.get(i).copied().flatten() {
-                arc.sweep(a, b) / 2.0
-            } else {
-                let prev = outline.outline[(i + n - 1) % n];
-                let (u, w) = (sub(outline.outline[i], prev), sub(b, outline.outline[i]));
-                ((crate::geom2d::cross(u, w)).atan2(crate::geom2d::dot(u, w)) / 2.0).tan()
-            }
+            // The corner at the start of side `i` (a mitre, none where tangent), and the arc's
+            // own sweep.
+            let (u, w) = (heading((i + n - 1) % n, true), heading(i, false));
+            let corner = ((crate::geom2d::cross(u, w)).atan2(crate::geom2d::dot(u, w)) / 2.0).tan();
+            corner + arc_of(i).map_or(0.0, |arc| arc.sweep(a, b) / 2.0)
         })
         .sum();
     per_unit * perimeter - i2 * kappa
