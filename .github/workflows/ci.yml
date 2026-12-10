@@ -183,7 +183,8 @@ jobs:
           persist-credentials: false
       # Template injection, excessive permissions, persisted credentials, unpinned or impostor
       # action commits, dangerous triggers. Suppress a finding only inline, with the reason.
-      - run: pipx run zizmor==1.33.1 --format github .github/workflows
+      # --strict-collection: a workflow that does not parse fails the job instead of being skipped.
+      - run: pipx run zizmor==1.33.1 --strict-collection --format github .github/workflows
         env:
           GH_TOKEN: ${{ github.token }}
 
