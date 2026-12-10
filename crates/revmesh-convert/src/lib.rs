@@ -111,8 +111,10 @@ impl UiGuest for Convert {
 fn refresh_panel(locale: Locale) -> Result<usize, PluginError> {
     let inspect = run("document.inspect", &json!({"timeline": "summary", "bodies": true}))?;
     let bodies = panel::mesh_bodies(&inspect).map_err(|e| PluginError::Unsupported(e.message(locale)))?;
-    let cells =
-        panel::cells(&bodies, locale).into_iter().map(|(path, text)| Datum { path, value: UiValue::Text(text) }).collect::<Vec<_>>();
+    let cells = panel::cells(&bodies, panel::PanelOptions::default(), locale)
+        .into_iter()
+        .map(|(path, text)| Datum { path, value: UiValue::Text(text) })
+        .collect::<Vec<_>>();
     host_ui::clear_data(PANEL)?;
     host_ui::set_data(PANEL, &cells)?;
     Ok(bodies.len())
