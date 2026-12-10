@@ -45,7 +45,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
    turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
    the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
-   ignores) and measures that the staged plate really turned: SolidCraft 0.59.0 answers
+   ignores) and measures that the staged plate really turned: SolidCraft 0.60.0 answers
    supported. Writing slanted parts with a turned `move` is the next step; until then they keep
    pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
    explicitly tested reorientation; rollback probes remain open.
@@ -450,7 +450,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.59 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.60 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
