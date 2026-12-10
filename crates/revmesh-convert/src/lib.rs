@@ -2,7 +2,7 @@
 //!
 //! The command side of revmesh (issue #70): a WebAssembly component in the `panel-plugin`
 //! world (`command-plugin` plus a docked panel) of `craft:plugin@0.2.0` (vendored in `crates/revmesh-plugin/wit/plugin.wit`, from
-//! SolidCraft 0.60.1 — shared with the importer crate, so the two never drift apart). One entry,
+//! SolidCraft 0.60.2 — shared with the importer crate, so the two never drift apart). One entry,
 //! `convert`, takes a selected mesh body, reads its mesh with `model.mesh`, recognises it with
 //! [`revmesh_core`] exactly as a file import does, and writes the result back into the open
 //! design: the import feature is deleted (`timeline.delete`), the user parameters are added
@@ -18,7 +18,7 @@
 //! design's mesh bodies in it, picking a row runs `select` (the body is selected in the model),
 //! and its Convert button runs `convert-selected` on the selected body. Which bodies count and the
 //! panel's cells are decided in [`revmesh_core::panel`]; `declarations` hands the host the panel
-//! read from the shipped `plugin.json`.
+//! read from the archived `legacy-manifest.json`.
 //!
 //! The plan of what to write, the reading of every command reply (`document.inspect`,
 //! `model.body_features`, `model.mesh`, `inspect.measure`) and the volume gate live in

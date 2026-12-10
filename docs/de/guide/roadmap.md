@@ -48,7 +48,7 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    auf, ob ein `move` einen Body drehen kann. Seit dem Upgrade des Design-Formats auf `solidcraft/84`
    (**unreleased**) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
    Feld `rotation` ignoriert der Host) und misst, dass die gestagte Platte sich wirklich gedreht hat:
-   SolidCraft 0.60.1 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
+   SolidCraft 0.60.2 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
    nächste Schritt; bis dahin bleiben sie Pose-erhalten-oder-ablehnen (das Netz bleibt) und die
    `align`-Option die separate, explizit getestete Neuausrichtung; Rollback-Probes bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
@@ -114,7 +114,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
    `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 16 von 58 erkannt, alle
-   16 in SolidCraft 0.60.1 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   16 in SolidCraft 0.60.2 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
    des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
    seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
    Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen
