@@ -7,7 +7,7 @@ erneut.
 
 ## Version
 
-`"format": "solidcraft/86"`: SolidCraft 0.60.2 speichert selbst `solidcraft/86`, und revmesh schreibt genau
+`"format": "solidcraft/88"`: SolidCraft 0.60.2 speichert selbst `solidcraft/88`, und revmesh schreibt genau
 dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
 seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
 jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
@@ -47,7 +47,7 @@ Schnitts, Plugin-Daten-Auslassungen, akzeptierte Kabelwege), die revmesh nicht s
 
 ```json
 {
-  "format": "solidcraft/86", "name": "", "units": "mm",
+  "format": "solidcraft/88", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }

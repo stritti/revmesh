@@ -6,7 +6,7 @@ from hand-written files opened in it. Re-check it with every SolidCraft release.
 
 ## Version
 
-`"format": "solidcraft/86"`: the format SolidCraft 0.60.2 saves `solidcraft/87` itself, and revmesh
+`"format": "solidcraft/88"`: the format SolidCraft 0.60.2 saves `solidcraft/88` itself, and revmesh
 writes exactly that. An older format would still open, but SolidCraft then runs its upgrade steps on
 every import, and those mark each feature with legacy flags (`least_face_piece_order` on every
 feature, `mirror_outward` on every hole) that keep the imported history on an older build's
@@ -37,16 +37,18 @@ The bump from 63 to 84 (SolidCraft 0.59.0) rebuilt all 106 fixture designs ident
 upgrade added only the two legacy flags above. The bump from 84 to 85 (SolidCraft 0.60.0) rebuilt
 every fixture design identically (`cargo xtask design-format --from solidcraft/84`); the v85
 upgrade steps touch construction references, extrude face names, thicken skins and tapped-hole
-flanks, none of which revmesh writes. The bump from 85 to 86 (SolidCraft 0.60.2) rebuilt every
+flanks, none of which revmesh writes. The bump from 85 to 86 (SolidCraft 0.60.1) rebuilt every
 fixture design identically (`cargo xtask design-format --from solidcraft/85`); v86 has no upgrade
 steps, only new optional fields (a cut's `keep_removed`, plugin-data omissions, accepted cable
-routes) that revmesh does not write.
+routes) that revmesh does not write. The bump from 86 to 88 (SolidCraft 0.60.2) rebuilt every
+fixture design identically (`cargo xtask design-format --from solidcraft/86`); v87 and v88 have
+no upgrade steps that revmesh writes.
 
 ## Top level
 
 ```json
 {
-  "format": "solidcraft/86", "name": "", "units": "mm",
+  "format": "solidcraft/88", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
