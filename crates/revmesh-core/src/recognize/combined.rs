@@ -8,7 +8,7 @@ use super::to_design::{
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, polygon_sketch_arcs,
+    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, loops_sketch, polygon_sketch_arcs,
     polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
@@ -27,8 +27,12 @@ pub struct Extrusion {
     pub cutouts: Vec<Vec<[f64; 2]>>,
     /// `arcs[i]` is the outline's side from corner `i` to corner `i + 1` when it is a circular arc
     /// (a rounded end, an arc side, a rounded corner), `None` when it is straight; empty when
-    /// every side is straight. Only an outline without openings has arc sides.
+    /// every side is straight.
     pub arcs: Vec<Option<ArcSide>>,
+    /// `cutout_arcs[k][i]` is the side of opening `k` from its corner `i` to `i + 1` when that
+    /// is a circular arc (a window's rounded corner), as `arcs` is the outline's; empty when
+    /// every opening's sides are straight.
+    pub cutout_arcs: Vec<Vec<Option<ArcSide>>>,
 }
 
 /// Corners per full turn an arc side is taken with for the volume: fine enough that the chords
@@ -40,26 +44,13 @@ impl Extrusion {
     /// turn, which lose under a millionth of the arc's sector.
     #[must_use]
     pub fn traced_outline(&self) -> Vec<[f64; 2]> {
-        if self.arcs.iter().all(Option::is_none) {
-            return self.outline.clone();
-        }
-        let n = self.outline.len();
-        let mut out = Vec::new();
-        for i in 0..n {
-            let (a, b) = (self.outline[i], self.outline[(i + 1) % n]);
-            out.push(a);
-            if let Some(arc) = self.arcs.get(i).copied().flatten() {
-                let sweep = arc.sweep(a, b);
-                let start = (a[1] - arc.centre[1]).atan2(a[0] - arc.centre[0]);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a corner count, never negative
-                let steps = ((sweep.abs() / std::f64::consts::TAU * ARC_CORNERS).ceil() as usize).max(1);
-                for k in 1..steps {
-                    let t = start + sweep * k as f64 / steps as f64;
-                    out.push([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
-                }
-            }
-        }
-        out
+        traced(&self.outline, &self.arcs)
+    }
+
+    /// Opening `k` as a polygon, counter-clockwise, its arc sides traced as the outline's are.
+    #[must_use]
+    pub fn traced_cutout(&self, k: usize) -> Vec<[f64; 2]> {
+        traced(&self.cutouts[k], self.cutout_arcs.get(k).map_or(&[], Vec::as_slice))
     }
 
     /// The outline and its openings as rings with the material on their left: the outline
@@ -67,9 +58,34 @@ impl Extrusion {
     #[must_use]
     pub fn rings(&self) -> Vec<Vec<[f64; 2]>> {
         let mut rings = vec![self.traced_outline()];
-        rings.extend(self.cutouts.iter().map(|c| c.iter().rev().copied().collect()));
+        rings.extend((0..self.cutouts.len()).map(|k| self.traced_cutout(k).into_iter().rev().collect()));
         rings
     }
+}
+
+/// The ring through `corners` with each arc side `arcs[i]` traced by chords of 4096 per full
+/// turn.
+fn traced(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Vec<[f64; 2]> {
+    if arcs.iter().all(Option::is_none) {
+        return corners.to_vec();
+    }
+    let n = corners.len();
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (a, b) = (corners[i], corners[(i + 1) % n]);
+        out.push(a);
+        if let Some(arc) = arcs.get(i).copied().flatten() {
+            let sweep = arc.sweep(a, b);
+            let start = (a[1] - arc.centre[1]).atan2(a[0] - arc.centre[0]);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a corner count, never negative
+            let steps = ((sweep.abs() / std::f64::consts::TAU * ARC_CORNERS).ceil() as usize).max(1);
+            for k in 1..steps {
+                let t = start + sweep * k as f64 / steps as f64;
+                out.push([arc.centre[0] + arc.r * t.cos(), arc.centre[1] + arc.r * t.sin()]);
+            }
+        }
+    }
+    out
 }
 
 /// A straight blind cut: `outline` extruded along `axis` from `from` to `to` (along the axis, the
@@ -136,6 +152,30 @@ fn side_curve(arcs: &[Option<ArcSide>], i: usize) -> String {
         }
     }
     if arcs.get(i).is_some_and(Option::is_some) { format!("a{n_arcs}") } else { format!("l{n_lines}") }
+}
+
+/// The sketch curve ids of the extrusion's loops, the outline's first and then each opening's,
+/// per side: lines `l<n>` and arcs `a<n>` numbered per kind across the loops in drawing order, as
+/// the outline's sketch draws them.
+fn loop_curve_ids(e: &Extrusion) -> Vec<Vec<String>> {
+    let (mut lines, mut arcs) = (0, 0);
+    let rings = std::iter::once((&e.outline, e.arcs.as_slice()))
+        .chain(e.cutouts.iter().enumerate().map(|(k, c)| (c, e.cutout_arcs.get(k).map_or(&[][..], Vec::as_slice))));
+    rings
+        .map(|(corners, side_arcs)| {
+            (0..corners.len())
+                .map(|i| {
+                    if side_arcs.get(i).is_some_and(Option::is_some) {
+                        arcs += 1;
+                        format!("a{arcs}")
+                    } else {
+                        lines += 1;
+                        format!("l{lines}")
+                    }
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The volume a 45° chamfer `c` deep takes from the mouth of a round hole of radius `r`: the cone
@@ -294,6 +334,9 @@ pub struct TopEdge {
     pub chamfer: Option<f64>,
     /// Per side of the Z outline, from corner `i` to corner `i + 1`.
     pub carried: Vec<bool>,
+    /// Per opening of the Z outline, per side (from its corner `i` to `i + 1`): the window's rim
+    /// edges the band runs round too; empty when no opening's edge is carried.
+    pub cutout_carried: Vec<Vec<bool>>,
 }
 
 /// The intersection of two or three outlines (or one, with cuts or holes), each extruded along its
@@ -421,9 +464,22 @@ impl CombinedSpec {
         // Rounds or 45° chamfers on some top or bottom edges (roadmap 8.4) remove their strips and
         // corner blends from the sharp part.
         let edge = |t: &Option<TopEdge>| {
-            t.as_ref()
-                .zip(self.extrusions.iter().find(|e| e.axis == Axis::Z))
-                .map_or(0.0, |(t, z)| crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried))
+            t.as_ref().zip(self.extrusions.iter().find(|e| e.axis == Axis::Z)).map_or(0.0, |(t, z)| {
+                let rims: f64 = t
+                    .cutout_carried
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.iter().any(|&c| c))
+                    .map(|(k, c)| {
+                        // The rim read with the material on its left, its sides reversed.
+                        let ring = crate::combined::edges::material_ring(z, k);
+                        let m = c.len();
+                        let rev: Vec<bool> = (0..m).map(|i| c[(2 * m - 2 - i) % m]).collect();
+                        crate::combined::edges::edge_removed(t.r, t.chamfer, &ring, &rev)
+                    })
+                    .sum();
+                crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried) + rims
+            })
         };
         // A treatment on a mid-height step edge (roadmap 8.4) removes its strip from the sharp
         // part at a convex corner, and a round adds its fillet at a concave one. Where a round
@@ -603,8 +659,20 @@ impl CombinedSpec {
             // `outline_<a>_<i>_len` and its longest slanted side by `outline_<a>_<i>_angle`, the
             // openings' by `cutout_<n>_<i>_len`/`_angle`. The openings follow the outline, its
             // lines l1..l<n> first.
-            let sketch = if e.arcs.iter().any(Option::is_some) {
-                arc_outline_sketch(&mut b, a, e)
+            let has_arcs = e.arcs.iter().any(Option::is_some) || e.cutout_arcs.iter().flatten().any(Option::is_some);
+            let mut outline_loop: Option<Vec<String>> = None;
+            let sketch = if has_arcs {
+                // Arc sides in the outline or an opening (a window's rounded corners): each loop
+                // drawn with its arcs, the openings after the outline.
+                let mut loops = vec![arc_outline_sketch(&mut b, a, e)];
+                for k in 0..e.cutouts.len() {
+                    cutout_n += 1;
+                    let arcs = e.cutout_arcs.get(k).cloned().unwrap_or_else(|| vec![None; e.cutouts[k].len()]);
+                    loops.push(arc_loop_sketch(&mut b, &format!("cutout_{cutout_n}"), &e.cutouts[k], &arcs));
+                }
+                let (sketch, ids) = loops_sketch(loops);
+                outline_loop = ids.into_iter().next();
+                sketch
             } else {
                 let polygons = [vec![e.outline.clone()], e.cutouts.clone()].concat();
                 let mut lens = Vec::with_capacity(polygons.len());
@@ -637,7 +705,9 @@ impl CombinedSpec {
                     profiles: if e.cutouts.is_empty() {
                         Profiles::All
                     } else {
-                        Profiles::Curves { loops: vec![(1..=e.outline.len()).map(|i| format!("l{i}")).collect()] }
+                        Profiles::Curves {
+                            loops: vec![outline_loop.unwrap_or_else(|| (1..=e.outline.len()).map(|i| format!("l{i}")).collect())],
+                        }
                     },
                     extent: Extent::positive(format!("extrude_{a}_len")),
                     operation: if k == 0 { Operation::NewBody } else { Operation::Intersect },
@@ -734,6 +804,18 @@ impl CombinedSpec {
             let (a, c) = (z_ext.outline[i], z_ext.outline[(i + 1) % n]);
             edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", side_curve(i)));
             edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+        }
+        // The openings' rims the band runs round (a chamfered window): their sides follow the
+        // outline's in the sketch, numbered on per kind.
+        let ids = loop_curve_ids(z_ext);
+        for (k, carried) in t.cutout_carried.iter().enumerate() {
+            let ring = &z_ext.cutouts[k];
+            let m = ring.len();
+            for (i, _) in carried.iter().enumerate().filter(|(_, c)| **c) {
+                let (a, c) = (ring[i], ring[(i + 1) % m]);
+                edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", ids[k + 1][i]));
+                edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+            }
         }
         if t.chamfer.is_some() {
             // SolidCraft measures `distance` along the face facing up most: at a top edge that is
@@ -841,13 +923,23 @@ impl CombinedSpec {
                 format!("{length} + 2")
             } else {
                 b.param(Param::user(format!("hole_{n}_depth"), snap_mm(h.to - h.from)));
-                if h.from <= 0.0 {
+                let tol = self.tol();
+                if h.from <= tol {
                     base[a] = "-1".into();
-                } else {
+                    format!("hole_{n}_depth + 1")
+                } else if h.to >= self.size[a] - tol {
                     base[a] = format!("{length} + 1");
                     dir = dir.map(|c| -c);
+                    format!("hole_{n}_depth + 1")
+                } else {
+                    // A bore inside the part, from one opening into another (or into a pocket):
+                    // it starts `hole_<n>_from` along its axis and runs its depth, half a
+                    // millimetre on into the openings at both ends, as a through hole runs past
+                    // the box (a cylinder ending in the opening's wall leaves a skin over it).
+                    b.param(Param::user(format!("hole_{n}_from"), snap_mm(h.from)));
+                    base[a] = format!("hole_{n}_from - 0.5");
+                    format!("hole_{n}_depth + 1")
                 }
-                format!("hole_{n}_depth + 1")
             };
             let across = base.clone();
             b.feature(
@@ -934,10 +1026,16 @@ fn taper_feature(b: &mut DesignBuilder, n: usize, h: &CombinedHole, across: &[St
 /// straight driving side by `outline_<a>_<i>_len`, each arc side by its diameter
 /// `outline_<a>_arc_<i>_d`, its centre a free point (see [`polygon_sketch_arcs`]).
 fn arc_outline_sketch(b: &mut DesignBuilder, a: char, e: &Extrusion) -> Sketch {
-    let (dim, arc_equals) = arc_polygon_dim(&e.outline, &e.arcs);
-    let lens = side_len_params(b, &format!("outline_{a}"), &e.outline, &e.arcs, &[], &dim);
-    let arc_params = arc_side_params(b, &format!("outline_{a}_arc"), &e.arcs, &dim);
-    polygon_sketch_arcs(&e.outline, &e.arcs, &[], &lens, &arc_params, &[], &arc_equals)
+    let arcs = if e.arcs.is_empty() { vec![None; e.outline.len()] } else { e.arcs.clone() };
+    arc_loop_sketch(b, &format!("outline_{a}"), &e.outline, &arcs)
+}
+
+/// A loop of straight and arc sides, dimensioned by `<prefix>_<i>_len` and `<prefix>_arc_<i>_d`.
+fn arc_loop_sketch(b: &mut DesignBuilder, prefix: &str, corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Sketch {
+    let (dim, arc_equals) = arc_polygon_dim(corners, arcs);
+    let lens = side_len_params(b, prefix, corners, arcs, &[], &dim);
+    let arc_params = arc_side_params(b, &format!("{prefix}_arc"), arcs, &dim);
+    polygon_sketch_arcs(corners, arcs, &[], &lens, &arc_params, &[], &arc_equals)
 }
 
 /// `value` less `origin` (an expression or a number), written without `- 0` or `- -3`,

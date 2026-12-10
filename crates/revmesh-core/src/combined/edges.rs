@@ -76,10 +76,14 @@ fn within_sweep(q: P2, a: P2, b: P2, arc: ArcSide, tol: f64) -> bool {
     let ang = |p: P2| (p[1] - arc.centre[1]).atan2(p[0] - arc.centre[0]);
     let sweep = arc.sweep(a, b);
     let t = (ang(q) - ang(a)).rem_euclid(std::f64::consts::TAU);
-    let t = if sweep < 0.0 && t > 1e-9 { t - std::f64::consts::TAU } else { t };
     // The tolerance as an angle at the point's own distance from the axis.
     let slack = 2.0 * tol / distance(q, arc.centre).max(tol);
-    if sweep >= 0.0 { t <= sweep + slack || t >= std::f64::consts::TAU - slack } else { t >= sweep - slack }
+    if sweep >= 0.0 {
+        t <= sweep + slack || t >= std::f64::consts::TAU - slack
+    } else {
+        // Clockwise: from 0 down to the (negative) sweep, a hair before the start included.
+        t <= slack || t - std::f64::consts::TAU >= sweep - slack
+    }
 }
 
 /// What the plan point `q` hangs off: the nearest side, or the nearer corner when that is closer.
@@ -112,16 +116,10 @@ fn off_of(e: &Extrusion, q: P2) -> Off {
 /// sharp `spec` (its Z outline with arc sides), the part's bounding box's corner at the origin:
 /// the treatment it carries, or `Err` when the band is no round or 45° chamfer on some of those
 /// edges (the part is refused as before).
-#[allow(clippy::too_many_lines)] // one verification's checks, one result
 pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bool) -> Result<Option<TopEdge>, Reason> {
-    let unsupported =
-        || Reason::new(if at_top { "reason.combined.top_edge_unsupported" } else { "reason.combined.bottom_edge_unsupported" });
     let z_ext = spec.extrusions.iter().find(|e| e.axis == Axis::Z).ok_or(BAND)?;
-    let size = spec.size;
-    // The face the band hangs off, and the sign of the depth away from it (+1 down from the top).
-    let edge_z = if at_top { size[2] } else { 0.0 };
-    let s = if at_top { 1.0 } else { -1.0 };
-    let n = z_ext.outline.len();
+    // The face the band hangs off.
+    let edge_z = if at_top { spec.size[2] } else { 0.0 };
     // One value for every carried edge: the band's crease is `r` away from the face.
     let extremum = |t: &[Vec3; 3]| {
         t.iter().map(|p| p[2]).fold(if at_top { f64::INFINITY } else { f64::NEG_INFINITY }, if at_top { f64::min } else { f64::max })
@@ -134,12 +132,187 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     if r <= tol {
         return Err(BAND);
     }
+    if z_ext.cutouts.is_empty() {
+        return verify_ring(spec, z_ext, &band.facets, r, Treatment::Unset, tol, at_top);
+    }
+    // With openings in the Z outline (a window), each band facet hangs off the ring it lies
+    // nearest — the outline or an opening's rim, seen with the material on its left — and each
+    // ring's facets are verified against that ring's edges, at the band's one depth and (for a
+    // chamfer) one angle.
+    let rings: Vec<Extrusion> = std::iter::once(z_ext.clone()).chain((0..z_ext.cutouts.len()).map(|k| material_ring(z_ext, k))).collect();
+    let mut parts: Vec<Vec<([Vec3; 3], Vec3)>> = vec![Vec::new(); rings.len()];
+    for f in &band.facets {
+        let q = [(f.0[0][0] + f.0[1][0] + f.0[2][0]) / 3.0, (f.0[0][1] + f.0[1][1] + f.0[2][1]) / 3.0];
+        let near = |e: &Extrusion| {
+            let n = e.outline.len();
+            (0..n)
+                .map(|i| side_distance(q, e.outline[i], e.outline[(i + 1) % n], e.arcs.get(i).copied().flatten()))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let k = (0..rings.len()).min_by(|&a, &b| near(&rings[a]).total_cmp(&near(&rings[b]))).unwrap_or(0);
+        parts[k].push(*f);
+    }
+    let mut settled = Treatment::Unset;
+    let mut outline_carried = Vec::new();
+    let mut cutout_carried = Vec::with_capacity(rings.len() - 1);
+    for (k, (ring, facets)) in rings.iter().zip(&parts).enumerate() {
+        let t = if facets.is_empty() { None } else { verify_ring(spec, ring, facets, r, settled, tol, at_top)? };
+        let carried = t.as_ref().map_or_else(|| vec![false; ring.outline.len()], |t| t.carried.clone());
+        if let Some(t) = t.as_ref().filter(|t| t.carried.iter().any(|&c| c)) {
+            settled = t.chamfer.map_or(Treatment::Round, Treatment::Chamfer);
+        }
+        if k == 0 {
+            outline_carried = carried;
+        } else {
+            // The opening's rim was read reversed: its side `j` is the material ring's side
+            // `m - 2 - j` (mod m), see `material_ring`.
+            let m = carried.len();
+            cutout_carried.push((0..m).map(|j| carried[(2 * m - 2 - j) % m]).collect::<Vec<bool>>());
+        }
+    }
+    let chamfer = match settled {
+        Treatment::Unset => return Err(BAND),
+        Treatment::Round => None,
+        Treatment::Chamfer(angle) => Some(angle),
+    };
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried: outline_carried, cutout_carried }))
+}
+
+/// The angle from the face most of the band's chamfer strips beside straight sides lie at, by
+/// facet area (to a tenth of a degree): one facet's own slope can mislead (a mitre's facet, a
+/// coarse one), so the common angle is the one the strips agree on. `None` when no facet lies on
+/// a straight side's chamfer plane (a round, or only arc strips).
+fn strip_angle(z_ext: &Extrusion, facets: &[([Vec3; 3], Vec3)], r: f64, edge_z: f64, s: f64, tol: f64) -> Option<f64> {
+    let n = z_ext.outline.len();
+    let mut votes: Vec<(f64, f64)> = Vec::new();
+    for (t, nrm) in facets {
+        for i in 0..n {
+            let (a, len, outward, arc) = side_frame(z_ext, i);
+            if arc.is_some() || len <= tol {
+                continue;
+            }
+            let u = [(z_ext.outline[(i + 1) % n][0] - a[0]) / len, (z_ext.outline[(i + 1) % n][1] - a[1]) / len];
+            let m = nrm[0] * outward[0] + nrm[1] * outward[1];
+            let angle = m.atan2(s * nrm[2]).to_degrees();
+            if m <= 0.5 || !(5.0..85.0).contains(&angle) {
+                continue;
+            }
+            let beside = t.iter().all(|p| {
+                let (o, d) = (dot(sub([p[0], p[1]], a), outward), dot(sub([p[0], p[1]], a), u));
+                o >= -r / 5f64.to_radians().tan() - tol && o <= tol && d >= -r - tol && d <= len + r + tol
+            });
+            let tan = angle.to_radians().tan();
+            if beside && t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol) {
+                let area = crate::mesh::length(crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]))) / 2.0;
+                votes.push(((angle * 10.0).round() / 10.0, area));
+                break;
+            }
+        }
+    }
+    let mut best: Option<(f64, f64)> = None;
+    for &(angle, _) in &votes {
+        let area: f64 = votes.iter().filter(|v| (v.0 - angle).abs() <= 0.15).map(|v| v.1).sum();
+        if best.is_none_or(|(_, b)| area > b) {
+            best = Some((angle, area));
+        }
+    }
+    // The angle itself from the agreeing facets' mean, not the rounded vote.
+    best.map(|(angle, _)| {
+        let near: Vec<f64> = votes.iter().filter(|v| (v.0 - angle).abs() <= 0.15).map(|v| v.0).collect();
+        let mean = near.iter().sum::<f64>() / near.len() as f64;
+        if (mean - 45.0).abs() < 0.05 { 45.0 } else { mean }
+    })
+}
+
+/// Whether the point `p` (the part's frame) lies inside one of the spec's cuts.
+fn in_cut(spec: &CombinedSpec, p: Vec3) -> bool {
+    spec.cuts.iter().any(|c| {
+        let q = c.axis.rotate(p);
+        let inside = |ring: &[P2]| {
+            let n = ring.len();
+            let mut inside = false;
+            for i in 0..n {
+                let (a, b) = (ring[i], ring[(i + 1) % n]);
+                if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < a[0] + (q[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                    inside = !inside;
+                }
+            }
+            inside
+        };
+        q[2] >= c.from && q[2] <= c.to && inside(&c.outline) && !c.islands.iter().any(|i| inside(i))
+    })
+}
+
+/// Opening `k` of the Z outline `e` as a ring with the material on its left (reversed: the
+/// opening runs counter-clockwise round its void), its arc sides reversed with it, as an outline
+/// of its own (the band check's and the volume's view of a window's rim).
+pub(crate) fn material_ring(e: &Extrusion, k: usize) -> Extrusion {
+    let corners = &e.cutouts[k];
+    let m = corners.len();
+    let arcs = e.cutout_arcs.get(k);
+    // Side j of the reversed ring runs from the opening's corner m-1-j back to m-2-j: the
+    // opening's side m-2-j (mod m), reversed.
+    let outline: Vec<P2> = corners.iter().rev().copied().collect();
+    let side_arcs: Vec<Option<ArcSide>> = (0..m)
+        .map(|j| {
+            let orig = (2 * m - 2 - j) % m;
+            arcs.and_then(|a| a.get(orig).copied().flatten()).map(|a| ArcSide { cw: !a.cw, ..a })
+        })
+        .collect();
+    Extrusion { axis: Axis::Z, outline, cutouts: Vec::new(), arcs: side_arcs, cutout_arcs: Vec::new() }
+}
+
+/// What another ring of the same band already settled: nothing yet, a round, or a chamfer at
+/// its angle.
+#[derive(Clone, Copy)]
+enum Treatment {
+    Unset,
+    Round,
+    Chamfer(f64),
+}
+
+/// The band's facets `facets` verified against the sides of `z_ext` (the Z outline, or an
+/// opening's rim read as one), `r` deep, with the treatment `common` another ring already set.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one verification's checks, one result
+fn verify_ring(
+    spec: &CombinedSpec,
+    z_ext: &Extrusion,
+    facets: &[([Vec3; 3], Vec3)],
+    r: f64,
+    common: Treatment,
+    tol: f64,
+    at_top: bool,
+) -> Result<Option<TopEdge>, Reason> {
+    let unsupported =
+        || Reason::new(if at_top { "reason.combined.top_edge_unsupported" } else { "reason.combined.bottom_edge_unsupported" });
+    // The facets beside straight sides first: a chamfer's common angle is taken from the first
+    // strip found, and a plane gives it exactly where a coarse cone facet's own slope does not.
+    let mut facets = facets.to_vec();
+    let beside_arc = |f: &([Vec3; 3], Vec3)| {
+        let q = [(f.0[0][0] + f.0[1][0] + f.0[2][0]) / 3.0, (f.0[0][1] + f.0[1][1] + f.0[2][1]) / 3.0];
+        let m = z_ext.outline.len();
+        (0..m)
+            .map(|i| (side_distance(q, z_ext.outline[i], z_ext.outline[(i + 1) % m], z_ext.arcs.get(i).copied().flatten()), i))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .is_some_and(|(_, i)| z_ext.arcs.get(i).copied().flatten().is_some())
+    };
+    facets.sort_by_key(beside_arc);
+    let band = Band { facets, indices: Vec::new() };
+    let size = spec.size;
+    // The face the band hangs off, and the sign of the depth away from it (+1 down from the top).
+    let edge_z = if at_top { size[2] } else { 0.0 };
+    let s = if at_top { 1.0 } else { -1.0 };
+    let n = z_ext.outline.len();
     // Which sides carry the band, and whether every band facet is a round or every one a chamfer
     // (all at one angle, measured from the face).
     let mut carried = vec![false; n];
     let mut any = false;
     let mut any_round = false;
-    let mut chamfer_angle: Option<f64> = None;
+    let set = match common {
+        Treatment::Chamfer(angle) => Some(angle),
+        Treatment::Round | Treatment::Unset => None,
+    };
+    let mut chamfer_angle: Option<f64> = set.or_else(|| strip_angle(z_ext, &band.facets, r, edge_z, s, tol));
     // Every facet verified as a chamfer strip, re-checked against the retained common angle below.
     let mut chamfer_facets: Vec<(usize, usize)> = Vec::new();
     // The arc sides whose own strip (a torus or cone, not a corner blend) carries the band.
@@ -163,14 +336,14 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
                 // same chamfer swept round the arc's axis — a cone — so the facet's offset from
                 // the side is its plan distance from the arc's circle.
                 // A rounded corner of the band's own radius is a blend, checked below.
+                // A concave one (a window's rounded corner, seen from the material) is the
+                // same cone turned inside out: the offset runs in towards its centre.
                 let b = z_ext.outline[(i + 1) % n];
-                if arc.cw
-                    || arc.r <= r + tol
-                    || !plan.iter().all(|&p| side_distance(p, a, b, Some(arc)) <= r / 5f64.to_radians().tan() + tol)
-                {
+                if arc.r <= r + tol || !plan.iter().all(|&p| side_distance(p, a, b, Some(arc)) <= r / 5f64.to_radians().tan() + tol) {
                     continue;
                 }
-                let off_of_p = |p: &Vec3| distance([p[0], p[1]], arc.centre) - arc.r;
+                let off_of_p =
+                    |p: &Vec3| if arc.cw { arc.r - distance([p[0], p[1]], arc.centre) } else { distance([p[0], p[1]], arc.centre) - arc.r };
                 let within = plan.iter().all(|&p| within_sweep(p, a, b, arc, tol));
                 if !within || !t.iter().all(|p| off_of_p(p) <= tol) {
                     continue;
@@ -221,6 +394,34 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             if !beside {
                 continue;
             }
+            // A facet off the band's common angle (the strip agreed on by most of its facets)
+            // may be a short side's strip pinched to a triangle where its neighbours' strips
+            // meet; any other is checked as a strip of its own below (and refused there).
+            let off_common = chamfer_angle.is_some_and(|c| (c - angle).abs() > 0.5);
+            if off_common && m > 0.5 {
+                // That pinched strip: its corners on the side's crease (the line `r` deep) or on
+                // the face within the strip's plan width; the side is carried (the strips of
+                // its neighbours meet over it).
+                let leg = r / chamfer_angle.unwrap_or(45.0).to_radians().tan();
+                let crease = |p: &Vec3| (p[2] - (edge_z - s * r)).abs() <= tol && dot(sub([p[0], p[1]], a), outward).abs() <= tol;
+                // ...and its corners on the face where a neighbour's strip ends: on the line
+                // `leg` in from the side before or after it.
+                let on_neighbour = |q: P2| {
+                    [(i + n - 1) % n, (i + 1) % n].iter().any(|&j| {
+                        let (aj, lj, oj, arc_j) = side_frame(z_ext, j);
+                        arc_j.is_none() && lj > tol && (dot(sub(q, aj), oj) + leg).abs() <= tol
+                    })
+                };
+                let face = |p: &Vec3| {
+                    let o = dot(sub([p[0], p[1]], a), outward);
+                    (p[2] - edge_z).abs() <= tol && o >= -leg - tol && o <= tol && on_neighbour([p[0], p[1]])
+                };
+                if t.iter().all(|p| crease(p) || face(p)) && t.iter().any(crease) && t.iter().any(face) {
+                    facet_chamfer = true;
+                    carried[i] = true;
+                    continue;
+                }
+            }
             if m > 0.5 && (5.0..85.0).contains(&angle) {
                 let tan = angle.to_radians().tan();
                 let on_plane = t.iter().all(|p| (tan * dot(sub([p[0], p[1]], a), outward) + s * (p[2] - edge_z) + r).abs() <= tol);
@@ -237,11 +438,13 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
                 }
             }
             // The radial distance to the quarter cylinder's axis, in the plane across the edge.
-            let on_round = t.iter().all(|p| {
-                let across = dot(sub([p[0], p[1]], a), outward) + r;
-                let dz = p[2] - (edge_z - s * r);
-                ((across * across + dz * dz).sqrt() - r).abs() <= tol
-            });
+            // A band whose strips agree on a chamfer angle holds no round.
+            let on_round = chamfer_angle.is_none()
+                && t.iter().all(|p| {
+                    let across = dot(sub([p[0], p[1]], a), outward) + r;
+                    let dz = p[2] - (edge_z - s * r);
+                    ((across * across + dz * dz).sqrt() - r).abs() <= tol
+                });
             if on_round {
                 facet_round = true;
                 carried[i] = true;
@@ -280,9 +483,10 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         }
     }
     // With arc sides in the outline a rounded corner is one arc side between two straight ones
-    // (`with_arcs`), not an arc at every corner. Carried straight sides never share a corner
-    // unless every straight side is carried; then every arc side is a corner blend and must have
-    // radius `r` (the sphere octant), verified below.
+    // (`with_arcs`), not an arc at every corner. Carried straight sides meeting at a sharp corner
+    // mitre there; a rounded corner beside a carried side needs every straight side carried, and
+    // then every arc side is a corner blend and must have radius `r` (the sphere octant),
+    // verified below.
     let straight = |i: usize| z_ext.arcs.get(i).is_none_or(Option::is_none);
     let all = n > 0 && (0..n).filter(|&i| straight(i)).all(|i| carried[i]);
     // An arc side with a strip of its own is carried like a straight side, and only all round:
@@ -294,11 +498,6 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     if !all {
         if arcs.iter().any(|&i| carried[(i + 1) % n] || carried[(i + n - 1) % n]) {
             return Err(unsupported());
-        }
-        for i in 0..n {
-            if straight(i) && carried[i] && carried[(i + 1) % n] {
-                return Err(unsupported());
-            }
         }
     } else if arcs.iter().any(|&i| !z_ext.arcs[i].is_some_and(|a| (a.r - r).abs() <= tol)) {
         return Err(unsupported());
@@ -386,16 +585,33 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
             }
         }
         intervals.sort_by(|x, y| x.0.total_cmp(&y.0));
+        // Where a cut opening on this face takes the edge away (a notch under a bar), there is
+        // no edge to treat: such a gap in the strip is covered too.
+        let gone = |from: f64, to: f64| {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a sample count, at least 1
+            let steps = (to - from).ceil().max(1.0) as usize;
+            (0..=steps).all(|k| {
+                let d = from + (to - from) * k as f64 / steps as f64;
+                // Just past the strip's crease: a cut whose outline follows the strip there
+                // (its own chamfer) still holds it.
+                let (o, w) = (leg + 4.0 * tol, r + 4.0 * tol);
+                let p = [a[0] + u[0] * d - outward[0] * o, a[1] + u[1] * d - outward[1] * o, edge_z - s * w];
+                in_cut(spec, p)
+            })
+        };
         for &(lo, hi) in &intervals {
-            if lo <= reach + tol {
+            if lo <= reach + tol || gone(reach.max(0.0) + leg, lo.min(len) - leg) {
                 reach = reach.max(hi);
             }
         }
-        if reach < len - leg - tol {
+        if reach < len - leg - tol && !gone(reach.max(0.0) + leg, len - leg) {
             return Err(unsupported());
         }
     }
-    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried }))
+    if matches!((common, chamfer), (Treatment::Round, Some(_)) | (Treatment::Chamfer(_), None)) {
+        return Err(unsupported()); // a round on one ring, a chamfer on another
+    }
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried, cutout_carried: Vec::new() }))
 }
 
 /// The volume a round or 45° chamfer of value `v` on the carried sides of the Z outline at the
@@ -428,8 +644,19 @@ pub(crate) fn edge_removed(v: f64, chamfer: Option<f64>, outline: &Extrusion, ca
         }
     };
     let perimeter: f64 = (0..n).map(side_len).sum();
+    let kappa_at = |i: usize| {
+        // The corner at the start of side `i`: half its signed turn's tangent (a mitre).
+        let (prev, here, next) = (outline.outline[(i + n - 1) % n], outline.outline[i], outline.outline[(i + 1) % n]);
+        let (u, w) = (sub(here, prev), sub(next, here));
+        ((crate::geom2d::cross(u, w)).atan2(crate::geom2d::dot(u, w)) / 2.0).tan()
+    };
     if !carried.iter().all(|&c| c) {
-        return per_unit * (0..n).filter(|&i| carried[i]).map(side_len).sum::<f64>();
+        // Some sides: each carried strip runs flush into the uncarried sides' walls, and where two
+        // carried straight sides meet they mitre (a sharp corner of the outline).
+        let straight = |i: usize| outline.arcs.get(i).is_none_or(Option::is_none);
+        let mitres: f64 =
+            (0..n).filter(|&i| carried[i] && carried[(i + n - 1) % n] && straight(i) && straight((i + n - 1) % n)).map(kappa_at).sum();
+        return per_unit * (0..n).filter(|&i| carried[i]).map(side_len).sum::<f64>() - i2 * mitres;
     }
     // With every side carried the cross-section at depth `t` is the outline eroded by `g(t)`:
     // A(⊖g) = A − g·L + g²·Σκ, with κ = tan(turn/2) at a sharp corner (mitre) and κ = sweep/2
@@ -438,7 +665,7 @@ pub(crate) fn edge_removed(v: f64, chamfer: Option<f64>, outline: &Extrusion, ca
         .map(|i| {
             let (a, b) = (outline.outline[i], outline.outline[(i + 1) % n]);
             if let Some(arc) = outline.arcs.get(i).copied().flatten() {
-                arc.sweep(a, b).abs() / 2.0
+                arc.sweep(a, b) / 2.0
             } else {
                 let prev = outline.outline[(i + n - 1) % n];
                 let (u, w) = (sub(outline.outline[i], prev), sub(b, outline.outline[i]));

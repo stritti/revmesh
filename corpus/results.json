@@ -83,11 +83,11 @@
       "curved_pct": 2.8
     },
     "shelf-bracket.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.hole",
-      "stage": "holes_and_arcs",
-      "blocker": "reason.combined.hole",
-      "rebuild": null,
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
       "curved_pct": 0.3
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {

@@ -386,12 +386,12 @@
           "stage": "cuts"
         },
         "shelf-bracket.stl": {
-          "blocker": "reason.combined.hole",
+          "blocker": null,
           "curved_pct": 0.3,
-          "reason": "reason.combined.hole",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "holes_and_arcs"
+          "reason": null,
+          "rebuild": "ok",
+          "result": "combined",
+          "stage": "recognised"
         },
         "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
           "blocker": "reason.combined.cuts_overlap",
@@ -487,8 +487,8 @@
     },
     "summary": {
       "by_result": {
-        "combined": 4,
-        "mesh": 44,
+        "combined": 5,
+        "mesh": 43,
         "plate": 4,
         "profile": 6
       },
@@ -499,8 +499,8 @@
           "profile": 2
         },
         "printables-typical": {
-          "combined": 2,
-          "mesh": 40,
+          "combined": 3,
+          "mesh": 39,
           "profile": 3
         },
         "prusa-mk3s": {
@@ -513,7 +513,6 @@
         "reason.boss.unknown": 8,
         "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 1,
-        "reason.combined.hole": 1,
         "reason.combined.inside": 9,
         "reason.combined.too_many_inside": 1,
         "reason.face.no_top_outline": 2,
@@ -526,12 +525,12 @@
         "reason.plate.top_edge_unsupported": 1
       },
       "solidcraft_rebuild": {
-        "ok": 14
+        "ok": 15
       },
       "total": 58
     }
   },
-  "revision": "d2068c24bedca9e4d52b05ec5408fa99aa1d0abc",
+  "revision": "0defb9d1a432551b20aac4edadc813470be57534",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
