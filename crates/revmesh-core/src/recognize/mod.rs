@@ -600,6 +600,14 @@ pub fn classify(mesh: &Mesh) -> (&'static str, Option<&'static str>) {
     classify_with(mesh, false)
 }
 
+/// The classification of each disconnected component of `mesh` (RM-026): a compound solid is
+/// recognised part by part, and the parts that stay meshes carry their refusal reason — the
+/// remaining mesh is explicit, not folded into one verdict for the whole file.
+#[must_use]
+pub fn classify_components(mesh: &Mesh) -> Vec<(&'static str, Option<&'static str>)> {
+    crate::mesh::components(mesh).iter().map(|c| classify(c)).collect()
+}
+
 /// [`classify`] under an explicit import policy: with `approximate` (the opt-in RM-021 fallback),
 /// a late combined refusal that still determined the sharp core reports `"approximate"`; the
 /// default import keeps the mesh, so the default classification reports `"mesh"` for it.
