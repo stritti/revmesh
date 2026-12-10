@@ -2616,6 +2616,20 @@ fn a_rim_cone_in_a_narrow_frame_goes_to_the_window() {
     assert!(t.carried.iter().all(|&c| !c), "{t:?}");
 }
 
+/// A chamfer on an outer edge beside a window across a thin wall (Codex review of #265): the
+/// strip's facets go to the edge their deepest corner lies on, though a centroid lies nearer the
+/// window; the window's rim stays sharp.
+#[test]
+fn an_outer_chamfer_beside_a_thin_walled_window_stays_on_the_outline() {
+    let spec = windowed(vec![[1.2, 10.0], [20.0, 10.0], [20.0, 30.0], [1.2, 30.0]], Vec::new());
+    let h = 0.5_f64.sqrt();
+    let (p0, q0, p1, q1) = ([0.0, 40.0, 9.0], [0.0, 0.0, 9.0], [1.0, 40.0, 10.0], [1.0, 0.0, 10.0]);
+    let band = super::edges::Band { facets: vec![([p0, q0, q1], [-h, 0.0, h]), ([p0, q1, p1], [-h, 0.0, h])], indices: Vec::new() };
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("an outer chamfer").expect("carried");
+    assert_eq!(t.carried, vec![false, false, false, true], "{t:?}");
+    assert!(t.cutout_carried.iter().flatten().all(|&c| !c), "{t:?}");
+}
+
 /// A bore through an inner wall, from one opening into another, is drilled from where its wall
 /// starts, half a millimetre on into both openings (a cylinder ending in the opening's wall
 /// would leave a skin over it).

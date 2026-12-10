@@ -143,15 +143,29 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     // chamfer) one angle.
     let rings: Vec<Extrusion> = std::iter::once(z_ext.clone()).chain((0..z_ext.cutouts.len()).map(|k| material_ring(z_ext, k))).collect();
     let mut parts: Vec<Vec<([Vec3; 3], Vec3)>> = vec![Vec::new(); rings.len()];
+    let s = if at_top { 1.0 } else { -1.0 };
     for f in &band.facets {
+        // The facet's deepest corner lies nearest the crease, so on (or nearest) the ring whose
+        // edge the strip treats; its centroid can lie nearer another ring across a thin wall.
+        let deep = f.0.iter().copied().fold(f.0[0], |d, p| if s * (p[2] - d[2]) < 0.0 { p } else { d });
         let q = [(f.0[0][0] + f.0[1][0] + f.0[2][0]) / 3.0, (f.0[0][1] + f.0[1][1] + f.0[2][1]) / 3.0];
-        let near = |e: &Extrusion| {
+        let near = |e: &Extrusion, q: P2| {
             let n = e.outline.len();
             (0..n)
                 .map(|i| side_distance(q, e.outline[i], e.outline[(i + 1) % n], e.arcs.get(i).copied().flatten()))
                 .fold(f64::INFINITY, f64::min)
         };
-        let k = (0..rings.len()).min_by(|&a, &b| near(&rings[a]).total_cmp(&near(&rings[b]))).unwrap_or(0);
+        let key = |e: &Extrusion| {
+            let d = near(e, [deep[0], deep[1]]);
+            // Within the tolerance a tie: the centroid decides.
+            ((d / tol).round(), near(e, q))
+        };
+        let k = (0..rings.len())
+            .min_by(|&a, &b| {
+                let (x, y) = (key(&rings[a]), key(&rings[b]));
+                x.0.total_cmp(&y.0).then(x.1.total_cmp(&y.1))
+            })
+            .unwrap_or(0);
         parts[k].push(*f);
     }
     let mut settled = Treatment::Unset;
