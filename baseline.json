@@ -368,11 +368,11 @@
           "stage": "faces"
         },
         "trash-bag-clip.stl": {
-          "blocker": "reason.combined.not_two_axes",
+          "blocker": null,
           "curved_pct": 0.0,
-          "reason": "reason.plate.volume",
-          "result": "mesh",
-          "stage": "extrusions"
+          "reason": null,
+          "result": "profile",
+          "stage": "recognised"
         },
         "unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -430,9 +430,9 @@
     "summary": {
       "by_result": {
         "combined": 3,
-        "mesh": 46,
+        "mesh": 45,
         "plate": 4,
-        "profile": 5
+        "profile": 6
       },
       "per_set": {
         "printables-checked": {
@@ -442,8 +442,8 @@
         },
         "printables-typical": {
           "combined": 1,
-          "mesh": 42,
-          "profile": 2
+          "mesh": 41,
+          "profile": 3
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -465,13 +465,12 @@
         "reason.mesh.not_manifold": 1,
         "reason.plate.not_closed": 11,
         "reason.plate.not_flat": 1,
-        "reason.plate.top_edge_unsupported": 1,
-        "reason.plate.volume": 1
+        "reason.plate.top_edge_unsupported": 1
       },
       "total": 58
     }
   },
-  "revision": "234d897c632616233e4609b7ae1bbf27a406d472",
+  "revision": "23364d1ee51103b3b6e7e0e6396c8883f925c22a",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

@@ -932,3 +932,27 @@ fn rounded_corners_beside_an_arc_side_become_arc_sides() {
     assert!(profile.outline_fillet_rs.iter().all(|&r| r == 0.0), "no corner rounds left: {:?}", profile.outline_fillet_rs);
     assert!(crate::check::volume_matches(profile.volume(), mesh.volume()), "{} vs {}", profile.volume(), mesh.volume());
 }
+
+/// A rounding that turns more than 150 degrees (a tapered clip's round end: its two sides are
+/// almost parallel, so they meet far outside the part) is read as an arc side, not as a corner
+/// round: the sharp corner it would round lies kilometres away or nowhere, and the outline's
+/// volume ran off by orders of magnitude (the trash-bag clip of the Printables corpus).
+#[test]
+fn nearly_round_ends_become_arc_sides() {
+    for delta_deg in [0.0_f64, 5.5] {
+        let (c, r, delta) = ([40.0, 5.0], 5.0, delta_deg.to_radians());
+        let end = 0.5 * PI + delta;
+        let mut outline: Vec<P2> = vec![[0.0, 0.0]];
+        outline
+            .extend((0..=24).map(|i| -0.5 * PI + (end + 0.5 * PI) * f64::from(i) / 24.0).map(|a| [c[0] + r * a.cos(), c[1] + r * a.sin()]));
+        let t = outline[outline.len() - 1];
+        outline.push([0.0, t[1] - t[0] * delta.tan()]);
+        let mesh = synth::prism(&outline, &[], 4.0, [0.0; 3]);
+        let (profile, _) = found_profile(&mesh);
+        let arcs: Vec<ArcSide> = profile.arc_sides().iter().flatten().copied().collect();
+        assert_eq!(arcs.len(), 1, "taper {delta_deg}°: the round end is one arc side: {arcs:?}");
+        assert!((arcs[0].r - 5.0).abs() < 1e-2, "{arcs:?}");
+        assert!(profile.corners.iter().all(|p| p[0].abs() <= 45.0 && p[1].abs() <= 15.0), "no runaway corner: {:?}", profile.corners);
+        assert!(crate::check::volume_matches(profile.volume(), mesh.volume()), "{} vs {}", profile.volume(), mesh.volume());
+    }
+}

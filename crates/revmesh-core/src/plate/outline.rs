@@ -31,6 +31,11 @@ pub(crate) struct OutlineShape {
     pub ellipse: Option<EllipseSpec>,
 }
 
+/// The widest turn a rounded corner may make: beyond it the sides it joins are close to parallel
+/// and their intersection (the sharp corner the fillet rounds) runs off far outside the part, so
+/// the rounding is read as an arc side instead.
+const MAX_CORNER_TURN: f64 = 150.0 * PI / 180.0;
+
 /// A rounded corner: its first and last facet corner and its radius.
 type RoundedCorner = (usize, usize, f64);
 
@@ -59,15 +64,44 @@ pub(crate) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Re
     let longest = (0..n).max_by(|&a, &b| distance(v[a], v[(a + 1) % n]).total_cmp(&distance(v[b], v[(b + 1) % n]))).unwrap_or(0);
     v.rotate_left((longest + 1) % n);
     let ring = Ring::new(v, tol);
-    let arcs = ring.rounded_corners();
+    let mut arcs = ring.rounded_corners();
+    // A rounding that turns nearly round (a clip's semicircular end, the inner end of a U) is no
+    // corner: its sides meet far outside the part, or not at all when they are parallel, so the
+    // sharp corner it would round is numerically meaningless. It is read as an arc side of its
+    // own instead (below), which the sketch writes exactly.
+    let mut wide: Vec<CurvedSide> = Vec::new();
+    arcs.retain(|&(first, last, r)| {
+        let (a, b) = (ring.at(first + n - 1), ring.at(first));
+        let (c, d) = (ring.at(last), ring.at(last + 1));
+        let (u, w) = ([b[0] - a[0], b[1] - a[1]], [d[0] - c[0], d[1] - c[1]]);
+        let turn = (u[0] * w[1] - u[1] * w[0]).atan2(u[0] * w[0] + u[1] * w[1]);
+        if turn.abs() <= MAX_CORNER_TURN {
+            return true;
+        }
+        let run: Vec<P2> = (first..=last).map(|k| ring.at(k)).collect();
+        match fit_circle(&run) {
+            Some((centre, fitted)) if (fitted - r).abs() <= tol => {
+                wide.push((first % n, last % n, centre, r, ring.turn(first + 1) < 0.0));
+                false
+            }
+            _ => true,
+        }
+    });
     let mut on_arc = vec![false; n];
     for &(first, last, _) in &arcs {
         on_arc[first..=last].iter_mut().for_each(|c| *c = true);
     }
-    let (arc_sides, spline_sides) = match ring.curved_sides(&on_arc)? {
+    for &(first, last, _, _, _) in &wide {
+        on_arc[first..=last].iter_mut().for_each(|c| *c = true);
+    }
+    let (mut arc_sides, spline_sides) = match ring.curved_sides(&on_arc)? {
         CurvedSides::Sides { arcs, splines } => (arcs, splines),
         CurvedSides::Whole(shape) => return Ok(shape),
     };
+    if !wide.is_empty() {
+        arc_sides.extend(wide);
+        arc_sides.sort_by_key(|s| s.0);
+    }
     if !arcs.is_empty() && (!arc_sides.is_empty() || !spline_sides.is_empty()) {
         // Rounded corners next to curved sides (a U-shaped clip: rounded inner corners, a
         // semicircular end): each rounded corner becomes an arc side of its own, from its first

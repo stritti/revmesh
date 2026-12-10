@@ -206,10 +206,10 @@
       "curved_pct": 8.4
     },
     "trash-bag-clip.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.volume",
-      "stage": "extrusions",
-      "blocker": "reason.combined.not_two_axes",
+      "result": "profile",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
       "curved_pct": 0.0
     },
     "cable-organizer-clip-easy-to-open-print-in-place.stl": {
