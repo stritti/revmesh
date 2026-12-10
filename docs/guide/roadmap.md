@@ -45,7 +45,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
    turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
    the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
-   ignores) and measures that the staged plate really turned: SolidCraft 0.60.1 answers
+   ignores) and measures that the staged plate really turned: SolidCraft 0.60.2 answers
    supported. Writing slanted parts with a turned `move` is the next step; until then they keep
    pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
    explicitly tested reorientation; rollback probes remain open.
@@ -107,7 +107,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
    counts (`rebuild` in `corpus/results.json`); 15 of 58 recognised, all 15 rebuilt in SolidCraft
-   0.60.1 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
+   0.60.2 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
    ends written as arcs; the shelf bracket since a combined part's windows keep rounded corners as
    arc sides, a top or bottom chamfer runs round a window's rim too, carried sides may mitre at a
    sharp corner, and a bore through an inner wall runs from one opening into another,

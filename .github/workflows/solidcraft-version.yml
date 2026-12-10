@@ -71,6 +71,11 @@ jobs:
           # the folder listing, not the recursive tree, which GitHub truncates for a repo this size
           host="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format?ref=v${CURRENT}" --jq '.[] | select(.type == "dir") | .name' \
             | grep -oE '^v[0-9]+$' | sed 's/^v//' | sort -n | tail -1)"
+          # pending change files (beyond README.md) bump the format the CLI writes to the next number
+          pending="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format/pending?ref=v${CURRENT}" --jq '[.[] | select(.type == "file" and .name != "README.md")] | length')"
+          if [ -n "${host}" ] && [ "${pending}" -gt 0 ]; then
+            host=$((host + 1))
+          fi
           ours="$(grep -m1 -oE 'pub const FORMAT: &str = "solidcraft/[0-9]+"' crates/revmesh-core/src/design/mod.rs | grep -oE '[0-9]+"$' | tr -d '"')"
           if [ -z "${host}" ] || [ -z "${ours}" ]; then
             echo "::error::could not read the design format (SolidCraft v${CURRENT}: '${host}', revmesh: '${ours}')"
@@ -132,6 +137,10 @@ jobs:
           fi
           new_fmt="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format?ref=v${LATEST}" --jq '.[] | select(.type == "dir") | .name' \
             | grep -oE '^v[0-9]+$' | sed 's/^v//' | sort -n | tail -1)"
+          pending_fmt="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format/pending?ref=v${LATEST}" --jq '[.[] | select(.type == "file" and .name != "README.md")] | length')"
+          if [ -n "${new_fmt}" ] && [ "${pending_fmt}" -gt 0 ]; then
+            new_fmt=$((new_fmt + 1))
+          fi
           sed -i -E "s/(saves \`)solidcraft\/[0-9]+/\1solidcraft\/${new_fmt}/" docs/design-format.md docs/de/design-format.md || true
           echo "new_fmt=${new_fmt}" >> "${GITHUB_OUTPUT}"
           # The pinned baseline hashes the vendored WIT and the CI SOLIDCRAFT_VERSION, so the

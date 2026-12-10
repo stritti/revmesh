@@ -5,14 +5,14 @@ replace revmesh's feature synthesis or add a runtime dependency based on this sp
 
 ## Where reuse fits
 
-SolidCraft 0.60.1's **Reconstruct** method uses a
-[mirror of Untessellator v0.4.0](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/crates/feature-mesh-fit/src/untessellator/README.md)
+SolidCraft 0.60.2's **Reconstruct** method uses a
+[mirror of Untessellator v0.4.0](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/crates/feature-mesh-fit/src/untessellator/README.md)
 at commit `5934bc113e3aa29a8eee5e523dbc34c1843d6c3d`. The fitter groups triangles and estimates
-surfaces. [The host then builds a solid](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/crates/doc/src/mesh_reconstruct.rs)
+surfaces. [The host then builds a solid](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/crates/doc/src/mesh_reconstruct.rs)
 from the fitted boundary. Neither step turns a cylindrical patch into a named hole, relates it to
 an edge, or recovers a driving pattern pitch.
 
-- **Existing host command:** [`mesh.convert`](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/docs/book/src/guide/files.md)
+- **Existing host command:** [`mesh.convert`](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/book/src/guide/files.md)
   can be called from external SolidCraft automation for a comparison. The revmesh importer does
   not import `commands.run`. Its [`evaluate` interface](../crates/revmesh-plugin/wit/plugin.wit)
   can inspect a staged design with allowed read-only calls; it cannot run the editing command

@@ -14,7 +14,7 @@ Three levels (`docs/architecture.md` "Testing levels"); pick the narrowest that 
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.60.1`](https://github.com/tangency-labs/solidcraft/blob/v0.60.1/docs/plugins.md)
+[tag `v0.60.2`](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
@@ -51,7 +51,7 @@ For this skill:
   and limits may have changed).
 - **Design format current — always check this.** revmesh must write the design format the pinned
   SolidCraft saves itself (`FORMAT` in `crates/revmesh-core/src/design/mod.rs`, today
-  `solidcraft/86` for 0.60.1). `cargo xtask design-format` asks the CLI (it saves an empty design and
+  `solidcraft/88` for 0.60.2). `cargo xtask design-format` asks the CLI (it saves an empty design and
   reads its `format`) and fails while revmesh lags; `plugin-test` runs the same gate first, and the
   `SolidCraft version` workflow checks it on every PR against the highest
   `crates/doc/src/format/v<N>` at the pinned tag. A lagging format still opens, but every import then
