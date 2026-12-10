@@ -1,5 +1,6 @@
 [workspace]
 resolver = "3"
+exclude = ["fuzz"]
 members = ["crates/revmesh-core", "crates/revmesh-plugin", "crates/revmesh-convert", "xtask"]
 default-members = ["crates/revmesh-core", "crates/revmesh-plugin"]
 
@@ -37,6 +38,10 @@ missing_errors_doc = "allow"
 unwrap_used = "warn"
 
 [profile.release]
+# revmesh parses untrusted files: an integer overflow must stop the import (a panic, i.e. a trap
+# the host reports as a plugin error) instead of silently wrapping into wrong geometry or a wrong
+# index. Cost when introduced: revmesh.wasm +1.1 %, large_mesh_bench times within noise.
+overflow-checks = true
 opt-level = "s"
 lto = true
 strip = true

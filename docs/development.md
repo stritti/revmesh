@@ -164,6 +164,28 @@ recogniser, `WRITE_STL=<dir>` keeps the generated files (to import them with `so
 plugin test` in the real sandbox) and `DUMP=<dir>` writes each design and report: a speed or
 memory change must leave every dumped file the same (`diff -r` before against after).
 
+## Fuzzing
+
+The readers for STL, OBJ and PLY take untrusted bytes, so they are fuzzed with
+[cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) (libFuzzer). `fuzz/` is a crate
+outside the main workspace, because cargo-fuzz needs a nightly toolchain. Targets:
+
+- `stl`, `obj`, `ply`: the reader on arbitrary bytes. It must not panic, and reading in memory and
+  reading in chunks (the chunk size comes from the first input byte) must agree.
+- `import`: the whole import (parse, checks, recognition, design) on arbitrary binary STL. It may
+  return an error but must not panic.
+
+```sh
+rustup toolchain install nightly --profile minimal && cargo +nightly install cargo-fuzz --locked
+scripts/fuzz-seed.sh stl                     # seed fuzz/corpus/stl with the fixtures
+cd fuzz && cargo +nightly fuzz run --sanitizer none stl -- -max_total_time=60 -max_len=16384
+```
+
+A crash leaves its input in `fuzz/artifacts/<target>/`. Turn it into a unit test next to the
+reader before you fix it. The `Fuzz` workflow runs each target for 60 s on pull requests that
+touch the core and for 30 min every night. `crates/revmesh-core/tests/parsers_proptest.rs` checks
+the same properties with every `cargo test` (proptest).
+
 ## Planned regression gates (roadmap 10.1)
 
 Extend existing xtask and corpus checks, not replace them: deterministic area-weighted two-way surface sampling (RMS, P95/P99, maximum sampled distance, coverage), topology and valid host rebuild, volume only for closed bodies, and parameter-edit tests with expected geometric relationships. Record peak WASM memory, duration and fuel where the host exposes it; missing measurements are unknown. Add rotation, translation, scale/unit, triangle ordering and tessellation metamorphic cases, negative fixtures with equal volume but wrong geometry, and cancellation/rollback tests for convert. Keep small PR fixtures and larger licensed, pinned nightly corpora. Compare synthetic noisy input against both noisy and clean references. See [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).

@@ -23,8 +23,8 @@ jobs:
     if: startsWith(github.event.pull_request.head.ref, 'dependabot/') || github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked] the token must stay configured for the `git push` below
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - name: Check whether the baseline is stale
@@ -40,6 +40,8 @@ jobs:
         run: python3 scripts/baseline.py
       - name: Commit and push the regenerated baseline
         if: steps.check.outputs.fresh == 'false'
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
           if git diff --quiet -- baseline.json; then
@@ -50,4 +52,4 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add baseline.json
           git commit -m "chore: regenerate baseline.json for the dependency update"
-          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+          git push origin "HEAD:${HEAD_REF}"

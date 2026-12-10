@@ -180,6 +180,9 @@ impl StlReader {
 
     /// A reader for a file of `size` bytes that starts with `head`.
     pub fn new(head: &[u8], size: u64) -> Result<Self, StlError> {
+        // Decide on the first `HEAD` bytes only, however many the caller has: otherwise the
+        // in-memory parse (whole file as head) and the streamed one could disagree.
+        let head = &head[..head.len().min(Self::HEAD)];
         if let Some(count) = binary_count(head) {
             let expected_len = PREAMBLE as u64 + count * RECORD as u64;
             if expected_len == size {
@@ -190,11 +193,11 @@ impl StlReader {
                 triangles.try_reserve_exact(count_usize).map_err(|_| StlError::Allocation)?;
                 return Ok(Self { format: Format::Binary { triangles: count }, offset: 0, pending: Vec::with_capacity(RECORD), triangles });
             }
-            if !looks_ascii(head) {
+            if !may_be_ascii(head, size) {
                 return Err(StlError::Truncated { expected: count, actual: size });
             }
         }
-        if looks_ascii(head) {
+        if may_be_ascii(head, size) {
             return Ok(Self {
                 format: Format::Ascii { line: 0, corners: Vec::with_capacity(3), block: AsciiBlock::Outside },
                 offset: 0,
@@ -319,6 +322,19 @@ pub(crate) fn looks_ascii_pub(bytes: &[u8]) -> bool {
     looks_ascii(bytes)
 }
 
+/// Whether a file of `size` bytes that starts with `head` can be ASCII STL: `head` already shows
+/// the `solid` keyword, or `head` stops before the file does while still inside the whitespace
+/// in front of it (or inside the keyword), so the keyword may come later in the file. Found by
+/// the `stl` fuzz target: an ASCII file with more leading whitespace than [`StlReader::HEAD`]
+/// was read in memory but refused when streamed.
+fn may_be_ascii(head: &[u8], size: u64) -> bool {
+    if looks_ascii(head) {
+        return true;
+    }
+    let start = head.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(head.len());
+    (head.len() as u64) < size && b"solid".starts_with(&head[start..])
+}
+
 fn looks_ascii(bytes: &[u8]) -> bool {
     let start = bytes.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(bytes.len());
     bytes[start..].starts_with(b"solid")
@@ -412,6 +428,16 @@ mod tests {
             assert!(StlReader::new_with_size_limit(bytes, size, size).is_ok());
             assert!(matches!(StlReader::new_with_size_limit(bytes, size, size - 1), Err(StlError::SizeLimit { .. })));
         }
+    }
+
+    #[test]
+    fn streams_ascii_with_more_leading_whitespace_than_the_head() {
+        // Found by the `stl` fuzz target: the keyword lies past the first `HEAD` bytes.
+        let bytes = format!("{}{TETRA}", " ".repeat(2 * StlReader::HEAD));
+        let whole = parse(bytes.as_bytes()).expect("parses in memory");
+        assert_eq!(parse_in_chunks(bytes.as_bytes(), 7).expect("parses streamed"), whole);
+        // A head of only whitespace that is the whole file is still no STL.
+        assert!(matches!(parse(b"   \n  "), Err(StlError::TooShort)));
     }
 
     #[test]

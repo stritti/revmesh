@@ -18,6 +18,8 @@ serde_json.workspace = true
 [dev-dependencies]
 # Peak heap per stage in the `large_mesh_bench` example.
 peak_alloc = "0.3"
+# Property tests for the mesh readers (tests/parsers_proptest.rs); no fork/timeout support needed.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true
