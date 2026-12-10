@@ -117,7 +117,10 @@ impl Guest for Importer {
 ## 3. Write a valid SolidCraft design
 
 The document format is internal; `docs/design-format.md` records the subset revmesh writes
-(verified against 0.59.0, re-check every SolidCraft release): `"format": "solidcraft/63"`,
+(verified against 0.59.0, re-check every SolidCraft release): `"format": "solidcraft/84"` — the
+format the pinned SolidCraft saves itself, checked by `cargo xtask design-format` (also run by
+`plugin-test`) and by the `SolidCraft version` workflow; never write an older one, and upgrade it
+as `docs/design-format.md` "Upgrading the format" describes when a release moves it —
 `params` (`expr`, `unit`, `model: false` for user parameters), `features` (`sketch`, `extrude`,
 `hole` simple/counterbore/countersink, `fillet`, `box`, `cylinder`, `move`, `pattern`
 rectangular/circular, `mesh_import`), `next_id`, `reserved_body_names`.

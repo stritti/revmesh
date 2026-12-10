@@ -3,7 +3,11 @@ name: SolidCraft version
 # Dependabot has no ecosystem that tracks another repo's release into a vendored file, so this
 # workflow does that job: weekly it compares SOLIDCRAFT_VERSION in ci.yml with the latest SolidCraft
 # release and opens a dependabot-style update PR when a newer one exists. On pull requests the check
-# is a gate: a PR that targets an older SolidCraft than the latest release fails.
+# is a gate: a PR that targets an older SolidCraft than the latest release fails. A second gate, on
+# every event, compares the design format revmesh writes (FORMAT in
+# crates/revmesh-core/src/design/mod.rs) with the format the pinned SolidCraft saves (the highest
+# crates/doc/src/format/v<N> at its tag) and fails while revmesh lags; `cargo xtask plugin-test`
+# checks the same against the CLI binary itself.
 
 on:
   schedule:
@@ -56,6 +60,25 @@ jobs:
             echo "outdated=true" >> "${GITHUB_OUTPUT}"
             echo "::warning::repo targets SolidCraft v${current} (vendored WIT matches that tag: ${wit_matches}); latest release is v${latest}"
           fi
+      - name: Design format revmesh writes is the one the pinned SolidCraft saves
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ steps.compare.outputs.current }}
+        run: |
+          set -euo pipefail
+          # the folder listing, not the recursive tree, which GitHub truncates for a repo this size
+          host="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format?ref=v${CURRENT}" --jq '.[] | select(.type == "dir") | .name' \
+            | grep -oE '^v[0-9]+$' | sed 's/^v//' | sort -n | tail -1)"
+          ours="$(grep -m1 -oE 'pub const FORMAT: &str = "solidcraft/[0-9]+"' crates/revmesh-core/src/design/mod.rs | grep -oE '[0-9]+"$' | tr -d '"')"
+          if [ -z "${host}" ] || [ -z "${ours}" ]; then
+            echo "::error::could not read the design format (SolidCraft v${CURRENT}: '${host}', revmesh: '${ours}')"
+            exit 1
+          fi
+          if [ "${host}" != "${ours}" ]; then
+            echo "::error::revmesh writes solidcraft/${ours} but SolidCraft v${CURRENT} saves solidcraft/${host}: upgrade the design format (docs/design-format.md, 'Upgrading the format'; prove it with cargo xtask design-format --from solidcraft/${ours})"
+            exit 1
+          fi
+          echo "::notice::revmesh writes solidcraft/${ours}, the design format SolidCraft v${CURRENT} saves"
       - name: Fail PRs that do not target the latest SolidCraft release
         if: github.event_name == 'pull_request' && steps.compare.outputs.outdated == 'true'
         run: exit 1
@@ -105,9 +128,10 @@ jobs:
               -e "s/${cur_esc}/${LATEST}/g" \
               -e "s/\(^\|[^0-9.]\)${short_esc}\b/\1${new_short}/g"
           fi
-          new_fmt="$(gh api "repos/${SOLIDCRAFT_REPO}/git/trees/v${LATEST}?recursive=1" --jq '.tree[].path' \
-            | grep -oE 'crates/doc/src/format/v[0-9]+' | sed 's/.*v//' | sort -n | tail -1)"
-          sed -i -E "s/(saves \`)solidcraft\/[0-9]+/\1solidcraft\/${new_fmt}/" docs/design-format.md || true
+          new_fmt="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format?ref=v${LATEST}" --jq '.[] | select(.type == "dir") | .name' \
+            | grep -oE '^v[0-9]+$' | sed 's/^v//' | sort -n | tail -1)"
+          sed -i -E "s/(saves \`)solidcraft\/[0-9]+/\1solidcraft\/${new_fmt}/" docs/design-format.md docs/de/design-format.md || true
+          echo "new_fmt=${new_fmt}" >> "${GITHUB_OUTPUT}"
           # The pinned baseline hashes the vendored WIT and the CI SOLIDCRAFT_VERSION, so the
           # update PR must regenerate it or the recognition-rate job's --check fails.
           python3 scripts/baseline.py
@@ -132,7 +156,7 @@ jobs:
           - re-vendors \`crates/revmesh-plugin/wit/plugin.wit\` from the v${LATEST} tag
           - bumps every SolidCraft version reference (CI \`SOLIDCRAFT_VERSION\`, NOTICE, docs, crate docs, issue template)
 
-          CI on this PR runs the plugin tests against v${LATEST}. Please review the \`solidcraft/NN\` mention in \`docs/design-format.md\`.
+          CI on this PR runs the plugin tests against v${LATEST}. If v${LATEST} saves a newer design format than revmesh writes, the design-format gates (this workflow's check and \`cargo xtask plugin-test\`) fail on purpose: upgrade it as \`docs/design-format.md\` ("Upgrading the format") describes — bump \`FORMAT\`, prove it with \`cargo xtask design-format --from solidcraft/<old>\`, regenerate the golden designs.
           EOF
             gh pr create --repo "${GITHUB_REPOSITORY}" --head "${branch}" \
               --title "chore: target SolidCraft v${LATEST}" --body-file "${RUNNER_TEMP}/pr-body.md"

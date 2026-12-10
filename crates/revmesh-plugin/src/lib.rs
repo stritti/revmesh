@@ -227,8 +227,8 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
 }
 
 /// RM-008: probes whether the host can place a body at an arbitrary pose — stages the minimal
-/// rotated-move design from the core and asks the host to open it. A translate-only move answers
-/// unsupported, explicitly, and slanted parts keep their pose-or-refuse behaviour (kept as a mesh;
+/// turned-move design from the core (`rotate_axis` + `angle`) and measures it: only a body whose
+/// footprint actually turned answers supported. Otherwise the answer is unsupported, explicitly, and slanted parts keep their pose-or-refuse behaviour (kept as a mesh;
 /// the import's `align` option is the separate, explicit reorientation). The plugin crate holds no
 /// JSON dependency, so building and interpreting the probe design stays in the core.
 fn placement_probe() -> revmesh_core::probe::ProbeOutcome {
@@ -244,7 +244,7 @@ fn placement_probe() -> revmesh_core::probe::ProbeOutcome {
         evaluate::reset();
         return revmesh_core::probe::placement_outcome(Err("the probe design could not be staged"));
     }
-    let outcome = evaluate::run("document.inspect", "{}");
+    let outcome = evaluate::run(revmesh_core::probe::PLACEMENT_COMMAND, "{}");
     evaluate::reset();
     let reply = match outcome {
         Ok(reply) => Ok(reply),
