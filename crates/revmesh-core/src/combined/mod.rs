@@ -454,8 +454,15 @@ fn recognize_core(
         keep_covered_mouths(axis, bores, size, tol, &mut openings);
         let snap = |ring: Vec<P2>| -> Vec<P2> { ring.into_iter().map(|p| p.map(snap_mm)).collect() };
         let outline = snap(curves::unfrayed_across(walls, axis, outer.remove(0), tol));
+        // An opening thinner than ten tolerances (a sliver the staggered corners of a round wall
+        // leave between two silhouettes' chords) is none.
         let cutouts: Vec<Vec<P2>> = openings
             .into_iter()
+            .filter(|r| {
+                let perimeter: f64 =
+                    (0..r.len()).map(|i| (r[(i + 1) % r.len()][0] - r[i][0]).hypot(r[(i + 1) % r.len()][1] - r[i][1])).sum();
+                area2(r).abs() > 10.0 * tol * perimeter
+            })
             .map(|mut r| {
                 r.reverse();
                 snap(r)
@@ -491,7 +498,25 @@ fn recognize_core(
     };
     let inside: Vec<([Vec3; 3], Vec3)> = facets.iter().filter(|(t, n)| !on_boundary(&base, t, *n, tol)).copied().collect();
     let with_core = |reason: Reason| Box::new(Refusal { reason, core: Some((base.clone(), bounds.min.map(snap_mm))) });
-    let cuts = cuts::find_cuts(&inside, size, tol).map_err(with_core)?;
+    // Whether the outlines' intersection holds `p` (inside every outline, out of its openings).
+    let traced: Vec<(Axis, Vec<Vec<P2>>)> = base.extrusions.iter().map(|e| (e.axis, e.rings())).collect();
+    let material = |p: Vec3| {
+        (0..3).all(|i| p[i] > 0.0 && p[i] < size[i])
+            && traced.iter().all(|(axis, rings)| {
+                let q = axis.rotate(p);
+                inside_ring(&rings[0], [q[0], q[1]]) && !rings[1..].iter().any(|r| inside_ring(r, [q[0], q[1]]))
+            })
+    };
+    // Whether the ring (along `axis`) traces a curved wall standing over `from..to` there.
+    let round = |axis: Axis, ring: &[P2], from: f64, to: f64| {
+        walls.iter().filter(|w| w.axis == axis).any(|w| {
+            let along = w.facets.iter().flat_map(|(t, _)| t.iter().map(|p| p[axis.index()]));
+            let (lo, hi) = (along.clone().fold(f64::INFINITY, f64::min), along.fold(f64::NEG_INFINITY, f64::max));
+            let off = w.sagitta() + 2.0 * tol;
+            lo <= from + tol && hi >= to - tol && ring.iter().all(|p| ((p[0] - w.centre[0]).hypot(p[1] - w.centre[1]) - w.r).abs() <= off)
+        })
+    };
+    let cuts = cuts::find_cuts(&inside, size, tol, &cuts::Context { material: &material, round: &round }).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
@@ -547,8 +572,11 @@ fn recognize_core(
 /// points), and every curved wall lying on one of its arc sides.
 fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> Result<CombinedSpec, Reason> {
     let curved = Reason::new("reason.combined.curved");
+    // A curved wall along a cut's outline (a pocket's round side) is the cut's: written as the
+    // chords its floor traces, which its staggered corners stray from by at most its sagitta.
+    let walls: Vec<&curves::CurvedWall> = walls.iter().filter(|w| !on_cut_chords(&spec, w, tol)).collect();
     for e in &mut spec.extrusions {
-        let mine: Vec<&curves::CurvedWall> = walls.iter().filter(|w| w.axis == e.axis).collect();
+        let mine: Vec<&curves::CurvedWall> = walls.iter().copied().filter(|w| w.axis == e.axis).collect();
         if mine.is_empty() {
             // Walls meshed exactly along the axis (no staggered corners) are no curved walls, but
             // the Z outline and its openings may still trace arcs as runs of short chords (a
@@ -586,6 +614,30 @@ fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> 
         return Err(curved);
     }
     Ok(spec)
+}
+
+/// Whether the curved wall `w` is the cuts' along its axis: every corner lies on the outline or
+/// an island of one of them (a hub's wall may run past several pockets round it), within that
+/// cut's span, at most the wall's sagitta and twice the tolerance off its chords, or on the rest
+/// of the part's boundary (where the pockets leave a rib standing against it).
+fn on_cut_chords(spec: &CombinedSpec, w: &curves::CurvedWall, tol: f64) -> bool {
+    let off = w.sagitta() + 2.0 * tol;
+    let near = |ring: &[P2], p: P2| (0..ring.len()).any(|i| segment_distance(p, ring[i], ring[(i + 1) % ring.len()]) <= off);
+    let mine: Vec<&crate::recognize::Cut> = spec.cuts.iter().filter(|c| c.axis == w.axis).collect();
+    let on_cut = |p: Vec3| {
+        let q = w.axis.rotate(p);
+        let at = [q[0], q[1]];
+        mine.iter().any(|c| q[2] >= c.from - tol && q[2] <= c.to + tol && (near(&c.outline, at) || c.islands.iter().any(|r| near(r, at))))
+    };
+    // On a side of an outline the wall touches (within the wall's sagitta of it, as the cut's): a
+    // rib's end standing against it, which the outline across the rib holds.
+    let on_side = |p: Vec3| {
+        spec.extrusions.iter().filter(|e| e.axis != w.axis).any(|e| {
+            let q = e.axis.rotate(p);
+            e.rings().iter().any(|r| near(r, [q[0], q[1]]))
+        })
+    };
+    !mine.is_empty() && w.facets.iter().all(|(t, _)| t.iter().all(|&p| on_cut(p) || on_side(p)))
 }
 
 /// The ring `ring` (counter-clockwise) read as straight and arc sides (see
@@ -735,6 +787,17 @@ fn chamfer_front(axis: Axis, cones: &[(Axis, ([Vec3; 3], Vec3))]) -> impl Iterat
 /// narrow facets in single precision tilts them a few ten-thousandths to the axis they run along
 /// (Prusa's printed parts do), and the facet is then that axis's wall all the same.
 fn along_axes(t: &[Vec3; 3], mut n: Vec3, tol: f64) -> Vec3 {
+    // A facet whose corners lie within the tolerance of one plane across an axis (their spread
+    // along it at most `tol`, half of it either side) is a face across that axis, however its
+    // own normal tilts: a near-flat sliver's normal swings with a micrometre of noise.
+    for k in 0..3 {
+        let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[k]), hi.max(p[k])));
+        if n[k].abs() > 0.5 && hi - lo <= tol {
+            let mut e = [0.0; 3];
+            e[k] = n[k].signum();
+            return e;
+        }
+    }
     let extent = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
     let mut changed = false;
     for c in &mut n {
@@ -825,6 +888,14 @@ fn with_holes(
                     let cut = spec.cuts.remove(k);
                     CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
                 }
+                // One inside a cut along its axis, within its span, is that cut's wall read as a
+                // circle (a spline's teeth round their tips): the cut holds it.
+                None if spec.cuts.iter().any(|c| {
+                    c.axis == bore.axis && bore.lo >= c.from - tol && bore.hi <= c.to + tol && inside_ring(&c.outline, bore.centre)
+                }) =>
+                {
+                    continue;
+                }
                 // A bore that no outline or cut carries: from a face of the box into an opening
                 // (a screw hole through a frame's bar into its window), or through an inner wall
                 // from one opening into another. Its ends have no floor (a floor would be a
@@ -859,6 +930,19 @@ fn with_holes(
         p.axis.index().cmp(&q.axis.index()).then(p.centre[0].total_cmp(&q.centre[0])).then(p.centre[1].total_cmp(&q.centre[1]))
     });
     Ok(spec)
+}
+
+/// Whether `p` lies inside the ring (even-odd).
+fn inside_ring(ring: &[P2], p: P2) -> bool {
+    let n = ring.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 /// Whether the facet `t` (normal `n`) lies on the boundary: each of its corners, the middles of

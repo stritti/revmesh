@@ -271,7 +271,75 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
             out.push(b2);
         }
     }
+    pushed_off_arcs(out, e, &ring, tol)
+}
+
+/// The cut's outline `cut` with every run of two or more corners on one convex arc side of the
+/// outline `e` (the chords of a round rim the cut runs along) pushed out radially by
+/// [`CUT_TAB`]: the run `a … b` becomes `a → a' … b' → b`, or, when every corner lies on the arc,
+/// the ring pushed out whole. SolidCraft's boolean cannot imprint chords whose corners lie on
+/// the part's arc (a vertex gap it cannot certify); pushed out, the cut's wall runs outside the
+/// part. A run whose pushed corners would land in the outline (`ring`, traced) stays.
+fn pushed_off_arcs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
+    let mut out = pushed_runs(cut, e, ring, tol);
+    // Two corners pushed onto one point (a chord shorter than the snap) are one.
+    out.dedup_by(|b, a| (a[0] - b[0]).hypot(a[1] - b[1]) <= tol);
+    while out.len() > 3 && out.first().zip(out.last()).is_some_and(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]) <= tol) {
+        out.pop();
+    }
     out
+}
+
+/// [`pushed_off_arcs`] before its coincident corners are merged.
+#[allow(clippy::many_single_char_names)] // the cut's corners as in the geometry
+fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
+    let arcs: Vec<ArcSide> = e.arcs.iter().copied().flatten().filter(|a| !a.cw).collect();
+    let m = cut.len();
+    if arcs.is_empty() || m < 3 {
+        return cut;
+    }
+    let on = |p: [f64; 2]| arcs.iter().position(|a| ((p[0] - a.centre[0]).hypot(p[1] - a.centre[1]) - a.r).abs() <= tol);
+    let at: Vec<Option<usize>> = cut.iter().map(|&p| on(p)).collect();
+    let push = |p: [f64; 2], a: &ArcSide| {
+        let (dx, dy) = (p[0] - a.centre[0], p[1] - a.centre[1]);
+        let len = dx.hypot(dy);
+        [p[0] + dx / len * CUT_TAB, p[1] + dy / len * CUT_TAB].map(snap_mm)
+    };
+    let clear = |pts: &[[f64; 2]]| pts.iter().all(|&p| !inside(ring, p));
+    if at.iter().all(|k| k.is_some() && *k == at[0]) {
+        let a = &arcs[at[0].unwrap_or(0)];
+        let out: Vec<[f64; 2]> = cut.iter().map(|&p| push(p, a)).collect();
+        return if clear(&out) { out } else { cut };
+    }
+    // Start just after a corner that is not on an arc (or ends a run), so no run wraps round.
+    let Some(start) = (0..m).find(|&i| at[i].is_none() || at[(i + 1) % m] != at[i]) else { return cut };
+    let mut out = Vec::with_capacity(m);
+    let mut changed = false;
+    let mut i = 0;
+    while i < m {
+        let k = (start + 1 + i) % m;
+        let mut len = 1;
+        while at[k].is_some() && i + len < m && at[(k + len) % m] == at[k] {
+            len += 1;
+        }
+        let run: Vec<[f64; 2]> = (0..len).map(|j| cut[(k + j) % m]).collect();
+        if len >= 2 {
+            let a = &arcs[at[k].unwrap_or(0)];
+            let pushed: Vec<[f64; 2]> = run.iter().map(|&p| push(p, a)).collect();
+            if clear(&pushed) {
+                out.push(run[0]);
+                out.extend(pushed);
+                out.push(run[len - 1]);
+                changed = true;
+                i += len;
+                continue;
+            }
+        }
+        out.extend(run);
+        i += len;
+    }
+    // Unchanged, it starts where it did.
+    if changed { out } else { cut }
 }
 
 /// Whether the tab `a → a2 → b2 → b` stays clear of the outline `ring`: no side of the ring
@@ -1147,5 +1215,53 @@ fn less(value: String, origin: &str) -> String {
         o if o.starts_with('-') => format!("{value} + {}", &o[1..]),
         o if o.chars().any(|c| c == '+' || c == '-' || c == '*' || c == '/' || c.is_whitespace()) => format!("{value} - ({o})"),
         o => format!("{value} - {o}"),
+    }
+}
+
+#[cfg(test)]
+mod arc_tab_tests {
+    use super::*;
+
+    /// A disc of radius 10 round (10, 10) as two half arcs.
+    fn disc() -> Extrusion {
+        let arc = Some(ArcSide { centre: [10.0, 10.0], r: 10.0, cw: false });
+        Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 10.0], [20.0, 10.0]],
+            cutouts: Vec::new(),
+            arcs: vec![arc, arc],
+            cutout_arcs: Vec::new(),
+        }
+    }
+
+    fn on_circle(deg: f64, r: f64) -> [f64; 2] {
+        let t = deg.to_radians();
+        [10.0 + r * t.cos(), 10.0 + r * t.sin()]
+    }
+
+    #[test]
+    fn a_cut_running_round_the_rim_is_pushed_out_of_it() {
+        let e = disc();
+        let ring = e.traced_outline();
+        // All round the rim: pushed out whole.
+        let rim: Vec<[f64; 2]> = (0..12).map(|k| on_circle(f64::from(k) * 30.0, 10.0)).collect();
+        let out = pushed_off_arcs(rim, &e, &ring, 1e-3);
+        assert_eq!(out.len(), 12);
+        assert!(out.iter().all(|p| ((p[0] - 10.0).hypot(p[1] - 10.0) - 11.0).abs() < 2e-3), "{out:?}");
+        // A pocket whose outer side runs along part of the rim: that run pushed out, its ends kept.
+        let pocket = vec![on_circle(0.0, 5.0), on_circle(0.0, 10.0), on_circle(30.0, 10.0), on_circle(60.0, 10.0), on_circle(60.0, 5.0)];
+        let out = pushed_off_arcs(pocket.clone(), &e, &ring, 1e-3);
+        assert_eq!(out.len(), 7, "{out:?}");
+        // The same ring from another corner: the run's ends, then its three corners pushed out.
+        let k = out
+            .iter()
+            .position(|&p| (p[0] - pocket[0][0]).abs() < 1e-12 && (p[1] - pocket[0][1]).abs() < 1e-12)
+            .expect("first corner kept");
+        let ring_from: Vec<[f64; 2]> = (0..7).map(|i| out[(k + i) % 7]).collect();
+        assert_eq!((ring_from[0], ring_from[1], ring_from[5], ring_from[6]), (pocket[0], pocket[1], pocket[3], pocket[4]));
+        assert!(ring_from[2..5].iter().all(|p| ((p[0] - 10.0).hypot(p[1] - 10.0) - 11.0).abs() < 2e-3), "{out:?}");
+        // Off the rim: unchanged.
+        let inner = vec![on_circle(0.0, 5.0), on_circle(90.0, 5.0), on_circle(180.0, 5.0)];
+        assert_eq!(pushed_off_arcs(inner.clone(), &e, &ring, 1e-3), inner);
     }
 }

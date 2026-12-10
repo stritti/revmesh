@@ -113,13 +113,15 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    einer Extrusion, 2 an der Kantenband-Prüfung und 1 an einer Bohrung (**unveröffentlicht**).
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
-   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 15 von 58 erkannt, alle
-   15 in SolidCraft 0.60.1 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 16 von 58 erkannt, alle
+   16 in SolidCraft 0.60.1 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
    des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
    seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
    Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen
-   dürfen und eine Bohrung durch eine Innenwand von einer Öffnung in die andere läuft,
-   **unveröffentlicht**).
+   dürfen und eine Bohrung durch eine Innenwand von einer Öffnung in die andere läuft; die
+   Servo-Halteplatte, seit Taschen um eine runde Nabe ein Cut mit der Nabe als Insel sind, runde
+   Seiten eines Cuts Sehnen einer gekrümmten Wand sein dürfen und Cut-Ecken auf einem runden Rand
+   von ihm weggeschoben werden, **unveröffentlicht**).
    Jedes Teil hat eine Kette von Blockern, deshalb geht die
    Erkenner-Arbeit Teil für Teil vor; die fünf übrigen knappen Fehlschläge ohne gekrümmte
    Fläche brauchen je einen größeren neuen Baustein (Taschen mit verrundeten Innenecken,

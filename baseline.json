@@ -98,12 +98,12 @@
           "stage": "faces"
         },
         "bambu-lab-p1p-ptfe-tube-bracket.stl": {
-          "blocker": "reason.combined.curved_surface",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 16.2,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
           "result": "mesh",
-          "stage": "faces"
+          "stage": "silhouettes"
         },
         "bambu-lab-x1-spacer-for-spoolholder.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -130,12 +130,12 @@
           "stage": "silhouettes"
         },
         "cable-organizer-clip-easy-to-open-print-in-place.stl": {
-          "blocker": "reason.combined.curved_surface",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 5.4,
           "reason": "reason.boss.unknown",
           "rebuild": null,
           "result": "mesh",
-          "stage": "faces"
+          "stage": "silhouettes"
         },
         "cardboard-spool-adapter.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -306,12 +306,12 @@
           "stage": "cuts"
         },
         "micro-servo-sg90-round-mounting-plate.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": null,
           "curved_pct": 5.0,
-          "reason": "reason.boss.unknown",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts"
+          "reason": null,
+          "rebuild": "ok",
+          "result": "combined",
+          "stage": "recognised"
         },
         "milwaukee-packout-wall-mount.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -487,8 +487,8 @@
     },
     "summary": {
       "by_result": {
-        "combined": 5,
-        "mesh": 43,
+        "combined": 6,
+        "mesh": 42,
         "plate": 4,
         "profile": 6
       },
@@ -499,8 +499,8 @@
           "profile": 2
         },
         "printables-typical": {
-          "combined": 3,
-          "mesh": 39,
+          "combined": 4,
+          "mesh": 38,
           "profile": 3
         },
         "prusa-mk3s": {
@@ -510,7 +510,7 @@
         }
       },
       "refusal_reasons": {
-        "reason.boss.unknown": 8,
+        "reason.boss.unknown": 7,
         "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 1,
         "reason.combined.inside": 9,
@@ -525,12 +525,12 @@
         "reason.plate.top_edge_unsupported": 1
       },
       "solidcraft_rebuild": {
-        "ok": 15
+        "ok": 16
       },
       "total": 58
     }
   },
-  "revision": "c4d2afcb6c988de5bf8feab8325776e067aa201a",
+  "revision": "f9b29d158bbef01a7b983320735a53439b24ee96",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
