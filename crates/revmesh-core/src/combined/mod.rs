@@ -516,7 +516,7 @@ fn recognize_core(
     // The holes' true circles hold more than their facets did; a coarsely faceted bore may change
     // the volume past the 1% every recognised part keeps.
     let spec = with_holes(spec, bores, chamfers, tapers, tol).map_err(with_core)?;
-    let spec = with_arcs(spec, walls, tol).map_err(with_core)?;
+    let spec = with_arcs(spec, walls, top_band.is_some() || bottom_band.is_some(), tol).map_err(with_core)?;
     // The bands (roadmap 8.4) are verified against the sharp part's top and bottom edges now that
     // its Z outline has its arc sides, and carried as the part's edge treatments.
     let mut spec = spec;
@@ -540,14 +540,28 @@ fn recognize_core(
     Ok((spec, bounds.min.map(snap_mm)))
 }
 
-/// The spec with each outline along a curved wall's axis read as straight and arc sides (see
+/// The spec with each outline along a curved wall's axis (and, with a top or bottom band
+/// `banded`, the Z outline tracing arcs as chords) read as straight and arc sides (see
 /// [`crate::plate::outline_shape`]; a rounded corner becomes an arc side between its tangent
 /// points), and every curved wall lying on one of its arc sides.
-fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> Result<CombinedSpec, Reason> {
+fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], banded: bool, tol: f64) -> Result<CombinedSpec, Reason> {
     let curved = Reason::new("reason.combined.curved");
     for e in &mut spec.extrusions {
         let mine: Vec<&curves::CurvedWall> = walls.iter().filter(|w| w.axis == e.axis).collect();
         if mine.is_empty() {
+            // Walls meshed exactly along the axis (no staggered corners) are no curved walls, but
+            // the outline may still trace arcs as runs of short chords (a clip's round end). With
+            // a top or bottom band to verify they are read as arc sides where that reading
+            // holds: the band runs round them as a torus or cone, which no chord's strip holds.
+            // Otherwise (and without a band) the outline stays as it is.
+            if banded
+                && e.axis == Axis::Z
+                && e.cutouts.is_empty()
+                && let Some((corners, arcs)) = chords_to_arcs(&e.outline, tol)
+            {
+                e.outline = corners;
+                e.arcs = arcs;
+            }
             continue;
         }
         // Only an outline without openings is sketched with arc sides.
@@ -586,6 +600,24 @@ fn with_arcs(mut spec: CombinedSpec, walls: &[curves::CurvedWall], tol: f64) -> 
         return Err(curved);
     }
     Ok(spec)
+}
+
+/// The outline `outline` read as straight and arc sides when it traces at least one arc as a run
+/// of chords (see [`crate::plate::outline_shape`]), its corners snapped; `None` when it traces
+/// none, or the reading needs splines or an ellipse, or the roundings overlap.
+fn chords_to_arcs(outline: &[P2], tol: f64) -> Option<(Vec<P2>, Vec<Option<ArcSide>>)> {
+    if outline.len() < 8 {
+        return None;
+    }
+    let shape = crate::plate::outline_shape(outline, tol).ok()?;
+    if shape.ellipse.is_some() || shape.splines.iter().any(Option::is_some) {
+        return None;
+    }
+    if shape.arcs.iter().all(Option::is_none) && shape.radii.iter().all(|&r| r <= 0.0) {
+        return None;
+    }
+    let (corners, arcs) = rounded_to_arcs(&shape.corners, &shape.radii, &shape.arcs, tol)?;
+    Some((corners.into_iter().map(|p| p.map(snap_mm)).collect(), arcs))
 }
 
 /// The corners and arc sides of an outline whose corners `radii` rounds (one radius per corner,

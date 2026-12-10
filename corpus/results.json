@@ -234,10 +234,10 @@
       "curved_pct": 21.7
     },
     "hidden-hinge.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
       "curved_pct": 4.8
     },
     "hinge-print-in-place-optimized-for-3d-printing.stl": {

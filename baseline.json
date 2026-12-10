@@ -200,11 +200,11 @@
           "stage": "silhouettes"
         },
         "hidden-hinge.stl": {
-          "blocker": "reason.combined.edge_band",
+          "blocker": null,
           "curved_pct": 4.8,
-          "reason": "reason.combined.edge_band",
-          "result": "mesh",
-          "stage": "edge_bands"
+          "reason": null,
+          "result": "combined",
+          "stage": "recognised"
         },
         "hinge-print-in-place-optimized-for-3d-printing.stl": {
           "blocker": "reason.combined.silhouette_open",
@@ -429,8 +429,8 @@
     },
     "summary": {
       "by_result": {
-        "combined": 3,
-        "mesh": 45,
+        "combined": 4,
+        "mesh": 44,
         "plate": 4,
         "profile": 6
       },
@@ -441,8 +441,8 @@
           "profile": 2
         },
         "printables-typical": {
-          "combined": 1,
-          "mesh": 41,
+          "combined": 2,
+          "mesh": 40,
           "profile": 3
         },
         "prusa-mk3s": {
@@ -454,7 +454,7 @@
       "refusal_reasons": {
         "reason.boss.unknown": 8,
         "reason.combined.cuts_overlap": 1,
-        "reason.combined.edge_band": 2,
+        "reason.combined.edge_band": 1,
         "reason.combined.hole": 1,
         "reason.combined.inside": 9,
         "reason.combined.too_many_inside": 1,
@@ -470,7 +470,7 @@
       "total": 58
     }
   },
-  "revision": "23364d1ee51103b3b6e7e0e6396c8883f925c22a",
+  "revision": "16bd5c9c465882b4c3cb4168f63e3771e8296bbd",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

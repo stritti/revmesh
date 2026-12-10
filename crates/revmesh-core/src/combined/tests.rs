@@ -976,10 +976,10 @@ fn a_curved_wall_off_the_outline_is_refused() {
     };
     let wall = |axis| CurvedWall { axis, centre: [10.0, 10.0], r: 5.0, facets: vec![] };
     // Along an axis without an outline.
-    let err = super::with_arcs(spec.clone(), &[wall(Axis::Z)], 0.01).expect_err("refused");
+    let err = super::with_arcs(spec.clone(), &[wall(Axis::Z)], false, 0.01).expect_err("refused");
     assert_eq!(err.id(), "reason.combined.curved");
     // Along the ramp's axis, whose outline has straight sides only.
-    let err = super::with_arcs(spec, &[wall(Axis::X)], 0.01).expect_err("refused");
+    let err = super::with_arcs(spec, &[wall(Axis::X)], false, 0.01).expect_err("refused");
     assert_eq!(err.id(), "reason.combined.curved");
 }
 
@@ -2180,4 +2180,79 @@ mod graded_tests {
             result.report.items.iter().map(|i| i.code.to_string()).collect::<Vec<_>>()
         );
     }
+}
+
+/// A stadium bar (`w` wide, `l` long, `h` thick, round ends of radius `w / 2` faceted with
+/// `segments` chords each, walls exactly vertical) with a 45° chamfer of `c` along its top and
+/// bottom edges all round, and a shallow pocket in its top face — the hidden hinge of the
+/// Printables corpus.
+fn chamfered_stadium(w: f64, l: f64, h: f64, c: f64, segments: usize) -> Mesh {
+    use std::f64::consts::PI;
+    let rad = w / 2.0;
+    // The outline as (point, outward unit normal), counter-clockwise: the bottom end round
+    // y = rad, then the top end round y = l - rad.
+    let mut ring: Vec<([f64; 2], [f64; 2])> = Vec::new();
+    for (cy, from) in [(rad, PI), (l - rad, 0.0)] {
+        for k in 0..=segments {
+            let a = from + PI * k as f64 / segments as f64;
+            let n = [a.cos(), a.sin()];
+            ring.push(([rad + rad * n[0], cy + rad * n[1]], n));
+        }
+    }
+    // The layers from the bottom face up to the top face: (inset, height).
+    let layers = [(c, 0.0), (0.0, c), (0.0, h - c), (c, h)];
+    let at = |i: usize, (inset, z): (f64, f64)| -> [f64; 3] {
+        let (p, n) = ring[i];
+        [p[0] - inset * n[0], p[1] - inset * n[1], z]
+    };
+    let m = ring.len();
+    let mut triangles = Vec::new();
+    for w2 in layers.windows(2) {
+        for i in 0..m {
+            let j = (i + 1) % m;
+            let (a, b, c2, d) = (at(i, w2[0]), at(j, w2[0]), at(j, w2[1]), at(i, w2[1]));
+            triangles.push([a, b, c2]);
+            triangles.push([a, c2, d]);
+        }
+    }
+    let cap = |layer: (f64, f64)| -> Vec<[f64; 2]> { (0..m).map(|i| at(i, layer)).map(|p| [p[0], p[1]]).collect() };
+    let pocket: Vec<[f64; 2]> = vec![[2.0, l / 2.0 - 2.5], [w - 2.0, l / 2.0 - 2.5], [w - 2.0, l / 2.0 + 2.5], [2.0, l / 2.0 + 2.5]];
+    let floor = h - 0.5;
+    for i in 0..4 {
+        let (p, q) = (pocket[i], pocket[(i + 1) % 4]);
+        let (a, b, c2, d) = ([p[0], p[1], floor], [q[0], q[1], floor], [q[0], q[1], h], [p[0], p[1], h]);
+        triangles.push([a, c2, b]);
+        triangles.push([a, d, c2]);
+    }
+    triangles.push([pocket[0], pocket[1], pocket[2]].map(|p| [p[0], p[1], floor]));
+    triangles.push([pocket[0], pocket[2], pocket[3]].map(|p| [p[0], p[1], floor]));
+    for t in crate::synth::triangulate(&cap(layers[3]), &[pocket]) {
+        triangles.push(t.map(|p| [p[0], p[1], h]));
+    }
+    for t in crate::synth::triangulate(&cap(layers[0]), &[]) {
+        triangles.push([t[0], t[2], t[1]].map(|p| [p[0], p[1], 0.0]));
+    }
+    Mesh::new(triangles)
+}
+
+/// A top and bottom edge chamfer that runs round a stadium's ends: the ends' walls are meshed
+/// exactly vertical, so they are no curved walls, but with a band to verify the Z outline reads
+/// them as arc sides, and the band's strip round each (a cone) is carried like a straight side's.
+#[test]
+fn edge_chamfers_run_round_arc_sides() {
+    let mesh = chamfered_stadium(9.0, 57.0, 2.0, 0.4, 60);
+    assert!(crate::mesh::components(&mesh).len() == 1 && mesh.volume() > 0.0);
+    let found = recognize(&mesh);
+    let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?} / {:?}", recognize_combined(&mesh).err()) };
+    let z = spec.extrusions.iter().find(|e| e.axis == Axis::Z).expect("a Z outline");
+    assert_eq!(z.outline.len(), 4, "two straight sides and two arc sides: {:?}", z.outline);
+    assert_eq!(z.arcs.iter().flatten().count(), 2, "{:?}", z.arcs);
+    for t in [spec.top_edge.as_ref().expect("a top edge"), spec.bottom_edge.as_ref().expect("a bottom edge")] {
+        assert!(t.chamfer.is_some_and(|a| (a - 45.0).abs() < 0.1) && (t.r - 0.4).abs() < 1e-6, "{t:?}");
+        assert!(t.carried.iter().all(|&c| c), "every side carried: {t:?}");
+    }
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+    // The design names the arc sides' edges too.
+    let json = spec.to_design("hinge").to_json_pretty();
+    assert!(json.contains(":side:a1|F") && json.contains(":side:a2|F"), "arc edges chamfered");
 }
