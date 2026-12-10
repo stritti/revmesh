@@ -937,12 +937,14 @@ impl CombinedSpec {
                     format!("hole_{n}_depth + 1")
                 } else {
                     // A bore inside the part, from one opening into another (or into a pocket):
-                    // it starts `hole_<n>_from` along its axis and runs its depth, half a
-                    // millimetre on into the openings at both ends, as a through hole runs past
-                    // the box (a cylinder ending in the opening's wall leaves a skin over it).
+                    // it starts `hole_<n>_from` along its axis and runs its depth, on into the
+                    // openings at both ends as a through hole runs past the box (a cylinder
+                    // ending in the opening's wall leaves a skin over it) — by half the empty
+                    // space there, at most half a millimetre, never into the wall beyond.
                     b.param(Param::user(format!("hole_{n}_from"), snap_mm(h.from)));
-                    base[a] = format!("hole_{n}_from - 0.5");
-                    format!("hole_{n}_depth + 1")
+                    let (lo, hi) = (self.overrun(h, false), self.overrun(h, true));
+                    base[a] = if lo > 0.0 { format!("hole_{n}_from - {lo}") } else { format!("hole_{n}_from") };
+                    if lo + hi > 0.0 { format!("hole_{n}_depth + {}", snap_mm(lo + hi)) } else { format!("hole_{n}_depth") }
                 }
             };
             let across = base.clone();
@@ -956,6 +958,39 @@ impl CombinedSpec {
                 taper_feature(b, n, h, &across, &length);
             }
         }
+    }
+
+    /// Whether the point `p` (the part's frame) lies in the part's material as the spec
+    /// describes it: inside every extrusion's outline (arc sides by their chords) and out of its
+    /// openings, and in no cut.
+    fn material_at(&self, p: Vec3) -> bool {
+        (0..3).all(|i| p[i] > 0.0 && p[i] < self.size[i])
+            && self.extrusions.iter().all(|e| {
+                let q = e.axis.rotate(p);
+                inside(&e.outline, [q[0], q[1]]) && !e.cutouts.iter().any(|c| inside(c, [q[0], q[1]]))
+            })
+            && !self.cuts.iter().any(|c| {
+                let q = c.axis.rotate(p);
+                q[2] >= c.from && q[2] <= c.to && inside(&c.outline, [q[0], q[1]]) && !c.islands.iter().any(|i| inside(i, [q[0], q[1]]))
+            })
+    }
+
+    /// How far a bore inside the part is written on past its end (`hi`: its far end) into the
+    /// opening there: half the empty space across the bore's whole disc, sampled every 0.05 mm
+    /// up to 1 mm, so at most half a millimetre.
+    fn overrun(&self, h: &CombinedHole, hi: bool) -> f64 {
+        let r = h.d / 2.0 * 0.99;
+        let disc = [[0.0, 0.0], [r, 0.0], [-r, 0.0], [0.0, r], [0.0, -r]];
+        let mut free = 0.0;
+        for k in 1..=20 {
+            let d = f64::from(k) * 0.05;
+            let w = if hi { h.to + d } else { h.from - d };
+            if disc.iter().any(|o| self.material_at(h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], w]))) {
+                break;
+            }
+            free = d;
+        }
+        snap_mm(free / 2.0)
     }
 
     /// A hole's chamfers as cones cut from the face its mouth opens on (mesh2cad's

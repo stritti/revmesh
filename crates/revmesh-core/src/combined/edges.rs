@@ -62,7 +62,9 @@ fn side_distance(q: P2, a: P2, b: P2, arc: Option<ArcSide>) -> f64 {
         while sweep < 0.0 && t > 1e-9 {
             t -= std::f64::consts::TAU;
         }
-        if t >= -1e-9 && t <= sweep.abs() + 1e-9 { (dc - arc.r).abs() } else { dc.min(distance(q, a)).min(distance(q, b)) }
+        // Within the sweep: from 0 up to it counter-clockwise, down to it (negative) clockwise.
+        let within = if sweep >= 0.0 { t >= -1e-9 && t <= sweep + 1e-9 } else { t <= 1e-9 && t >= sweep - 1e-9 };
+        if within { (dc - arc.r).abs() } else { distance(q, a).min(distance(q, b)) }
     } else {
         let ab = [b[0] - a[0], b[1] - a[1]];
         let len2 = ab[0] * ab[0] + ab[1] * ab[1];

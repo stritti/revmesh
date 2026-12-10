@@ -2535,20 +2535,11 @@ fn a_chamfered_window_rim_takes_its_frustum() {
     }
 }
 
-/// A window whose corner radii are smaller than its rim chamfer's depth (Codex review of #265):
-/// the chamfer widens the window, so its concave corner cones grow and never collapse; every rim
-/// side is carried and the removed volume is the window's growth, ∫ A(g) − A(0) dg with the
-/// rounded square A(g) = (20 + 2g)² − (4 − π)(1 + g)².
-#[test]
-fn a_window_rim_chamfer_deeper_than_its_corner_radii_is_read() {
-    use crate::recognize::ArcSide;
-    let (r, c, h) = (1.0, 2.0, 0.5_f64.sqrt());
-    let (lo, hi) = (10.0, 30.0);
-    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
-    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
-    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
-    let mut spec = windowed(corners.clone(), arcs.clone());
-    let sharp = spec.volume();
+/// The band of a `c` deep 45° chamfer round the rim of a window at the face `top`, its corners
+/// `corners` counter-clockwise and its sides' arcs `arcs`: a plane strip along each straight side
+/// and a cone of four segments round each rounded corner.
+fn rim_band(corners: &[[f64; 2]], arcs: &[Option<crate::recognize::ArcSide>], c: f64, top: f64) -> super::edges::Band {
+    let h = 0.5_f64.sqrt();
     let mut facets: Vec<([Vec3; 3], Vec3)> = Vec::new();
     let n = corners.len();
     for i in 0..n {
@@ -2565,21 +2556,38 @@ fn a_window_rim_chamfer_deeper_than_its_corner_radii_is_read() {
                 let (u, w) = (t0 + (t1 - t0) * f64::from(k) / 4.0, t0 + (t1 - t0) * f64::from(k + 1) / 4.0);
                 let m = f64::midpoint(u, w);
                 let nrm = [-m.cos() * h, -m.sin() * h, h];
-                facets.push(([at(u, r, 10.0 - c), at(w, r, 10.0 - c), at(w, r + c, 10.0)], nrm));
-                facets.push(([at(u, r, 10.0 - c), at(w, r + c, 10.0), at(u, r + c, 10.0)], nrm));
+                facets.push(([at(u, a.r, top - c), at(w, a.r, top - c), at(w, a.r + c, top)], nrm));
+                facets.push(([at(u, a.r, top - c), at(w, a.r + c, top), at(u, a.r + c, top)], nrm));
             }
         } else {
             // A straight strip, out into the material on the window loop's right.
             let len = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
             let o = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
             let nrm = [-o[0] * h, -o[1] * h, h];
-            let (p0, q0) = ([p[0], p[1], 10.0 - c], [q[0], q[1], 10.0 - c]);
-            let (p1, q1) = ([p[0] + c * o[0], p[1] + c * o[1], 10.0], [q[0] + c * o[0], q[1] + c * o[1], 10.0]);
+            let (p0, q0) = ([p[0], p[1], top - c], [q[0], q[1], top - c]);
+            let (p1, q1) = ([p[0] + c * o[0], p[1] + c * o[1], top], [q[0] + c * o[0], q[1] + c * o[1], top]);
             facets.push(([p0, q0, q1], nrm));
             facets.push(([p0, q1, p1], nrm));
         }
     }
-    let band = super::edges::Band { facets, indices: Vec::new() };
+    super::edges::Band { facets, indices: Vec::new() }
+}
+
+/// A window whose corner radii are smaller than its rim chamfer's depth (Codex review of #265):
+/// the chamfer widens the window, so its concave corner cones grow and never collapse; every rim
+/// side is carried and the removed volume is the window's growth, ∫ A(g) − A(0) dg with the
+/// rounded square A(g) = (20 + 2g)² − (4 − π)(1 + g)².
+#[test]
+fn a_window_rim_chamfer_deeper_than_its_corner_radii_is_read() {
+    use crate::recognize::ArcSide;
+    let (r, c) = (1.0, 2.0);
+    let (lo, hi) = (10.0, 30.0);
+    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
+    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
+    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
+    let mut spec = windowed(corners.clone(), arcs.clone());
+    let sharp = spec.volume();
+    let band = rim_band(&corners, &arcs, c, 10.0);
     let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("a rim chamfer").expect("carried");
     assert_eq!(t.cutout_carried, vec![vec![true; 8]], "{t:?}");
     assert!((t.chamfer.expect("a chamfer") - 45.0).abs() < 1e-9 && (t.r - c).abs() < 1e-9, "{t:?}");
@@ -2588,6 +2596,24 @@ fn a_window_rim_chamfer_deeper_than_its_corner_radii_is_read() {
     // Simpson's rule, exact for the quadratic.
     let grown = c / 6.0 * (0.0 + 4.0 * (area(c / 2.0) - area(0.0)) + (area(c) - area(0.0)));
     assert!((sharp - spec.volume() - grown).abs() < 1e-6, "{} vs {grown}", sharp - spec.volume());
+}
+
+/// A rounded window in a narrow frame (Codex review of #265): the band facets are shared out by
+/// their distance to the rim read clockwise round the void, so a corner cone's facet goes to the
+/// window's rim, not to the outer outline that is nearly as far as the arc's ends.
+#[test]
+fn a_rim_cone_in_a_narrow_frame_goes_to_the_window() {
+    use crate::recognize::ArcSide;
+    let (r, c) = (10.0, 1.0);
+    let (lo, hi) = (3.0, 37.0);
+    let corners = vec![[lo + r, lo], [hi - r, lo], [hi, lo + r], [hi, hi - r], [hi - r, hi], [lo + r, hi], [lo, hi - r], [lo, lo + r]];
+    let arc = |cx: f64, cy: f64| Some(ArcSide { centre: [cx, cy], r, cw: false });
+    let arcs = vec![None, arc(hi - r, lo + r), None, arc(hi - r, hi - r), None, arc(lo + r, hi - r), None, arc(lo + r, lo + r)];
+    let spec = windowed(corners.clone(), arcs.clone());
+    let band = rim_band(&corners, &arcs, c, 10.0);
+    let t = super::edges::verify_band(&spec, &band, 0.001, true).expect("a rim chamfer").expect("carried");
+    assert_eq!(t.cutout_carried, vec![vec![true; 8]], "{t:?}");
+    assert!(t.carried.iter().all(|&c| !c), "{t:?}");
 }
 
 /// A bore through an inner wall, from one opening into another, is drilled from where its wall
@@ -2601,10 +2627,26 @@ fn a_bore_through_an_inner_wall_runs_into_both_openings() {
     spec.holes.push(CombinedHole { axis: Axis::Y, centre: [20.0, -5.0], d: 4.0, from: 30.0, to: 35.0, chamfer: [0.0; 2], taper: 0.0 });
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole2").expect("the inner bore").clone();
+    // Into the window at y = 30 half a millimetre; its far end lies in the wall, not run past.
     assert_eq!(hole["base"][1], "hole_2_from - 0.5");
-    assert_eq!(hole["height"], "hole_2_depth + 1");
+    assert_eq!(hole["height"], "hole_2_depth + 0.5");
     let params = json["params"].as_array().expect("params");
     let value = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr").to_owned());
     assert_eq!(value("hole_2_from").as_deref(), Some("30 mm"));
     assert_eq!(value("hole_2_depth").as_deref(), Some("5 mm"));
+}
+
+/// A bore between two openings narrower than half a millimetre (Codex review of #265) runs on
+/// into each by half its width only, never into the wall beyond.
+#[test]
+fn a_bore_runs_on_no_further_than_the_opening_it_ends_in() {
+    use crate::recognize::CombinedHole;
+    let mut spec = windowed(vec![[9.8, 5.0], [10.0, 5.0], [10.0, 35.0], [9.8, 35.0]], Vec::new());
+    spec.extrusions[0].cutouts.push(vec![[20.0, 5.0], [20.2, 5.0], [20.2, 35.0], [20.0, 35.0]]);
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let lo: f64 = hole["base"][0].as_str().expect("base").strip_prefix("hole_1_from - ").expect("run on").parse().expect("mm");
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").expect("run on").parse().expect("mm");
+    assert!(lo > 0.0 && lo <= 0.1 && both - lo > 0.0 && both - lo <= 0.1, "{hole}");
 }
