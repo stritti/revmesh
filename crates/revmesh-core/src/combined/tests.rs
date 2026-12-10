@@ -2630,6 +2630,22 @@ fn an_outer_chamfer_beside_a_thin_walled_window_stays_on_the_outline() {
     assert!(t.cutout_carried.iter().flatten().all(|&c| !c), "{t:?}");
 }
 
+/// A bore ending beside a rounded outline corner (Codex review of #265): the material between
+/// the arc and its chord stops the run-on, so the cylinder runs on only into the opening.
+#[test]
+fn a_bore_run_on_respects_a_rounded_outline_corner() {
+    use crate::recognize::{ArcSide, CombinedHole};
+    let mut spec = windowed(vec![[35.0, 30.0], [35.2, 30.0], [35.2, 38.0], [35.0, 38.0]], Vec::new());
+    let z = &mut spec.extrusions[0];
+    z.outline = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [30.0, 40.0], [0.0, 40.0]];
+    z.arcs = vec![None, None, Some(ArcSide { centre: [30.0, 30.0], r: 10.0, cw: false }), None, None];
+    spec.holes.push(CombinedHole { axis: Axis::X, centre: [36.0, 5.0], d: 0.4, from: 20.0, to: 35.0, chamfer: [0.0; 2], taper: 0.0 });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
+    let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
+    assert!(both <= 0.1 + 1e-9, "{hole}");
+}
+
 /// A bore through an inner wall, from one opening into another, is drilled from where its wall
 /// starts, half a millimetre on into both openings (a cylinder ending in the opening's wall
 /// would leave a skin over it).

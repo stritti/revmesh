@@ -190,6 +190,9 @@ pub(crate) fn taper_volume(r: f64, c: f64) -> f64 {
     std::f64::consts::PI * c / 3.0 * (r * r + r * (r - c) + (r - c) * (r - c))
 }
 
+/// An extrusion's axis, its outline and its openings, their arc sides traced.
+type TracedRings = (Axis, Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>);
+
 /// Whether `p` lies inside the ring (even-odd).
 fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     let n = ring.len();
@@ -961,13 +964,13 @@ impl CombinedSpec {
     }
 
     /// Whether the point `p` (the part's frame) lies in the part's material as the spec
-    /// describes it: inside every extrusion's outline (arc sides by their chords) and out of its
-    /// openings, and in no cut.
-    fn material_at(&self, p: Vec3) -> bool {
+    /// describes it: inside every extrusion's outline and out of its openings (`traced`: each
+    /// extrusion's outline and openings with their arc sides traced), and in no cut.
+    fn material_at(&self, traced: &[TracedRings], p: Vec3) -> bool {
         (0..3).all(|i| p[i] > 0.0 && p[i] < self.size[i])
-            && self.extrusions.iter().all(|e| {
-                let q = e.axis.rotate(p);
-                inside(&e.outline, [q[0], q[1]]) && !e.cutouts.iter().any(|c| inside(c, [q[0], q[1]]))
+            && traced.iter().all(|(axis, outline, cutouts)| {
+                let q = axis.rotate(p);
+                inside(outline, [q[0], q[1]]) && !cutouts.iter().any(|c| inside(c, [q[0], q[1]]))
             })
             && !self.cuts.iter().any(|c| {
                 let q = c.axis.rotate(p);
@@ -979,13 +982,18 @@ impl CombinedSpec {
     /// opening there: half the empty space across the bore's whole disc, sampled every 0.05 mm
     /// up to 1 mm, so at most half a millimetre.
     fn overrun(&self, h: &CombinedHole, hi: bool) -> f64 {
+        let traced: Vec<_> = self
+            .extrusions
+            .iter()
+            .map(|e| (e.axis, e.traced_outline(), (0..e.cutouts.len()).map(|k| e.traced_cutout(k)).collect::<Vec<_>>()))
+            .collect();
         let r = h.d / 2.0 * 0.99;
         let disc = [[0.0, 0.0], [r, 0.0], [-r, 0.0], [0.0, r], [0.0, -r]];
         let mut free = 0.0;
         for k in 1..=20 {
             let d = f64::from(k) * 0.05;
             let w = if hi { h.to + d } else { h.from - d };
-            if disc.iter().any(|o| self.material_at(h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], w]))) {
+            if disc.iter().any(|o| self.material_at(&traced, h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], w]))) {
                 break;
             }
             free = d;
