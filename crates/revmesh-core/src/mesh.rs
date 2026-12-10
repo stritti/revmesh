@@ -241,6 +241,60 @@ fn vertex_key(p: Vec3) -> [i64; 3] {
     ]
 }
 
+/// The mesh's disconnected components as meshes of their own (RM-026): triangles edge-connected
+/// through shared quantised vertices are one component; the result is sorted by each component's
+/// first triangle index, so it is deterministic. A connected mesh yields one component (itself).
+#[must_use]
+pub fn components(mesh: &Mesh) -> Vec<Mesh> {
+    use std::collections::HashMap;
+    let mut edge_use: HashMap<([i64; 3], [i64; 3]), usize> = HashMap::new();
+    let mut parent: Vec<usize> = (0..mesh.triangles.len()).collect();
+    let find = |parent: &mut Vec<usize>, mut x: usize| {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    };
+    for (i, tri) in mesh.triangles.iter().enumerate() {
+        if !tri.iter().all(|p| p.iter().all(|v| v.is_finite())) {
+            continue;
+        }
+        let corners: [Vec3; 3] = *tri;
+        for e in 0..3 {
+            let (a, b) = (vertex_key(corners[e]), vertex_key(corners[(e + 1) % 3]));
+            if a == b {
+                continue;
+            }
+            let edge = if a <= b { (a, b) } else { (b, a) };
+            match edge_use.get(&edge) {
+                Some(&first) => {
+                    let (x, y) = (find(&mut parent, first), find(&mut parent, i));
+                    if x != y {
+                        parent[x] = y;
+                    }
+                }
+                None => {
+                    edge_use.insert(edge, i);
+                }
+            }
+        }
+    }
+    let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..mesh.triangles.len() {
+        by_root.entry(find(&mut parent, i)).or_default().push(i);
+    }
+    let mut comps: Vec<(usize, Mesh)> = by_root
+        .into_values()
+        .filter_map(|ids| {
+            let first = *ids.first()?;
+            Some((first, Mesh::new(ids.into_iter().map(|i| mesh.triangles[i]).collect())))
+        })
+        .collect();
+    comps.sort_by_key(|(first, _)| *first);
+    comps.into_iter().map(|(_, mesh)| mesh).collect()
+}
+
 /// Diagnoses a mesh's geometry and connectivity: non-finite corners, degenerate and duplicate
 /// triangles, boundary and non-manifold edges, and disconnected components (RM-010). A clean,
 /// closed, consistently oriented single-component mesh diagnoses all-zero.
@@ -327,7 +381,7 @@ pub fn diagnose(mesh: &Mesh) -> MeshDiagnostics {
 
 #[cfg(test)]
 mod diagnose_tests {
-    use super::{Mesh, diagnose};
+    use super::{Mesh, components, diagnose};
 
     /// A closed tetrahedron: the clean case, everything zero.
     fn tetra() -> Mesh {
@@ -427,5 +481,21 @@ mod diagnose_tests {
         m.triangles.push([[100.0, 100.0, 100.0], [101.0, 100.0, 100.0], [100.0, 101.0, 100.0]]);
         let d = diagnose(&m);
         assert_eq!(d.disconnected_components, 2);
+    }
+
+    #[test]
+    fn components_are_sorted_by_first_triangle_index_even_when_corners_tie() {
+        // Two triangles sharing only one corner: their vertex-key sort keys tie, so ordering must
+        // come from the original triangle index, not the geometry.
+        let shared = [0.0, 0.0, 0.0];
+        let t0 = [shared, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let t1 = [shared, [0.0, 0.0, 1.0], [-1.0, -1.0, 0.0]];
+        let mesh = Mesh::new(vec![t0, t1]);
+        for _ in 0..100 {
+            let comps = components(&mesh);
+            assert_eq!(comps.len(), 2);
+            assert_eq!(comps[0].triangles, vec![t0], "index 0 sorts first despite the tied corner");
+            assert_eq!(comps[1].triangles, vec![t1]);
+        }
     }
 }

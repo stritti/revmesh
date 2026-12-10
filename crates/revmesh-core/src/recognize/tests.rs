@@ -2,7 +2,7 @@ use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
     SplineSide, TopEdgeFillet,
 };
-use super::{Axis, Prism, Recognition, classify, combined_progress, recognize, recognize_with, recognize_with_budget};
+use super::{Axis, Prism, Recognition, classify, classify_components, combined_progress, recognize, recognize_with, recognize_with_budget};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -3088,6 +3088,28 @@ fn near_symmetric_features_keep_their_true_values() {
     };
     assert_eq!(param("hole_1_x"), Some("base_cx - base_x / 2 + 29.9 mm"), "not snapped to the centre");
     assert_eq!(param("base_y"), Some("40.1 mm"), "not snapped to a square");
+}
+
+/// RM-026: a compound solid (two disjoint boxes) classifies part by part — both plates; a box
+/// next to a tetrahedron keeps the tetrahedron's mesh verdict with its reason explicit.
+#[test]
+fn disconnected_components_are_classified_separately() {
+    let b1 = synth::prism(&[[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3]);
+    let b2 = synth::prism(&[[0.0, 0.0], [8.0, 0.0], [8.0, 8.0], [0.0, 8.0]], &[], 8.0, [100.0; 3]);
+    let mut mesh = b1.triangles.clone();
+    mesh.extend(b2.triangles.clone());
+    let parts = classify_components(&Mesh::new(mesh));
+    assert_eq!(parts.len(), 2);
+    assert!(parts.iter().all(|(v, r)| *v == "plate" && r.is_none()), "{parts:?}");
+
+    let tetra: Vec<_> = tetrahedron(10.0).triangles.iter().map(|t| t.map(|p| [p[0] + 100.0, p[1] + 100.0, p[2] + 100.0])).collect();
+    let mut mixed = b1.triangles.clone();
+    mixed.extend(tetra);
+    let parts = classify_components(&Mesh::new(mixed));
+    assert_eq!(parts.len(), 2);
+    assert!(parts.iter().any(|(v, _)| *v == "plate"), "{parts:?}");
+    let mesh_part = parts.iter().find(|(v, _)| *v == "mesh").expect("the tetrahedron stays a mesh");
+    assert!(mesh_part.1.is_some(), "with its reason explicit: {parts:?}");
 }
 
 /// RM-020: the hard validity gate precedes scoring — a stack candidate whose volume does not
