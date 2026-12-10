@@ -35,9 +35,14 @@ the app's language, so the language is fixed per package: `cargo xtask dist` bui
 locale, localizing each package's `plugin.json` with `revmesh_core::i18n::localize_manifest` (ids
 `manifest.<id>.description` — falling back to `manifest.description` — and
 `manifest.<entry>.<option>.title|description`) and building the component with
-`REVMESH_LOCALE=<locale>`. `plugin/revmesh/plugin.json` and `plugin/revmesh-convert/plugin.json`
-stay the English sources and must match `en.json` (a test checks both). Option values such as
-`mm` and `inch` are never translated, as the plugin parses them.
+`REVMESH_LOCALE=<locale>`. The importer source `plugin/revmesh/plugin.json` stays in English.
+Option values such as `mm` and `inch` are never translated, as the plugin parses them.
+
+Since revmesh 0.10.0, only the importer is packaged. The retired command's
+[archived manifest](https://github.com/stritti/revmesh/blob/main/plugin/revmesh-convert/legacy-manifest.json)
+still supplies the workspace code and localization tests, but its filename keeps plugin
+catalogues from discovering it as an installable package. Older release archives are unchanged.
+For meshes already in a design, use SolidCraft's native Convert Mesh instead.
 
 To add a text, add its id to `en.json` and every other catalog; the tests fail on a message that
 is missing in a locale or whose placeholders differ from English. To add a locale, add its
@@ -92,7 +97,8 @@ SolidCraft should measure after rebuilding. Each fixture in `plugin/revmesh/test
 `.json` case that `cargo xtask plugin-test` runs in SolidCraft. The OBJ/PLY fixtures are the
 STL block written in each format (`block-obj`/`block-ply`/`block-ply-bin`).
 
-The command package `plugin/revmesh-convert/tests` has command cases the same way:
+The retired command's cases remain under `plugin/revmesh-convert/tests` for reference;
+`cargo xtask plugin-test` does not run them:
 `mesh-block.json`/`mesh-tetra.json` are designs holding a mesh-imported body (regenerate with
 `cargo run -q -p revmesh-core --example mesh_body_design`), and `convert-block.json`/
 `convert-tetra.json` run the `convert` entry on the selected body and check the reply's loss

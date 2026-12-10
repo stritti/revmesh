@@ -20,7 +20,7 @@ use serde_json::Value;
 use crate::convert::ConvertError;
 use crate::i18n::Locale;
 
-/// The panel's id in `plugin/revmesh-convert/plugin.json`.
+/// The panel's id in `plugin/revmesh-convert/legacy-manifest.json`.
 pub const PANEL: &str = "meshes";
 
 /// `document.inspect`'s timeline type of a mesh feature (an imported mesh).

@@ -31,13 +31,10 @@ with the host and for full utilization of the plugin interface.
   licence.
 - Architecture and rules of thumb (thin plugin crate, mesh fallback, exact-or-nothing
   recognition, limits): [docs/architecture.md](docs/architecture.md).
-- Two plugin packages share this repo and the vendored WIT (`crates/revmesh-plugin/wit`):
-  `revmesh` (importer, world `importer-plugin`; `crates/revmesh-plugin` + `plugin/revmesh`) and
-  `revmesh-convert` (command with the docked Mesh bodies panel, world `panel-plugin`; `crates/revmesh-convert` +
-  `plugin/revmesh-convert`, issue #70). `cargo xtask component`/`dist`/`plugin-test` build, package
-  and test both; CI lints and size-checks both components. They cannot be one package: SolidCraft
-  allows one kind of entry per plugin (`validate_kind` in its `craft-plugin`), so each manifest
-  description tells users to install the other package too (tested in `revmesh-core::i18n`).
+- Only the `revmesh` importer (`crates/revmesh-plugin` + `plugin/revmesh`) is built,
+  packaged, and host-tested by `cargo xtask`. SolidCraft now converts mesh bodies natively.
+  The retired `revmesh-convert` crate remains in the workspace with the shared WIT and its
+  archived manifest; do not restore an installable `plugin.json` for it on the default branch.
 - Testing levels, fixtures and the mesh2cad comparison: [docs/development.md](docs/development.md).
 - The SolidCraft design JSON subset the importer writes: [docs/design-format.md](docs/design-format.md).
 
@@ -46,9 +43,9 @@ with the host and for full utilization of the plugin interface.
 ```sh
 cargo test                                                            # core unit tests, native
 cargo clippy -p revmesh-plugin -p revmesh-convert -p revmesh-core --target wasm32-unknown-unknown -- -D warnings
-cargo xtask component                                                 # build the wasm components (both packages)
+cargo xtask component                                                 # build the importer component
 cargo xtask dist                                                      # installable zips in target/dist/
-cargo xtask plugin-test                                               # end-to-end in SolidCraft, both packages (set SOLIDCRAFT_CLI)
+cargo xtask plugin-test                                               # end-to-end importer tests in SolidCraft (set SOLIDCRAFT_CLI)
 cargo llvm-cov --workspace --fail-under-lines 80                      # coverage gate >= 80% lines, whole workspace (needs llvm-tools-preview + cargo-llvm-cov)
 ```
 
