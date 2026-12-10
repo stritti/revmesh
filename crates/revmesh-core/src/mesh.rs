@@ -286,9 +286,9 @@ pub fn components(mesh: &Mesh) -> Vec<Mesh> {
     }
     let mut comps: Vec<(usize, Mesh)> = by_root
         .into_values()
-        .map(|ids| {
-            let first = *ids.first().expect("component group is non-empty");
-            (first, Mesh::new(ids.into_iter().map(|i| mesh.triangles[i]).collect()))
+        .filter_map(|ids| {
+            let first = *ids.first()?;
+            Some((first, Mesh::new(ids.into_iter().map(|i| mesh.triangles[i]).collect())))
         })
         .collect();
     comps.sort_by_key(|(first, _)| *first);
