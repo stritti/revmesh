@@ -889,9 +889,17 @@ fn with_holes(
                     CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
                 }
                 // One inside a cut along its axis, within its span, is that cut's wall read as a
-                // circle (a spline's teeth round their tips): the cut holds it.
+                // circle (a spline's teeth round their tips): the cut holds it. Not one in an
+                // island the cut leaves standing, or whose disc reaches into one: there the
+                // material is still there to drill.
                 None if spec.cuts.iter().any(|c| {
-                    c.axis == bore.axis && bore.lo >= c.from - tol && bore.hi <= c.to + tol && inside_ring(&c.outline, bore.centre)
+                    c.axis == bore.axis
+                        && bore.lo >= c.from - tol
+                        && bore.hi <= c.to + tol
+                        && inside_ring(&c.outline, bore.centre)
+                        && !c.islands.iter().any(|i| {
+                            inside_ring(i, bore.centre) || i.iter().any(|p| (p[0] - bore.centre[0]).hypot(p[1] - bore.centre[1]) < d / 2.0)
+                        })
                 }) =>
                 {
                     continue;

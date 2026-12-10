@@ -290,6 +290,20 @@ fn pushed_off_arcs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f6
     out
 }
 
+/// Where the segment `p → q` meets the segment `a → b`, as the fraction of the way from `p` to
+/// `q`; `None` when they are parallel or miss.
+#[allow(clippy::many_single_char_names)] // the segments' ends and the solution, as in the formula
+fn segment_cut(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<f64> {
+    let (d, e) = ([q[0] - p[0], q[1] - p[1]], [b[0] - a[0], b[1] - a[1]]);
+    let den = d[0] * e[1] - d[1] * e[0];
+    if den.abs() < 1e-15 {
+        return None;
+    }
+    let f = [a[0] - p[0], a[1] - p[1]];
+    let (t, u) = ((f[0] * e[1] - f[1] * e[0]) / den, (f[0] * d[1] - f[1] * d[0]) / den);
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
 /// [`pushed_off_arcs`] before its coincident corners are merged.
 #[allow(clippy::many_single_char_names)] // the cut's corners as in the geometry
 fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
@@ -305,11 +319,28 @@ fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -
         let len = dx.hypot(dy);
         [p[0] + dx / len * CUT_TAB, p[1] + dy / len * CUT_TAB].map(snap_mm)
     };
-    let clear = |pts: &[[f64; 2]]| pts.iter().all(|&p| !inside(ring, p));
+    // The tab a run adds, `run` on the arc pushed out to `pushed`, must take nothing but the
+    // sliver between the arc and its chords: every pushed corner outside the outline, no side of
+    // the outline across the tab's outer chain or its radial ends (past where they leave the
+    // arc), and no corner of the outline in the tab but the arc's own.
+    let clear = |run: &[[f64; 2]], pushed: &[[f64; 2]], a: &ArcSide, closed: bool| {
+        let on_arc = |p: [f64; 2]| ((p[0] - a.centre[0]).hypot(p[1] - a.centre[1]) - a.r).abs() <= tol;
+        let n = ring.len();
+        let edges = || (0..n).map(|i| (ring[i], ring[(i + 1) % n]));
+        let crosses = |p: [f64; 2], q: [f64; 2], from: f64| edges().any(|(r0, r1)| segment_cut(p, q, r0, r1).is_some_and(|t| t > from));
+        let k = pushed.len();
+        let chain = if closed { k } else { k - 1 };
+        let mut tab: Vec<[f64; 2]> = run.to_vec();
+        tab.extend(pushed.iter().rev());
+        pushed.iter().all(|&p| !inside(ring, p))
+            && (0..chain).all(|i| !crosses(pushed[i], pushed[(i + 1) % k], -1.0))
+            && (closed || ![(run[0], pushed[0]), (run[k - 1], pushed[k - 1])].iter().any(|&(p, q)| crosses(p, q, 1e-6)))
+            && (closed || ring.iter().all(|&p| on_arc(p) || !inside(&tab, p)))
+    };
     if at.iter().all(|k| k.is_some() && *k == at[0]) {
         let a = &arcs[at[0].unwrap_or(0)];
         let out: Vec<[f64; 2]> = cut.iter().map(|&p| push(p, a)).collect();
-        return if clear(&out) { out } else { cut };
+        return if clear(&cut, &out, a, true) { out } else { cut };
     }
     // Start just after a corner that is not on an arc (or ends a run), so no run wraps round.
     let Some(start) = (0..m).find(|&i| at[i].is_none() || at[(i + 1) % m] != at[i]) else { return cut };
@@ -326,7 +357,7 @@ fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -
         if len >= 2 {
             let a = &arcs[at[k].unwrap_or(0)];
             let pushed: Vec<[f64; 2]> = run.iter().map(|&p| push(p, a)).collect();
-            if clear(&pushed) {
+            if clear(&run, &pushed, a, false) {
                 out.push(run[0]);
                 out.extend(pushed);
                 out.push(run[len - 1]);
@@ -1260,6 +1291,12 @@ mod arc_tab_tests {
         let ring_from: Vec<[f64; 2]> = (0..7).map(|i| out[(k + i) % 7]).collect();
         assert_eq!((ring_from[0], ring_from[1], ring_from[5], ring_from[6]), (pocket[0], pocket[1], pocket[3], pocket[4]));
         assert!(ring_from[2..5].iter().all(|p| ((p[0] - 10.0).hypot(p[1] - 10.0) - 11.0).abs() < 2e-3), "{out:?}");
+        // A spike of the outline out past the run's pushed chords (another arm beside the rim,
+        // Codex review of #268): its corners stay outside the push, but the tab would cut it, so
+        // the run is left on the arc.
+        let mut spiked: Vec<[f64; 2]> = (0..72).filter(|&k| k != 3).map(|k| on_circle(f64::from(k) * 5.0, 10.0)).collect();
+        spiked.splice(3..3, [on_circle(14.9, 10.0), on_circle(14.9, 12.0), on_circle(15.1, 12.0), on_circle(15.1, 10.0)]);
+        assert_eq!(pushed_off_arcs(pocket.clone(), &e, &spiked, 1e-3), pocket);
         // Off the rim: unchanged.
         let inner = vec![on_circle(0.0, 5.0), on_circle(90.0, 5.0), on_circle(180.0, 5.0)];
         assert_eq!(pushed_off_arcs(inner.clone(), &e, &ring, 1e-3), inner);

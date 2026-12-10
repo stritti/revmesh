@@ -318,6 +318,10 @@ fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
             sides.push((a, c));
         }
     }
+    // Every side shorter than the tolerance seen along the axis: no wall to read.
+    if sides.is_empty() {
+        return None;
+    }
     let close = |p: P2, q: P2| (p[0] - q[0]).hypot(p[1] - q[1]) <= tol;
     // The sides chained end to start into one run.
     let start = (0..sides.len()).find(|&i| !sides.iter().any(|s| close(s.1, sides[i].0))).unwrap_or(0);
@@ -554,6 +558,15 @@ mod tests {
         let facets = wall([0.003, 0.0], [0.0, 5.0], 0.0, 10.0, [-1.0, -0.0006, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
         assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).is_none());
+    }
+
+    #[test]
+    fn a_wall_thinner_than_the_tolerance_seen_along_its_axis_is_no_cut() {
+        // 0.0005 wide and 100 tall (Codex review of #268): every side is shorter than the
+        // tolerance, so there is nothing to chain, and no panic.
+        let facets = wall([5.0, 5.0], [5.0005, 5.0], 0.0, 100.0, [0.0, -1.0, 0.0]);
+        let refs: Vec<&Facet> = facets.iter().collect();
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 100.0], TOL).is_none());
     }
 
     #[test]
