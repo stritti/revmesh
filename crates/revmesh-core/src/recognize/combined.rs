@@ -209,7 +209,7 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
         // Outwards: the right of a counter-clockwise ring's side.
         let w = [d[1] / len * CUT_TAB, -d[0] / len * CUT_TAB];
         let (a2, b2) = ([a[0] + w[0], a[1] + w[1]].map(snap_mm), [b[0] + w[0], b[1] + w[1]].map(snap_mm));
-        if tab_clear(&ring, a, b, a2, b2, tol) {
+        if tab_clear(&ring, a, b, a2, tol) {
             out.push(a2);
             out.push(b2);
         }
@@ -217,35 +217,47 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
     out
 }
 
-/// Whether the tab `a → a2 → b2 → b` stays clear of the outline `ring`: no corner of the ring
-/// inside it and no side of the ring crossing its three outer sides (it meets the ring along
-/// `a → b` only).
-#[allow(clippy::many_single_char_names)] // the tab's corners and the crossing test's points
-fn tab_clear(ring: &[[f64; 2]], a: [f64; 2], b: [f64; 2], a2: [f64; 2], b2: [f64; 2], tol: f64) -> bool {
+/// Whether the tab `a → a2 → b2 → b` stays clear of the outline `ring`: no side of the ring
+/// reaches into it, its boundary included, further out than `tol` from `a → b` (where the ring
+/// runs along it). A side that only touches the tab's ends counts too: the tab is left out rather
+/// than risk cutting material beside it.
+#[allow(clippy::many_single_char_names)] // a, b, d, u, p, q as in the geometry
+fn tab_clear(ring: &[[f64; 2]], a: [f64; 2], b: [f64; 2], a2: [f64; 2], tol: f64) -> bool {
     let d = [b[0] - a[0], b[1] - a[1]];
     let len = d[0].hypot(d[1]);
     let u = [d[0] / len, d[1] / len];
     let out = [u[1], -u[0]];
     let depth = (a2[0] - a[0]) * out[0] + (a2[1] - a[1]) * out[1];
-    let within = |x: [f64; 2]| {
-        let (s, t) = ((x[0] - a[0]) * u[0] + (x[1] - a[1]) * u[1], (x[0] - a[0]) * out[0] + (x[1] - a[1]) * out[1]);
-        s > tol && s < len - tol && t > tol && t <= depth + tol
+    // In the tab's own frame: `s` along `a → b`, `t` outwards from it.
+    let frame = |x: [f64; 2]| {
+        let v = [x[0] - a[0], x[1] - a[1]];
+        [v[0] * u[0] + v[1] * u[1], v[0] * out[0] + v[1] * out[1]]
     };
-    if ring.iter().any(|&x| within(x)) {
-        return false;
-    }
-    // Proper crossings only: a ring side touching the tab at `a` or `b` runs along `a → b`.
-    let crosses = |p: [f64; 2], q: [f64; 2], r: [f64; 2], s: [f64; 2]| {
-        let cross = |o: [f64; 2], x: [f64; 2], y: [f64; 2]| (x[0] - o[0]) * (y[1] - o[1]) - (x[1] - o[1]) * (y[0] - o[0]);
-        let (d1, d2, d3, d4) = (cross(r, s, p), cross(r, s, q), cross(p, q, r), cross(p, q, s));
-        let e = tol * tol.max(1.0) * 1e-3;
-        ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e))
+    // Liang–Barsky: whether the side `p → q` keeps any piece in the closed box
+    // 0 ≤ s ≤ len, tol < t ≤ depth.
+    let reaches = |p: [f64; 2], q: [f64; 2]| {
+        let (p, q) = (frame(p), frame(q));
+        let dv = [q[0] - p[0], q[1] - p[1]];
+        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+        for (k, min, max) in [(0, 0.0, len), (1, tol, depth)] {
+            if dv[k].abs() < 1e-15 {
+                if p[k] < min || p[k] > max {
+                    return false;
+                }
+                continue;
+            }
+            let (t1, t2) = ((min - p[k]) / dv[k], (max - p[k]) / dv[k]);
+            lo = lo.max(t1.min(t2));
+            hi = hi.min(t1.max(t2));
+        }
+        // A strict overlap past `t = tol`: a side ending exactly on that line runs along `a → b`.
+        lo <= hi && {
+            let mid = f64::midpoint(lo, hi);
+            p[1] + dv[1] * mid > tol || p[1] + dv[1] * hi > tol
+        }
     };
     let k = ring.len();
-    !(0..k).any(|i| {
-        let (p, q) = (ring[i], ring[(i + 1) % k]);
-        crosses(p, q, a, a2) || crosses(p, q, a2, b2) || crosses(p, q, b2, b)
-    })
+    !(0..k).any(|i| reaches(ring[i], ring[(i + 1) % k]))
 }
 
 /// Corners of the polygon a circle's volume is taken with: as large as the circle, so where the

@@ -2318,4 +2318,19 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
     };
     let json: serde_json::Value = serde_json::from_str(&notched.to_design_at("", [0.0; 3]).to_json()).expect("json");
     assert_eq!(sketch_points(&json, "Cut1Sketch"), vec![[5.0, 10.0], [10.0, 10.0], [10.0, 15.0], [5.0, 15.0]]);
+    // The same notch with the cut's side as long as the notch: its far wall only meets the tab's
+    // ends, and the tab is still left out.
+    let flush = CombinedSpec {
+        cuts: vec![Cut {
+            axis: Axis::Z,
+            outline: vec![[5.0, 5.0], [10.0, 5.0], [10.0, 20.0], [5.0, 20.0]],
+            from: 8.0,
+            to: 10.0,
+            islands: vec![],
+        }],
+        ..notched
+    };
+    let json: serde_json::Value = serde_json::from_str(&flush.to_design_at("", [0.0; 3]).to_json()).expect("json");
+    let points = sketch_points(&json, "Cut1Sketch");
+    assert!(points.iter().all(|p| p[0] <= 10.0), "no tab across the notch: {points:?}");
 }
