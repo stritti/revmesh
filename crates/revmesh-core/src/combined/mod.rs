@@ -426,21 +426,25 @@ fn recognize_core(
         // step), so feed its bounding box in every silhouette's profile: the box's extremal corner
         // is the sharp step corner, and the outline stays the full one. Only when asked: a
         // concave band lies outside the sharp core, and its box would add phantom material.
+        // One box per connected stretch of the band: a band in pieces (the floors' fillets of
+        // two hooks apart) would otherwise bridge the gap between them with phantom material.
         for b in step_bands.iter().filter(|_| feed_step_boxes) {
-            let mut lo = [f64::INFINITY; 2];
-            let mut hi = [f64::NEG_INFINITY; 2];
-            for (t, _) in &b.facets {
-                for p in t {
-                    let r = axis.rotate(*p);
-                    lo[0] = lo[0].min(r[0]);
-                    lo[1] = lo[1].min(r[1]);
-                    hi[0] = hi[0].max(r[0]);
-                    hi[1] = hi[1].max(r[1]);
+            for part in band_parts(&b.facets, tol) {
+                let mut lo = [f64::INFINITY; 2];
+                let mut hi = [f64::NEG_INFINITY; 2];
+                for &i in &part {
+                    for p in &b.facets[i].0 {
+                        let r = axis.rotate(*p);
+                        lo[0] = lo[0].min(r[0]);
+                        lo[1] = lo[1].min(r[1]);
+                        hi[0] = hi[0].max(r[0]);
+                        hi[1] = hi[1].max(r[1]);
+                    }
                 }
-            }
-            if lo[0] < hi[0] && lo[1] < hi[1] {
-                front.push([lo, [hi[0], lo[1]], hi]);
-                front.push([lo, hi, [lo[0], hi[1]]]);
+                if lo[0] < hi[0] && lo[1] < hi[1] {
+                    front.push([lo, [hi[0], lo[1]], hi]);
+                    front.push([lo, hi, [lo[0], hi[1]]]);
+                }
             }
         }
         // One boundary (counter-clockwise) and the openings through it (clockwise).
@@ -516,7 +520,8 @@ fn recognize_core(
             lo <= from + tol && hi >= to - tol && ring.iter().all(|p| ((p[0] - w.centre[0]).hypot(p[1] - w.centre[1]) - w.r).abs() <= off)
         })
     };
-    let cuts = cuts::find_cuts(&inside, size, tol, &cuts::Context { material: &material, round: &round }).map_err(with_core)?;
+    let cuts =
+        cuts::find_cuts(&inside, size, tol, &cuts::Context { material: &material, round: &round, rings: &traced }).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
@@ -938,6 +943,42 @@ fn with_holes(
         p.axis.index().cmp(&q.axis.index()).then(p.centre[0].total_cmp(&q.centre[0])).then(p.centre[1].total_cmp(&q.centre[1]))
     });
     Ok(spec)
+}
+
+/// The facets of a band grouped into connected stretches: facets sharing a corner (within `tol`,
+/// on a grid of that size) are one stretch. Each stretch lists its facets' indices.
+fn band_parts(facets: &[([Vec3; 3], Vec3)], tol: f64) -> Vec<Vec<usize>> {
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..facets.len()).collect();
+    let mut seen: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    #[allow(clippy::cast_possible_truncation)] // grid cells of a part's coordinates
+    let key = |p: Vec3| p.map(|c| (c / (4.0 * tol)).round() as i64);
+    for (i, (t, _)) in facets.iter().enumerate() {
+        for &p in t {
+            let k = key(p);
+            match seen.get(&k) {
+                Some(&j) => {
+                    let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                    parent[a] = b;
+                }
+                None => {
+                    seen.insert(k, i);
+                }
+            }
+        }
+    }
+    let mut parts: std::collections::BTreeMap<usize, Vec<usize>> = std::collections::BTreeMap::new();
+    for i in 0..facets.len() {
+        let r = root(&mut parent, i);
+        parts.entry(r).or_default().push(i);
+    }
+    parts.into_values().collect()
 }
 
 /// Whether `p` lies inside the ring (even-odd).

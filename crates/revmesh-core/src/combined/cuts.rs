@@ -38,6 +38,8 @@ type Round<'a> = &'a dyn Fn(Axis, &[P2], f64, f64) -> bool;
 pub(super) struct Context<'a> {
     pub(super) material: &'a dyn Fn(Vec3) -> bool,
     pub(super) round: Round<'a>,
+    /// Each extrusion's axis and rings (its outline first, arc sides traced).
+    pub(super) rings: &'a [(Axis, Vec<Vec<P2>>)],
 }
 
 /// The cuts the facets `inside` the outlines' intersection make, in the order of their axes
@@ -167,7 +169,8 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
         return None;
     }
     if ends.is_empty() {
-        return open_cut(&walls, axis, size, tol).map(|cut| vec![cut]);
+        let outline = cx.rings.iter().find(|(a, _)| *a == axis).and_then(|(_, r)| r.first()).map(Vec::as_slice);
+        return open_cut(&walls, axis, size, tol, outline).map(|cut| vec![cut]);
     }
     // The plane the facets facing one way lie in, or the box's face where there are none.
     let plane = |up: bool, face: f64| -> Option<f64> {
@@ -280,8 +283,10 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
 /// or the box's: a corner clipped off part of the height, or a slot through a boss. Each wall
 /// spans the whole cut along the axis. Seen along it, the walls trace one closed outline, or
 /// one open run (the material on its right) whose ends lie on the box's sides, closed along them
-/// counter-clockwise round the box.
-fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
+/// counter-clockwise round the box — or, where they do not, on the `outline` of the extrusion
+/// along the same axis, closed along it (a slot between a hook's prong and its arm, open where
+/// the outline ends).
+fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64, outline: Option<&[P2]>) -> Option<Cut> {
     let b = axis.index();
     let along = walls.iter().flat_map(|(t, _)| t.iter().map(|p| p[b]));
     let from = along.clone().fold(f64::INFINITY, f64::min);
@@ -336,8 +341,11 @@ fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
         return None;
     }
     let closed = close(run[0], run[run.len() - 1]);
+    let on_outline = (!closed).then(|| outline.and_then(|ring| along_ring(ring, run[run.len() - 1], run[0], tol))).flatten();
     if closed {
         run.pop();
+    } else if let Some(back) = on_outline {
+        run.extend(back);
     } else {
         // Closed counter-clockwise along the box's sides, from the run's end to its start.
         let corners = [[0.0, 0.0, 0.0], size].map(|p| axis.rotate(p));
@@ -382,6 +390,34 @@ fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
         to: snap_mm(to),
         islands: Vec::new(),
     })
+}
+
+/// The corners of the ring `ring` (counter-clockwise) passed walking it forwards from the point
+/// `end` to the point `begin`, both on its sides (within `tol`); `None` when either is off it, or
+/// not both within the box's interior sides (an end on the box's side is closed along the box).
+fn along_ring(ring: &[P2], end: P2, begin: P2, tol: f64) -> Option<Vec<P2>> {
+    let n = ring.len();
+    let place = |p: P2| -> Option<(usize, f64)> {
+        (0..n).find_map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            (segment_distance(p, a, b) <= tol).then(|| (i, (p[0] - a[0]).hypot(p[1] - a[1])))
+        })
+    };
+    let ((i, s), (j, t)) = (place(end)?, place(begin)?);
+    let mut out = Vec::new();
+    // On one side, `begin` ahead of `end`: no corner passed.
+    if i == j && t >= s {
+        return Some(out);
+    }
+    let mut k = (i + 1) % n;
+    for _ in 0..n {
+        out.push(ring[k]);
+        if k == j {
+            return Some(out);
+        }
+        k = (k + 1) % n;
+    }
+    None
 }
 
 /// The wedges between parts of a floor that meet at a corner (or one part that runs round to meet
@@ -544,7 +580,7 @@ mod tests {
         let n = [-3.0 / len, -2.0 / len, 0.0];
         let facets = wall([2.0, 0.0], [0.0, 3.0], 2.0, 10.0, n);
         let refs: Vec<&Facet> = facets.iter().collect();
-        let cut = open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).expect("a cut");
+        let cut = open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, None).expect("a cut");
         assert_eq!((cut.from, cut.to), (2.0, 10.0));
         let mut outline = cut.outline.clone();
         outline.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
@@ -557,7 +593,7 @@ mod tests {
         // Leaning 0.003 over its height: only a sliver, no cut.
         let facets = wall([0.003, 0.0], [0.0, 5.0], 0.0, 10.0, [-1.0, -0.0006, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
-        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).is_none());
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, None).is_none());
     }
 
     #[test]
@@ -566,14 +602,14 @@ mod tests {
         // tolerance, so there is nothing to chain, and no panic.
         let facets = wall([5.0, 5.0], [5.0005, 5.0], 0.0, 100.0, [0.0, -1.0, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
-        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 100.0], TOL).is_none());
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 100.0], TOL, None).is_none());
     }
 
     #[test]
     fn walls_ending_inside_the_part_are_no_open_cut() {
         let facets = wall([5.0, 5.0], [8.0, 9.0], 0.0, 10.0, [0.8, -0.6, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
-        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).is_none());
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, None).is_none());
     }
 
     #[test]
