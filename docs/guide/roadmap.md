@@ -45,7 +45,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
    turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
    the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
-   ignores) and measures that the staged plate really turned: SolidCraft 0.60.0 answers
+   ignores) and measures that the staged plate really turned: SolidCraft 0.60.1 answers
    supported. Writing slanted parts with a turned `move` is the next step; until then they keep
    pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
    explicitly tested reorientation; rollback probes remain open.

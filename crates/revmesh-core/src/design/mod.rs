@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use crate::mesh::Mesh;
 
-/// The document format version revmesh writes: `solidcraft/85`, the format SolidCraft 0.60.0 itself
+/// The document format version revmesh writes: `solidcraft/85`, the format SolidCraft 0.60.1 itself
 /// saves. Writing the host's own format means no upgrade step runs on an imported design, so no
 /// legacy marker (such as `least_face_piece_order` or a hole's `mirror_outward`) pins it to an older
 /// build's behaviour. `cargo xtask plugin-test` fails while the pinned SolidCraft saves another

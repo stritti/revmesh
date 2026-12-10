@@ -2,12 +2,12 @@
 
 SolidCrafts Dokumentenformat ist intern und hat kein veröffentlichtes Schema. Diese Seite hält fest, worauf
 revmesh sich verlässt, gelernt aus Konstruktionen, die SolidCraft als JSON gespeichert hat (verifiziert gegen
-0.60.0) und aus handgeschriebenen Dateien, die darin geöffnet wurden. Prüfe es mit jedem SolidCraft-Release
+0.60.1) und aus handgeschriebenen Dateien, die darin geöffnet wurden. Prüfe es mit jedem SolidCraft-Release
 erneut.
 
 ## Version
 
-`"format": "solidcraft/85"`: SolidCraft 0.60.0 speichert selbst `solidcraft/85`, und revmesh schreibt genau
+`"format": "solidcraft/85"`: SolidCraft 0.60.1 speichert selbst `solidcraft/85`, und revmesh schreibt genau
 dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
 seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
 jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
@@ -36,7 +36,7 @@ Speichert ein SolidCraft-Release ein neueres Format, schlagen beide Gates fehl. 
 
 Der Sprung von 63 auf 84 (SolidCraft 0.59.0) hat alle 106 Fixture-Designs identisch neu gebaut; das
 Upgrade fügte nur die zwei oben genannten Altlast-Flags hinzu. Der Sprung von 84 auf 85 (SolidCraft
-0.60.0) hat alle Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from
+0.60.1) hat alle Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from
 solidcraft/84`); die v85-Upgrade-Schritte betreffen Konstruktions-Referenzen, Extrude-Flächennamen,
 Thicken-Häute und Gewindeflanken — nichts davon schreibt revmesh.
 
@@ -97,7 +97,7 @@ treibender Seite, getrieben von `outline_<a>_<i>_len` (`<a>` der Achsen-Buchstab
 längsten schrägen Seite, getrieben von `outline_<a>_<i>_angle`, sodass ein kombiniertes Teil in SolidCraft
 ebenso Seite für Seite neu bemaßt und neu gewinkelt wird. Die erste Extrusion erzeugt den Body
 (`operation: "new_body"`), jede weitere hat `operation: "intersect"` ohne `body_names` und ohne Ziele:
-SolidCraft schneidet den bestehenden Body, koinzidente Flächen eingeschlossen, wie `solidcraft-cli 0.60.0`
+SolidCraft schneidet den bestehenden Body, koinzidente Flächen eingeschlossen, wie `solidcraft-cli 0.60.1`
 ihn baut. Ein `move` bringt den Body dann dorthin, wo er ist, seine Translation entlang der Achse jeder
 Kontur `extrude_<a>_0`. Ändert man `extrude_x_len` von 60 auf 50 bei `plugin/revmesh/tests/combined.stl`,
 baut es auf 32.500 mm³ neu, wie gerechnet, und `extrude_z_0 = 10` hebt das Teil um 10 mm an.
@@ -189,7 +189,7 @@ wie die Kontur einer Platte bemaßt: eine `Length` pro treibender Seite seiner K
 `outline_<k>_<i>_len`, und eine `Angle` an ihrer längsten schrägen Seite, getrieben von
 `outline_<k>_<i>_angle` (Öffnungen durch das Band mit `cutout_<n>_<i>_len`/`_angle`, über die Bänder
 nummeriert). SolidCraft fusioniert Bänder, die sich Fläche an Fläche treffen, zu einem Body
-(`solidcraft-cli 0.60.0`); mesh2cad überlappt sie um 0.02 mm für OpenCascades Fuse, was SolidCraft nicht
+(`solidcraft-cli 0.60.1`); mesh2cad überlappt sie um 0.02 mm für OpenCascades Fuse, was SolidCraft nicht
 braucht. `plugin/revmesh/tests/stack.stl` (eine Basis, ein L und ein Rhombus) baut auf 34.296 mm³ entlang Z
 und, gedreht, entlang Y neu; `extrude_z1_len = 15` baut auf 46.296 mm³, die Bänder darüber um 5 mm angehoben.
 Runde Öffnungen im Schnitt jedes Bands sind Bohrungen durch den ganzen Stapel: ein `Hole<n>` pro Bohrung,
@@ -381,7 +381,7 @@ Extrusion) und `F2:start` (auf der Skizzen-Ebene), daher nennt eine rundum verru
 ## Verifiziert
 
 `crates/revmesh-core/tests/data/plate-with-hole.json` (geschrieben von `PlateSpec::to_design`) öffnete in
-SolidCraft 0.60.0 fehlerfrei: Volumen 16.452.05 mm³, von Hand gerechnet (70 × 40 × 6 abzüglich einer 8 mm
+SolidCraft 0.60.1 fehlerfrei: Volumen 16.452.05 mm³, von Hand gerechnet (70 × 40 × 6 abzüglich einer 8 mm
 Bohrung abzüglich vier 3 mm Ecken-Verrundungen). `base_x = 100`, `hole_1_x = 50` und `hole_1_d = 12` bauen
 auf 23.275.06 mm³ neu, ebenfalls wie gerechnet, ohne Warnungen.
 
@@ -405,11 +405,11 @@ einem vierseitigen Ring stößt (eine halbrunde Seite an einem Rechteck): Die Ta
 Durchmesser des Bogens, daher ist sie abgeleitet. Eine konkave Bogen-Seite (eine Kerbe) läuft im Uhrzeigersinn
 von ihrer Ecke zur nächsten, und ihre `arc`-Kurve wird mit vertauschten Endpunkten ausgegeben, sodass der gegen
 den Uhrzeigersinn laufende Bogen von `a` nach `b` die Kerbe ist. Das L-Winkelstück aus `plugin/revmesh/tests/l-bracket.stl`
-importiert in `solidcraft-cli 0.60.0` auf 6.118.29 mm³, wie gerechnet; `outline_fillet_r = 4`, `hole_1_d = 8`,
+importiert in `solidcraft-cli 0.60.1` auf 6.118.29 mm³, wie gerechnet; `outline_fillet_r = 4`, `hole_1_d = 8`,
 `hole_2_x = 50` und `base_z = 8` bauen jede Feature fehlerfrei auf 9.461.81 mm³ neu, ebenfalls wie gerechnet.
 Eine elliptische Kontur ist eine `ellipse`-Kurve wie in Ellipsen-Skizzen, ohne Seiten zu bemaßen: `ellipse_a`,
 `ellipse_b` und `ellipse_angle` sind die gesamten Parameter der Kontur. `plugin/revmesh/tests/ellipse.stl`
-(Halbachsen 40 x 25 mm um 20° gedreht, 6 mm dick) importiert in `solidcraft-cli 0.60.0` auf 18.849.556 mm³, und
+(Halbachsen 40 x 25 mm um 20° gedreht, 6 mm dick) importiert in `solidcraft-cli 0.60.1` auf 18.849.556 mm³, und
 `ellipse_a = 50`, `ellipse_b = 30` und `ellipse_angle = 45` bauten jede Feature fehlerfrei neu.
 
 Da revmesh ein Teil dort lässt, wo es in der Datei ist, bleiben Skizze und Extrusion am Ursprung und ein
@@ -419,7 +419,7 @@ Da revmesh ein Teil dort lässt, wo es in der Datei ist, bleiben Skizze und Extr
 Profilebene, Roadmap 8.1), ebenso bei einem Stapel, und bei einem kombinierten Teil entlang jeder
 Achse um die `extrude_<a>_0` ihrer Kontur oder die `base_c<a> - base_<a> / 2` der Box. Bohrungen und
 Verrundungs-Picks sind in Weltkoordinaten, an diesen Grundparametern verankert (Roadmap 8.1): eine
-mittige Bohrung ist die Mitte der Basis, alles andere ihr Abstand zur näheren Kante. In `solidcraft-cli 0.60.0` baut `plate-holes.stl` mit
+mittige Bohrung ist die Mitte der Basis, alles andere ihr Abstand zur näheren Kante. In `solidcraft-cli 0.60.1` baut `plate-holes.stl` mit
 `base_cx = 50`, `base_x = 90`, `base_z0 = 5`, `fillet_r = 5` und `hole_2_x = 70` fehlerfrei und ohne Warnungen auf
 20.978.79 mm³ neu, und das L-Winkelstück (in der Datei bei (20, 10)) mit `extrude_0 = 4`, `extrude_len = 8` und
 `outline_fillet_r = 4` auf 9.706.85 mm³, beides wie gerechnet.
@@ -429,7 +429,7 @@ eines Reihen-Musters ist ein Zahlenvektor, kein Ausdruck, daher wird eine Reihe 
 X oder Y verläuft, als einzelne `hole`-Features geschrieben. Die erste
 Bohrung eines Lochkreises liegt bei `[cx + r * cos(angle), cy + r * sin(angle), top]` als Ausdrücke und der
 Ursprung ihres Musters bei `[cx, cy, 0]`. `plate-patterns.stl` (ein 2 x 2 Gitter, eine Reihe aus drei, ein
-Lochkreis aus sechs um eine einzelne Bohrung) importiert in `solidcraft-cli 0.60.0` auf 55.995.49 mm³, wie
+Lochkreis aus sechs um eine einzelne Bohrung) importiert in `solidcraft-cli 0.60.1` auf 55.995.49 mm³, wie
 gerechnet; mit `hole_grid_1_nx = 3`, `hole_grid_1_pitch_x = 50`, `hole_row_1_n = 4`, `hole_circle_1_n = 8`,
 `hole_circle_1_r = 18` und `hole_circle_1_angle = 0` baut es fehlerfrei und ohne Warnungen auf 55.566.66 mm³ mit
 fünf weiteren Bohrungen neu, ebenfalls wie gerechnet.
@@ -448,7 +448,7 @@ flachem Boden. Mit `hole_1_d = 7`, `hole_1_depth = 6`, `hole_3_x = 40`, `hole_3_
 
 In einer polygonalen Kontur kommt die Verrundung vor die Bohrungen: Die Verrundung einer Innenecke fügt Material
 hinzu, und eine davor gebohrte Bohrung würde Leere bohren. `l-inside-hole.stl` (5 mm Ecken, eine 0.4 mm Bohrung
-bei (16, 16) in diesem Material) baut in `solidcraft-cli 0.60.0` auf 6.267.07 mm³ neu, wie gerechnet, mit
+bei (16, 16) in diesem Material) baut in `solidcraft-cli 0.60.1` auf 6.267.07 mm³ neu, wie gerechnet, mit
 7 zylindrischen Flächen (sechs Verrundungen und die Bohrung) und ohne Feature-Fehler. Die Historie des Rechtecks
 behält ihre verifizierte Reihenfolge (Bohrungen, dann Verrundung): Seine Ecken sind alles Außenecken, die nur
 Material wegnehmen.
