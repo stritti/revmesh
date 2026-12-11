@@ -190,18 +190,31 @@ pub(crate) fn taper_volume(r: f64, c: f64) -> f64 {
     std::f64::consts::PI * c / 3.0 * (r * r + r * (r - c) + (r - c) * (r - c))
 }
 
-/// Where the segment from `p` to `q` crosses the segment from `a` to `b`, as the fraction of the
-/// way from `p` to `q`; `None` when they are parallel or miss.
-#[allow(clippy::many_single_char_names)] // the segments' ends and the solution, as in the formula
-fn crossing(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<f64> {
-    let (d, e) = ([q[0] - p[0], q[1] - p[1]], [b[0] - a[0], b[1] - a[1]]);
-    let den = d[0] * e[1] - d[1] * e[0];
-    if den.abs() < 1e-15 {
-        return None;
+/// How far along the unit direction `v` a band of half-width `w` round the line through the
+/// origin first meets the segment `p`–`q` ahead of the origin (more than `tol` on): the least
+/// distance along `v` of the segment's part within the band. `None` when that part lies wholly
+/// behind (or at) the origin or the segment misses the band.
+fn band_entry(p: [f64; 2], q: [f64; 2], v: [f64; 2], w: f64, tol: f64) -> Option<f64> {
+    let along = |x: [f64; 2]| x[0] * v[0] + x[1] * v[1];
+    let across = |x: [f64; 2]| x[1] * v[0] - x[0] * v[1];
+    let (sp, sq, up, uq) = (along(p), along(q), across(p), across(q));
+    // The part of the segment, as fractions from p to q, with |across| <= w.
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    let du = uq - up;
+    if du.abs() < 1e-15 {
+        if up.abs() > w {
+            return None;
+        }
+    } else {
+        let (ta, tb) = ((-w - up) / du, (w - up) / du);
+        t0 = t0.max(ta.min(tb));
+        t1 = t1.min(ta.max(tb));
+        if t0 > t1 {
+            return None;
+        }
     }
-    let f = [a[0] - p[0], a[1] - p[1]];
-    let (t, u) = ((f[0] * e[1] - f[1] * e[0]) / den, (f[0] * d[1] - f[1] * d[0]) / den);
-    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+    let (s0, s1) = (sp + t0 * (sq - sp), sp + t1 * (sq - sp));
+    (s0.max(s1) > tol).then(|| s0.min(s1).max(tol * (1.0 + 1e-9)))
 }
 
 /// An extrusion's axis, its outline and its openings, their arc sides traced.
@@ -1097,10 +1110,12 @@ impl CombinedSpec {
     }
 
     /// How far a bore inside the part is written on past its end (`hi`: its far end) into the
-    /// opening there: half the empty space before the first wall, at most half a millimetre. Each
-    /// of nine lines across the bore's disc (its axis and eight round its rim) runs on until it
-    /// first crosses a ring of an extrusion or cut, or the box; the shortest such run, if empty,
-    /// bounds the space.
+    /// opening there: half the empty space before the first wall, at most half a millimetre. The
+    /// run-on sweeps the bore's whole disc: in each other axis's plane that sweep projects to a
+    /// band as wide as the bore, and the first point of any ring side (an extrusion's outline or
+    /// opening, a cut's outline or island) inside the band bounds it, as do the box and the
+    /// floors of cuts along the bore's own axis. With no side in the swept band its material is
+    /// the same all along, so nine points across the disc tell whether it is empty.
     #[allow(clippy::many_single_char_names)] // the hole, its radius, the offset, the run-on
     fn overrun(&self, h: &CombinedHole, hi: bool) -> f64 {
         let traced: Vec<TracedRings> = self
@@ -1108,55 +1123,53 @@ impl CombinedSpec {
             .iter()
             .map(|e| (e.axis, e.traced_outline(), (0..e.cutouts.len()).map(|k| e.traced_cutout(k)).collect::<Vec<_>>()))
             .collect();
-        let r = h.d / 2.0 * 0.99;
+        let tol = self.tol();
         let (start, sign) = if hi { (h.to, 1.0) } else { (h.from, -1.0) };
-        let mut free: f64 = 1.0;
-        for k in 0..9 {
-            let o = if k == 0 {
-                [0.0, 0.0]
-            } else {
-                let th = std::f64::consts::FRAC_PI_4 * f64::from(k);
-                [r * th.cos(), r * th.sin()]
-            };
-            let at = |d: f64| h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], start + sign * d]);
-            // Where the line, run on 1 mm, first crosses a boundary of the spec's material.
-            let mut first = 1.0_f64;
-            let mut cross = |d: f64| {
-                if d > 1e-9 && d < first {
-                    first = d;
-                }
-            };
-            let a = h.axis.index();
-            cross(sign * (0.0 - start));
-            cross(sign * (self.size[a] - start));
-            let rings = |axis: Axis, rings: Vec<&Vec<[f64; 2]>>, cross: &mut dyn FnMut(f64)| {
-                if axis == h.axis {
-                    return;
-                }
-                let (q0, q1) = (axis.rotate(at(0.0)), axis.rotate(at(1.0)));
-                for ring in rings {
-                    let n = ring.len();
-                    for i in 0..n {
-                        if let Some(t) = crossing([q0[0], q0[1]], [q1[0], q1[1]], ring[i], ring[(i + 1) % n]) {
-                            cross(t);
-                        }
+        let at = |o: [f64; 2], d: f64| h.axis.unrotate([h.centre[0] + o[0], h.centre[1] + o[1], start + sign * d]);
+        let a = h.axis.index();
+        let mut first = 1.0_f64;
+        let mut cross = |d: f64| {
+            if d > tol && d < first {
+                first = d;
+            }
+        };
+        cross(sign * (0.0 - start));
+        cross(sign * (self.size[a] - start));
+        let band = |axis: Axis, rings: Vec<&Vec<[f64; 2]>>, cross: &mut dyn FnMut(f64)| {
+            if axis == h.axis {
+                return;
+            }
+            let (q0, q1) = (axis.rotate(at([0.0; 2], 0.0)), axis.rotate(at([0.0; 2], 1.0)));
+            let v = [q1[0] - q0[0], q1[1] - q0[1]];
+            if (v[0] * v[0] + v[1] * v[1] - 1.0).abs() > 1e-6 {
+                return; // the bore's axis is not in this plane
+            }
+            for ring in rings {
+                for (&p, &q) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                    if let Some(d) = band_entry([p[0] - q0[0], p[1] - q0[1]], [q[0] - q0[0], q[1] - q0[1]], v, h.d / 2.0 + tol, tol) {
+                        cross(d);
                     }
                 }
-            };
-            for (axis, outline, cutouts) in &traced {
-                rings(*axis, std::iter::once(outline).chain(cutouts).collect(), &mut cross);
             }
-            for c in &self.cuts {
-                if c.axis == h.axis {
-                    cross(sign * (c.from - start));
-                    cross(sign * (c.to - start));
-                } else {
-                    rings(c.axis, std::iter::once(&c.outline).chain(&c.islands).collect(), &mut cross);
-                }
-            }
-            free = free.min(if self.material_at(&traced, at(first / 2.0)) { 0.0 } else { first });
+        };
+        for (axis, outline, cutouts) in &traced {
+            band(*axis, std::iter::once(outline).chain(cutouts).collect(), &mut cross);
         }
-        snap_mm(free / 2.0)
+        for c in &self.cuts {
+            if c.axis == h.axis {
+                cross(sign * (c.from - start));
+                cross(sign * (c.to - start));
+            } else {
+                band(c.axis, std::iter::once(&c.outline).chain(&c.islands).collect(), &mut cross);
+            }
+        }
+        let r = h.d / 2.0 * 0.99;
+        let solid = (0..9).any(|k| {
+            let th = std::f64::consts::FRAC_PI_4 * f64::from(k);
+            let o = if k == 0 { [0.0, 0.0] } else { [r * th.cos(), r * th.sin()] };
+            self.material_at(&traced, at(o, first / 2.0))
+        });
+        if solid { 0.0 } else { snap_mm(first / 2.0) }
     }
 
     /// A hole's chamfers as cones cut from the face its mouth opens on (mesh2cad's
