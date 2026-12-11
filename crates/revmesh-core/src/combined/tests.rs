@@ -639,21 +639,57 @@ fn covered_mouths_are_restored_for_through_bores_only() {
     let tol = 1e-3;
     // A Z through-bore at (x, y) = (20, 15) and an X through-bore whose rectangle seen along Z
     // (its span along X by its diameter in Y) covers the Z mouth's centre.
-    let z_bore = Bore { axis: Axis::Z, centre: [20.0, 15.0], r: 3.0, lo: 0.0, hi: 20.0, mouth: ring(20.0, 15.0, 3.0), slack: 0.0 };
-    let x_bore = Bore { axis: Axis::X, centre: [15.0, 10.0], r: 3.0, lo: 0.0, hi: 40.0, mouth: ring(15.0, 10.0, 3.0), slack: 0.0 };
+    let z_bore = Bore {
+        axis: Axis::Z,
+        centre: [20.0, 15.0],
+        r: 3.0,
+        lo: 0.0,
+        hi: 20.0,
+        mouth: ring(20.0, 15.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
+    let x_bore = Bore {
+        axis: Axis::X,
+        centre: [15.0, 10.0],
+        r: 3.0,
+        lo: 0.0,
+        hi: 40.0,
+        mouth: ring(15.0, 10.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Z, &[z_bore.clone(), x_bore.clone()], size, tol, &mut openings);
     assert_eq!(openings.len(), 1);
     assert!(z_bore.matches(&openings[0], 2.0 * tol));
     assert_eq!(openings[0].len(), 16, "the measured mouth ring, not invented corners");
     // A blind Z bore from the top (lo > 0) is no through bore: its mouth is not restored.
-    let blind = Bore { axis: Axis::Z, centre: [20.0, 15.0], r: 3.0, lo: 15.0, hi: 20.0, mouth: ring(20.0, 15.0, 3.0), slack: 0.0 };
+    let blind = Bore {
+        axis: Axis::Z,
+        centre: [20.0, 15.0],
+        r: 3.0,
+        lo: 15.0,
+        hi: 20.0,
+        mouth: ring(20.0, 15.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Z, &[blind, x_bore], size, tol, &mut openings);
     assert_eq!(openings, Vec::<Vec<[f64; 2]>>::new());
     // A Y bore's profile centre is (x, -z): at world (x, z) = (20, 10) its mouth is covered by a
     // Z through-bore's rectangle, and the check must see that in world coordinates.
-    let y_bore = Bore { axis: Axis::Y, centre: [20.0, -10.0], r: 3.0, lo: 0.0, hi: 30.0, mouth: ring(20.0, -10.0, 3.0), slack: 0.0 };
+    let y_bore = Bore {
+        axis: Axis::Y,
+        centre: [20.0, -10.0],
+        r: 3.0,
+        lo: 0.0,
+        hi: 30.0,
+        mouth: ring(20.0, -10.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Y, &[y_bore.clone(), z_bore.clone()], size, tol, &mut openings);
     assert_eq!(openings.len(), 1, "the Y bore's mouth at world z = 10 is covered");
@@ -661,7 +697,16 @@ fn covered_mouths_are_restored_for_through_bores_only() {
     // Unequal radii: the transverse rectangle clips only part of the larger mouth, leaving
     // crescent openings that do not match the bore — they are replaced by the full ring, not
     // appended (review finding).
-    let small_x = Bore { axis: Axis::X, centre: [15.0, 5.0], r: 1.0, lo: 0.0, hi: 40.0, mouth: ring(15.0, 5.0, 1.0), slack: 0.0 };
+    let small_x = Bore {
+        axis: Axis::X,
+        centre: [15.0, 5.0],
+        r: 1.0,
+        lo: 0.0,
+        hi: 40.0,
+        mouth: ring(15.0, 5.0, 1.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let crescent: Vec<[f64; 2]> = vec![[20.0, 12.0], [23.0, 15.0], [20.0, 18.0]];
     let mut openings = vec![crescent];
     super::keep_covered_mouths(Axis::Z, &[z_bore.clone(), small_x], size, tol, &mut openings);
@@ -670,7 +715,16 @@ fn covered_mouths_are_restored_for_through_bores_only() {
     // Offset crossing bores: the rectangle clips the mouth's edge without containing its
     // centre (r=1 X bore at (y, z) = (18, 10) vs. the r=3 Z mouth at (20, 15)) — disk/rectangle
     // intersection, not centre containment (review finding).
-    let offset_x = Bore { axis: Axis::X, centre: [18.0, 10.0], r: 1.0, lo: 0.0, hi: 40.0, mouth: ring(18.0, 10.0, 1.0), slack: 0.0 };
+    let offset_x = Bore {
+        axis: Axis::X,
+        centre: [18.0, 10.0],
+        r: 1.0,
+        lo: 0.0,
+        hi: 40.0,
+        mouth: ring(18.0, 10.0, 1.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Z, &[z_bore.clone(), offset_x], size, tol, &mut openings);
     assert_eq!(openings.len(), 1, "an edge-clipped mouth is restored too");
@@ -2962,7 +3016,16 @@ fn a_bore_run_on_stops_at_a_wall_between_its_rim_lines() {
 /// material is still there to drill.
 #[test]
 fn a_bore_in_a_pockets_island_is_still_drilled() {
-    let bore = super::holes::Bore { axis: Axis::Z, centre: [20.0, 20.0], r: 1.0, lo: 5.0, hi: 10.0, mouth: Vec::new(), slack: 0.0 };
+    let bore = super::holes::Bore {
+        axis: Axis::Z,
+        centre: [20.0, 20.0],
+        r: 1.0,
+        lo: 5.0,
+        hi: 10.0,
+        mouth: Vec::new(),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut spec = windowed(vec![], Vec::new());
     spec.extrusions[0].cutouts.clear();
     let pocket = |islands: Vec<Vec<[f64; 2]>>| crate::recognize::Cut {

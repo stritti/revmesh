@@ -54,6 +54,9 @@ pub(super) struct Bore {
     /// exporter cut the faceted cylinder with another faceted surface, the corners along the
     /// intersection lie on the cylinder's chords, up to the chords' sagitta inside the circle.
     pub(super) slack: f64,
+    /// The faceted wall's polygon corners round the circle, by angle (empty for an exact wall):
+    /// a corner inside the circle lies on the chord between two of them.
+    pub(super) polygon: Vec<P2>,
 }
 
 impl Bore {
@@ -85,7 +88,8 @@ impl Bore {
     fn holds(&self, p: Vec3, tol: f64) -> bool {
         let q = self.axis.rotate(p);
         let off = (q[0] - self.centre[0]).hypot(q[1] - self.centre[1]) - self.r;
-        off <= tol && off >= -self.slack - tol && q[2] >= self.lo - self.slack - tol && q[2] <= self.hi + self.slack + tol
+        let along = q[2] >= self.lo - self.slack - tol && q[2] <= self.hi + self.slack + tol;
+        along && (off.abs() <= tol || off < 0.0 && on_chord(&self.polygon, self.centre, [q[0], q[1]], tol))
     }
 
     /// Whether every corner of `ring` lies on the bore's circle.
@@ -403,7 +407,7 @@ fn bore(facets: &[Facet], group: &[usize], axis: Axis, tol: f64) -> Option<Bore>
     if flat.len() < MIN_CORNERS {
         return None;
     }
-    let (centre, r, slack) = faceted_circle(&mut flat, tol)?;
+    let (centre, r, slack, polygon) = faceted_circle(&mut flat, tol)?;
     drop(flat);
     // Facing the centre: a hole, not a boss.
     for &i in group {
@@ -431,7 +435,7 @@ fn bore(facets: &[Facet], group: &[usize], axis: Axis, tol: f64) -> Option<Bore>
     let lo = corners.iter().map(|q| q[2]).fold(f64::INFINITY, f64::min);
     let hi = corners.iter().map(|q| q[2]).fold(f64::NEG_INFINITY, f64::max);
     let mouth = mouth_ring(&corners, centre, hi, tol);
-    (round(None) && round(Some(lo)) && round(Some(hi))).then_some(Bore { axis, centre, r, lo, hi, mouth, slack })
+    (round(None) && round(Some(lo)) && round(Some(hi))).then_some(Bore { axis, centre, r, lo, hi, mouth, slack, polygon })
 }
 
 /// The circle `flat` lies on, and how far inside it a corner may lie (0 when all lie on it).
@@ -440,16 +444,17 @@ fn bore(facets: &[Facet], group: &[usize], axis: Axis, tol: f64) -> Option<Bore>
 /// boolean) leaves the corners along the intersection on the cylinder's chords, not on its
 /// circle: the polygon's own corners lie on the circle, the others inside it, each on the chord
 /// between the two polygon corners on either side of it. Then the circle is the one through the
-/// outermost corners, and the slack is the widest chord's sagitta.
+/// outermost corners, the slack is the widest chord's sagitta, and the polygon its corners by
+/// angle.
 ///
 /// `flat` is scratch: the corners are deduplicated in place (a corner is shared by several
 /// facets and repeated along the axis), so a dense bore at the recognition ceiling allocates
 /// nothing more than the few polygon corners.
-fn faceted_circle(flat: &mut Vec<P2>, tol: f64) -> Option<(P2, f64, f64)> {
+fn faceted_circle(flat: &mut Vec<P2>, tol: f64) -> Option<(P2, f64, f64, Vec<P2>)> {
     let (centre, r) = crate::plate::fit_circle(flat)?;
     let off = |c: P2, p: &P2| (p[0] - c[0]).hypot(p[1] - c[1]);
     if flat.iter().all(|p| (off(centre, p) - r).abs() <= tol) {
-        return Some((centre, r, 0.0));
+        return Some((centre, r, 0.0, Vec::new()));
     }
     flat.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     flat.dedup();
@@ -476,21 +481,28 @@ fn faceted_circle(flat: &mut Vec<P2>, tol: f64) -> Option<(P2, f64, f64)> {
     if widest > MAX_GAP {
         return None;
     }
+    let polygon: Vec<P2> = poly.into_iter().map(|(_, p)| p).collect();
     // Every other corner on the chord between its two neighbours on the polygon.
-    for p in flat.iter() {
-        if (off(centre, p) - r).abs() <= tol {
-            continue;
-        }
-        let a = angle(p);
-        let i = poly.partition_point(|q| q.0 <= a);
-        let (u, v) = (poly[(i + n - 1) % n].1, poly[i % n].1);
-        let (dx, dy) = (v[0] - u[0], v[1] - u[1]);
-        let len = dx.hypot(dy);
-        if len <= tol || ((p[0] - u[0]) * dy - (p[1] - u[1]) * dx).abs() / len > tol {
-            return None;
-        }
+    if flat.iter().any(|p| (off(centre, p) - r).abs() > tol && !on_chord(&polygon, centre, *p, tol)) {
+        return None;
     }
-    Some((centre, r, r * (1.0 - (widest / 2.0).cos())))
+    Some((centre, r, r * (1.0 - (widest / 2.0).cos()), polygon))
+}
+
+/// Whether `p` lies on the chord between its two neighbours round `centre` on `polygon` (its
+/// corners by angle).
+fn on_chord(polygon: &[P2], centre: P2, p: P2, tol: f64) -> bool {
+    let n = polygon.len();
+    if n < 2 {
+        return false;
+    }
+    let angle = |q: &P2| (q[1] - centre[1]).atan2(q[0] - centre[0]);
+    let a = angle(&p);
+    let i = polygon.partition_point(|q| angle(q) <= a);
+    let (u, v) = (polygon[(i + n - 1) % n], polygon[i % n]);
+    let (dx, dy) = (v[0] - u[0], v[1] - u[1]);
+    let len = dx.hypot(dy);
+    len > tol && ((p[0] - u[0]) * dy - (p[1] - u[1]) * dx).abs() / len <= tol
 }
 
 /// The corners at height `w` (within `tol`), as a ring round `centre`, counter-clockwise.
@@ -582,12 +594,33 @@ fn crossed_bore(facets: &[Facet], group: &[usize], axis: Axis, tol: f64, others:
             return None;
         }
     }
-    Some((Bore { axis, centre, r, lo, hi, mouth, slack: 0.0 }, members))
+    Some((Bore { axis, centre, r, lo, hi, mouth, slack: 0.0, polygon: Vec::new() }, members))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A faceted bore's wall holds a corner on one of its polygon's chords, but not one dented in
+    /// from the chord by more than the tolerance, though that still lies within the slack.
+    #[test]
+    fn a_faceted_wall_holds_its_chords_only() {
+        let (r, n, tol) = (3.0, 32_u32, 1e-3);
+        let polygon: Vec<P2> = (0..n)
+            .map(|i| f64::from(i) * std::f64::consts::TAU / f64::from(n) - std::f64::consts::PI + 0.01)
+            .map(|a| [r * a.cos(), r * a.sin()])
+            .collect();
+        let half = std::f64::consts::PI / f64::from(n);
+        let bore =
+            Bore { axis: Axis::Z, centre: [0.0, 0.0], r, lo: 0.0, hi: 10.0, mouth: Vec::new(), slack: r * (1.0 - half.cos()), polygon };
+        let mid = |rho: f64| {
+            let a = -std::f64::consts::PI + 0.01 + half;
+            [rho * a.cos(), rho * a.sin(), 5.0]
+        };
+        assert!(bore.holds(mid(r * half.cos()), tol), "on the chord");
+        assert!(!bore.holds(mid(r * half.cos() - 2.0 * tol), tol), "dented in from the chord");
+        assert!(bore.holds([r, 0.0, 5.0], tol), "on the circle");
+    }
 
     /// A blind bore 32 facets round, its floor a fan of the rim's corners only: the floor lies on
     /// the bore's cylinder too, but across its axis, and is no part of its wall.
