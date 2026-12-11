@@ -89,7 +89,7 @@ pub(super) fn loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Re
     // it covers, so a long thin one (a fan around a dense outline) costs its length, not its box.
     let area: f64 = tris.iter().map(|t| cross(sub(t[1], t[0]), sub(t[2], t[0])) / 2.0).sum();
     let mut grid = Grid::new(tris.iter().flatten(), (area / tris.len().max(1) as f64).sqrt(), eps);
-    grid.coarsen(|g| tris.iter().map(|t| g.count(t, eps)).sum());
+    grid.coarsen(|g| g.entries(tris.iter(), eps));
     for (i, t) in tris.iter().enumerate() {
         grid.insert(i, t, eps)?;
     }
@@ -173,7 +173,8 @@ impl Grid {
 
     /// Calls `f` with each cell the convex polygon `poly` (two or three corners) comes within
     /// `margin` of: per row, the polygon's span inside the row widened by `margin`.
-    fn cells(&self, poly: &[P2], margin: f64, mut f: impl FnMut((i64, i64))) {
+    /// Stops early once `f` returns `false`.
+    fn cells(&self, poly: &[P2], margin: f64, mut f: impl FnMut((i64, i64)) -> bool) {
         let (y0, y1) = poly.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[1]), b.max(p[1])));
         let r0 = self.of([self.lo[0], y0 - margin]).1;
         let r1 = self.of([self.lo[0], y1 + margin]).1;
@@ -200,7 +201,9 @@ impl Grid {
                 continue;
             }
             for c in self.of([x0 - margin, 0.0]).0..=self.of([x1 + margin, 0.0]).0 {
-                f((c, r));
+                if !f((c, r)) {
+                    return;
+                }
             }
         }
     }
@@ -218,10 +221,20 @@ impl Grid {
         }
     }
 
-    /// How many cells the convex polygon `poly` comes within `margin` of.
-    fn count(&self, poly: &[P2], margin: f64) -> usize {
+    /// How many entries `items` would take, counted only up to just past [`MAX_CELLS`]: the
+    /// count stops there, inside an item too, so a grid far too fine costs no more than the
+    /// budget to reject.
+    fn entries<Q: AsRef<[P2]>>(&self, items: impl Iterator<Item = Q>, margin: f64) -> usize {
         let mut n = 0;
-        self.cells(poly, margin, |_| n += 1);
+        for poly in items {
+            self.cells(poly.as_ref(), margin, |_| {
+                n += 1;
+                n <= MAX_CELLS
+            });
+            if n > MAX_CELLS {
+                break;
+            }
+        }
         n
     }
 
@@ -231,7 +244,10 @@ impl Grid {
     fn insert(&mut self, i: usize, poly: &[P2], margin: f64) -> Result<(), Reason> {
         let id = u32::try_from(i).map_err(|_| too_many_edges())?;
         let mut at = Vec::new();
-        self.cells(poly, margin, |c| at.push(c));
+        self.cells(poly, margin, |c| {
+            at.push(c);
+            true
+        });
         self.entries += at.len();
         if self.entries > MAX_CELLS {
             return Err(too_many_edges());
@@ -267,7 +283,7 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
     let mut lengths: Vec<f64> = edges.iter().map(|(a, b)| dist(*a, *b)).collect();
     let median = if lengths.is_empty() { eps } else { *lengths.select_nth_unstable_by(edges.len() / 2, f64::total_cmp).1 };
     let mut grid = Grid::new(edges.iter().flat_map(|(a, b)| [a, b]), median, eps);
-    grid.coarsen(|g| edges.iter().map(|(a, b)| g.count(&[*a, *b], eps)).sum());
+    grid.coarsen(|g| g.entries(edges.iter().map(|(a, b)| [*a, *b]), eps));
     for (i, (a, b)) in edges.iter().enumerate() {
         grid.insert(i, &[*a, *b], eps)?;
     }
@@ -281,6 +297,7 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
         let mut candidates: HashSet<usize> = HashSet::new();
         grid.cells(&[a, b], eps, |c| {
             candidates.extend(grid.get(c).iter().map(|&j| j as usize).filter(|&j| j > i));
+            true
         });
         pairs += candidates.len();
         if pairs > MAX_PAIRS {
@@ -660,12 +677,34 @@ mod tests {
     }
 
     #[test]
+    fn a_grid_far_too_fine_is_rejected_after_counting_only_its_budget() {
+        // 1000 thin 100 mm triangles across the rows beside 4000 tiny ones: at the median's
+        // cell the long ones would take about 10^8 cells. The count stops just past MAX_CELLS
+        // each time the grid doubles, so this ends in a few budget-sized passes.
+        let eps = 1e-3;
+        let mut tris: Vec<[P2; 3]> = Vec::new();
+        for k in 0..1000 {
+            let x = f64::from(k) * 0.05;
+            tris.push([[x, 0.0], [x + 0.02, 0.0], [x + 0.01, 100.0]]);
+        }
+        for k in 0..4000 {
+            let x = 300.0 + f64::from(k) * 0.01;
+            tris.push([[x, 0.0], [x + 0.002, 0.0], [x + 0.002, 0.003]]);
+        }
+        let grid = Grid::new([[0.0, 0.0], [400.0, 100.0]].iter(), 0.002, eps);
+        let n = grid.entries(tris.iter().map(|t| t.as_slice()), eps);
+        assert_eq!(n, super::MAX_CELLS + 1);
+        let _ = loops(tris, eps);
+    }
+
+    #[test]
     fn a_long_diagonal_edge_takes_a_strip_of_cells_not_its_box() {
         let (a, b): (P2, P2) = ([0.0, 0.0], [100.0, 73.0]);
         let grid = Grid::new([a, b].iter(), 1.0, 1e-3);
         let mut cells = HashSet::new();
         grid.cells(&[a, b], 1e-3, |c| {
             cells.insert(c);
+            true
         });
         // Every point of the edge lies in one of its cells…
         for k in 0..=1000 {
