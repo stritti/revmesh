@@ -68,7 +68,7 @@ when set), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Applicatio
 
 | revmesh | SolidCraft |
 |---|---|
-| 0.2.x (current) | 0.60.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.60.2**, and CI runs the plugin tests against `solidcraft-cli` 0.60.2 |
+| 0.2.x (current) | 0.61.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.61.0**, and CI runs the plugin tests against `solidcraft-cli` 0.61.0 |
 
 SolidCraft's plugin runtime is experimental, so a different SolidCraft version may refuse the
 package or need a different revmesh — keep both up to date. The
@@ -270,6 +270,12 @@ under the WASM budget, staged fallbacks with a fidelity report and noise benchma
 optional external AI loop over SolidCraft's MCP server (reasoning and references:
 [research/reverse-engineering-strategy.md](research/reverse-engineering-strategy.md)).
 
+Item 11 (planned) turns a literature survey of classical geometry algorithms into general
+recognition mechanisms against the measured top blockers — volume decomposition for pockets and
+steps, blend suppression to a sharp core, kinematic (revolve/extrusion axis) classification of
+curved regions, and silhouettes from contour edges — measured on a held-out corpus instead of
+per-part rules ([General conversion concepts](docs/guide/concepts.md)).
+
 The full roadmap — with the release each done item shipped in and the open points in priority
 order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:
 [docs/de/guide/roadmap.md](docs/de/guide/roadmap.md)).
@@ -298,7 +304,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
-[`docs/plugins.md` at the pinned tag `v0.60.2`](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/plugins.md)
+[`docs/plugins.md` at the pinned tag `v0.61.0`](https://github.com/tangency-labs/solidcraft/blob/v0.61.0/docs/plugins.md)
 and [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md).
 
 ## Contributing

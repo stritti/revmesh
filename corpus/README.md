@@ -1,6 +1,6 @@
 # Corpora of real printed parts
 
-What revmesh makes of real parts (roadmap 8.3), measured on three sets. Each `<set>.json` is the
+What revmesh makes of real parts (roadmap 8.3), measured on four sets. Each `<set>.json` is the
 single list of its parts; the docs' [compatibility page](https://stritti.github.io/revmesh/guide/compatibility)
 and the test and CI checks are generated from or checked against these files.
 
@@ -9,6 +9,7 @@ and the test and CI checks are generated from or checked against these files.
 | `printables-checked.json` | Printables parts checked against their authors' sources (CC0 / CC BY) | vendored in `plugin/revmesh/tests/printables/` |
 | `prusa-mk3s.json` | Original Prusa i3 MK3S printed parts, mesh2cad's benchmark (GPL-2.0) | downloaded, never committed |
 | `printables-typical.json` | 45 typical printed parts chosen by search (CC0 / CC BY), see `research/printables-corpus.md` | downloaded, never committed |
+| `printables-holdout.json` | 50 more parts picked the same way from ten other searches by `scripts/pick-printables.py`, never looked at while tuning a recogniser | downloaded, never committed |
 
 A manifest is `{"dir": …, "parts": [...]}`; each part has `file`, `title`, `url` (the model's
 page), `author`, `author_url` and `licence` (SPDX), and optionally `original` (the file's name at

@@ -67,7 +67,7 @@ the holes. The useful comparison is whether a dimension can be changed and the d
 not just whether conversion returns a solid.
 
 This compares documented capabilities; the corner plate has not been tested side by side
-with both conversion methods for this guide. See the [SolidCraft v0.60.2 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/book/src/guide/files.md)
+with both conversion methods for this guide. See the [SolidCraft v0.61.0 file guide](https://github.com/tangency-labs/solidcraft/blob/v0.61.0/docs/book/src/guide/files.md)
 and the [revmesh usage guide](/guide/use#converting-a-mesh-body).
 
 ## Mesh to B-rep inside CAD apps (editable solid, no feature history)
@@ -155,6 +155,11 @@ run in SolidCraft's WebAssembly sandbox; the classical ones (RANSAC shape detect
 recognition, closed-form extrusion fitting) are the directly portable building blocks, and the
 datasets at the end are the standard test corpora (tessellated to STL, they exercise a
 recogniser the way revmesh is exercised).
+
+Classical algorithms beyond this list — volume decomposition, blend suppression, line-geometry
+surface classification, contour silhouettes, variational segmentation, design-intent relations
+and boundary-to-CSG conversion — and how each maps to revmesh's measured blockers are on
+[General conversion concepts](/guide/concepts).
 
 ### Surveys and reviews
 

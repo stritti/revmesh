@@ -66,7 +66,7 @@ Lochabstand. Entscheidend für den Vergleich ist, ob sich ein Maß ändern und d
 neu aufbauen lässt, nicht nur, ob die Konvertierung einen Volumenkörper liefert.
 
 Der Vergleich beruht auf der Dokumentation; ein direkter Praxistest der Eckplatte mit beiden
-Verfahren steht aus. Siehe das [Datei-Handbuch für SolidCraft v0.60.2](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/book/src/guide/files.md)
+Verfahren steht aus. Siehe das [Datei-Handbuch für SolidCraft v0.61.0](https://github.com/tangency-labs/solidcraft/blob/v0.61.0/docs/book/src/guide/files.md)
 und die [revmesh-Anleitung](/de/guide/use#einen-mesh-body-konvertieren).
 
 ## Netz zu B-rep in CAD-Apps (bearbeitbarer Volumenkörper, keine Feature-Historie)
@@ -154,6 +154,11 @@ sie nicht in SolidCrafts WebAssembly-Sandbox laufen; die klassischen (RANSAC-For
 STL-Feature-Erkennung, geschlossenes Extrusions-Anpassen) sind die direkt portierbaren Bausteine, und
 die Datensätze am Ende sind die üblichen Testkorpora (zu STL tesselliert üben sie einen Erkenner so aus,
 wie revmesh getestet wird).
+
+Klassische Algorithmen über diese Liste hinaus — Volumenzerlegung, Übergangsunterdrückung,
+Flächenklassifikation per Liniengeometrie, Kontur-Silhouetten, variationelle Segmentierung,
+Beziehungen der Konstruktionsabsicht und B-Rep-zu-CSG-Konvertierung — und wie jeder auf revmeshs
+gemessene Blocker passt, stehen unter [Allgemeine Konvertierungskonzepte](/de/guide/concepts).
 
 ### Überblicks- und Review-Artikel
 

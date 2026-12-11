@@ -123,6 +123,7 @@ LABELS = {
     "printables-checked": "Printables, checked against the source",
     "prusa-mk3s": "Prusa MK3S printed parts",
     "printables-typical": "Typical printed parts",
+    "printables-holdout": "Held-out printed parts",
 }
 PAGE = "https://stritti.github.io/revmesh/guide/compatibility"
 # The combined recogniser's stages in pipeline order (crates/revmesh-core/src/combined/mod.rs STAGES).

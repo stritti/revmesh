@@ -143,7 +143,21 @@ work.
 
 **Revision 2026-12-09:** part of that ceiling was revmesh's own pinned design format
 (`solidcraft/63`) and a probe artefact, not the host. revmesh now writes `solidcraft/84`, the
-format SolidCraft 0.60.2 saves, which has extrude draft (`extent.taper`) and turned moves
+format SolidCraft 0.61.0 saves, which has extrude draft (`extent.taper`) and turned moves
 (`rotate_axis` + `angle`); the placement probe staged a `rotation` field the host ignores and
 now measures a real turn (supported). Drafted `cuts/inside` parts and slanted parts are therefore
 recogniser work again; freeform surfaces still need host features.
+
+## A held-out set (2026-12-11)
+
+The typical set has been looked at part by part since 2026-12-05, and recogniser changes were
+made against its parts, so its rate partly measures how well revmesh fits those 45. To see
+whether a change helps printed parts in general, `corpus/printables-holdout.json` holds 50 more
+parts chosen the same blind way (`scripts/pick-printables.py`: ten other searches — holder, hook,
+stand, cover, box, handle, tray, organizer, plug, mount — five CC0 or CC BY models each, none
+already in another set). Its parts are not looked at while tuning; only its counts are.
+
+At the start: **3 of 50** recognised (6 %), against 7 of 45 (16 %) on the typical set. The gap is
+the fit to the typical parts. The furthest combined stages are distributed like the typical set's
+(curved surface 17, too many silhouette edges 10, faces inside 10, open silhouette 4, tilted 3),
+so the same general blockers matter; work on them is measured on both sets.

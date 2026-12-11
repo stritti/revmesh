@@ -47,6 +47,15 @@ results say about the next recogniser work is in
 
 <Corpus view="parts" set="printables-typical" />
 
+## Held-out printed parts {#printables-holdout}
+
+50 more parts chosen the same way from ten other searches (holder, hook, stand, cover, box,
+handle, tray, organizer, plug, mount), none already in another set. They are not looked at while
+a recogniser is tuned: their rate shows whether a change helps printed parts in general or only
+the parts it was built on.
+
+<Corpus view="parts" set="printables-holdout" />
+
 ## How this page is made
 
 Each set is a manifest in [`corpus/`](https://github.com/stritti/revmesh/tree/main/corpus) with

@@ -97,7 +97,9 @@ pub struct ImportResult {
 /// Imports the mesh file `file_name` (STL, OBJ or PLY, see [`crate::format`]) whose content is
 /// `bytes`.
 pub fn import(bytes: &[u8], file_name: &str, options: &ImportOptions) -> Result<ImportResult, MeshError> {
-    import_with_budget(bytes, file_name, options, &mut crate::budget::Budget::unlimited())
+    let mut mesh = format::parse(bytes, file_name)?;
+    convert_units(&mut mesh, options.units)?;
+    Ok(import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::unlimited()).result)
 }
 
 /// [`import`] with a work/cancellation budget for recognition (RM-004); the plugin passes its
@@ -147,7 +149,7 @@ pub fn check_design_budget(mesh: &Mesh) -> Result<(), MeshError> {
 /// [`apply_self_check`]) where the recognised design fails to rebuild.
 #[must_use]
 pub fn import_mesh(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
-    import_mesh_owned(mesh.clone(), file_name, options).result
+    import_mesh_owned_with_budget(mesh.clone(), file_name, options, &mut crate::budget::Budget::unlimited()).result
 }
 
 /// The result of [`import_mesh_owned`], plus the mesh back where it was not moved into the design.
@@ -175,7 +177,10 @@ pub fn import_mesh_owned(mesh: Mesh, file_name: &str, options: &ImportOptions) -
     import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::unlimited())
 }
 
-/// [`import_mesh_owned`] with a work/cancellation budget for recognition (RM-004).
+/// [`import_mesh_owned`] with a work/cancellation budget for recognition (RM-004). This is the
+/// single implementation behind every import entry point: it applies the size gates, runs
+/// recognition with `budget`, and returns the result plus the mesh back when it was not moved
+/// into a mesh body.
 #[must_use]
 pub fn import_mesh_owned_with_budget(
     mut mesh: Mesh,

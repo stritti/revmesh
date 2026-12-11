@@ -42,6 +42,7 @@ export default defineConfig({
               { text: 'Roadmap', link: '/guide/roadmap' },
               { text: 'Origin and license', link: '/guide/about' },
               { text: 'Comparable tools', link: '/guide/comparison' },
+              { text: 'General conversion concepts', link: '/guide/concepts' },
             ],
           },
           {
@@ -101,6 +102,7 @@ export default defineConfig({
               { text: 'Roadmap', link: '/de/guide/roadmap' },
               { text: 'Herkunft und Lizenz', link: '/de/guide/about' },
               { text: 'Vergleichbare Werkzeuge', link: '/de/guide/comparison' },
+              { text: 'Allgemeine Konvertierungskonzepte', link: '/de/guide/concepts' },
             ],
           },
           {

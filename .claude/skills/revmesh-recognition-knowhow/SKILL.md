@@ -136,7 +136,7 @@ and per-face deviation in the import report — roadmap 5.4.
 - Pure recognition math never crosses the plugin boundary; anything that does (design JSON fields,
   host calls, report JSON) must pass the plugin-interface conformance check in the `solidcraft-*`
   skills against SolidCraft's `docs/plugins.md` — [at the pinned tag
-  `v0.60.2`](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/plugins.md) and [at
+  `v0.61.0`](https://github.com/tangency-labs/solidcraft/blob/v0.61.0/docs/plugins.md) and [at
   `main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md): compatible with
   the host, and using every part of the interface that applies.
 - Deterministic: fixed seeds, no threads, no network, no system randomness in the sandbox.
@@ -203,3 +203,23 @@ CAD behaviour and parameter names. Approximation must be an explicit policy.
 See `solidcraft-plugin-testing`, `solidcraft-host-calls` and `solidcraft-wasm-limits` for
 host, validation and resource gates. New tolerance targets in the backlog are experimental,
 not proven guarantees or replacements for current strict gates.
+
+## 6. General mechanisms instead of per-part rules (roadmap 11)
+
+Stephan's rule (2026-12-11): recognition must generalise to as many real models as possible;
+no special-casing of corpus parts, success measured on the held-out set
+(`corpus/printables-holdout.json`, never inspected while tuning). `docs/guide/concepts.md` maps
+classical algorithms to the measured blockers and to backlog RM-033–RM-040:
+
+- `cuts.inside` → volume decomposition (ASV, Sakurai/Woo cell decomposition): hull of extruded
+  silhouettes minus removal volumes, each recognised recursively as a cut (RM-033).
+- `curved_surface` (blends), `edge_bands` → blend suppression to a sharp core, fillets written back
+  (Zhu & Menq 2002, Kós–Martin–Várady 2000) (RM-034).
+- `curved_surface` (revolved), `tilted` → line-geometry kinematic classification (Pottmann et al.):
+  axis/direction in closed form for revolve, turned move, placed sketch planes (RM-035).
+- `too_many_edges`, `silhouette_open` → silhouettes from contour-generator edges with a robust 2D
+  Boolean and Rosin–West line/arc segmentation (RM-036).
+- Foundation: hybrid VSA / multi-model segmentation with an MDL score (RM-037); design intent via
+  GlobFit-style relations, symmetry, regularity (RM-038); bounded CSG candidate search (RM-039).
+- SolidCraft 0.61.0's document model has Revolve, Draft, Mirror, Sphere, Torus, Shell, Loft, Sweep
+  and placed sketch planes; probe each before writing it (RM-040). No freeform surface feature.
