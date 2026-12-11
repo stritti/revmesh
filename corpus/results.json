@@ -62,7 +62,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 5.9
     },
@@ -126,15 +126,15 @@
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 13.1
     },
     "car-seat-headrest-hook.stl": {
       "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 23.4
     },
@@ -150,7 +150,7 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 2.8
     },
@@ -158,7 +158,7 @@
       "result": "mesh",
       "reason": "reason.face.no_top_outline",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 43.1
     },
@@ -182,7 +182,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 0.9
     },
@@ -308,17 +308,17 @@
     },
     "kitchen-foil-tray-holder.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.edge_band",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 0.0
     },
     "plant-pot-traysaucer.stl": {
       "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 39.5
     },
@@ -534,9 +534,9 @@
     },
     "blum-clip-mounting-plate-jig.stl": {
       "result": "mesh",
-      "reason": "reason.face.several_outlines",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 1.6
     },
@@ -560,7 +560,7 @@
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 75.1
     },
@@ -584,7 +584,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 49.2
     },
@@ -648,7 +648,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 5.4
     },
@@ -702,9 +702,9 @@
     },
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 29.4
     },
@@ -727,8 +727,8 @@
     "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
       "result": "mesh",
       "reason": "reason.hole.no_floor",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 65.1
     },
@@ -758,9 +758,9 @@
     },
     "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
       "result": "mesh",
-      "reason": "reason.face.several_outlines",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.edge_band",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 16.3
     },
@@ -806,9 +806,9 @@
     },
     "ikea-lack-enclosure.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 1.6
     },
