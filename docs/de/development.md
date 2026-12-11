@@ -104,12 +104,14 @@ veröffentlichten Quellen der Autoren, wo es sie gibt, und die `printables-*.jso
 jede in SolidCraft. Für jede Netzdatei endet `cargo run -q -p revmesh-core --example params -- part.obj`
 mit der Feature-Anzahl und dem Volumen, das ein Plugin-Test-Case erwartet.
 
-Sie sind einer von drei Korpora echter Druckteile (Roadmap 8.3), jeder ein Manifest in `corpus/` mit
+Sie sind einer von vier Korpora echter Druckteile (Roadmap 8.3), jeder ein Manifest in `corpus/` mit
 Quelle, Autor und Lizenz jedes Teils: `printables-checked` (diese sieben, eingecheckt), `prusa-mk3s`
 (sechs CAD-exportierte Teile des Original Prusa i3 MK3S, der Satz aus mesh2cads
 `benchmarks/real_parts.py`, GPL-2.0) und `printables-typical` (45 typische Druckteile, per Suche
-ausgewählt, CC0 oder CC BY; wie und was ihre Quote sagt: `research/printables-corpus.md`). Die
-letzten beiden werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
+ausgewählt, CC0 oder CC BY; wie und was ihre Quote sagt: `research/printables-corpus.md`), dazu `printables-holdout` (50 weitere
+Teile, blind per `scripts/pick-printables.py` aus zehn anderen Suchen ausgewählt und beim Abstimmen
+nie angesehen, damit ihre Quote zeigt, ob eine Änderung allgemein wirkt). Die
+letzten drei werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
 `target/corpus/` ab (jede per SHA-256 geprüft). `python3 scripts/corpus.py results` importiert jedes
 Teil, baut jedes erkannte Design mit `solidcraft-cli run` nach (`SOLIDCRAFT_CLI` setzen, wie für
 `cargo xtask check`) und schreibt `corpus/results.json` neu, aus der die Doku-Seite

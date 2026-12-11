@@ -57,6 +57,408 @@
       "curved_pct": 0.8
     }
   },
+  "printables-holdout": {
+    "improved-bambu-lab-reusable-spool-holder.stl": {
+      "result": "mesh",
+      "reason": "reason.boss.unknown",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 5.9
+    },
+    "beer-crate-battery-holder-aa-aaa-boxes.stl": {
+      "result": "mesh",
+      "reason": "reason.cutout.not_through",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 1.2
+    },
+    "prusa-steel-sheet-holder.stl": {
+      "result": "mesh",
+      "reason": "reason.face.touches",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "gridfinity-tool-holder-collection.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
+      "rebuild": null,
+      "curved_pct": 2.1
+    },
+    "phone-holder-phone-stand-smartphone-holder-smartph.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.6
+    },
+    "desk-bag-hook.stl": {
+      "result": "mesh",
+      "reason": "reason.cutout.not_through",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
+      "rebuild": null,
+      "curved_pct": 25.1
+    },
+    "cat-key-hook.stl": {
+      "result": "mesh",
+      "reason": "reason.mesh.not_manifold",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.7
+    },
+    "desk-clamp-with-hook-topology-optimized.stl": {
+      "result": "mesh",
+      "reason": "reason.cutout.not_through",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 12.6
+    },
+    "ikea-skadis-hook-collection-kolekce-hacku.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.top_edge_unsupported",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 13.1
+    },
+    "car-seat-headrest-hook.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 23.4
+    },
+    "watch-stand-no-support.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
+      "rebuild": null,
+      "curved_pct": 3.6
+    },
+    "tablet-stand.stl": {
+      "result": "mesh",
+      "reason": "reason.face.several_outlines",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 2.8
+    },
+    "playstation-ps5-dualsense-minimalist-controller-st.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 43.1
+    },
+    "xbox-controller-stand.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "trashistand-mechanical-keyboard-stand.stl": {
+      "result": "mesh",
+      "reason": "reason.face.several_outlines",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_not_one",
+      "rebuild": null,
+      "curved_pct": 0.8
+    },
+    "prusa-mini-lcd-back-cover-upgrade.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 0.9
+    },
+    "ethernet-port-dust-capcover-no-supports.stl": {
+      "result": "mesh",
+      "reason": "reason.mesh.not_manifold",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "switch-dock-cover-zelda-tears-of-the-kingdom.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "meta-quest-3-lens-cover.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 10.9
+    },
+    "anycubic-v-slot-dust-cover-kit-for-kobra-2-max-kob.stl": {
+      "result": "mesh",
+      "reason": "reason.face.several_outlines",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_not_one",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "parametric-rugged-box.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 3.3
+    },
+    "compact-weekly-pill-box.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.6
+    },
+    "gridfinity-box-quick-print-lite-version-less-filam.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 1.5
+    },
+    "ultimate-card-box-v4.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "puzzle-box-easy-to-print-hard-to-solve.stl": {
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "curved_pct": 0.0
+    },
+    "magnetic-miniature-painting-handle-holder-system.stl": {
+      "result": "profile",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "curved_pct": 0.0
+    },
+    "ender-3-v3-seke-bed-handle.stl": {
+      "result": "mesh",
+      "reason": "reason.face.several_outlines",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 12.9
+    },
+    "grocery-bag-carrier-handle.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 29.9
+    },
+    "ski-and-pole-carrier-handle.stl": {
+      "result": "mesh",
+      "reason": "reason.mesh.not_manifold",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "handle-extruder-ender-3-v3-ke.stl": {
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "curved_pct": 0.0
+    },
+    "simple-yet-elegant-organic-catchall-tray-set.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "faces",
+      "blocker": "reason.combined.tilted",
+      "rebuild": null,
+      "curved_pct": 30.8
+    },
+    "kitchen-foil-tray-holder.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "plant-pot-traysaucer.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 39.5
+    },
+    "stackable-tray.stl": {
+      "result": "mesh",
+      "reason": "reason.boss.unknown",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.4
+    },
+    "hexagon-a4-paper-tray-modular-design.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "portable-cable-organizer-winder.stl": {
+      "result": "mesh",
+      "reason": "reason.boss.unknown",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 25.2
+    },
+    "socket-organizer.stl": {
+      "result": "mesh",
+      "reason": "reason.boss.unknown",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "kitchen-packet-organizer.stl": {
+      "result": "partial",
+      "reason": "reason.cutout.not_through",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": "ok",
+      "curved_pct": 0.1
+    },
+    "ikea-365-lid-holder-kitchen-organizer.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.0
+    },
+    "desk-organizer.stl": {
+      "result": "mesh",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
+      "rebuild": null,
+      "curved_pct": 0.1
+    },
+    "eibos-filament-dryer-plug.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.top_edge_unsupported",
+      "stage": "faces",
+      "blocker": "reason.combined.tilted",
+      "rebuild": null,
+      "curved_pct": 38.6
+    },
+    "onewheel-pint-charger-port-plug.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 16.7
+    },
+    "eibos-cyclopes-vent-plug.stl": {
+      "result": "mesh",
+      "reason": "reason.mesh.not_manifold",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
+      "rebuild": null,
+      "curved_pct": 9.6
+    },
+    "car-12v-plug-cover.stl": {
+      "result": "mesh",
+      "reason": "reason.mesh.not_manifold",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 20.7
+    },
+    "fillopening-with-plug-for-use-in-your-own-design.stl": {
+      "result": "mesh",
+      "reason": "reason.boss.unknown",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 37.9
+    },
+    "bongo-cat-monitor-mount-cute-webcam-kitty-buddy.stl": {
+      "result": "mesh",
+      "reason": "reason.face.no_top_outline",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 66.0
+    },
+    "mk3s-y-axis-motor-mount-ultra.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
+      "rebuild": null,
+      "curved_pct": 0.5
+    },
+    "gunrifle-wall-mount.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 10.0
+    },
+    "ipad-halter-ipad-mount.stl": {
+      "result": "mesh",
+      "reason": "reason.face.several_outlines",
+      "stage": "faces",
+      "blocker": "reason.combined.curved_surface",
+      "rebuild": null,
+      "curved_pct": 0.7
+    },
+    "wall-mount-solution-for-mmu2s.stl": {
+      "result": "mesh",
+      "reason": "reason.plate.not_closed",
+      "stage": "faces",
+      "blocker": "reason.combined.tilted",
+      "rebuild": null,
+      "curved_pct": 0.3
+    }
+  },
   "printables-typical": {
     "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
       "result": "mesh",
