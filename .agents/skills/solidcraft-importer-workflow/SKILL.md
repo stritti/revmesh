@@ -22,7 +22,7 @@ is the **loss report** JSON, which SolidCraft shows as the *Import report* (agai
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.60.2`](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/plugins.md)
+[tag `v0.61.0`](https://github.com/tangency-labs/solidcraft/blob/v0.61.0/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
@@ -117,7 +117,7 @@ impl Guest for Importer {
 ## 3. Write a valid SolidCraft design
 
 The document format is internal; `docs/design-format.md` records the subset revmesh writes
-(verified against 0.60.2, re-check every SolidCraft release): `"format": "solidcraft/88"` — the
+(verified against 0.61.0, re-check every SolidCraft release): `"format": "solidcraft/88"` — the
 format the pinned SolidCraft saves itself, checked by `cargo xtask design-format` (also run by
 `plugin-test`) and by the `SolidCraft version` workflow; never write an older one, and upgrade it
 as `docs/design-format.md` "Upgrading the format" describes when a release moves it —

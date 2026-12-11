@@ -45,7 +45,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
    turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
    the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
-   ignores) and measures that the staged plate really turned: SolidCraft 0.60.2 answers
+   ignores) and measures that the staged plate really turned: SolidCraft 0.61.0 answers
    supported. Writing slanted parts with a turned `move` is the next step; until then they keep
    pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
    explicitly tested reorientation; rollback probes remain open.
@@ -106,11 +106,13 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    drafts), 2 at a single extrusion, 2 at the edge-band check and 1 at a hole (**unreleased**).
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
-   counts (`rebuild` in `corpus/results.json`); 15 of 58 recognised, all 15 rebuilt in SolidCraft
-   0.60.2 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
+   counts (`rebuild` in `corpus/results.json`); 16 of 58 recognised, all 16 rebuilt in SolidCraft
+   0.61.0 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
    ends written as arcs; the shelf bracket since a combined part's windows keep rounded corners as
    arc sides, a top or bottom chamfer runs round a window's rim too, carried sides may mitre at a
-   sharp corner, and a bore through an inner wall runs from one opening into another,
+   sharp corner, and a bore through an inner wall runs from one opening into another; the servo
+   mounting plate since pockets round a round hub are one cut with the hub as island, a cut's
+   round sides may be chords of a curved wall, and cut corners on a round rim are pushed off it,
    **unreleased**).
    Every part has a chain of blockers, so the recogniser work goes part by part; the five other near misses
    without curved surface each need a larger new piece (pockets with rounded inner corners,
@@ -458,7 +460,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.60 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.61 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
