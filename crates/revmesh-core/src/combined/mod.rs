@@ -58,37 +58,46 @@ const BAND: Reason = Reason::new("reason.combined.edge_band");
 /// explains the most of the part. The real-corpus report records it, so a change that moves
 /// parts closer to recognition shows even while each still has a blocker left (all-or-nothing
 /// recognition would hide it).
-pub(crate) const STAGES: [(&str, &[&str]); 9] = [
-    ("faces", &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface", "reason.combined.revolved_surface"]),
-    ("planes", &["reason.combined.too_many_planes"]),
-    (
-        "silhouettes",
-        &[
+/// One stage of the combined recogniser's pipeline: its name and the refusal reasons it gives.
+pub(crate) struct Stage {
+    pub name: &'static str,
+    pub refusal_ids: &'static [&'static str],
+}
+
+pub(crate) const STAGES: [Stage; 9] = [
+    Stage {
+        name: "faces",
+        refusal_ids: &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface", "reason.combined.revolved_surface"],
+    },
+    Stage { name: "planes", refusal_ids: &["reason.combined.too_many_planes"] },
+    Stage {
+        name: "silhouettes",
+        refusal_ids: &[
             "reason.combined.too_many_edges",
             "reason.combined.silhouette_open",
             "reason.combined.silhouette_self_touching",
             "reason.combined.silhouette_not_one",
         ],
-    ),
-    ("cuts", &["reason.combined.too_many_inside", "reason.combined.inside", "reason.combined.cuts_overlap"]),
-    ("extrusions", &["reason.combined.not_two_axes"]),
-    ("volume", &["reason.combined.volume"]),
-    ("holes_and_arcs", &["reason.combined.hole", "reason.combined.curved"]),
-    (
-        "edge_bands",
-        &[
+    },
+    Stage { name: "cuts", refusal_ids: &["reason.combined.too_many_inside", "reason.combined.inside", "reason.combined.cuts_overlap"] },
+    Stage { name: "extrusions", refusal_ids: &["reason.combined.not_two_axes"] },
+    Stage { name: "volume", refusal_ids: &["reason.combined.volume"] },
+    Stage { name: "holes_and_arcs", refusal_ids: &["reason.combined.hole", "reason.combined.curved"] },
+    Stage {
+        name: "edge_bands",
+        refusal_ids: &[
             "reason.combined.edge_band",
             "reason.combined.top_edge_unsupported",
             "reason.combined.bottom_edge_unsupported",
             "reason.combined.step_edge_unsupported",
         ],
-    ),
-    ("final_volume", &["reason.combined.coarse_holes"]),
+    },
+    Stage { name: "final_volume", refusal_ids: &["reason.combined.coarse_holes"] },
 ];
 
 /// The index in [`STAGES`] of the stage that refuses with `reason` (0 for an unknown one).
 pub(crate) fn stage(reason: &Reason) -> usize {
-    STAGES.iter().position(|(_, ids)| ids.contains(&reason.id())).unwrap_or(0)
+    STAGES.iter().position(|s| s.refusal_ids.contains(&reason.id())).unwrap_or(0)
 }
 
 /// Of two reasons the one from the later stage; on a tie `later` (the later attempt's, as before).

@@ -248,7 +248,7 @@ fn the_furthest_refusal_is_kept() {
 #[test]
 fn every_combined_refusal_has_a_stage() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/combined");
-    let staged: Vec<&str> = super::STAGES.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
+    let staged: Vec<&str> = super::STAGES.iter().flat_map(|s| s.refusal_ids.iter().copied()).collect();
     for entry in std::fs::read_dir(dir).expect("reads") {
         let text = std::fs::read_to_string(entry.expect("entry").path()).expect("a source file reads");
         for part in text.split("Reason::new(\"").skip(1) {
