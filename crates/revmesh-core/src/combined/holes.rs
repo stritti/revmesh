@@ -175,11 +175,15 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
     let mut cones = Vec::new();
     for (k, b) in bores.iter_mut().enumerate() {
         let a = b.axis.index();
-        for (end, sign) in [(0, -1.0), (1, 1.0)] {
-            // The face the mouth opens on, the wall's end and the chamfer's depth between them.
-            let (face, mut wall) = if end == 0 { (0.0, b.lo) } else { (size[a], b.hi) };
-            let mut c = (face - wall).abs();
-            if c <= tol {
+        // Both ends' mouths on the box's faces first, then mouths inside the part: an inner mouth
+        // needs the other end to open on the box, which that end's own chamfer may bring it to.
+        for (inner_pass, (end, sign)) in [false, true].into_iter().flat_map(|p| [(p, (0, -1.0)), (p, (1, 1.0))]) {
+            if chamfers[k][end] > 0.0 {
+                continue;
+            }
+            // The box's face the mouth may open on, and the wall's end.
+            let (box_face, wall0) = if end == 0 { (0.0, b.lo) } else { (size[a], b.hi) };
+            if (box_face - wall0).abs() <= tol {
                 continue;
             }
             // A faceted wall cut by a faceted cone (`Bore::slack`) ends on staggered corners, each
@@ -209,34 +213,49 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
                     })
                     .collect()
             };
-            // A faceted wall's lowest corner lies up to the slack short of the true end: first look
-            // that much beyond the cone too.
-            let mut found = members(wall, c, 2.0 * slack(c));
-            if b.slack > 0.0 {
-                let wide = found
-                    .iter()
-                    .flat_map(|&i| rest[i].0)
-                    .map(|p| b.axis.rotate(p))
-                    .filter(|q| (q[2] - face).abs() <= tol)
-                    .map(|q| (q[0] - b.centre[0]).hypot(q[1] - b.centre[1]))
-                    .fold(0.0, f64::max);
-                if wide - b.r <= tol {
-                    continue;
-                }
-                c = wide - b.r;
-                wall = face - sign * c;
-                found = members(wall, c, 0.0);
-            }
-            let corners: Vec<Vec3> = found.iter().flat_map(|&i| rest[i].0).map(|p| b.axis.rotate(p)).collect();
-            // Right round at the wall and at the face.
-            let round = |at: f64, within: f64| {
-                let ring: Vec<Vec3> = corners.iter().copied().filter(|q| (q[2] - at).abs() <= within).collect();
-                ring.len() >= MIN_CORNERS && coverage_gaps(&ring, b.centre, MAX_GAP).is_empty()
+            // The mouth opens on the box's face, or on a face inside the part (a countersink in a
+            // plate below a taller part's top): where the cone from the wall ends, if a face across
+            // the axis meets it there all round, and the bore's other end opens on the box.
+            let faces = if inner_pass {
+                let Some(inner) = inner_mouth(b, rest, &members, wall0, (box_face - wall0).abs(), sign, slack, size, tol) else { continue };
+                vec![inner]
+            } else {
+                vec![box_face]
             };
-            if !round(wall, slack(c) + tol) || !round(face, tol) {
-                continue;
+            let mut accepted = None;
+            for face in faces {
+                let mut wall = wall0;
+                let mut c = (face - wall).abs();
+                // A faceted wall's lowest corner lies up to the slack short of the true end: first look
+                // that much beyond the cone too.
+                let mut found = members(wall, c, 2.0 * slack(c));
+                if b.slack > 0.0 {
+                    let wide = found
+                        .iter()
+                        .flat_map(|&i| rest[i].0)
+                        .map(|p| b.axis.rotate(p))
+                        .filter(|q| (q[2] - face).abs() <= tol)
+                        .map(|q| (q[0] - b.centre[0]).hypot(q[1] - b.centre[1]))
+                        .fold(0.0, f64::max);
+                    if wide - b.r <= tol {
+                        continue;
+                    }
+                    c = wide - b.r;
+                    wall = face - sign * c;
+                    found = members(wall, c, 0.0);
+                }
+                let corners: Vec<Vec3> = found.iter().flat_map(|&i| rest[i].0).map(|p| b.axis.rotate(p)).collect();
+                // Right round at the wall and at the face.
+                let round = |at: f64, within: f64| {
+                    let ring: Vec<Vec3> = corners.iter().copied().filter(|q| (q[2] - at).abs() <= within).collect();
+                    ring.len() >= MIN_CORNERS && coverage_gaps(&ring, b.centre, MAX_GAP).is_empty()
+                };
+                if round(wall, slack(c) + tol) && round(face, tol) {
+                    accepted = Some((face, c, found));
+                    break;
+                }
             }
-            let members = found;
+            let Some((face, c, members)) = accepted else { continue };
             chamfers[k][end] = c;
             if end == 0 {
                 b.lo = face;
@@ -256,6 +275,47 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
         }
     }
     (chamfers, cones)
+}
+
+/// The level of a chamfer's mouth inside the part, `sign` beyond the bore's wall end `wall` (the box's
+/// face lies `to_box` beyond it): where the 45° cone round the bore (`members`, read as far as the
+/// box) ends, if a face across the axis, facing out of the mouth, meets the cone's outer ring there,
+/// and the bore's other end opens on the box's face (the hole is then written from there).
+#[allow(clippy::too_many_arguments)] // the bore, its cone's facets and the reading's frame
+fn inner_mouth(
+    b: &Bore,
+    rest: &[Facet],
+    members: &dyn Fn(f64, f64, f64) -> Vec<usize>,
+    wall: f64,
+    to_box: f64,
+    sign: f64,
+    slack: impl Fn(f64) -> f64,
+    size: [f64; 3],
+    tol: f64,
+) -> Option<f64> {
+    let a = b.axis.index();
+    let other = if sign < 0.0 { b.hi } else { b.lo };
+    let other_face = if sign < 0.0 { size[a] } else { 0.0 };
+    if (other - other_face).abs() > tol {
+        return None;
+    }
+    let deep = members(wall, to_box, 2.0 * slack(to_box));
+    let reach = deep.iter().flat_map(|&i| rest[i].0).map(|p| sign * (b.axis.rotate(p)[2] - wall)).fold(0.0, f64::max);
+    if reach <= tol || reach >= to_box - tol {
+        return None;
+    }
+    let face = wall + sign * reach;
+    // The face's corners on the cone's outer circle, round it.
+    let outer = b.r + reach;
+    let ring: Vec<Vec3> = rest
+        .iter()
+        .filter(|(_, n)| sign * b.axis.rotate(*n)[2] > 1.0 - 1e-6)
+        .flat_map(|(t, _)| t.iter().map(|p| b.axis.rotate(*p)))
+        .filter(|q| {
+            (q[2] - face).abs() <= tol && ((q[0] - b.centre[0]).hypot(q[1] - b.centre[1]) - outer).abs() <= 2.0 * tol + slack(reach)
+        })
+        .collect();
+    (ring.len() >= MIN_CORNERS && coverage_gaps(&ring, b.centre, MAX_GAP).is_empty()).then_some(face)
 }
 
 /// A 45° taper under a blind bore's floor (mesh2cad's `chamfer_in`, `csg.py` `_attach_chamfer`): a

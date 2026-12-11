@@ -445,8 +445,8 @@
     "ipad-halter-ipad-mount.stl": {
       "result": "mesh",
       "reason": "reason.face.several_outlines",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 0.7
     },
@@ -478,9 +478,9 @@
     },
     "corner-bracket-collection.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.edge_band",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 2.8
     },
