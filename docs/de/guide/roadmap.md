@@ -620,7 +620,13 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     2. Silhouetten aus den Konturkanten des Meshs mit robuster 2D-Boolescher Operation
        (Martínez–Rueda–Feito, z. B. `i_overlay`) und Linien-/Bogen-Segmentierung (Rosin & West) vor
        der Kantengrenze — gegen `too_many_edges` und `silhouette_open` (RM-036) — in Arbeit seit
-       2026-12-11
+       2026-12-11. Erster Schritt gemergt (**unreleased**, #279): das Raster beim Zerschneiden folgt
+       der Median-Kante und trägt jede Kante nur in die Zellen ein, die sie berührt, sodass dichte
+       Bögen neben langen Seiten nahezu linear zerschnitten werden; die Kantengrenze stieg von 4096
+       auf 65536 (mit einer Grenze für Kandidatenpaare), und das Weglassen fast kollinearer Ecken
+       begradigt fein vernetzte Bögen nicht mehr zu Sehnen. 8 typische und 8 Holdout-Teile kommen
+       über die Silhouetten-Stufe, noch keins kippt (sie stoppen an `silhouette_open` und
+       `cuts.inside`); Konturkanten und Linien-/Bogen-Segmentierung bleiben offen
     3. Volumenzerlegung: das Teil als Hülle der extrudierten Silhouetten minus Abtragsvolumen, die
        eine Zellzerlegung an den eigenen Flächenebenen findet (ASV, Sakurai, Woo), jedes
        Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033)
