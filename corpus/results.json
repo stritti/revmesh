@@ -349,8 +349,8 @@
     "socket-organizer.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -358,7 +358,7 @@
       "result": "partial",
       "reason": "reason.cutout.not_through",
       "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "blocker": "reason.combined.cuts_overlap",
       "rebuild": "ok",
       "curved_pct": 0.1
     },
@@ -813,11 +813,11 @@
       "curved_pct": 1.6
     },
     "new-enclosure-of-flashforge-ad5x.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "failed",
       "curved_pct": 0.0
     }
   },

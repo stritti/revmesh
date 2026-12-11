@@ -2839,3 +2839,260 @@ fn a_bore_in_a_pockets_island_is_still_drilled() {
     let held = super::with_holes(spec, &[bore], &[[0.0; 2]], &[0.0], 0.001).expect("a spec");
     assert_eq!(held.holes.len(), 1, "{:?}", held.holes);
 }
+
+/// A closed mesh of unit cubes: cell (i, j, k) spans [i, i + 1] x [j, j + 1] x [k, k + 1] where
+/// `filled` holds, within the `n` cells along each axis; each face between a filled cell and an
+/// empty one (or the outside) is two triangles facing out of the filled cell.
+fn voxels(n: [i32; 3], filled: &dyn Fn(i32, i32, i32) -> bool) -> Mesh {
+    let full = |c: [i32; 3]| (0..3).all(|a| c[a] >= 0 && c[a] < n[a]) && filled(c[0], c[1], c[2]);
+    let mut out: Vec<[Vec3; 3]> = Vec::new();
+    for i in 0..n[0] {
+        for j in 0..n[1] {
+            for k in 0..n[2] {
+                if !full([i, j, k]) {
+                    continue;
+                }
+                for a in 0..3 {
+                    for s in [-1, 1] {
+                        let mut c = [i, j, k];
+                        c[a] += s;
+                        if full(c) {
+                            continue;
+                        }
+                        // The face's plane across axis `a`, and its two other axes.
+                        let (u, v) = ((a + 1) % 3, (a + 2) % 3);
+                        let at = |du: i32, dv: i32| {
+                            let mut p = [f64::from(i), f64::from(j), f64::from(k)];
+                            p[a] += if s > 0 { 1.0 } else { 0.0 };
+                            p[u] += f64::from(du);
+                            p[v] += f64::from(dv);
+                            p
+                        };
+                        let mut outward = [0.0; 3];
+                        outward[a] = f64::from(s);
+                        quad(&mut out, at(0, 0), at(1, 0), at(1, 1), at(0, 1), outward);
+                    }
+                }
+            }
+        }
+    }
+    Mesh::new(out)
+}
+
+/// A block with a terraced pocket from its top (a counterbore: 12 x 12 mm and 3 deep, then
+/// 6 x 6 mm on down to z = 4): one cut per floor, in slabs from the top, the deeper one's outline
+/// its own floor, the upper one's both floors together.
+#[test]
+fn a_terraced_pocket_is_cut_in_slabs() {
+    let mesh = voxels([20, 20, 10], &|i, j, k| {
+        let wide = (4..16).contains(&i) && (4..16).contains(&j);
+        let narrow = (7..13).contains(&i) && (7..13).contains(&j);
+        !(wide && k >= 7 || narrow && k >= 4)
+    });
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let cuts: Vec<(Axis, f64, f64, Vec<[f64; 2]>)> =
+        spec.cuts.iter().map(|c| (c.axis, c.from, c.to, from_lowest(&silhouette_corners(&c.outline)))).collect();
+    assert_eq!(
+        cuts,
+        [
+            (Axis::Z, 4.0, 7.0, vec![[7.0, 7.0], [13.0, 7.0], [13.0, 13.0], [7.0, 13.0]]),
+            (Axis::Z, 7.0, 10.0, vec![[4.0, 4.0], [16.0, 4.0], [16.0, 16.0], [4.0, 16.0]]),
+        ]
+    );
+    assert!((spec.volume() - (4000.0 - 12.0 * 12.0 * 3.0 - 6.0 * 6.0 * 3.0)).abs() < 1e-6, "{}", spec.volume());
+}
+
+/// The ring's corners without those on a straight run (the voxels' unit steps along a side).
+fn silhouette_corners(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    crate::combined::silhouette::drop_collinear(ring.to_vec(), 1e-6)
+}
+
+/// Cuts along two axes may cross: a blind slot along X and one along Y meeting in the part
+/// take their crossing out once.
+#[test]
+fn crossing_cuts_take_their_crossing_once() {
+    let cut = |axis: Axis, outline: Vec<[f64; 2]>| crate::recognize::Cut { axis, outline, from: 0.0, to: 15.0, islands: vec![] };
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        // Along X in (y, z), along Y in (x, −z).
+        cuts: vec![
+            cut(Axis::X, vec![[8.0, 3.0], [12.0, 3.0], [12.0, 7.0], [8.0, 7.0]]),
+            cut(Axis::Y, vec![[8.0, -7.0], [12.0, -7.0], [12.0, -3.0], [8.0, -3.0]]),
+        ],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    assert!((spec.volume() - (4000.0 - 2.0 * 15.0 * 16.0 + 4.0 * 4.0 * 4.0)).abs() < 1e-6, "{}", spec.volume());
+}
+
+/// A cut's corner on the part's box (a triangular recess whose tip is the box's corner) is
+/// pushed out along both its sides: SolidCraft's boolean cannot imprint a cut's corner on the
+/// part's own edge (new-enclosure-of-flashforge-ad5x's recesses failed to rebuild without it).
+#[test]
+fn a_cuts_corner_on_the_box_is_pushed_out_along_its_sides() {
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        // Along Y in (x, −z): its tip at x = 20, z = 10, the box's corner.
+        cuts: vec![crate::recognize::Cut {
+            axis: Axis::Y,
+            outline: vec![[20.0, -10.0], [16.0, -2.0], [12.0, -2.0]],
+            from: 0.0,
+            to: 3.0,
+            islands: vec![],
+        }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    let corners: Vec<[f64; 2]> = sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .collect();
+    assert!(!corners.contains(&[20.0, -10.0]), "{corners:?}");
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let along = |d: [f64; 2]| corners.iter().any(|p| (p[0] - (20.0 + d[0])).abs() < 1e-3 && (p[1] - (-10.0 + d[1])).abs() < 1e-3);
+    assert!(along([s, -s]) && along([1.0 / 5f64.sqrt(), -2.0 / 5f64.sqrt()]), "{corners:?}");
+    // The spec keeps the cut as recognised.
+    assert_eq!(spec.cuts[0].outline.len(), 3);
+}
+
+/// Along an axis without an outline the box's side is the part's boundary: a cut's side along
+/// it is pushed out as a tab, as one along an outline is.
+#[test]
+fn a_cuts_side_on_the_box_without_an_outline_is_tabbed() {
+    let mut spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts: vec![],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    // Along Y in (x, −z): a recess 4 wide at the part's high X side, from z 3 to 7.
+    spec.cuts.push(crate::recognize::Cut {
+        axis: Axis::Y,
+        outline: vec![[16.0, -7.0], [20.0, -7.0], [20.0, -3.0], [16.0, -3.0]],
+        from: 0.0,
+        to: 3.0,
+        islands: vec![],
+    });
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    let xs: Vec<f64> = sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| p["pos"][0].as_f64().expect("x"))
+        .collect();
+    assert!(xs.contains(&21.0), "{xs:?}");
+}
+
+/// A blind hole crossing a cut along another axis takes the crossing out once, as a cut there
+/// would (Codex review of #275): the round blind cut becomes a hole after the cuts are read.
+#[test]
+fn a_blind_hole_crossing_a_cut_takes_the_crossing_once() {
+    use crate::recognize::CombinedHole;
+    let hole = CombinedHole { axis: Axis::X, centre: [10.0, 5.0], d: 4.0, from: 0.0, to: 15.0, chamfer: [0.0; 2], taper: 0.0 };
+    let pocket = crate::recognize::Cut {
+        axis: Axis::Y,
+        outline: vec![[8.0, -7.0], [12.0, -7.0], [12.0, -3.0], [8.0, -3.0]],
+        from: 0.0,
+        to: 15.0,
+        islands: vec![],
+    };
+    let spec = |cuts: Vec<crate::recognize::Cut>, holes: Vec<CombinedHole>| CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts,
+        holes,
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    // The hole (Ø4 round y 10, z 5, x 0 to 15) lies within the pocket's section (x 8 to 12, z 3
+    // to 7) where they cross: 4 of its 15 mm are in the pocket (the crossing takes the hole as
+    // traced chords, within a millionth of its circle).
+    let whole = spec(vec![], vec![]).volume();
+    let p = whole - spec(vec![pocket.clone()], vec![]).volume();
+    let h = whole - spec(vec![], vec![hole.clone()]).volume();
+    let both = spec(vec![pocket], vec![hole]).volume();
+    assert!((both - (whole - p - h + h * 4.0 / 15.0)).abs() < 1e-3, "{both}");
+}
+
+/// An acute cut tip on the box whose two pushed corners snap to one point keeps its corner: no
+/// zero-length side is written (Codex review of #275).
+#[test]
+fn an_acute_tip_on_the_box_is_not_pushed_into_one_point() {
+    let spec = CombinedSpec {
+        size: [120.0, 20.0, 20.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [120.0, 0.0], [120.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts: vec![crate::recognize::Cut {
+            axis: Axis::Y,
+            outline: vec![[0.0, -10.0], [100.0, -9.99], [100.0, -9.98]],
+            from: 0.0,
+            to: 3.0,
+            islands: vec![],
+        }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    let corners: Vec<[f64; 2]> = sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .collect();
+    let k = corners.len();
+    let apart = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) > 1e-9;
+    assert!((0..k).all(|i| apart(corners[i], corners[(i + 1) % k])), "{corners:?}");
+}

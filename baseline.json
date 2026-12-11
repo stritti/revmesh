@@ -283,7 +283,7 @@
           "stage": "cuts"
         },
         "kitchen-packet-organizer.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.cuts_overlap",
           "curved_pct": 0.1,
           "reason": "reason.cutout.not_through",
           "rebuild": "ok",
@@ -403,12 +403,12 @@
           "stage": "faces"
         },
         "socket-organizer.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
           "reason": "reason.boss.unknown",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "stackable-tray.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -733,12 +733,12 @@
           "stage": "recognised"
         },
         "new-enclosure-of-flashforge-ad5x.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": null,
           "curved_pct": 0.0,
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts"
+          "reason": null,
+          "rebuild": "failed",
+          "result": "combined",
+          "stage": "recognised"
         },
         "nylock-mod-spacer-tool.stl": {
           "blocker": null,
@@ -890,8 +890,8 @@
     },
     "summary": {
       "by_result": {
-        "combined": 7,
-        "mesh": 88,
+        "combined": 8,
+        "mesh": 87,
         "partial": 1,
         "plate": 4,
         "profile": 7,
@@ -911,8 +911,8 @@
           "stack": 1
         },
         "printables-typical": {
-          "combined": 4,
-          "mesh": 38,
+          "combined": 5,
+          "mesh": 37,
           "profile": 3
         },
         "prusa-mk3s": {
@@ -925,7 +925,7 @@
         "reason.boss.unknown": 12,
         "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 2,
-        "reason.combined.inside": 16,
+        "reason.combined.inside": 15,
         "reason.combined.too_many_inside": 1,
         "reason.cutout.not_through": 4,
         "reason.face.no_top_outline": 10,
@@ -938,12 +938,13 @@
         "reason.plate.top_edge_unsupported": 3
       },
       "solidcraft_rebuild": {
+        "failed": 1,
         "ok": 20
       },
       "total": 108
     }
   },
-  "revision": "30b648db86ef444ddc3e28b47640ad9ae1100e81",
+  "revision": "18466e81bf27f672e58c55cd5968b902dbfe6153",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
