@@ -57,7 +57,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
    ([General conversion concepts](/guide/concepts), RM-033–RM-040), aimed at the measured top
    blockers (`curved_surface`, `too_many_edges`, `inside`) and measured on the held-out set, never
    by per-part rules: host feature probes first (11.1), then contour silhouettes (11.2), volume
-   decomposition (11.3) and blend suppression (11.4); planned, nothing shipped. Runs next to 8.4.
+   decomposition (11.3) and blend suppression (11.4). In progress: contour silhouettes (11.2,
+   RM-036) are being worked on since 2026-12-11; the low-curvature groundwork before it is merged
+   (**unreleased**, see item 11). Runs next to 8.4.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
@@ -459,7 +461,13 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       combined part's outlines (without openings) are `outline_<a>_arc_<i>_d` — the curved
       walls set aside as bores are and checked against the outline's arc sides,
       `combined/curves.rs`; a 45° taper under a blind hole's floor is `hole_<n>_chamfer_in` —
-      `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; a cut may leave islands
+      `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; bores and countersinks exported
+      by CSG/mesh-boolean tools, whose seam corners lie on the other polygon's chords rather than
+      on its circle, are read too, and facets thinner than half the tolerance no longer tilt a
+      part — `combined/holes.rs::faceted_circle` (**unreleased**, #276); a countersink whose
+      mouth opens on a face inside a combined part (not on the box face) is `hole_<n>_mouth`, its
+      cone running on only through empty space — `combined/holes.rs::inner_mouth`
+      (**unreleased**, #277); a cut may leave islands
       standing (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) and its floor may open on a hole
       going on down, and a through hole broken by pockets and slots is one hole —
       `combined/cuts.rs::cut_along`, `with_holes`; a round or 45° chamfer on some of a rectangular plate's four bottom edges is recognised too — `top_fillet_fit` read the other way round (the bottom outline as the top's inset), checked and written like the top edges as `FilletStart1`/`ChamferStart1` with `bottom_fillet_r`/`bottom_chamfer` (**unreleased**); combined parts' mid-height step edges and holes in stacks and combined parts remain, see
@@ -552,14 +560,24 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 11. **General recognition mechanisms (literature survey, 2026-12-11)** — from
     [General conversion concepts](/guide/concepts); each package in the
     [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
-    (RM-033–RM-040). Planned, none started. Success is measured on the held-out corpus
-    (`corpus/printables-holdout.json`) with the existing exact-or-nothing, volume and rebuild gates:
+    (RM-033–RM-040). In progress since 2026-12-11. Success is measured on the held-out corpus
+    (`corpus/printables-holdout.json`) with the existing exact-or-nothing, volume and rebuild gates.
+    Status at main `ab10a87` (2026-12-11): 20 of 108 corpus parts convert (typical 7/45, held-out
+    3/50 plus 1 partial, Prusa 2/6, checked 7/7). Merged groundwork (**unreleased**): bores and
+    countersinks from CSG exports and inner countersink mouths (#276, #277, see 8.4) moved parts a
+    stage further on both sets but flipped none. Tried and rejected: loosening the curved-wall fit
+    tolerance 2–3× for walls with noisy corner rounds (about 270 typical and 550 held-out wall
+    groups fit only at 2–6× tolerance) flipped 0 parts and made several held-out parts stop
+    earlier, so noise is not the blocker there. Remaining blockers at that revision: typical
+    curved surface 12, faces inside 8, too many silhouette edges 8, silhouette open 3; held-out
+    curved surface 15, too many silhouette edges 9, faces inside 8, silhouette open 6, edge band 3,
+    tilted 3:
     1. host feature probes beyond RM-007/008: revolve, extrude taper, draft, mirror, sphere, torus,
        shell and sketches on placed planes, each staged through `evaluate` and recorded as
        supported/unsupported (RM-040)
     2. silhouettes from the mesh's contour edges with a robust 2D Boolean (Martínez–Rueda–Feito,
        e.g. `i_overlay`) and line/arc segmentation (Rosin & West) before the edge limit — against
-       `too_many_edges` and `silhouette_open` (RM-036)
+       `too_many_edges` and `silhouette_open` (RM-036) — in progress since 2026-12-11
     3. volume decomposition: the part as its extruded-silhouette hull minus removal volumes found by
        a cell decomposition on the part's own face planes (ASV, Sakurai, Woo), each removal volume
        recognised recursively as a cut — against `cuts.inside` (RM-033)
