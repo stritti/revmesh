@@ -155,6 +155,11 @@ STL-Feature-Erkennung, geschlossenes Extrusions-Anpassen) sind die direkt portie
 die Datensätze am Ende sind die üblichen Testkorpora (zu STL tesselliert üben sie einen Erkenner so aus,
 wie revmesh getestet wird).
 
+Klassische Algorithmen über diese Liste hinaus — Volumenzerlegung, Übergangsunterdrückung,
+Flächenklassifikation per Liniengeometrie, Kontur-Silhouetten, variationelle Segmentierung,
+Beziehungen der Konstruktionsabsicht und B-Rep-zu-CSG-Konvertierung — und wie jeder auf revmeshs
+gemessene Blocker passt, stehen unter [Allgemeine Konvertierungskonzepte](/de/guide/concepts).
+
 ### Überblicks- und Review-Artikel
 
 | Paper | Venue | Links | Relevanz |

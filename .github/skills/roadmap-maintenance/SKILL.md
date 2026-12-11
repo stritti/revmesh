@@ -58,7 +58,7 @@ a roadmap-driven change does touch the plugin crate, that change itself goes thr
 
 Read the "Peer-reviewed execution order" before the historical open-point inventory. The
 English roadmap remains canonical, the German roadmap mirrors it, and
-`research/reverse-engineering-backlog.md` holds RM-001–RM-032 acceptance scenarios and dependencies.
+`research/reverse-engineering-backlog.md` holds RM-001–RM-040 acceptance scenarios and dependencies.
 Keep these three and the README consistent; do not create a competing planning system.
 
 - Quality baseline, fidelity, resource and host contracts precede broad recogniser expansion.

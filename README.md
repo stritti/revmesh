@@ -270,6 +270,12 @@ under the WASM budget, staged fallbacks with a fidelity report and noise benchma
 optional external AI loop over SolidCraft's MCP server (reasoning and references:
 [research/reverse-engineering-strategy.md](research/reverse-engineering-strategy.md)).
 
+Item 11 (planned) turns a literature survey of classical geometry algorithms into general
+recognition mechanisms against the measured top blockers — volume decomposition for pockets and
+steps, blend suppression to a sharp core, kinematic (revolve/extrusion axis) classification of
+curved regions, and silhouettes from contour edges — measured on a held-out corpus instead of
+per-part rules ([General conversion concepts](docs/guide/concepts.md)).
+
 The full roadmap — with the release each done item shipped in and the open points in priority
 order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:
 [docs/de/guide/roadmap.md](docs/de/guide/roadmap.md)).
