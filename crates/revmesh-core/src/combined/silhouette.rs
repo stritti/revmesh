@@ -24,6 +24,14 @@ const MAX_EDGES: usize = 1 << 16;
 /// of edges round one corner) are bounded by this.
 const MAX_PAIRS: usize = 1 << 25;
 
+/// At most this many distinct cut parameters while splitting (8 MiB): edges crossing each
+/// other by the million (a fan of thin triangles round one centre) stay below the pair bound
+/// but would otherwise fill the plugin's memory with their crossings. Stacked edges repeat the
+/// same cuts, so repeats are dropped as the lists grow ([`push_cut`]); a part whose silhouette
+/// still needs more refuses as `too_many_edges`. In the corpus that turns three refusals
+/// (`silhouette_open`) into this one and raises no part's peak memory by more than 20 MiB.
+const MAX_CUTS: usize = 1 << 20;
+
 /// At most this many (cell, item) entries in a [`Grid`]: about 30 MiB even when every entry
 /// has a cell of its own. The corpus's densest silhouette takes about 150,000.
 const MAX_CELLS: usize = 1 << 19;
@@ -269,6 +277,21 @@ impl Grid {
     }
 }
 
+/// Adds the cut parameter `t` to an edge's `cuts` and returns by how many entries the list grew
+/// (negative when a compaction shrank it). Once a
+/// list doubles, its exact repeats are dropped: stacked edges cut one another at the same
+/// corners over and over, and keeping each repeat fills the memory before anything is sorted.
+/// Exact repeats only, so the pieces cut from the list stay the same.
+fn push_cut(cuts: &mut Vec<f64>, t: f64) -> isize {
+    let before = cuts.len();
+    cuts.push(t);
+    if cuts.len() >= 64 && cuts.len().is_power_of_two() {
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
+    }
+    cuts.len().cast_signed() - before.cast_signed()
+}
+
 /// The edges cut where they cross or touch each other, pieces shorter than `eps` and repeats
 /// dropped. The pairs are found through a [`Grid`] of cells about the median edge's length: two
 /// edges can meet only in a cell they share, and a cell holds only the edges passing near it, so
@@ -293,6 +316,8 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
     // cells. Each unordered pair is processed once, from its lower-indexed edge, so the cut
     // vectors grow with the real intersections only.
     let mut pairs = 0usize;
+    // Cut parameters kept so far: crossing edges can hold millions before they are sorted.
+    let mut found = 0isize;
     for (i, &(a, b)) in edges.iter().enumerate() {
         let mut candidates: HashSet<usize> = HashSet::new();
         grid.cells(&[a, b], eps, |c| {
@@ -312,7 +337,7 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
             for (k, p, (o, e)) in [(i, c, (a, b)), (i, d, (a, b)), (j, a, (c, d)), (j, b, (c, d))] {
                 if segment_distance(p, o, e) <= eps {
                     let de = sub(e, o);
-                    cuts[k].push((dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
+                    found += push_cut(&mut cuts[k], (dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
                 }
             }
             let den = cross(r, s);
@@ -320,10 +345,13 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
                 let t = cross(sub(c, a), s) / den;
                 let u = cross(sub(c, a), r) / den;
                 if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
-                    cuts[i].push(t);
-                    cuts[j].push(u);
+                    found += push_cut(&mut cuts[i], t);
+                    found += push_cut(&mut cuts[j], u);
                 }
             }
+        }
+        if found > MAX_CUTS.cast_signed() {
+            return Err(too_many_edges());
         }
     }
     let mut seen = HashSet::new();
@@ -695,6 +723,21 @@ mod tests {
         let n = grid.entries(tris.iter(), eps);
         assert_eq!(n, super::MAX_CELLS + 1);
         let _ = loops(tris, eps);
+    }
+
+    #[test]
+    fn a_fan_of_crossing_edges_refuses_before_its_crossings_fill_memory() {
+        // 2500 thin triangles turned round one centre: their 7500 edges cross each other
+        // millions of times, below the pair bound.
+        let tris: Vec<[P2; 3]> = (0..2500)
+            .map(|k| {
+                let a = std::f64::consts::PI * f64::from(k) / 2500.0;
+                let (c, s) = (a.cos(), a.sin());
+                let p = |x: f64, y: f64| [c * x - s * y, s * x + c * y];
+                [p(-20.0, -0.05), p(20.0, -0.05), p(0.0, 0.05)]
+            })
+            .collect();
+        assert!(loops(tris, 1e-3).is_err());
     }
 
     #[test]

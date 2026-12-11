@@ -347,7 +347,7 @@
           "stage": "cuts"
         },
         "playstation-ps5-dualsense-minimalist-controller-st.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 43.1,
           "reason": "reason.face.no_top_outline",
           "rebuild": null,
@@ -621,7 +621,7 @@
           "stage": "cuts"
         },
         "guitar-wall-mount.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 49.2,
           "reason": "reason.boss.unknown",
           "rebuild": null,
@@ -669,7 +669,7 @@
           "stage": "edge_bands"
         },
         "ikea-skadis-spacer.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 75.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
@@ -944,7 +944,7 @@
       "total": 108
     }
   },
-  "revision": "5d9e77d6f5e02159c40b75971eea298fa2bdc066",
+  "revision": "e141c2643bb869d178430cd896d3216db14dccdf",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
