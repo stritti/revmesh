@@ -136,11 +136,11 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
             let t = t.map(|p| sub(p, bounds.min));
             let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
             let len = length(n);
-            // A needle, its corners within half the tolerance of its longest side, has no
-            // direction of its own (its normal is set by where rounding moved the corners) and
-            // covers nothing: it is left out.
-            let longest = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
-            (len > tol * tol && len > longest * tol / 2.0).then(|| (t, along_axes(&t, n.map(|c| c / len), tol)))
+            let n = along_axes(&t, n.map(|c| c / len), tol);
+            // A needle tilted to every axis is left out: any facing given it would put it on
+            // some wall it is not on. A needle facing along an axis stays, with what little
+            // it covers (a face fanned into needles keeps its coverage).
+            (len > tol * tol && !(n.iter().all(|c| c.abs() > PARALLEL) && needle(&t, tol))).then_some((t, n))
         })
         .collect();
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
@@ -794,6 +794,13 @@ fn chamfer_front(axis: Axis, cones: &[(Axis, ([Vec3; 3], Vec3))]) -> impl Iterat
             [q[0], q[1]]
         })
     })
+}
+
+/// Whether the facet is a needle: its corners within half the tolerance of its longest side. Its
+/// normal is set by where rounding moved the corners, so it says nothing about the surface.
+fn needle(t: &[Vec3; 3], tol: f64) -> bool {
+    let longest = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
+    length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) <= longest * tol / 2.0
 }
 
 /// The unit normal `n` of the facet `t`, its component along an axis dropped where the facet's

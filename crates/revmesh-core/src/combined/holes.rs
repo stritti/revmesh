@@ -188,7 +188,10 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
                 let on_cone = |q: Vec3| {
                     let beyond = sign * (q[2] - wall);
                     let dev = (q[0] - b.centre[0]).hypot(q[1] - b.centre[1]) - b.r - beyond;
-                    beyond >= -s - tol && beyond <= c + s + tol && dev <= over + 2.0 * tol && dev >= -s - 2.0 * tol
+                    // Only along the seam may a corner lie inside the cone (on the bore's chords); the
+                    // rest are the cone polygon's own corners, on it.
+                    let inside = if over > 0.0 || beyond <= s + tol { s } else { 0.0 };
+                    beyond >= -s - tol && beyond <= c + s + tol && dev <= over + 2.0 * tol && dev >= -inside - 2.0 * tol
                 };
                 (0..rest.len())
                     .filter(|&i| {
@@ -396,11 +399,12 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 /// The group as a bore along `axis`, if it is one.
 fn bore(facets: &[Facet], group: &[usize], axis: Axis, tol: f64) -> Option<Bore> {
     let corners: Vec<Vec3> = group.iter().flat_map(|&i| facets[i].0).map(|p| axis.rotate(p)).collect();
-    let flat: Vec<P2> = corners.iter().map(|q| [q[0], q[1]]).collect();
+    let mut flat: Vec<P2> = corners.iter().map(|q| [q[0], q[1]]).collect();
     if flat.len() < MIN_CORNERS {
         return None;
     }
-    let (centre, r, slack) = faceted_circle(&flat, tol)?;
+    let (centre, r, slack) = faceted_circle(&mut flat, tol)?;
+    drop(flat);
     // Facing the centre: a hole, not a boss.
     for &i in group {
         let (t, n) = facets[i];
@@ -437,12 +441,18 @@ fn bore(facets: &[Facet], group: &[usize], axis: Axis, tol: f64) -> Option<Bore>
 /// circle: the polygon's own corners lie on the circle, the others inside it, each on the chord
 /// between the two polygon corners on either side of it. Then the circle is the one through the
 /// outermost corners, and the slack is the widest chord's sagitta.
-fn faceted_circle(flat: &[P2], tol: f64) -> Option<(P2, f64, f64)> {
+///
+/// `flat` is scratch: the corners are deduplicated in place (a corner is shared by several
+/// facets and repeated along the axis), so a dense bore at the recognition ceiling allocates
+/// nothing more than the few polygon corners.
+fn faceted_circle(flat: &mut Vec<P2>, tol: f64) -> Option<(P2, f64, f64)> {
     let (centre, r) = crate::plate::fit_circle(flat)?;
     let off = |c: P2, p: &P2| (p[0] - c[0]).hypot(p[1] - c[1]);
     if flat.iter().all(|p| (off(centre, p) - r).abs() <= tol) {
         return Some((centre, r, 0.0));
     }
+    flat.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    flat.dedup();
     let far = flat.iter().map(|p| off(centre, p)).fold(0.0, f64::max);
     let outer: Vec<P2> = flat.iter().copied().filter(|p| off(centre, p) >= far - 4.0 * tol).collect();
     if outer.len() < MIN_CORNERS {
@@ -454,8 +464,8 @@ fn faceted_circle(flat: &[P2], tol: f64) -> Option<(P2, f64, f64)> {
     }
     // The polygon's corners round the circle, no gap wider than a bore's.
     let angle = |p: &P2| (p[1] - centre[1]).atan2(p[0] - centre[0]);
-    let mut poly: Vec<(f64, P2)> = outer.iter().map(|p| (angle(p), *p)).collect();
-    poly.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut poly: Vec<(f64, P2)> = outer.into_iter().map(|p| (angle(&p), p)).collect();
+    poly.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     poly.dedup_by(|a, b| (a.0 - b.0).abs() <= 1e-9);
     let n = poly.len();
     if n < MIN_CORNERS {
@@ -467,7 +477,7 @@ fn faceted_circle(flat: &[P2], tol: f64) -> Option<(P2, f64, f64)> {
         return None;
     }
     // Every other corner on the chord between its two neighbours on the polygon.
-    for p in flat {
+    for p in flat.iter() {
         if (off(centre, p) - r).abs() <= tol {
             continue;
         }

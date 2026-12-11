@@ -1051,13 +1051,33 @@ fn a_seam_off_the_chords_is_refused() {
     assert!(rest.iter().any(|(_, n)| n.iter().all(|c| c.abs() > super::PARALLEL)), "the moved seam is taken");
 }
 
-/// A needle facet (its corners within half the tolerance of a line) has no direction of its own:
-/// one at the box's top face, tilted to every axis, does not refuse the part.
+/// A corner of the countersink's mouth moved inward off the cone (by 20 tolerances) is neither on
+/// the cone nor on the seam: its facets are left tilted, so the part stays refused.
 #[test]
-fn a_needle_facet_is_left_out() {
+fn a_mouth_corner_off_the_cone_is_refused() {
+    let mut mesh = box_with_csg_countersink(32, 1.5);
+    let mouth = mesh.triangles.iter().flatten().find(|p| p[2] == 0.0 && ((p[0] - 8.0).hypot(p[1] - 10.0) - 4.5).abs() < 1e-9).copied();
+    let mouth = mouth.expect("a mouth corner");
+    let k = 1.0 - 0.02 / 4.5;
+    for p in mesh.triangles.iter_mut().flatten() {
+        if p.iter().zip(&mouth).all(|(a, b)| (a - b).abs() < 1e-12) {
+            p[0] = 8.0 + k * (mouth[0] - 8.0);
+            p[1] = 10.0 + k * (mouth[1] - 10.0);
+        }
+    }
+    let (_, _, rest) = countersink_parts(&mesh);
+    assert!(rest.iter().any(|(_, n)| n.iter().all(|c| c.abs() > super::PARALLEL)), "the moved mouth corner is taken");
+}
+
+/// A needle facet (its corners within half the tolerance of a line) has no direction of its own:
+/// one on the box's front face, its middle corner a rounding off it and so tilted to every axis,
+/// does not refuse the part.
+#[test]
+fn a_needle_facet_does_not_tilt_the_part() {
     let mut mesh = box_with_chamfered_bores(64, 1.0, 0.5);
-    mesh.triangles.push([[10.0, 5.0, 9.95], [10.025_08, 5.024_84, 9.975_08], [10.05, 5.05, 10.0]]);
-    assert!(recognize_combined(&mesh).is_ok());
+    mesh.triangles.push([[10.0, 0.0, 4.0], [10.500_085, -0.000_38, 4.499_915], [11.0, 0.0, 5.0]]);
+    let got = recognize_combined(&mesh);
+    assert!(got.is_ok(), "{:?}", got.err());
 }
 
 /// The chamfers on SolidCraft's own export of a combined part (see docs/design-format.md): the
