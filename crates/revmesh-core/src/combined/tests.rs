@@ -418,6 +418,7 @@ fn blind_holes_from_the_far_face() {
             to: 10.0,
             chamfer: [0.0; 2],
             taper: 0.0,
+            mouth: [None; 2],
         }],
         top_edge: None,
         bottom_edge: None,
@@ -477,8 +478,26 @@ fn crossing_holes_take_the_crossing_once() {
         }],
         cuts: vec![],
         holes: vec![
-            CombinedHole { axis: Axis::X, centre: [15.0, 10.0], d: 8.0, from: 0.0, to: 40.0, chamfer: [0.0; 2], taper: 0.0 },
-            CombinedHole { axis: Axis::Z, centre: [20.0, 15.0], d: 8.0, from: 0.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 },
+            CombinedHole {
+                axis: Axis::X,
+                centre: [15.0, 10.0],
+                d: 8.0,
+                from: 0.0,
+                to: 40.0,
+                chamfer: [0.0; 2],
+                taper: 0.0,
+                mouth: [None; 2],
+            },
+            CombinedHole {
+                axis: Axis::Z,
+                centre: [20.0, 15.0],
+                d: 8.0,
+                from: 0.0,
+                to: 20.0,
+                chamfer: [0.0; 2],
+                taper: 0.0,
+                mouth: [None; 2],
+            },
         ],
         top_edge: None,
         bottom_edge: None,
@@ -865,7 +884,16 @@ fn positions_follow_the_base() {
             to: 8.0,
             islands: vec![],
         }],
-        holes: vec![CombinedHole { axis: Axis::Z, centre: [30.0, 20.0], d: 6.0, from: 0.0, to: 30.0, chamfer: [0.0; 2], taper: 0.0 }],
+        holes: vec![CombinedHole {
+            axis: Axis::Z,
+            centre: [30.0, 20.0],
+            d: 6.0,
+            from: 0.0,
+            to: 30.0,
+            chamfer: [0.0; 2],
+            taper: 0.0,
+            mouth: [None; 2],
+        }],
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
@@ -1134,6 +1162,68 @@ fn a_needle_facet_does_not_tilt_the_part() {
     assert!(got.is_ok(), "{:?}", got.err());
 }
 
+/// A 30 x 20 x 8 L along Y: a 2 mm plate from x = 0 to 20 and a block from x = 20 to 30, with a
+/// radius-3 bore along Z through the plate at (8, 10) and a 45° countersink `cz` deep on its mouth
+/// in the plate's top, inside the part's box (each ring of `sides` facets).
+fn plate_with_inner_countersink(sides: u32, cz: f64) -> Mesh {
+    use std::f64::consts::TAU;
+    let ring = |r: f64| -> Vec<[f64; 2]> {
+        (0..sides).map(|i| f64::from(i) * TAU / f64::from(sides)).map(|t| [8.0 + r * t.cos(), 10.0 + r * t.sin()]).collect()
+    };
+    let mut t: Vec<[crate::mesh::Vec3; 3]> = Vec::new();
+    let mut face = |tris: Vec<[[f64; 2]; 3]>, at: &dyn Fn([f64; 2]) -> crate::mesh::Vec3, flip: bool| {
+        for [a, b, c] in tris {
+            t.push(if flip { [at(a), at(c), at(b)] } else { [at(a), at(b), at(c)] });
+        }
+    };
+    let tri = crate::synth::triangulate;
+    let (r, plate) = (3.0, 2.0);
+    face(tri(&[[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]], &[ring(r)]), &|p| [p[0], p[1], 0.0], true);
+    face(tri(&[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]], &[ring(r + cz)]), &|p| [p[0], p[1], plate], false);
+    face(tri(&[[20.0, 0.0], [30.0, 0.0], [30.0, 20.0], [20.0, 20.0]], &[]), &|p| [p[0], p[1], 8.0], false);
+    // Across X: x = 0 (outward -X), the step at x = 20 (facing -X) and x = 30, in (y, z).
+    face(tri(&[[0.0, 0.0], [20.0, 0.0], [20.0, plate], [0.0, plate]], &[]), &|p| [0.0, p[0], p[1]], true);
+    face(tri(&[[0.0, plate], [20.0, plate], [20.0, 8.0], [0.0, 8.0]], &[]), &|p| [20.0, p[0], p[1]], true);
+    face(tri(&[[0.0, 0.0], [20.0, 0.0], [20.0, 8.0], [0.0, 8.0]], &[]), &|p| [30.0, p[0], p[1]], false);
+    // Across Y: the L in (x, z), at y = 0 (outward -Y) and y = 20.
+    let l = [[0.0, 0.0], [30.0, 0.0], [30.0, 8.0], [20.0, 8.0], [20.0, plate], [0.0, plate]];
+    face(tri(&l, &[]), &|p| [p[0], 0.0, p[1]], false);
+    face(tri(&l, &[]), &|p| [p[0], 20.0, p[1]], true);
+    // The bore's wall and the cone, each band from ring `lo` at `a` up to ring `hi` at `b`.
+    let mut band = |lo: &[[f64; 2]], hi: &[[f64; 2]], a: f64, b: f64| {
+        let n = lo.len();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            t.push([[lo[j][0], lo[j][1], a], [lo[i][0], lo[i][1], a], [hi[i][0], hi[i][1], b]]);
+            t.push([[lo[j][0], lo[j][1], a], [hi[i][0], hi[i][1], b], [hi[j][0], hi[j][1], b]]);
+        }
+    };
+    band(&ring(r), &ring(r), 0.0, plate - cz);
+    band(&ring(r), &ring(r + cz), plate - cz, plate);
+    Mesh::new(t)
+}
+
+/// A countersink whose mouth opens on a face inside the part's box (a plate's top below a taller
+/// block): the cone is found where it ends, and written from that face.
+#[test]
+fn a_countersink_on_an_inner_face() {
+    let mesh = plate_with_inner_countersink(64, 0.8);
+    assert!(mesh.volume() > 0.0);
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let holes: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.d, h.from, h.to, h.chamfer)).collect();
+    assert_eq!(holes.len(), 1, "{holes:?}");
+    assert_eq!(holes, [(Axis::Z, 6.0, 0.0, 8.0, [0.0, 0.8])]);
+    // Its mouth opens on the plate's top, 2 mm up.
+    assert_eq!(spec.holes[0].mouth, [None, Some(2.0)]);
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let cones: Vec<&serde_json::Value> = json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "cone").collect();
+    assert_eq!(cones.len(), 1);
+    // From 1 mm above the plate's top, down into the hole.
+    assert_eq!(cones[0]["base"][2], "hole_1_mouth + 1");
+    assert_eq!(cones[0]["axis"], serde_json::json!([0.0, 0.0, -1.0]));
+}
+
 /// The chamfers on SolidCraft's own export of a combined part (see docs/design-format.md): the
 /// holes of `combined-holes.stl`, chamfered 0.5, 0.8 and 1 mm where they open on the box.
 #[test]
@@ -1253,7 +1343,16 @@ fn a_taper_from_the_high_face_points_down() {
             cutout_arcs: Vec::new(),
         }],
         cuts: vec![],
-        holes: vec![CombinedHole { axis: Axis::Z, centre: [8.0, 10.0], d: 6.0, from: 4.0, to: 10.0, chamfer: [0.0; 2], taper: 1.0 }],
+        holes: vec![CombinedHole {
+            axis: Axis::Z,
+            centre: [8.0, 10.0],
+            d: 6.0,
+            from: 4.0,
+            to: 10.0,
+            chamfer: [0.0; 2],
+            taper: 1.0,
+            mouth: [None; 2],
+        }],
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
@@ -1300,7 +1399,16 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
         size: [20.0, 20.0, 10.0],
         extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(4.0, 6.0)] }],
-        holes: vec![CombinedHole { axis: Axis::Z, centre: [12.0, 12.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+        holes: vec![CombinedHole {
+            axis: Axis::Z,
+            centre: [12.0, 12.0],
+            d: 2.0,
+            from: 0.0,
+            to: 10.0,
+            chamfer: [0.0; 2],
+            taper: 0.0,
+            mouth: [None; 2],
+        }],
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
@@ -1319,7 +1427,16 @@ fn a_through_hole_in_an_island_is_not_taken_twice() {
         size: [20.0, 20.0, 10.0],
         extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(8.0, 12.0)] }],
-        holes: vec![CombinedHole { axis: Axis::Z, centre: [10.0, 10.0], d: 2.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 }],
+        holes: vec![CombinedHole {
+            axis: Axis::Z,
+            centre: [10.0, 10.0],
+            d: 2.0,
+            from: 0.0,
+            to: 10.0,
+            chamfer: [0.0; 2],
+            taper: 0.0,
+            mouth: [None; 2],
+        }],
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
@@ -2940,7 +3057,16 @@ fn a_bore_run_on_respects_a_rounded_outline_corner() {
     let z = &mut spec.extrusions[0];
     z.outline = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [30.0, 40.0], [0.0, 40.0]];
     z.arcs = vec![None, None, Some(ArcSide { centre: [30.0, 30.0], r: 10.0, cw: false }), None, None];
-    spec.holes.push(CombinedHole { axis: Axis::X, centre: [36.0, 5.0], d: 0.4, from: 20.0, to: 35.0, chamfer: [0.0; 2], taper: 0.0 });
+    spec.holes.push(CombinedHole {
+        axis: Axis::X,
+        centre: [36.0, 5.0],
+        d: 0.4,
+        from: 20.0,
+        to: 35.0,
+        chamfer: [0.0; 2],
+        taper: 0.0,
+        mouth: [None; 2],
+    });
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
     let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
@@ -2954,7 +3080,16 @@ fn a_bore_run_on_stops_at_a_thin_wall_between_openings() {
     use crate::recognize::CombinedHole;
     let mut spec = windowed(vec![[20.0, 5.0], [20.255, 5.0], [20.255, 35.0], [20.0, 35.0]], Vec::new());
     spec.extrusions[0].cutouts.push(vec![[20.295, 5.0], [22.0, 5.0], [22.0, 35.0], [20.295, 35.0]]);
-    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    spec.holes.push(CombinedHole {
+        axis: Axis::X,
+        centre: [20.0, 5.0],
+        d: 4.0,
+        from: 10.0,
+        to: 20.0,
+        chamfer: [0.0; 2],
+        taper: 0.0,
+        mouth: [None; 2],
+    });
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
     let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
@@ -2968,8 +3103,26 @@ fn a_bore_run_on_stops_at_a_thin_wall_between_openings() {
 fn a_bore_through_an_inner_wall_runs_into_both_openings() {
     use crate::recognize::CombinedHole;
     let mut spec = windowed(vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], Vec::new());
-    spec.holes.push(CombinedHole { axis: Axis::Y, centre: [5.0, -5.0], d: 4.0, from: 0.0, to: 10.0, chamfer: [0.0; 2], taper: 0.0 });
-    spec.holes.push(CombinedHole { axis: Axis::Y, centre: [20.0, -5.0], d: 4.0, from: 30.0, to: 35.0, chamfer: [0.0; 2], taper: 0.0 });
+    spec.holes.push(CombinedHole {
+        axis: Axis::Y,
+        centre: [5.0, -5.0],
+        d: 4.0,
+        from: 0.0,
+        to: 10.0,
+        chamfer: [0.0; 2],
+        taper: 0.0,
+        mouth: [None; 2],
+    });
+    spec.holes.push(CombinedHole {
+        axis: Axis::Y,
+        centre: [20.0, -5.0],
+        d: 4.0,
+        from: 30.0,
+        to: 35.0,
+        chamfer: [0.0; 2],
+        taper: 0.0,
+        mouth: [None; 2],
+    });
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole2").expect("the inner bore").clone();
     // Into the window at y = 30 half a millimetre; its far end lies in the wall, not run past.
@@ -2988,7 +3141,16 @@ fn a_bore_runs_on_no_further_than_the_opening_it_ends_in() {
     use crate::recognize::CombinedHole;
     let mut spec = windowed(vec![[9.8, 5.0], [10.0, 5.0], [10.0, 35.0], [9.8, 35.0]], Vec::new());
     spec.extrusions[0].cutouts.push(vec![[20.0, 5.0], [20.2, 5.0], [20.2, 35.0], [20.0, 35.0]]);
-    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    spec.holes.push(CombinedHole {
+        axis: Axis::X,
+        centre: [20.0, 5.0],
+        d: 4.0,
+        from: 10.0,
+        to: 20.0,
+        chamfer: [0.0; 2],
+        taper: 0.0,
+        mouth: [None; 2],
+    });
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
     let lo: f64 = hole["base"][0].as_str().expect("base").strip_prefix("hole_1_from - ").expect("run on").parse().expect("mm");
@@ -3004,7 +3166,16 @@ fn a_bore_run_on_stops_at_a_wall_between_its_rim_lines() {
     use crate::recognize::CombinedHole;
     let window = vec![[20.0, 5.0], [22.0, 5.0], [22.0, 20.6], [20.1, 20.6], [20.1, 20.8], [22.0, 20.8], [22.0, 35.0], [20.0, 35.0]];
     let mut spec = windowed(window, Vec::new());
-    spec.holes.push(CombinedHole { axis: Axis::X, centre: [20.0, 5.0], d: 4.0, from: 10.0, to: 20.0, chamfer: [0.0; 2], taper: 0.0 });
+    spec.holes.push(CombinedHole {
+        axis: Axis::X,
+        centre: [20.0, 5.0],
+        d: 4.0,
+        from: 10.0,
+        to: 20.0,
+        chamfer: [0.0; 2],
+        taper: 0.0,
+        mouth: [None; 2],
+    });
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let hole = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Hole1").expect("the bore").clone();
     let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
@@ -3227,7 +3398,8 @@ fn a_cuts_side_on_the_box_without_an_outline_is_tabbed() {
 #[test]
 fn a_blind_hole_crossing_a_cut_takes_the_crossing_once() {
     use crate::recognize::CombinedHole;
-    let hole = CombinedHole { axis: Axis::X, centre: [10.0, 5.0], d: 4.0, from: 0.0, to: 15.0, chamfer: [0.0; 2], taper: 0.0 };
+    let hole =
+        CombinedHole { axis: Axis::X, centre: [10.0, 5.0], d: 4.0, from: 0.0, to: 15.0, chamfer: [0.0; 2], taper: 0.0, mouth: [None; 2] };
     let pocket = crate::recognize::Cut {
         axis: Axis::Y,
         outline: vec![[8.0, -7.0], [12.0, -7.0], [12.0, -3.0], [8.0, -3.0]],

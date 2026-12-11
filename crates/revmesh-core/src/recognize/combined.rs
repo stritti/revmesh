@@ -137,6 +137,9 @@ pub struct CombinedHole {
     /// The depth of a 45° taper under a blind hole's floor, narrowing it to a flat floor
     /// `taper` less in radius (mesh2cad's `chamfer_in`); 0 for none.
     pub taper: f64,
+    /// Where a chamfer's mouth opens on a face inside the box (a countersink in a plate below a
+    /// taller part's top), at the low and the high end along the axis; `None` on the box's face.
+    pub mouth: [Option<f64>; 2],
 }
 
 /// In an outline sketched with arc sides the curves are numbered per kind: straight lines l1..
@@ -1249,10 +1252,23 @@ impl CombinedSpec {
             }
             let mut base = across.clone();
             let mut dir = h.axis.dir();
-            if end == 0 {
-                base[a] = "-1".into();
-            } else {
-                base[a] = format!("{length} + 1");
+            // The mouth opens on the box's face, or on a face inside the part (a countersink in a
+            // plate below a taller part's top), where the hole drilled from the other face ends.
+            let outside = if end == 0 { "- 1" } else { "+ 1" };
+            base[a] = match h.mouth[end] {
+                Some(at) => {
+                    let at_name = if one && h.mouth[1 - end].is_none() {
+                        format!("hole_{n}_mouth")
+                    } else {
+                        format!("hole_{n}_mouth_{}", ["lo", "hi"][end])
+                    };
+                    b.param(Param::user(at_name.clone(), at));
+                    format!("{at_name} {outside}")
+                }
+                None if end == 0 => "-1".into(),
+                None => format!("{length} + 1"),
+            };
+            if end == 1 {
                 dir = dir.map(|v| -v);
             }
             b.feature(

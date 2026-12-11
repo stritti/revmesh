@@ -267,12 +267,12 @@
           "stage": "silhouettes"
         },
         "ipad-halter-ipad-mount.stl": {
-          "blocker": "reason.combined.curved_surface",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 0.7,
           "reason": "reason.face.several_outlines",
           "rebuild": null,
           "result": "mesh",
-          "stage": "faces"
+          "stage": "silhouettes"
         },
         "kitchen-foil-tray-holder.stl": {
           "blocker": "reason.combined.inside",
@@ -557,12 +557,12 @@
           "stage": "faces"
         },
         "corner-bracket-collection.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 2.8,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.edge_band",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "creality-ender-extruder-knob.stl": {
           "blocker": "reason.combined.tilted",
@@ -924,8 +924,8 @@
       "refusal_reasons": {
         "reason.boss.unknown": 12,
         "reason.combined.cuts_overlap": 1,
-        "reason.combined.edge_band": 2,
-        "reason.combined.inside": 16,
+        "reason.combined.edge_band": 3,
+        "reason.combined.inside": 15,
         "reason.combined.too_many_inside": 1,
         "reason.cutout.not_through": 4,
         "reason.face.no_top_outline": 10,
@@ -944,7 +944,7 @@
       "total": 108
     }
   },
-  "revision": "6fcd49f922a3764eb6950f4260da952f976ebd03",
+  "revision": "2efedefc1b3dac281dc342bf4c22821658e4742d",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

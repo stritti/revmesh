@@ -881,6 +881,11 @@ fn with_holes(
     for ((bore, chamfer), &taper) in bores.iter().zip(chamfers).zip(tapers) {
         let (chamfer, taper) = (chamfer.map(snap_mm), snap_mm(taper));
         let a = bore.axis.index();
+        // A chamfer whose mouth opens on a face inside the box: the bore ends there.
+        let mouth = [
+            (chamfer[0] > 0.0 && bore.lo > tol).then(|| snap_mm(bore.lo)),
+            (chamfer[1] > 0.0 && bore.hi < size[a] - tol).then(|| snap_mm(bore.hi)),
+        ];
         let (centre, d) = (bore.centre.map(snap_mm), snap_mm(2.0 * bore.r));
         // A run of a through hole broken by pockets and slots along it is the one hole.
         if spec.holes.iter().any(|h| {
@@ -898,7 +903,7 @@ fn with_holes(
             Some(e.cutouts.remove(k))
         });
         let hole = if opening.is_some() {
-            CombinedHole { axis: bore.axis, centre, d, from: 0.0, to: size[a], chamfer, taper }
+            CombinedHole { axis: bore.axis, centre, d, from: 0.0, to: size[a], chamfer, taper, mouth }
         } else {
             let k = spec
                 .cuts
@@ -907,7 +912,7 @@ fn with_holes(
             match k {
                 Some(k) => {
                     let cut = spec.cuts.remove(k);
-                    CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper }
+                    CombinedHole { axis: bore.axis, centre, d, from: cut.from, to: cut.to, chamfer, taper, mouth }
                 }
                 // One inside a cut along its axis, within its span, is that cut's wall read as a
                 // circle (a spline's teeth round their tips): the cut holds it. Not one in an
@@ -932,7 +937,7 @@ fn with_holes(
                 // volume gates below check the result. One with a countersink or a taper is left
                 // to the cuts it matches.
                 None if chamfer.iter().all(|&c| c <= 0.0) && taper <= 0.0 => {
-                    CombinedHole { axis: bore.axis, centre, d, from: snap_mm(bore.lo), to: snap_mm(bore.hi), chamfer, taper }
+                    CombinedHole { axis: bore.axis, centre, d, from: snap_mm(bore.lo), to: snap_mm(bore.hi), chamfer, taper, mouth }
                 }
                 None => return Err(Reason::new("reason.combined.hole")),
             }
