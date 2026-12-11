@@ -117,11 +117,13 @@ the authors' published sources where there are any, and the `printables-*.json` 
 in SolidCraft. For any mesh file, `cargo run -q -p revmesh-core --example params -- part.obj` ends
 with the feature count and the volume a plugin test case expects.
 
-They are one of three corpora of real printed parts (roadmap 8.3), each a manifest in `corpus/`
+They are one of four corpora of real printed parts (roadmap 8.3), each a manifest in `corpus/`
 with every part's source, author and licence: `printables-checked` (those seven, vendored),
 `prusa-mk3s` (six CAD-exported Original Prusa i3 MK3S parts, mesh2cad's `benchmarks/real_parts.py`
 set, GPL-2.0) and `printables-typical` (45 typical printed parts chosen by search, CC0 or CC BY;
-how and what their rate says: `research/printables-corpus.md`). The last two are downloaded, not
+how and what their rate says: `research/printables-corpus.md`), plus `printables-holdout` (50 more
+parts picked blind by `scripts/pick-printables.py` from ten other searches and never looked at
+while tuning, so its rate shows whether a change is general). The last three are downloaded, not
 committed: `python3 scripts/corpus.py fetch` puts them under `target/corpus/` (each checked by
 SHA-256). `python3 scripts/corpus.py results` imports every part, rebuilds each recognised design
 with `solidcraft-cli run` (set `SOLIDCRAFT_CLI`, as for `cargo xtask check`) and rewrites

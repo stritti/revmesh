@@ -49,6 +49,15 @@ Repositorys. Was ihre Ergebnisse für die nächste Erkenner-Arbeit bedeuten, ste
 
 <Corpus view="parts" set="printables-typical" lang="de" />
 
+## Zurückgehaltene Druckteile {#printables-holdout}
+
+50 weitere Teile, genauso ausgewählt, aus zehn anderen Suchen (holder, hook, stand, cover, box,
+handle, tray, organizer, plug, mount), keines schon in einem anderen Satz. Sie werden beim
+Abstimmen eines Erkenners nicht angesehen: Ihre Quote zeigt, ob eine Änderung Druckteilen
+allgemein hilft oder nur den Teilen, an denen sie gebaut wurde.
+
+<Corpus view="parts" set="printables-holdout" lang="de" />
+
 ## Wie diese Seite entsteht
 
 Jeder Satz ist ein Manifest in [`corpus/`](https://github.com/stritti/revmesh/tree/main/corpus) mit
