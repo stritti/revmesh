@@ -175,7 +175,12 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
     let mut cones = Vec::new();
     for (k, b) in bores.iter_mut().enumerate() {
         let a = b.axis.index();
-        for (end, sign) in [(0, -1.0), (1, 1.0)] {
+        // Both ends' mouths on the box's faces first, then mouths inside the part: an inner mouth
+        // needs the other end to open on the box, which that end's own chamfer may bring it to.
+        for (inner_pass, (end, sign)) in [false, true].into_iter().flat_map(|p| [(p, (0, -1.0)), (p, (1, 1.0))]) {
+            if chamfers[k][end] > 0.0 {
+                continue;
+            }
             // The box's face the mouth may open on, and the wall's end.
             let (box_face, wall0) = if end == 0 { (0.0, b.lo) } else { (size[a], b.hi) };
             if (box_face - wall0).abs() <= tol {
@@ -211,10 +216,12 @@ pub(super) fn find_chamfers(bores: &mut [Bore], rest: &mut Vec<Facet>, size: [f6
             // The mouth opens on the box's face, or on a face inside the part (a countersink in a
             // plate below a taller part's top): where the cone from the wall ends, if a face across
             // the axis meets it there all round, and the bore's other end opens on the box.
-            let mut faces = vec![box_face];
-            if let Some(inner) = inner_mouth(b, rest, &members, wall0, (box_face - wall0).abs(), sign, slack, size, tol) {
-                faces.push(inner);
-            }
+            let faces = if inner_pass {
+                let Some(inner) = inner_mouth(b, rest, &members, wall0, (box_face - wall0).abs(), sign, slack, size, tol) else { continue };
+                vec![inner]
+            } else {
+                vec![box_face]
+            };
             let mut accepted = None;
             for face in faces {
                 let mut wall = wall0;

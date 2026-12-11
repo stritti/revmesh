@@ -1234,6 +1234,32 @@ impl CombinedSpec {
         if solid { 0.0 } else { snap_mm(first / 2.0) }
     }
 
+    /// How far a chamfer's cone may run on beyond a mouth inside the part at `at` (end `end`, `c`
+    /// deep) through empty space: the largest of 1, ½, ¼ and ⅒ mm over which the widening cone
+    /// meets no material, else ⅒ mm.
+    fn mouth_overrun(&self, h: &CombinedHole, end: usize, at: f64, c: f64) -> f64 {
+        let traced: Vec<TracedRings> = self
+            .extrusions
+            .iter()
+            .map(|e| (e.axis, e.traced_outline(), (0..e.cutouts.len()).map(|k| e.traced_cutout(k)).collect::<Vec<_>>()))
+            .collect();
+        let sign = if end == 0 { -1.0 } else { 1.0 };
+        let clear = |over: f64| {
+            (1..=4).all(|i| {
+                let d = over * f64::from(i) / 4.0;
+                let rho = h.d / 2.0 + c + d;
+                (0..24).all(|k| {
+                    let th = std::f64::consts::TAU * f64::from(k) / 24.0;
+                    [0.0, 0.5, 0.9, 1.0].iter().all(|f| {
+                        let p = h.axis.unrotate([h.centre[0] + f * rho * th.cos(), h.centre[1] + f * rho * th.sin(), at + sign * d]);
+                        !self.material_at(&traced, p)
+                    })
+                })
+            })
+        };
+        [1.0, 0.5, 0.25].into_iter().find(|&o| clear(o)).unwrap_or(0.1)
+    }
+
     /// A hole's chamfers as cones cut from the face its mouth opens on (mesh2cad's
     /// `hole_<n>_chamfer`): from 1 mm outside the face, where the 45° cone is 1 mm wider, in to the
     /// hole's circle `hole_<n>_chamfer` deep. Both ends one parameter when they are alike,
@@ -1254,8 +1280,15 @@ impl CombinedSpec {
             let mut dir = h.axis.dir();
             // The mouth opens on the box's face, or on a face inside the part (a countersink in a
             // plate below a taller part's top), where the hole drilled from the other face ends.
-            let outside = if end == 0 { "- 1" } else { "+ 1" };
-            base[a] = match h.mouth[end] {
+            // The cone starts outside the mouth so it leaves no skin on the face: 1 mm beyond the
+            // box's face, and beyond a face inside the part only as far as the space there is
+            // empty (a taller feature beside the mouth keeps its material).
+            let (over, at) = match h.mouth[end] {
+                Some(at) => (self.mouth_overrun(h, end, at, c), Some(at)),
+                None => (1.0, None),
+            };
+            let outside = if end == 0 { format!("- {over}") } else { format!("+ {over}") };
+            base[a] = match at {
                 Some(at) => {
                     let at_name = if one && h.mouth[1 - end].is_none() {
                         format!("hole_{n}_mouth")
@@ -1277,9 +1310,9 @@ impl CombinedSpec {
                 FeatureKind::Cone {
                     base,
                     axis: dir,
-                    radius: format!("hole_{n}_d / 2 + {name} + 1"),
+                    radius: format!("hole_{n}_d / 2 + {name} + {over}"),
                     top_radius: format!("hole_{n}_d / 2"),
-                    height: format!("{name} + 1"),
+                    height: format!("{name} + {over}"),
                     operation: Operation::Cut,
                 },
             );

@@ -1163,12 +1163,14 @@ fn a_needle_facet_does_not_tilt_the_part() {
 }
 
 /// A 30 x 20 x 8 L along Y: a 2 mm plate from x = 0 to 20 and a block from x = 20 to 30, with a
-/// radius-3 bore along Z through the plate at (8, 10) and a 45° countersink `cz` deep on its mouth
-/// in the plate's top, inside the part's box (each ring of `sides` facets).
-fn plate_with_inner_countersink(sides: u32, cz: f64) -> Mesh {
+/// radius-3 bore along Z through the plate at (`cx`, 10), a 45° countersink `cz` deep on its mouth
+/// in the plate's top (inside the part's box) and a 45° chamfer `cb` deep on its mouth in the
+/// bottom face (each ring of `sides` facets); `flip` mirrors the part along Z (the plate at the top,
+/// the countersink in its underside).
+fn plate_with_inner_countersink(sides: u32, cx: f64, cz: f64, cb: f64, flip: bool) -> Mesh {
     use std::f64::consts::TAU;
     let ring = |r: f64| -> Vec<[f64; 2]> {
-        (0..sides).map(|i| f64::from(i) * TAU / f64::from(sides)).map(|t| [8.0 + r * t.cos(), 10.0 + r * t.sin()]).collect()
+        (0..sides).map(|i| f64::from(i) * TAU / f64::from(sides)).map(|t| [cx + r * t.cos(), 10.0 + r * t.sin()]).collect()
     };
     let mut t: Vec<[crate::mesh::Vec3; 3]> = Vec::new();
     let mut face = |tris: Vec<[[f64; 2]; 3]>, at: &dyn Fn([f64; 2]) -> crate::mesh::Vec3, flip: bool| {
@@ -1178,7 +1180,7 @@ fn plate_with_inner_countersink(sides: u32, cz: f64) -> Mesh {
     };
     let tri = crate::synth::triangulate;
     let (r, plate) = (3.0, 2.0);
-    face(tri(&[[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]], &[ring(r)]), &|p| [p[0], p[1], 0.0], true);
+    face(tri(&[[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]], &[ring(r + cb)]), &|p| [p[0], p[1], 0.0], true);
     face(tri(&[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]], &[ring(r + cz)]), &|p| [p[0], p[1], plate], false);
     face(tri(&[[20.0, 0.0], [30.0, 0.0], [30.0, 20.0], [20.0, 20.0]], &[]), &|p| [p[0], p[1], 8.0], false);
     // Across X: x = 0 (outward -X), the step at x = 20 (facing -X) and x = 30, in (y, z).
@@ -1189,7 +1191,7 @@ fn plate_with_inner_countersink(sides: u32, cz: f64) -> Mesh {
     let l = [[0.0, 0.0], [30.0, 0.0], [30.0, 8.0], [20.0, 8.0], [20.0, plate], [0.0, plate]];
     face(tri(&l, &[]), &|p| [p[0], 0.0, p[1]], false);
     face(tri(&l, &[]), &|p| [p[0], 20.0, p[1]], true);
-    // The bore's wall and the cone, each band from ring `lo` at `a` up to ring `hi` at `b`.
+    // The bore's wall and the cones, each band from ring `lo` at `a` up to ring `hi` at `b`.
     let mut band = |lo: &[[f64; 2]], hi: &[[f64; 2]], a: f64, b: f64| {
         let n = lo.len();
         for i in 0..n {
@@ -1198,8 +1200,19 @@ fn plate_with_inner_countersink(sides: u32, cz: f64) -> Mesh {
             t.push([[lo[j][0], lo[j][1], a], [hi[i][0], hi[i][1], b], [hi[j][0], hi[j][1], b]]);
         }
     };
-    band(&ring(r), &ring(r), 0.0, plate - cz);
+    if cb > 0.0 {
+        band(&ring(r + cb), &ring(r), 0.0, cb);
+    }
+    band(&ring(r), &ring(r), cb, plate - cz);
     band(&ring(r), &ring(r + cz), plate - cz, plate);
+    if flip {
+        for f in &mut t {
+            for p in f.iter_mut() {
+                p[2] = 8.0 - p[2];
+            }
+            f.swap(1, 2);
+        }
+    }
     Mesh::new(t)
 }
 
@@ -1207,11 +1220,10 @@ fn plate_with_inner_countersink(sides: u32, cz: f64) -> Mesh {
 /// block): the cone is found where it ends, and written from that face.
 #[test]
 fn a_countersink_on_an_inner_face() {
-    let mesh = plate_with_inner_countersink(64, 0.8);
+    let mesh = plate_with_inner_countersink(64, 8.0, 0.8, 0.0, false);
     assert!(mesh.volume() > 0.0);
     let (spec, _) = recognize_combined(&mesh).expect("combined");
     let holes: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.d, h.from, h.to, h.chamfer)).collect();
-    assert_eq!(holes.len(), 1, "{holes:?}");
     assert_eq!(holes, [(Axis::Z, 6.0, 0.0, 8.0, [0.0, 0.8])]);
     // Its mouth opens on the plate's top, 2 mm up.
     assert_eq!(spec.holes[0].mouth, [None, Some(2.0)]);
@@ -1219,9 +1231,36 @@ fn a_countersink_on_an_inner_face() {
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let cones: Vec<&serde_json::Value> = json["features"].as_array().expect("features").iter().filter(|f| f["type"] == "cone").collect();
     assert_eq!(cones.len(), 1);
-    // From 1 mm above the plate's top, down into the hole.
+    // From 1 mm above the plate's top (all empty there), down into the hole.
     assert_eq!(cones[0]["base"][2], "hole_1_mouth + 1");
+    assert_eq!(cones[0]["height"], "hole_1_chamfer + 1");
     assert_eq!(cones[0]["axis"], serde_json::json!([0.0, 0.0, -1.0]));
+}
+
+/// A countersink next to the taller block: its cone runs on above the mouth only as far as it
+/// clears the block (a quarter millimetre misses it, half a millimetre would not).
+#[test]
+fn an_inner_countersink_beside_a_wall_runs_on_only_through_empty_space() {
+    // The mouth's edge 0.4 mm from the block: 1 mm on the cone is 1 mm wider, ½ mm is ½ mm wider.
+    let mesh = plate_with_inner_countersink(64, 20.0 - 3.8 - 0.4, 0.8, 0.0, false);
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    assert_eq!(spec.holes[0].mouth, [None, Some(2.0)]);
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let cone = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "cone").expect("cone").clone();
+    assert_eq!(cone["base"][2], "hole_1_mouth + 0.25");
+    assert_eq!(cone["radius"], "hole_1_d / 2 + hole_1_chamfer + 0.25");
+}
+
+/// A countersink in a plate's underside (the plate at the top of the part) with a chamfer on the
+/// bore's mouth in the top face: the inner mouth is read once the top chamfer brings the bore's
+/// other end to the box, whichever end comes first.
+#[test]
+fn an_inner_countersink_at_the_low_end_with_a_chamfer_on_the_box() {
+    let mesh = plate_with_inner_countersink(64, 8.0, 0.8, 0.5, true);
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let holes: Vec<_> = spec.holes.iter().map(|h| (h.axis, h.chamfer, h.mouth)).collect();
+    assert_eq!(holes, [(Axis::Z, [0.8, 0.5], [Some(6.0), None])]);
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
 }
 
 /// The chamfers on SolidCraft's own export of a combined part (see docs/design-format.md): the
