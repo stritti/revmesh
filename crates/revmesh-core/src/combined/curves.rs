@@ -184,7 +184,31 @@ fn one_wall(facets: &[Facet], group: &[usize], axis: Axis, longest: f64, tol: f6
 /// turn edge on.
 pub(super) fn unfrayed_across(walls: &[CurvedWall], axis: Axis, ring: Vec<P2>, tol: f64) -> Vec<P2> {
     let fray = walls.iter().filter(|w| w.axis != axis).map(CurvedWall::sagitta).fold(0.0, f64::max);
-    if fray > 0.0 { unfrayed(&ring, fray + tol) } else { ring }
+    if fray > 0.0 { squared(unfrayed(&ring, fray + tol), fray + tol) } else { ring }
+}
+
+/// `ring` (counter-clockwise) with each side that leans off an axis by at most `fray` set
+/// along it, at its outer end's coordinate: a cylinder seen from the side, its corners
+/// staggered, leans its edge-on side by up to its sagitta, where the true wall stands straight
+/// at its outermost corner.
+fn squared(mut ring: Vec<P2>, fray: f64) -> Vec<P2> {
+    let n = ring.len();
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        for k in 0..2 {
+            // Side `k` runs along the other coordinate: across it, it leans by d[k].
+            let along = d[1 - k];
+            if d[k] != 0.0 && d[k].abs() <= fray && along.abs() > 10.0 * fray {
+                // Outwards is the right of the side: +k when it runs up the other axis (k = 0)
+                // or down it (k = 1).
+                let out = if (along > 0.0) == (k == 0) { a[k].max(b[k]) } else { a[k].min(b[k]) };
+                ring[i][k] = out;
+                ring[(i + 1) % n][k] = out;
+            }
+        }
+    }
+    ring
 }
 
 /// `ring` (closed) without the corners a run of chords frays it by: the fewest corners keeping
@@ -229,4 +253,21 @@ pub(super) fn unfrayed(ring: &[P2], fray: f64) -> Vec<P2> {
         }
     }
     (0..n).filter(|&i| keep[i]).map(|i| ring[i]).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::squared;
+
+    #[test]
+    fn a_side_leaning_by_the_fray_stands_straight_at_its_outer_corner() {
+        // A hub of radius 3.5 seen from the side: its left side leans from x 6.728 at the plate's
+        // top (y -1.85) to 6.7 at the hub's (y -4.85); it stands at 6.7. Its right side leans
+        // the other way and stands at 13.7.
+        let ring = vec![[13.7, -4.85], [13.693, -1.85], [20.4, -1.85], [20.4, 0.0], [0.0, 0.0], [0.0, -1.85], [6.728, -1.85], [6.7, -4.85]];
+        let want = vec![[13.7, -4.85], [13.7, -1.85], [20.4, -1.85], [20.4, 0.0], [0.0, 0.0], [0.0, -1.85], [6.7, -1.85], [6.7, -4.85]];
+        assert_eq!(squared(ring.clone(), 0.03), want);
+        // Leaning further than the fray: a slope, kept.
+        assert_eq!(squared(ring.clone(), 0.001), ring);
+    }
 }

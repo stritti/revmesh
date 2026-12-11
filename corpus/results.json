@@ -69,8 +69,8 @@
     "bambu-lab-p1p-ptfe-tube-bracket.stl": {
       "result": "mesh",
       "reason": "reason.plate.not_closed",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 16.2
     },
@@ -123,11 +123,11 @@
       "curved_pct": 2.5
     },
     "micro-servo-sg90-round-mounting-plate.stl": {
-      "result": "mesh",
-      "reason": "reason.boss.unknown",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
       "curved_pct": 5.0
     },
     "blum-clip-mounting-plate-jig.stl": {
@@ -245,8 +245,8 @@
     "cable-organizer-clip-easy-to-open-print-in-place.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
+      "stage": "silhouettes",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 5.4
     },
