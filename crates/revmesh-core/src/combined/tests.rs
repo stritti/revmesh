@@ -639,21 +639,57 @@ fn covered_mouths_are_restored_for_through_bores_only() {
     let tol = 1e-3;
     // A Z through-bore at (x, y) = (20, 15) and an X through-bore whose rectangle seen along Z
     // (its span along X by its diameter in Y) covers the Z mouth's centre.
-    let z_bore = Bore { axis: Axis::Z, centre: [20.0, 15.0], r: 3.0, lo: 0.0, hi: 20.0, mouth: ring(20.0, 15.0, 3.0) };
-    let x_bore = Bore { axis: Axis::X, centre: [15.0, 10.0], r: 3.0, lo: 0.0, hi: 40.0, mouth: ring(15.0, 10.0, 3.0) };
+    let z_bore = Bore {
+        axis: Axis::Z,
+        centre: [20.0, 15.0],
+        r: 3.0,
+        lo: 0.0,
+        hi: 20.0,
+        mouth: ring(20.0, 15.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
+    let x_bore = Bore {
+        axis: Axis::X,
+        centre: [15.0, 10.0],
+        r: 3.0,
+        lo: 0.0,
+        hi: 40.0,
+        mouth: ring(15.0, 10.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Z, &[z_bore.clone(), x_bore.clone()], size, tol, &mut openings);
     assert_eq!(openings.len(), 1);
     assert!(z_bore.matches(&openings[0], 2.0 * tol));
     assert_eq!(openings[0].len(), 16, "the measured mouth ring, not invented corners");
     // A blind Z bore from the top (lo > 0) is no through bore: its mouth is not restored.
-    let blind = Bore { axis: Axis::Z, centre: [20.0, 15.0], r: 3.0, lo: 15.0, hi: 20.0, mouth: ring(20.0, 15.0, 3.0) };
+    let blind = Bore {
+        axis: Axis::Z,
+        centre: [20.0, 15.0],
+        r: 3.0,
+        lo: 15.0,
+        hi: 20.0,
+        mouth: ring(20.0, 15.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Z, &[blind, x_bore], size, tol, &mut openings);
     assert_eq!(openings, Vec::<Vec<[f64; 2]>>::new());
     // A Y bore's profile centre is (x, -z): at world (x, z) = (20, 10) its mouth is covered by a
     // Z through-bore's rectangle, and the check must see that in world coordinates.
-    let y_bore = Bore { axis: Axis::Y, centre: [20.0, -10.0], r: 3.0, lo: 0.0, hi: 30.0, mouth: ring(20.0, -10.0, 3.0) };
+    let y_bore = Bore {
+        axis: Axis::Y,
+        centre: [20.0, -10.0],
+        r: 3.0,
+        lo: 0.0,
+        hi: 30.0,
+        mouth: ring(20.0, -10.0, 3.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Y, &[y_bore.clone(), z_bore.clone()], size, tol, &mut openings);
     assert_eq!(openings.len(), 1, "the Y bore's mouth at world z = 10 is covered");
@@ -661,7 +697,16 @@ fn covered_mouths_are_restored_for_through_bores_only() {
     // Unequal radii: the transverse rectangle clips only part of the larger mouth, leaving
     // crescent openings that do not match the bore — they are replaced by the full ring, not
     // appended (review finding).
-    let small_x = Bore { axis: Axis::X, centre: [15.0, 5.0], r: 1.0, lo: 0.0, hi: 40.0, mouth: ring(15.0, 5.0, 1.0) };
+    let small_x = Bore {
+        axis: Axis::X,
+        centre: [15.0, 5.0],
+        r: 1.0,
+        lo: 0.0,
+        hi: 40.0,
+        mouth: ring(15.0, 5.0, 1.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let crescent: Vec<[f64; 2]> = vec![[20.0, 12.0], [23.0, 15.0], [20.0, 18.0]];
     let mut openings = vec![crescent];
     super::keep_covered_mouths(Axis::Z, &[z_bore.clone(), small_x], size, tol, &mut openings);
@@ -670,7 +715,16 @@ fn covered_mouths_are_restored_for_through_bores_only() {
     // Offset crossing bores: the rectangle clips the mouth's edge without containing its
     // centre (r=1 X bore at (y, z) = (18, 10) vs. the r=3 Z mouth at (20, 15)) — disk/rectangle
     // intersection, not centre containment (review finding).
-    let offset_x = Bore { axis: Axis::X, centre: [18.0, 10.0], r: 1.0, lo: 0.0, hi: 40.0, mouth: ring(18.0, 10.0, 1.0) };
+    let offset_x = Bore {
+        axis: Axis::X,
+        centre: [18.0, 10.0],
+        r: 1.0,
+        lo: 0.0,
+        hi: 40.0,
+        mouth: ring(18.0, 10.0, 1.0),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut openings = Vec::new();
     super::keep_covered_mouths(Axis::Z, &[z_bore.clone(), offset_x], size, tol, &mut openings);
     assert_eq!(openings.len(), 1, "an edge-clipped mouth is restored too");
@@ -938,6 +992,146 @@ fn a_chamfer_short_of_the_face_is_refused() {
         }
     }
     assert!(recognize_combined(&mesh).is_err());
+}
+
+/// A 30 x 20 x 10 box with a radius-3 bore along Z at (8, 10) and a 45° countersink `cz` deep on
+/// its mouth in the bottom face, as a CSG modeller exports it: the cone's polygon is turned half a
+/// side against the bore's, and the two meet along a staggered ring, each corner on the other
+/// surface's chord (inside its circle), not on both circles.
+fn box_with_csg_countersink(sides: u32, cz: f64) -> Mesh {
+    use std::f64::consts::{PI, TAU};
+    let n = sides as usize;
+    let half = PI / f64::from(sides);
+    let (c, r) = ([8.0, 10.0], 3.0);
+    let at = |a: f64, rho: f64, z: f64| -> crate::mesh::Vec3 { [c[0] + rho * a.cos(), c[1] + rho * a.sin(), z] };
+    let angle = |i: usize| f64::from(u32::try_from(i % n).expect("side")) * TAU / f64::from(sides);
+    let ring = |rho: f64, phase: f64| -> Vec<[f64; 2]> {
+        (0..n).map(|i| angle(i) + phase).map(|a| [c[0] + rho * a.cos(), c[1] + rho * a.sin()]).collect()
+    };
+    let mut t: Vec<[crate::mesh::Vec3; 3]> = Vec::new();
+    let tri = crate::synth::triangulate;
+    let xy = [[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]];
+    for [a, b, d] in tri(&xy, &[ring(r, 0.0)]) {
+        t.push([[a[0], a[1], 10.0], [b[0], b[1], 10.0], [d[0], d[1], 10.0]]);
+    }
+    for [a, b, d] in tri(&xy, &[ring(r + cz, half)]) {
+        t.push([[a[0], a[1], 0.0], [d[0], d[1], 0.0], [b[0], b[1], 0.0]]);
+    }
+    let sides_of = |q: [[f64; 2]; 4], at: &dyn Fn([f64; 2]) -> crate::mesh::Vec3, flip: bool, t: &mut Vec<[crate::mesh::Vec3; 3]>| {
+        for [a, b, d] in tri(&q, &[]) {
+            t.push(if flip { [at(a), at(d), at(b)] } else { [at(a), at(b), at(d)] });
+        }
+    };
+    let xz = [[0.0, 0.0], [30.0, 0.0], [30.0, 10.0], [0.0, 10.0]];
+    let yz = [[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]];
+    sides_of(xz, &|p| [p[0], 0.0, p[1]], false, &mut t);
+    sides_of(xz, &|p| [p[0], 20.0, p[1]], true, &mut t);
+    sides_of(yz, &|p| [0.0, p[0], p[1]], true, &mut t);
+    sides_of(yz, &|p| [30.0, p[0], p[1]], false, &mut t);
+    // Where the surfaces meet: `v` on the bore's corners (on the cone's chord), `m` on the cone's
+    // corners (on the bore's chord).
+    let v = |i: usize| at(angle(i), r, r + cz - r / half.cos());
+    let m = |i: usize| at(angle(i) + half, r * half.cos(), r + cz - r * half.cos());
+    let top = |i: usize| at(angle(i), r, 10.0);
+    let cone = |i: usize| at(angle(i) + half, r + cz, 0.0);
+    for i in 0..n {
+        let j = i + 1;
+        // The bore's side from corner i to i + 1, facing its axis.
+        t.push([m(i), v(i), top(i)]);
+        t.push([v(j), m(i), top(i)]);
+        t.push([v(j), top(i), top(j)]);
+        // The cone's side from corner i - 1 to i (round the bore's corner i).
+        let k = i + n - 1;
+        t.push([cone(i), cone(k), m(k)]);
+        t.push([cone(i), m(k), v(i)]);
+        t.push([cone(i), v(i), m(i)]);
+    }
+    Mesh::new(t)
+}
+
+/// A countersink as a CSG modeller exports it (see [`box_with_csg_countersink`]): the bore and its
+/// 45° cone are found though their corners along the seam lie on the other's chords.
+#[test]
+fn a_csg_countersink_is_a_chamfered_hole() {
+    let (bores, chamfers, rest) = countersink_parts(&box_with_csg_countersink(32, 1.5));
+    assert_eq!(bores.len(), 1);
+    assert_eq!(
+        (bores[0].axis, bores[0].centre.map(|v| (v * 1e6).round() / 1e6), (bores[0].r * 1e6).round() / 1e6),
+        (Axis::Z, [8.0, 10.0], 3.0)
+    );
+    assert!(bores[0].slack > 0.0);
+    // The bore runs to the face now, the cone 1.5 deep under it.
+    assert!(bores[0].lo.abs() < 1e-9 && (bores[0].hi - 10.0).abs() < 1e-9, "{:?}", bores[0]);
+    assert!((chamfers[0][0] - 1.5).abs() < 1e-9 && chamfers[0][1] == 0.0, "{chamfers:?}");
+    // Nothing tilted is left.
+    assert!(rest.iter().all(|(_, n)| n.iter().any(|c| c.abs() <= super::PARALLEL)));
+}
+
+/// A facet: its corners and its unit normal.
+type Facet = ([crate::mesh::Vec3; 3], crate::mesh::Vec3);
+
+/// The bores and chamfers found in `mesh`, and the facets left.
+fn countersink_parts(mesh: &Mesh) -> (Vec<super::holes::Bore>, Vec<[f64; 2]>, Vec<Facet>) {
+    let facets: Vec<_> = mesh
+        .triangles
+        .iter()
+        .map(|t| {
+            let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+            let len = crate::mesh::length(n);
+            (*t, n.map(|c| c / len))
+        })
+        .collect();
+    let (mut bores, mut rest, _) = super::holes::find_bores(&facets, 1e-3);
+    let (chamfers, _) = super::holes::find_chamfers(&mut bores, &mut rest, [30.0, 20.0, 10.0], 1e-3);
+    (bores, chamfers, rest)
+}
+
+/// A seam corner off the chords (by more than the tolerance) is no faceted intersection: its
+/// facets are left tilted, so the part stays refused.
+#[test]
+fn a_seam_off_the_chords_is_refused() {
+    let mut mesh = box_with_csg_countersink(32, 1.5);
+    // Push one seam corner on the bore's chord out across it.
+    let seam =
+        mesh.triangles.iter().flatten().find(|p| p[2] > 1.4 && p[2] < 1.6 && ((p[0] - 8.0).hypot(p[1] - 10.0) - 3.0).abs() > 1e-3).copied();
+    let seam = seam.expect("a seam corner");
+    for p in mesh.triangles.iter_mut().flatten() {
+        if p.iter().zip(&seam).all(|(a, b)| (a - b).abs() < 1e-12) {
+            p[0] += 0.05 * (seam[0] - 8.0);
+            p[1] += 0.05 * (seam[1] - 10.0);
+        }
+    }
+    let (_, _, rest) = countersink_parts(&mesh);
+    assert!(rest.iter().any(|(_, n)| n.iter().all(|c| c.abs() > super::PARALLEL)), "the moved seam is taken");
+}
+
+/// A corner of the countersink's mouth moved inward off the cone (by 20 tolerances) is neither on
+/// the cone nor on the seam: its facets are left tilted, so the part stays refused.
+#[test]
+fn a_mouth_corner_off_the_cone_is_refused() {
+    let mut mesh = box_with_csg_countersink(32, 1.5);
+    let mouth = mesh.triangles.iter().flatten().find(|p| p[2] == 0.0 && ((p[0] - 8.0).hypot(p[1] - 10.0) - 4.5).abs() < 1e-9).copied();
+    let mouth = mouth.expect("a mouth corner");
+    let k = 1.0 - 0.02 / 4.5;
+    for p in mesh.triangles.iter_mut().flatten() {
+        if p.iter().zip(&mouth).all(|(a, b)| (a - b).abs() < 1e-12) {
+            p[0] = 8.0 + k * (mouth[0] - 8.0);
+            p[1] = 10.0 + k * (mouth[1] - 10.0);
+        }
+    }
+    let (_, _, rest) = countersink_parts(&mesh);
+    assert!(rest.iter().any(|(_, n)| n.iter().all(|c| c.abs() > super::PARALLEL)), "the moved mouth corner is taken");
+}
+
+/// A needle facet (its corners within half the tolerance of a line) has no direction of its own:
+/// one on the box's front face, its middle corner a rounding off it and so tilted to every axis,
+/// does not refuse the part.
+#[test]
+fn a_needle_facet_does_not_tilt_the_part() {
+    let mut mesh = box_with_chamfered_bores(64, 1.0, 0.5);
+    mesh.triangles.push([[10.0, 0.0, 4.0], [10.500_085, -0.000_38, 4.499_915], [11.0, 0.0, 5.0]]);
+    let got = recognize_combined(&mesh);
+    assert!(got.is_ok(), "{:?}", got.err());
 }
 
 /// The chamfers on SolidCraft's own export of a combined part (see docs/design-format.md): the
@@ -2822,7 +3016,16 @@ fn a_bore_run_on_stops_at_a_wall_between_its_rim_lines() {
 /// material is still there to drill.
 #[test]
 fn a_bore_in_a_pockets_island_is_still_drilled() {
-    let bore = super::holes::Bore { axis: Axis::Z, centre: [20.0, 20.0], r: 1.0, lo: 5.0, hi: 10.0, mouth: Vec::new() };
+    let bore = super::holes::Bore {
+        axis: Axis::Z,
+        centre: [20.0, 20.0],
+        r: 1.0,
+        lo: 5.0,
+        hi: 10.0,
+        mouth: Vec::new(),
+        slack: 0.0,
+        polygon: Vec::new(),
+    };
     let mut spec = windowed(vec![], Vec::new());
     spec.extrusions[0].cutouts.clear();
     let pocket = |islands: Vec<Vec<[f64; 2]>>| crate::recognize::Cut {
