@@ -136,7 +136,11 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
             let t = t.map(|p| sub(p, bounds.min));
             let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
             let len = length(n);
-            (len > tol * tol).then(|| (t, along_axes(&t, n.map(|c| c / len), tol)))
+            // A needle, its corners within half the tolerance of its longest side, has no
+            // direction of its own (its normal is set by where rounding moved the corners) and
+            // covers nothing: it is left out.
+            let longest = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
+            (len > tol * tol && len > longest * tol / 2.0).then(|| (t, along_axes(&t, n.map(|c| c / len), tol)))
         })
         .collect();
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.

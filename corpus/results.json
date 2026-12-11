@@ -196,9 +196,9 @@
     },
     "switch-dock-cover-zelda-tears-of-the-kingdom.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -390,7 +390,7 @@
       "result": "mesh",
       "reason": "reason.face.no_top_outline",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 16.7
     },
@@ -712,7 +712,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_open",
       "rebuild": null,
       "curved_pct": 37.1
     },
@@ -743,8 +743,8 @@
     "223022422260-to-2280-m2-adapter-ssd.stl": {
       "result": "mesh",
       "reason": "reason.mesh.not_manifold",
-      "stage": "faces",
-      "blocker": "reason.combined.tilted",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 0.8
     },
