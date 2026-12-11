@@ -158,7 +158,7 @@
       "result": "mesh",
       "reason": "reason.face.no_top_outline",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 43.1
     },
@@ -560,7 +560,7 @@
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 75.1
     },
@@ -584,7 +584,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 49.2
     },
