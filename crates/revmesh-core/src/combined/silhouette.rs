@@ -19,6 +19,10 @@ type Key = (u64, u64);
 /// At most this many edges are split against each other (the grid keeps the work near linear).
 const MAX_EDGES: usize = 4096;
 
+/// How many tolerances apart a boundary run may end from the next one's start and still chain
+/// on, where nothing lies within one tolerance.
+const GAP: f64 = 1.5;
+
 /// Twice the signed area of a loop: positive counter-clockwise.
 pub(crate) fn area2(ring: &[P2]) -> f64 {
     2.0 * signed_area(ring)
@@ -247,22 +251,30 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
         at.entry(q(a)).or_default().push(i);
     }
     let mut used = vec![false; pieces.len()];
-    // An unused piece whose start lies within `eps` of `end`, if any.
-    let near = |end: P2, used: &[bool]| -> Option<usize> {
+    // An unused piece whose start lies within `reach` of `end`, the nearest, if any.
+    let within = |end: P2, used: &[bool], reach: f64| -> Option<usize> {
         let (cx, cy) = q(end);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
+        #[allow(clippy::cast_possible_truncation)] // a few cells
+        let n = (reach / eps).ceil() as i64;
+        let mut best: Option<(f64, usize)> = None;
+        for dx in -n..=n {
+            for dy in -n..=n {
                 if let Some(v) = at.get(&(cx + dx, cy + dy)) {
                     for &i in v {
-                        if !used[i] && dist(pieces[i].0, end) <= eps {
-                            return Some(i);
+                        let d = dist(pieces[i].0, end);
+                        if !used[i] && d <= reach && best.is_none_or(|(b, j)| d.total_cmp(&b).then(i.cmp(&j)).is_lt()) {
+                            best = Some((d, i));
                         }
                     }
                 }
             }
         }
-        None
+        best.map(|(_, i)| i)
     };
+    // Within `eps`; where nothing is, within half an `eps` more: an exporter's edge facet a hair off the
+    // axis doubles a boundary run a tolerance away from itself, and the run that follows it
+    // starts just past `eps` from its end.
+    let near = |end: P2, used: &[bool]| within(end, used, eps).or_else(|| within(end, used, GAP * eps));
     let mut rings: Vec<Vec<P2>> = Vec::new();
     let mut stuck: Vec<Vec<P2>> = Vec::new();
     // From the back, as the popping loop ran before: which contour chains first decides whether
@@ -279,7 +291,22 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
             // Close only when nothing left can extend: a short boundary piece whose
             // neighbours match each other within eps must still be chained in, or the
             // ring closes over it and the piece is left orphaned.
-            if dist(end, start) <= eps && near(end, &used).is_none() {
+            // Only a start within `eps` keeps a closed ring open: the wider reach extends runs
+            // that cannot close, never one that can (an opening's corner just past `eps`
+            // away would otherwise be chained into it, Codex review of #274).
+            if dist(end, start) <= eps && within(end, &used, eps).is_none() {
+                closed = true;
+                break;
+            }
+            // Back at the first piece's end, having come round a twin of the first piece (a
+            // boundary run doubled a tolerance apart): the twin closes the ring, the first
+            // piece's start is left out.
+            if ring.len() > 2
+                && dist(end, ring[1]) <= eps
+                && segment_distance(start, ring[ring.len() - 1], end) <= eps
+                && within(end, &used, eps).is_none()
+            {
+                ring.remove(0);
                 closed = true;
                 break;
             }

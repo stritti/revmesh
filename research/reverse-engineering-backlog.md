@@ -1,6 +1,6 @@
 # Reverse-engineering implementation backlog
 
-Status: proposed, peer-reviewed 2026-12-02. Plan of record: roadmap 10, refining stable items 8 and 9.
+Status: proposed, peer-reviewed 2026-12-02; RM-033–RM-040 added 2026-12-11 from the literature survey in [General conversion concepts](../docs/guide/concepts.md) (roadmap 11). Plan of record: roadmap 10, refining stable items 8 and 9.
 Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at this revision: 0.6.0. An alignment PR and a 0.7.0 release PR are open; reconcile their merged changes before implementation. This is planning, not implementation evidence.
 
 ## Product and architecture decisions
@@ -48,6 +48,14 @@ Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at thi
 | RM-030 | P3 | Sheet-metal feasibility | 007 | observed bend geometry only; unknown K-factor remains unknown |
 | RM-031 | P3 | External agent contract | 002,005,021 | typed plans, isolated test document, consent and allowlist |
 | RM-032 | P3 | MCP prototype | 031 | bounded best-valid-candidate loop; no production auto-commit |
+| RM-033 | P1 | Volume decomposition for cuts (roadmap 11.3) | 009,015,004 | extruded-silhouette hull minus removal volumes from a bounded cell decomposition on the part's own face planes; each removal volume recognised recursively as a cut; measured on the held-out set (`cuts.inside`); cell count bounded, refusal explicit |
+| RM-034 | P1 | Blend suppression and sharp core (roadmap 11.4) | 017,015,040 | constant-radius cylinder/torus/sphere strips tangent to both neighbours found by curvature and adjacency, removed to a sharp core recognised by the existing readers, written back as fillet/chamfer chains; volume and rebuild gates unchanged; variable-radius blends refused |
+| RM-035 | P1 | Kinematic surface classification (roadmap 11.5) | 014,040 | closed-form line-geometry test gives rotational/extruded/spherical/helical class and axis with residual; vertex refit before acceptance; rotated and symmetric fixtures deterministic; writes revolve or placed sketch only where RM-040 proved it |
+| RM-036 | P1 | Contour silhouettes and line/arc segmentation (roadmap 11.2) | 001 | silhouette from contour-generator edges and a robust 2D Boolean, polylines segmented into lines/arcs before the edge limit; edge count independent of tessellation density (metamorphic re-tessellation test); open silhouettes still refuse; new crate passes `cargo deny` and the component size budget |
+| RM-037 | P1 | Shared variational / multi-model segmentation (roadmap 11.6) | 009,014,015 | every facet assigned to one plane/cylinder/cone/sphere/torus/blend region or explicit residue; deterministic seeds and label order; MDL score; legacy readers unchanged until each slice proves equivalence |
+| RM-038 | P1 | Relations, symmetry, regularity (roadmap 11.7) | 018,040 | parallel/coaxial/equal-radius relations and mirror/pattern detection with false-symmetry negatives; written as shared parameters, `pattern` or probed `mirror`; parameter-edit rebuild tests (RM-024) |
+| RM-039 | P2 | Bounded Boolean candidate search (roadmap 11.8) | 020,033 | at most a fixed number of CSG candidates over recognised half-spaces, each gated by volume/surface checks before scoring; budget-bounded (RM-004) |
+| RM-040 | P0 | Host feature probes (roadmap 11.1) | 007 | revolve, extrude taper, draft, mirror, sphere, torus, shell and placed sketch planes each staged via `evaluate` on the pinned host and recorded supported/unsupported/unknown in `details.probes` |
 
 See the [Untessellator spike](untessellator-spike.md) for measurements and acceptance
 gates for using external surface-fit evidence in RM-014–016 without changing recognition.

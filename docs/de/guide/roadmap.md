@@ -55,11 +55,17 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    Kantenfasen an Ober-/Unterseite unter **jedem Winkel** (nicht nur 45°) werden jetzt erkannt (**unreleased**, Roadmap 8.4):
    Die Band-Verifikation übernimmt den Winkel der Streifenebene selbst (5°–85° zur Fläche), das Design gibt beide
    Schenkel aus (`distance`/`distance2`); Volumen- und 45°-Verhalten unverändert, bei 60° Ende-zu-Ende getestet.
-5. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (**unreleased**, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
-6. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-7. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (**unreleased**, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).
-8. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (**unreleased**, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
-9. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
+5. P1 — 11: allgemeine Erkennungsmechanismen aus der Literaturrecherche vom 2026-12-11
+   ([Allgemeine Konvertierungskonzepte](/de/guide/concepts), RM-033–RM-040), gezielt gegen die
+   gemessenen Hauptblocker (`curved_surface`, `too_many_edges`, `inside`) und am Holdout-Set
+   gemessen, nie durch Regeln pro Teil: zuerst Host-Feature-Proben (11.1), dann Kontur-Silhouetten
+   (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4); geplant, nichts geliefert.
+   Läuft neben 8.4.
+6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (**unreleased**, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
+7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
+8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (**unreleased**, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).
+9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (**unreleased**, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
+10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
 
 Der [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
 enthält Abhängigkeiten und Abnahmetests. Die bisherige Liste unten bleibt als Umfangs- und
@@ -201,6 +207,16 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 14. **Optionaler externer KI-Layer über SolidCrafts MCP-Server** (externer Teil von Roadmap 9.5):
     ein Edit-Compile-Render-Check-Loop (CADReasoner-artig) über `solidcraft-cli mcp` für organische
     oder stark verrauschte Restkörper — ein Begleitpaket außerhalb der WASM-Sandbox, nie im Plugin.
+
+15. **Allgemeine Erkennungsmechanismen statt Regeln pro Teil** (Roadmap 11, Literaturrecherche
+    2026-12-11, [Allgemeine Konvertierungskonzepte](/de/guide/concepts)): das Holdout-Set
+    konvertiert 3 von 50, und seine Blocker sind die des typischen Sets (gekrümmte Fläche 17, zu
+    viele Silhouettenkanten 10, Flächen innen 10); die nächsten Gewinne kommen also von
+    Mechanismen, die jedes Teil zerlegen — durch Abziehen erklären, den scharfen Kern unter den
+    Übergängen erkennen, gekrümmte Bereiche nach ihrer Achse einordnen, Silhouetten aus
+    Konturkanten bauen — nicht von noch einem Leser. SolidCraft 0.61.0 hat schon Revolve, Draft,
+    Mirror, Sphere, Torus und platzierte Skizzenebenen; das Vokabular ist für diese Teile nicht mehr
+    die Grenze, Freiform-Übergänge bleiben eine.
 
 ## Punkte (stabile Nummerierung — referenziert als `roadmap X.Y`)
 
@@ -572,6 +588,39 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        keine unbelegten Fertigungsparameter; räumliche Indizes vor Abhängigkeitseinführung messen.
     8. optionale externe typisierte MCP-Planvorschläge in isolierten Dokumenten mit deterministischer
        Abnahme, begrenzten Iterationen und expliziter Einwilligung zur externen Datenübertragung; Training zurückgestellt.
+
+11. **Allgemeine Erkennungsmechanismen (Literaturrecherche, 2026-12-11)** — aus
+    [Allgemeine Konvertierungskonzepte](/de/guide/concepts); jedes Paket im
+    [Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
+    (RM-033–RM-040). Geplant, keins begonnen. Erfolg wird am Holdout-Korpus
+    (`corpus/printables-holdout.json`) mit den bestehenden Exakt-oder-nichts-, Volumen- und
+    Rebuild-Gates gemessen:
+    1. Host-Feature-Proben über RM-007/008 hinaus: Revolve, Extrude-Taper, Draft, Mirror, Sphere,
+       Torus, Shell und Skizzen auf platzierten Ebenen, jede über `evaluate` gestagt und als
+       supported/unsupported festgehalten (RM-040)
+    2. Silhouetten aus den Konturkanten des Meshs mit robuster 2D-Boolescher Operation
+       (Martínez–Rueda–Feito, z. B. `i_overlay`) und Linien-/Bogen-Segmentierung (Rosin & West) vor
+       der Kantengrenze — gegen `too_many_edges` und `silhouette_open` (RM-036)
+    3. Volumenzerlegung: das Teil als Hülle der extrudierten Silhouetten minus Abtragsvolumen, die
+       eine Zellzerlegung an den eigenen Flächenebenen findet (ASV, Sakurai, Woo), jedes
+       Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033)
+    4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
+       Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
+       die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,
+       Kós–Martin–Várady) — gegen `curved_surface`, wo der Rest ein Übergang ist, und `edge_bands`
+       (RM-034)
+    5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
+       Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
+       Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile
+       und `tilted` (RM-035)
+    6. eine gemeinsame Segmentierung für alle Leser: hybride Variational Shape Approximation und
+       Multi-Modell-Fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) mit MDL-Score,
+       das Surface-IR Stück für Stück erweitert (RM-037)
+    7. Beziehungen der Konstruktionsabsicht: GlobFit-artige Erkennung von parallel/koaxial/gleichem
+       Radius, Constraint-Beautification, Symmetrie- und Regelmäßigkeitserkennung, geschrieben als
+       Mirror, Pattern und gemeinsame Parameter (RM-038)
+    8. begrenzte Suche über Boolesche Kombinationen erkannter Halbräume (Shapiro & Vossler,
+       Buchele & Crawford, InverseCSG, Szalinski) für die Kandidatenauswahl (RM-039)
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt

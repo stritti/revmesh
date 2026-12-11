@@ -235,12 +235,12 @@
           "stage": "recognised"
         },
         "hexagon-a4-paper-tray-modular-design.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.edge_band",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "blocker": "reason.combined.inside",
@@ -403,12 +403,12 @@
           "stage": "faces"
         },
         "socket-organizer.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
           "reason": "reason.boss.unknown",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "stackable-tray.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -485,12 +485,12 @@
           "stage": "faces"
         },
         "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.inside",
           "curved_pct": 6.0,
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "arduino-uno-mounting-plate.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -924,7 +924,7 @@
       "refusal_reasons": {
         "reason.boss.unknown": 12,
         "reason.combined.cuts_overlap": 1,
-        "reason.combined.edge_band": 1,
+        "reason.combined.edge_band": 2,
         "reason.combined.inside": 15,
         "reason.combined.too_many_inside": 1,
         "reason.cutout.not_through": 4,
@@ -933,7 +933,7 @@
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 6,
-        "reason.plate.not_closed": 21,
+        "reason.plate.not_closed": 20,
         "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 3
       },
@@ -944,7 +944,7 @@
       "total": 108
     }
   },
-  "revision": "ae3a0abb1348a01e5722e7ba0f732d9fef8571d5",
+  "revision": "18466e81bf27f672e58c55cd5968b902dbfe6153",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

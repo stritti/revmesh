@@ -332,9 +332,9 @@
     },
     "hexagon-a4-paper-tray-modular-design.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.edge_band",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -349,8 +349,8 @@
     "socket-organizer.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -494,9 +494,9 @@
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 6.0
     },
