@@ -308,11 +308,14 @@ fn pushed_off_box(cut: &[[f64; 2]], side: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]
             (len > tol).then(|| [v[0] + d[0] / len * CUT_TAB, v[1] + d[1] / len * CUT_TAB].map(snap_mm))
         };
         match (on(v), away(a), away(b)) {
+            // Two pushed corners closer than the tolerance (an acute tip) would be one point: the
+            // corner stays where it is (Codex review of #275).
             (true, Some(p), Some(q))
-                if (0..=4).all(|k| {
-                    let t = f64::from(k) / 4.0;
-                    out_of([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
-                }) =>
+                if (p[0] - q[0]).hypot(p[1] - q[1]) > tol
+                    && (0..=4).all(|k| {
+                        let t = f64::from(k) / 4.0;
+                        out_of([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
+                    }) =>
             {
                 out.push(p);
                 out.push(q);
@@ -631,11 +634,13 @@ impl CombinedSpec {
         };
         let cuts: f64 = self.cuts.iter().chain(&blind).map(|c| taken(&[c])).sum();
         // Cuts along two axes may cross (no three do): the crossing was taken out twice.
-        let crossings: f64 = self
-            .cuts
+        // Blind holes count: a round blind cut becomes one after the cuts are read (Codex review
+        // of #275).
+        let all: Vec<&Cut> = self.cuts.iter().chain(&blind).collect();
+        let crossings: f64 = all
             .iter()
             .enumerate()
-            .flat_map(|(i, a)| self.cuts[i + 1..].iter().filter(move |b| b.axis != a.axis).map(move |b| taken(&[a, b])))
+            .flat_map(|(i, &a)| all[i + 1..].iter().filter(move |b| b.axis != a.axis).map(move |&b| taken(&[a, b])))
             .sum();
         let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
         let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();

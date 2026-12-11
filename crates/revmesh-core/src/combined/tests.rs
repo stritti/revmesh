@@ -2957,3 +2957,81 @@ fn a_cuts_side_on_the_box_without_an_outline_is_tabbed() {
         .collect();
     assert!(xs.contains(&21.0), "{xs:?}");
 }
+
+/// A blind hole crossing a cut along another axis takes the crossing out once, as a cut there
+/// would (Codex review of #275): the round blind cut becomes a hole after the cuts are read.
+#[test]
+fn a_blind_hole_crossing_a_cut_takes_the_crossing_once() {
+    use crate::recognize::CombinedHole;
+    let hole = CombinedHole { axis: Axis::X, centre: [10.0, 5.0], d: 4.0, from: 0.0, to: 15.0, chamfer: [0.0; 2], taper: 0.0 };
+    let pocket = crate::recognize::Cut {
+        axis: Axis::Y,
+        outline: vec![[8.0, -7.0], [12.0, -7.0], [12.0, -3.0], [8.0, -3.0]],
+        from: 0.0,
+        to: 15.0,
+        islands: vec![],
+    };
+    let spec = |cuts: Vec<crate::recognize::Cut>, holes: Vec<CombinedHole>| CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts,
+        holes,
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    // The hole (Ø4 round y 10, z 5, x 0 to 15) lies within the pocket's section (x 8 to 12, z 3
+    // to 7) where they cross: 4 of its 15 mm are in the pocket (the crossing takes the hole as
+    // traced chords, within a millionth of its circle).
+    let whole = spec(vec![], vec![]).volume();
+    let p = whole - spec(vec![pocket.clone()], vec![]).volume();
+    let h = whole - spec(vec![], vec![hole.clone()]).volume();
+    let both = spec(vec![pocket], vec![hole]).volume();
+    assert!((both - (whole - p - h + h * 4.0 / 15.0)).abs() < 1e-3, "{both}");
+}
+
+/// An acute cut tip on the box whose two pushed corners snap to one point keeps its corner: no
+/// zero-length side is written (Codex review of #275).
+#[test]
+fn an_acute_tip_on_the_box_is_not_pushed_into_one_point() {
+    let spec = CombinedSpec {
+        size: [120.0, 20.0, 20.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [120.0, 0.0], [120.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts: vec![crate::recognize::Cut {
+            axis: Axis::Y,
+            outline: vec![[0.0, -10.0], [100.0, -9.99], [100.0, -9.98]],
+            from: 0.0,
+            to: 3.0,
+            islands: vec![],
+        }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    let corners: Vec<[f64; 2]> = sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .collect();
+    let k = corners.len();
+    let apart = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) > 1e-9;
+    assert!((0..k).all(|i| apart(corners[i], corners[(i + 1) % k])), "{corners:?}");
+}
