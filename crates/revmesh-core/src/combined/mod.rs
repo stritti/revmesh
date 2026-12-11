@@ -65,7 +65,10 @@ pub(crate) struct Stage {
 }
 
 pub(crate) const STAGES: [Stage; 9] = [
-    Stage { name: "faces", refusal_ids: &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface", "reason.combined.revolved_surface"] },
+    Stage {
+        name: "faces",
+        refusal_ids: &["reason.mesh.empty", "reason.combined.tilted", "reason.combined.curved_surface", "reason.combined.revolved_surface"],
+    },
     Stage { name: "planes", refusal_ids: &["reason.combined.too_many_planes"] },
     Stage {
         name: "silhouettes",

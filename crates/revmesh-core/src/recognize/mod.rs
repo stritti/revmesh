@@ -170,16 +170,8 @@ fn band_deviations(in_frame: &Mesh, spec: &StackSpec, band: &stack::Band, k: usi
         })
         .collect();
     let prefix = format!("band {}", k + 1);
-    let mut out = crate::plate::walls_deviations(
-        in_frame,
-        &band.outline,
-        &cutouts,
-        &[],
-        &circles,
-        cutout_base,
-        (band.from, band.to),
-        &prefix,
-    );
+    let mut out =
+        crate::plate::walls_deviations(in_frame, &band.outline, &cutouts, &[], &circles, cutout_base, (band.from, band.to), &prefix);
     // Roadmap 3.12: the top band's chamfer faces are measured against their planes,
     // labelled `band <k> chamfer <i>`.
     out.extend(chamfer_deviations(in_frame, band, &prefix));
