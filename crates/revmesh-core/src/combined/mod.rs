@@ -525,7 +525,8 @@ fn recognize_core(
             lo <= from + tol && hi >= to - tol && ring.iter().all(|p| ((p[0] - w.centre[0]).hypot(p[1] - w.centre[1]) - w.r).abs() <= off)
         })
     };
-    let cuts = cuts::find_cuts(&inside, size, tol, &cuts::Context { material: &material, round: &round }).map_err(with_core)?;
+    let cuts =
+        cuts::find_cuts(&inside, size, tol, &cuts::Context { material: &material, round: &round, rings: &traced }).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }

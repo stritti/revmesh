@@ -287,6 +287,42 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
     pushed_off_arcs(out, e, &ring, tol)
 }
 
+/// The cut's outline `cut` with every corner on the box's side `side` (a rectangle, in the same
+/// coordinates) whose two sides both run on out of the box beyond it pushed out along them by
+/// [`CUT_TAB`]: the corner `v` between `a` and `b` becomes `v' → v''` on the sides' lines
+/// extended. The wedge added lies outside the box, where nothing is left to cut; SolidCraft's
+/// boolean cannot imprint a cut's corner that lies on the part's own edge or face.
+#[allow(clippy::many_single_char_names)] // a, b, v as in the geometry
+fn pushed_off_box(cut: &[[f64; 2]], side: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
+    let lo = [side.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min), side.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min)];
+    let hi = [side.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max), side.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max)];
+    let out_of = |p: [f64; 2]| (0..2).any(|k| p[k] < lo[k] - tol || p[k] > hi[k] + tol);
+    let on = |p: [f64; 2]| !out_of(p) && (0..2).any(|k| (p[k] - lo[k]).abs() <= tol || (p[k] - hi[k]).abs() <= tol);
+    let m = cut.len();
+    let mut out = Vec::with_capacity(m + 4);
+    for i in 0..m {
+        let (a, v, b) = (cut[(i + m - 1) % m], cut[i], cut[(i + 1) % m]);
+        let away = |from: [f64; 2]| {
+            let d = [v[0] - from[0], v[1] - from[1]];
+            let len = d[0].hypot(d[1]);
+            (len > tol).then(|| [v[0] + d[0] / len * CUT_TAB, v[1] + d[1] / len * CUT_TAB].map(snap_mm))
+        };
+        match (on(v), away(a), away(b)) {
+            (true, Some(p), Some(q))
+                if (0..=4).all(|k| {
+                    let t = f64::from(k) / 4.0;
+                    out_of([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
+                }) =>
+            {
+                out.push(p);
+                out.push(q);
+            }
+            _ => out.push(v),
+        }
+    }
+    out
+}
+
 /// The cut's outline `cut` with every run of two or more corners on one convex arc side of the
 /// outline `e` (the chords of a round rim the cut runs along) pushed out radially by
 /// [`CUT_TAB`]: the run `a … b` becomes `a → a' … b' → b`, or, when every corner lies on the arc,
@@ -559,13 +595,12 @@ impl CombinedSpec {
             }
             rings
         };
-        let outlines = |cut: Option<&Cut>| {
-            let rings = |axis: Axis| match cut {
-                // Along the cut's axis its own outline (it lies within the part's there).
+        let outlines = |cuts: &[&Cut]| {
+            let rings = |axis: Axis| match cuts.iter().find(|c| c.axis == axis) {
                 // Along the cut's axis its own outline (it lies within the part's there), less the
                 // openings right through the part inside it (not in an island it leaves), which
                 // the part has lost already.
-                Some(c) if c.axis == axis => {
+                Some(c) => {
                     let mut rings = c.rings();
                     if let Some(part) = through(axis) {
                         rings.extend(
@@ -583,18 +618,24 @@ impl CombinedSpec {
                 rings(Axis::Y).map(|rs| rs.iter().map(|r| r.iter().map(|p| [p[0], -p[1]]).collect()).collect());
             (rings(Axis::Z), rings(Axis::X), front)
         };
-        let (z, x, y) = outlines(None);
+        let (z, x, y) = outlines(&[]);
         let whole = crate::combined::volume::intersection_volume(self.size, z.as_deref(), x.as_deref(), y.as_deref());
-        let cuts: f64 = self
+        // What the cuts take out of the part together (each along its own axis, over its span).
+        let taken = |cuts: &[&Cut]| {
+            let (z, x, y) = outlines(cuts);
+            let (mut lo, mut hi) = ([0.0; 3], self.size);
+            for c in cuts {
+                (lo[c.axis.index()], hi[c.axis.index()]) = (c.from, c.to);
+            }
+            crate::combined::volume::intersection_volume_in(lo, hi, z.as_deref(), x.as_deref(), y.as_deref())
+        };
+        let cuts: f64 = self.cuts.iter().chain(&blind).map(|c| taken(&[c])).sum();
+        // Cuts along two axes may cross (no three do): the crossing was taken out twice.
+        let crossings: f64 = self
             .cuts
             .iter()
-            .chain(&blind)
-            .map(|c| {
-                let (z, x, y) = outlines(Some(c));
-                let (mut lo, mut hi) = ([0.0; 3], self.size);
-                (lo[c.axis.index()], hi[c.axis.index()]) = (c.from, c.to);
-                crate::combined::volume::intersection_volume_in(lo, hi, z.as_deref(), x.as_deref(), y.as_deref())
-            })
+            .enumerate()
+            .flat_map(|(i, a)| self.cuts[i + 1..].iter().filter(move |b| b.axis != a.axis).map(move |b| taken(&[a, b])))
             .sum();
         let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
         let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();
@@ -652,7 +693,7 @@ impl CombinedSpec {
                 if s.concave && !s.chamfer { per_unit * (s.to - s.from) } else { -per_unit * (s.to - s.from) }
             })
             .sum();
-        whole - cuts - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends
+        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -991,8 +1032,21 @@ impl CombinedSpec {
             b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from))).param(Param::user_expr(format!("cut_{n}_0"), start_expr));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
             // Its islands' by `cut_<n>_island_<k>_<i>_len` / `_angle`, after the outline's lines.
-            let outline =
-                self.extrusions.iter().find(|e| e.axis == c.axis).map_or_else(|| c.outline.clone(), |e| tabbed(&c.outline, e, self.tol()));
+            // Along an axis without an outline, the box's side is the part's boundary there: a
+            // side along it is pushed out as one along an outline is.
+            let side = || Extrusion {
+                axis: c.axis,
+                outline: self.box_side(c.axis),
+                cutouts: Vec::new(),
+                arcs: Vec::new(),
+                cutout_arcs: Vec::new(),
+            };
+            let outline = self
+                .extrusions
+                .iter()
+                .find(|e| e.axis == c.axis)
+                .map_or_else(|| tabbed(&c.outline, &side(), self.tol()), |e| tabbed(&c.outline, e, self.tol()));
+            let outline = pushed_off_box(&outline, &self.box_side(c.axis), self.tol());
             let polygons = [vec![outline.clone()], c.islands.clone()].concat();
             let (mut lens, mut angles) = (Vec::new(), Vec::new());
             for (k, poly) in polygons.iter().enumerate() {

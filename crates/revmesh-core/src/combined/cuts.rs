@@ -24,6 +24,9 @@ type Facet = ([Vec3; 3], Vec3);
 /// How far, in tolerances, an island the outlines hold is grown out of their sides it touches.
 const ISLAND_CLEAR: f64 = 10.0;
 
+/// Heights through a cut's span checked beside a wall that stops short of it.
+const WALL_SAMPLES: usize = 16;
+
 /// At most this many facets are grouped into cuts (each pair is compared).
 const MAX_FACETS: usize = 4096;
 
@@ -38,6 +41,8 @@ type Round<'a> = &'a dyn Fn(Axis, &[P2], f64, f64) -> bool;
 pub(super) struct Context<'a> {
     pub(super) material: &'a dyn Fn(Vec3) -> bool,
     pub(super) round: Round<'a>,
+    /// Each extrusion's axis and rings (its outline first, arc sides traced).
+    pub(super) rings: &'a [(Axis, Vec<Vec<P2>>)],
 }
 
 /// The cuts the facets `inside` the outlines' intersection make, in the order of their axes
@@ -64,12 +69,17 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     cuts.sort_by(|a, b| {
         a.axis.index().cmp(&b.axis.index()).then(a.from.total_cmp(&b.from)).then(corner(&a.outline).total_cmp(&corner(&b.outline)))
     });
+    // Cuts along one axis must not overlap where their outlines do; cuts along two axes may (a
+    // window through the part along X crossing one along Y), as long as no three do, so the
+    // volume takes each crossing back once.
+    let boxes: Vec<(Vec3, Vec3)> = cuts.iter().map(world_box).collect();
+    let meet = |i: usize, j: usize| (0..3).all(|k| boxes[i].1[k].min(boxes[j].1[k]) - boxes[i].0[k].max(boxes[j].0[k]) > tol);
     for (i, a) in cuts.iter().enumerate() {
-        for b in &cuts[i + 1..] {
-            let (p, q) = (world_box(a), world_box(b));
+        for (j, b) in cuts.iter().enumerate().skip(i + 1) {
             // Boxes on one axis can overlap where the outlines do not (pockets round a hub).
             let apart = a.axis == b.axis && !outlines_overlap(a, b, tol);
-            if !apart && (0..3).all(|k| p.1[k].min(q.1[k]) - p.0[k].max(q.0[k]) > tol) {
+            let crossing = a.axis != b.axis && !(0..cuts.len()).any(|k| k != i && k != j && meet(i, k) && meet(j, k));
+            if !apart && !crossing && meet(i, j) {
                 return Err(Reason::new("reason.combined.cuts_overlap"));
             }
         }
@@ -167,7 +177,35 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
         return None;
     }
     if ends.is_empty() {
-        return open_cut(&walls, axis, size, tol).map(|cut| vec![cut]);
+        let rings: Vec<&[P2]> = cx.rings.iter().filter(|(a, _)| *a == axis).flat_map(|(_, r)| r.iter().map(Vec::as_slice)).collect();
+        return open_cut(&walls, axis, size, tol, material, &rings).map(|cut| vec![cut]);
+    }
+    // A terraced pocket (a counterbore, a ledge round a deeper pocket): its floors face one way
+    // in several planes, and nothing faces back (it opens through the box's face). It is cut in
+    // slabs from that face down: each from one floor's plane to the next, its outline the floors
+    // at that plane and beyond seen along the axis. The slabs touch only face to face, and each
+    // outline is the deeper part's whole, so floors of one plane meeting at corners stay one.
+    for up in [true, false] {
+        let mut levels: Vec<f64> = Vec::new();
+        for (t, n) in &ends {
+            if (n[b] > 0.0) == up && !levels.iter().any(|l| (l - t[0][b]).abs() <= tol) {
+                levels.push(snap_mm(t[0][b]));
+            }
+        }
+        if levels.len() > 1 && ends.iter().all(|(_, n)| (n[b] > 0.0) == up) {
+            // From the face the pocket opens through inwards.
+            levels.sort_by(|x, y| if up { y.total_cmp(x) } else { x.total_cmp(y) });
+            let mut cuts = Vec::new();
+            let mut start = if up { size[b] } else { 0.0 };
+            for level in levels {
+                let beyond: Vec<&Facet> =
+                    ends.iter().copied().filter(|(t, _)| if up { t[0][b] <= level + tol } else { t[0][b] >= level - tol }).collect();
+                let (from, to) = if up { (level, start) } else { (start, level) };
+                cuts.extend(cut_span(&beyond, &walls, axis, from, to, tol, cx)?);
+                start = level;
+            }
+            return Some(cuts);
+        }
     }
     // The plane the facets facing one way lie in, or the box's face where there are none.
     let plane = |up: bool, face: f64| -> Option<f64> {
@@ -176,6 +214,13 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
         at.all(|v| (v - first).abs() <= tol).then_some(snap_mm(first))
     };
     let (from, to) = (plane(true, 0.0)?, plane(false, size[b])?);
+    cut_span(&ends, &walls, axis, from, to, tol, cx)
+}
+
+/// The cut (or cuts, see [`cut_along`]) along `axis` from `from` to `to` whose outline is the
+/// silhouette of the `ends` seen along it, with the `walls` round it.
+fn cut_span(ends: &[&Facet], walls: &[&Facet], axis: Axis, from: f64, to: f64, tol: f64, cx: &Context) -> Option<Vec<Cut>> {
+    let material = cx.material;
     if to - from <= tol {
         return None;
     }
@@ -277,19 +322,20 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
 }
 
 /// The walls (all parallel to `axis`, no ends) as a cut whose ends lie on other features' faces
-/// or the box's: a corner clipped off part of the height, or a slot through a boss. Each wall
-/// spans the whole cut along the axis. Seen along it, the walls trace one closed outline, or
-/// one open run (the material on its right) whose ends lie on the box's sides, closed along them
-/// counter-clockwise round the box.
-fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
+/// or the box's: a corner clipped off part of the height, or a slot through a boss. The cut spans
+/// the walls' whole range along the axis; where a wall stops short of it (its edge runs along a
+/// slanted or curved face of the outlines, as a slot through a rounded top), the outlines hold
+/// no material just inside the wall beyond it (`material`), so cutting on takes nothing. Seen
+/// along the axis, the walls trace one closed outline, or one open run (the material on its
+/// right) whose ends lie on one of the `rings` of an extrusion along the same axis, closed along
+/// it (a slot between a hook's prong and its arm, open where the outline ends), or else on the
+/// box's sides, closed along them counter-clockwise round the box.
+fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64, material: &dyn Fn(Vec3) -> bool, rings: &[&[P2]]) -> Option<Cut> {
     let b = axis.index();
     let along = walls.iter().flat_map(|(t, _)| t.iter().map(|p| p[b]));
     let from = along.clone().fold(f64::INFINITY, f64::min);
     let to = along.fold(f64::NEG_INFINITY, f64::max);
-    if walls.is_empty()
-        || to - from <= tol
-        || walls.iter().any(|(t, _)| t.iter().any(|p| (p[b] - from).abs() > tol && (p[b] - to).abs() > tol))
-    {
+    if walls.is_empty() || to - from <= tol || !walls.iter().all(|w| short_wall_clear(w, walls, axis, from, to, tol, material)) {
         return None;
     }
     // Each wall's side seen along the axis, the material on its right (the normal on its left).
@@ -336,8 +382,11 @@ fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
         return None;
     }
     let closed = close(run[0], run[run.len() - 1]);
+    let on_ring = if closed { None } else { rings.iter().find_map(|r| along_ring(r, run[run.len() - 1], run[0], tol)) };
     if closed {
         run.pop();
+    } else if let Some(back) = on_ring {
+        run.extend(back);
     } else {
         // Closed counter-clockwise along the box's sides, from the run's end to its start.
         let corners = [[0.0, 0.0, 0.0], size].map(|p| axis.rotate(p));
@@ -382,6 +431,68 @@ fn open_cut(walls: &[&Facet], axis: Axis, size: Vec3, tol: f64) -> Option<Cut> {
         to: snap_mm(to),
         islands: Vec::new(),
     })
+}
+
+/// Whether the cut from `from` to `to` along `axis` takes nothing beside the wall `w` that the
+/// walls do not bound: at heights through the span, just inside the wall's middle (along its
+/// normal, into the cut), either a wall there covers the height or the outlines hold no material.
+fn short_wall_clear(w: &Facet, walls: &[&Facet], axis: Axis, from: f64, to: f64, tol: f64, material: &dyn Fn(Vec3) -> bool) -> bool {
+    let b = axis.index();
+    let (t, n) = w;
+    if t.iter().all(|p| (p[b] - from).abs() <= tol || (p[b] - to).abs() <= tol) {
+        return true;
+    }
+    let mid = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+    let flat = |p: Vec3| {
+        let q = axis.rotate(p);
+        [q[0], q[1]]
+    };
+    let m = flat(mid);
+    // The walls through the wall's middle seen along the axis, with their spans.
+    let spans: Vec<(f64, f64)> = walls
+        .iter()
+        .filter(|(s, _)| {
+            let q = s.map(flat);
+            (0..3).any(|i| segment_distance(m, q[i], q[(i + 1) % 3]) <= tol)
+        })
+        .map(|(s, _)| (s.iter().map(|p| p[b]).fold(f64::INFINITY, f64::min), s.iter().map(|p| p[b]).fold(f64::NEG_INFINITY, f64::max)))
+        .collect();
+    (0..WALL_SAMPLES).all(|i| {
+        let h = from + (to - from) * (i as f64 + 0.5) / WALL_SAMPLES as f64;
+        if spans.iter().any(|&(lo, hi)| h >= lo - tol && h <= hi + tol) {
+            return true;
+        }
+        let mut p = mid;
+        p[b] = h;
+        !material([0, 1, 2].map(|k| p[k] + 10.0 * tol * n[k]))
+    })
+}
+
+/// The corners of the ring `ring` (counter-clockwise) passed walking it forwards from the point
+/// `end` to the point `begin`, both on its sides (within `tol`); `None` when either is off it.
+fn along_ring(ring: &[P2], end: P2, begin: P2, tol: f64) -> Option<Vec<P2>> {
+    let n = ring.len();
+    let place = |p: P2| -> Option<(usize, f64)> {
+        (0..n).find_map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            (segment_distance(p, a, b) <= tol).then(|| (i, (p[0] - a[0]).hypot(p[1] - a[1])))
+        })
+    };
+    let ((i, s), (j, t)) = (place(end)?, place(begin)?);
+    let mut out = Vec::new();
+    // On one side, `begin` ahead of `end`: no corner passed.
+    if i == j && t >= s {
+        return Some(out);
+    }
+    let mut k = (i + 1) % n;
+    for _ in 0..n {
+        out.push(ring[k]);
+        if k == j {
+            return Some(out);
+        }
+        k = (k + 1) % n;
+    }
+    None
 }
 
 /// The wedges between parts of a floor that meet at a corner (or one part that runs round to meet
@@ -544,7 +655,7 @@ mod tests {
         let n = [-3.0 / len, -2.0 / len, 0.0];
         let facets = wall([2.0, 0.0], [0.0, 3.0], 2.0, 10.0, n);
         let refs: Vec<&Facet> = facets.iter().collect();
-        let cut = open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).expect("a cut");
+        let cut = open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &|_| true, &[]).expect("a cut");
         assert_eq!((cut.from, cut.to), (2.0, 10.0));
         let mut outline = cut.outline.clone();
         outline.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
@@ -557,7 +668,7 @@ mod tests {
         // Leaning 0.003 over its height: only a sliver, no cut.
         let facets = wall([0.003, 0.0], [0.0, 5.0], 0.0, 10.0, [-1.0, -0.0006, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
-        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).is_none());
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &|_| true, &[]).is_none());
     }
 
     #[test]
@@ -566,14 +677,58 @@ mod tests {
         // tolerance, so there is nothing to chain, and no panic.
         let facets = wall([5.0, 5.0], [5.0005, 5.0], 0.0, 100.0, [0.0, -1.0, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
-        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 100.0], TOL).is_none());
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 100.0], TOL, &|_| true, &[]).is_none());
     }
 
     #[test]
     fn walls_ending_inside_the_part_are_no_open_cut() {
         let facets = wall([5.0, 5.0], [8.0, 9.0], 0.0, 10.0, [0.8, -0.6, 0.0]);
         let refs: Vec<&Facet> = facets.iter().collect();
-        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL).is_none());
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &|_| true, &[]).is_none());
+    }
+
+    #[test]
+    fn a_wall_stopping_short_where_the_outlines_hold_nothing_is_cut_on() {
+        // The corner clip from (2, 0) to (0, 3), its wall split at its middle: the half at the
+        // box's corner side stands from z 2, the other from z 5 (its foot runs along a slope of
+        // the outlines). Below z 5 beside that half the outlines hold nothing: the cut runs from
+        // z 2 all along. Where they hold material there, it is no cut.
+        let len = 13f64.sqrt();
+        let n = [-3.0 / len, -2.0 / len, 0.0];
+        let mut facets = wall([2.0, 0.0], [1.0, 1.5], 2.0, 10.0, n).to_vec();
+        facets.extend(wall([1.0, 1.5], [0.0, 3.0], 5.0, 10.0, n));
+        let refs: Vec<&Facet> = facets.iter().collect();
+        let slope = |p: Vec3| p[2] >= 5.0 || p[1] < 1.4;
+        let cut = open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &slope, &[]).expect("a cut");
+        assert_eq!((cut.from, cut.to), (2.0, 10.0));
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &|_| true, &[]).is_none());
+    }
+
+    #[test]
+    fn an_open_run_ending_on_an_outline_is_closed_along_it() {
+        // A slot into the outline's notch: the walls run from (4, 6) down to (4, 2), across to
+        // (6, 2) and up to (6, 6), both ends on the outline's side y = 6 (inside the box), with
+        // the material on their right: closed along that side, the slot is the square between.
+        let outline = [[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]];
+        let mut facets = wall([4.0, 6.0], [4.0, 2.0], 0.0, 10.0, [1.0, 0.0, 0.0]).to_vec();
+        facets.extend(wall([4.0, 2.0], [6.0, 2.0], 0.0, 10.0, [0.0, 1.0, 0.0]));
+        facets.extend(wall([6.0, 2.0], [6.0, 6.0], 0.0, 10.0, [-1.0, 0.0, 0.0]));
+        let refs: Vec<&Facet> = facets.iter().collect();
+        assert!(open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &|_| true, &[]).is_none(), "its ends are off the box");
+        let cut = open_cut(&refs, Axis::Z, [20.0, 20.0, 10.0], TOL, &|_| true, &[&outline]).expect("a cut");
+        let mut corners = cut.outline.clone();
+        corners.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+        assert_eq!(corners, vec![[4.0, 2.0], [4.0, 6.0], [6.0, 2.0], [6.0, 6.0]]);
+        assert!(area2(&cut.outline) > 0.0);
+    }
+
+    #[test]
+    fn walking_a_ring_passes_its_corners_between_two_points() {
+        let ring = [[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]];
+        assert_eq!(along_ring(&ring, [6.0, 6.0], [4.0, 6.0], TOL), Some(vec![]));
+        assert_eq!(along_ring(&ring, [10.0, 3.0], [4.0, 6.0], TOL), Some(vec![[10.0, 6.0]]));
+        assert_eq!(along_ring(&ring, [4.0, 6.0], [6.0, 6.0], TOL), Some(vec![[0.0, 6.0], [0.0, 0.0], [10.0, 0.0], [10.0, 6.0]]));
+        assert_eq!(along_ring(&ring, [5.0, 3.0], [4.0, 6.0], TOL), None);
     }
 
     #[test]
