@@ -92,9 +92,9 @@
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 6.0
     },

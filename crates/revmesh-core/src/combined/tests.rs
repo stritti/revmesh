@@ -2080,6 +2080,45 @@ mod chain_tests {
         assert_eq!(rings.len(), 1, "{rings:?}");
     }
 
+    /// A boundary run doubled a hair past the tolerance (an exporter's edge facet a hair off the
+    /// axis, corpus blum jig): the run that follows starts just past `eps` from the twin's end and
+    /// is chained on; a gap of many `eps` still leaves the ring open.
+    #[test]
+    fn a_run_doubled_just_past_the_tolerance_chains_on() {
+        let eps = 0.001;
+        let mut pieces = vec![
+            ([0.0, 0.0], [10.0, 0.0]),
+            ([10.0, 0.0], [10.0, 5.0]),
+            ([10.0, 5.0], [6.0, 4.9988]),
+            ([6.0, 5.0], [0.0, 5.0]),
+            ([0.0, 5.0], [0.0, 0.0]),
+        ];
+        let rings = chain(&pieces, eps).expect("closes across the 1.2 eps step");
+        assert_eq!(rings.len(), 1, "{rings:?}");
+        pieces[2].1 = [6.0, 4.98];
+        assert!(chain(&pieces, eps).is_err(), "a 20 eps gap is open");
+    }
+
+    /// A ring whose first piece has a twin overlapping it (two boundary pieces from nearly the
+    /// same start to the same end): coming round through the twin, the ring closes at the first
+    /// piece's end.
+    #[test]
+    fn a_ring_closes_through_a_twin_of_its_first_piece() {
+        let eps = 0.001;
+        let pieces = vec![
+            ([0.0, 0.0], [4.0, 0.0]),
+            ([4.0, 0.0], [10.0, 0.0]),
+            ([10.0, 0.0], [10.0, 5.0]),
+            ([10.0, 5.0], [0.0, 5.0]),
+            ([0.0, 5.0], [0.0, 0.0]),
+            // The twin, chained first (from the back): it starts on its sibling, half a
+            // millimetre along it.
+            ([0.5, 0.0], [4.0, 0.0]),
+        ];
+        let rings = chain(&pieces, eps).expect("closes");
+        assert_eq!(rings.len(), 1, "{rings:?}");
+    }
+
     /// Two separate closed contours touching at one vertex must not be chained into a single
     /// self-touching ring: the merged ring is rejected, the outlines stay separate.
     #[test]
