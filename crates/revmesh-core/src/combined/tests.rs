@@ -2755,3 +2755,26 @@ fn a_bore_run_on_stops_at_a_wall_between_its_rim_lines() {
     let both: f64 = hole["height"].as_str().expect("height").strip_prefix("hole_1_depth + ").map_or(0.0, |v| v.parse().expect("mm"));
     assert!(both <= 0.05 + 1e-9, "{hole}");
 }
+
+/// A bore inside a pocket along its axis is the pocket's own wall read as a circle and is left
+/// to the cut, but not one in an island the pocket leaves standing (Codex review of #268): that
+/// material is still there to drill.
+#[test]
+fn a_bore_in_a_pockets_island_is_still_drilled() {
+    let bore = super::holes::Bore { axis: Axis::Z, centre: [20.0, 20.0], r: 1.0, lo: 5.0, hi: 10.0, mouth: Vec::new() };
+    let mut spec = windowed(vec![], Vec::new());
+    spec.extrusions[0].cutouts.clear();
+    let pocket = |islands: Vec<Vec<[f64; 2]>>| crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
+        from: 5.0,
+        to: 10.0,
+        islands,
+    };
+    spec.cuts = vec![pocket(Vec::new())];
+    let open = super::with_holes(spec.clone(), std::slice::from_ref(&bore), &[[0.0; 2]], &[0.0], 0.001).expect("a spec");
+    assert!(open.holes.is_empty(), "{:?}", open.holes);
+    spec.cuts = vec![pocket(vec![vec![[17.0, 17.0], [23.0, 17.0], [23.0, 23.0], [17.0, 23.0]]])];
+    let held = super::with_holes(spec, &[bore], &[[0.0; 2]], &[0.0], 0.001).expect("a spec");
+    assert_eq!(held.holes.len(), 1, "{:?}", held.holes);
+}
