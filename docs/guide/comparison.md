@@ -156,6 +156,11 @@ recognition, closed-form extrusion fitting) are the directly portable building b
 datasets at the end are the standard test corpora (tessellated to STL, they exercise a
 recogniser the way revmesh is exercised).
 
+Classical algorithms beyond this list — volume decomposition, blend suppression, line-geometry
+surface classification, contour silhouettes, variational segmentation, design-intent relations
+and boundary-to-CSG conversion — and how each maps to revmesh's measured blockers are on
+[General conversion concepts](/guide/concepts).
+
 ### Surveys and reviews
 
 | Paper | Venue | Links | Relevance |

@@ -53,11 +53,16 @@ The following gates precede new broad recognisers. No item below is marked shipp
    Top/bottom edge chamfers at **any angle** (not only 45°) are recognised now (**unreleased**, roadmap 8.4):
    the band verification takes the strip plane's own angle (5°–85° from the face) and the design emits the
    two legs (`distance`/`distance2`); volume and 45° behaviour unchanged, tested at 60° end to end.
-5. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
-6. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
-7. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
-8. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study. First slices done (**unreleased**, detection only — nothing is written to the design yet): `mesh::components` splits a mesh into its bodies and `recognize::classify_components` reports each (RM-026); `shell::classify_shell` finds a constant-thickness hollow part and its openings (RM-027); `loft::classify_loft` finds a two-section loft with ruled sides along a world axis (RM-028); `sweep::classify_sweep` finds a profile swept along a straight oblique path (RM-029). Open: wiring them into the report, writing the features, multi-section lofts and curved sweep paths.
-9. P3 — 10.8: optional external MCP candidate generator; no model training commitment.
+5. P1 — 11: general recognition mechanisms from the literature survey of 2026-12-11
+   ([General conversion concepts](/guide/concepts), RM-033–RM-040), aimed at the measured top
+   blockers (`curved_surface`, `too_many_edges`, `inside`) and measured on the held-out set, never
+   by per-part rules: host feature probes first (11.1), then contour silhouettes (11.2), volume
+   decomposition (11.3) and blend suppression (11.4); planned, nothing shipped. Runs next to 8.4.
+6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
+7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
+8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
+9. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study. First slices done (**unreleased**, detection only — nothing is written to the design yet): `mesh::components` splits a mesh into its bodies and `recognize::classify_components` reports each (RM-026); `shell::classify_shell` finds a constant-thickness hollow part and its openings (RM-027); `loft::classify_loft` finds a two-section loft with ruled sides along a world axis (RM-028); `sweep::classify_sweep` finds a profile swept along a straight oblique path (RM-029). Open: wiring them into the report, writing the features, multi-section lofts and curved sweep paths.
+10. P3 — 10.8: optional external MCP candidate generator; no model training commitment.
 
 See [implementation backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
 for dependencies and acceptance tests. The older open-point inventory below remains useful for
@@ -184,6 +189,15 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 14. **Optional external AI layer over SolidCraft's MCP server** (roadmap 9.5's external part): an
     edit-compile-render-check loop (CADReasoner-style) over `solidcraft-cli mcp` for organic or
     heavily scanned rest bodies — a companion outside the WASM sandbox, never inside the plugin.
+
+15. **General recognition mechanisms instead of per-part rules** (roadmap 11, literature survey
+    2026-12-11, [General conversion concepts](/guide/concepts)): the held-out set converts 3 of 50
+    and its blockers are the typical set's (curved surface 17, too many silhouette edges 10, faces
+    inside 10), so the next gains come from mechanisms that decompose any part — explain it by
+    subtraction, recognise the sharp core under its blends, classify curved regions by their axis,
+    build silhouettes from contour edges — not from one more reader. SolidCraft 0.61.0 already has
+    revolve, draft, mirror, sphere, torus and placed sketch planes, so the vocabulary is no longer
+    the limit for these parts; freeform blends remain one.
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 
@@ -534,6 +548,37 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        manufacturing constants without evidence; benchmark spatial indexes before adding dependencies.
     8. optional external typed MCP plan proposals in isolated documents with deterministic
        acceptance, bounded iterations and explicit consent for external data; training deferred.
+
+11. **General recognition mechanisms (literature survey, 2026-12-11)** — from
+    [General conversion concepts](/guide/concepts); each package in the
+    [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
+    (RM-033–RM-040). Planned, none started. Success is measured on the held-out corpus
+    (`corpus/printables-holdout.json`) with the existing exact-or-nothing, volume and rebuild gates:
+    1. host feature probes beyond RM-007/008: revolve, extrude taper, draft, mirror, sphere, torus,
+       shell and sketches on placed planes, each staged through `evaluate` and recorded as
+       supported/unsupported (RM-040)
+    2. silhouettes from the mesh's contour edges with a robust 2D Boolean (Martínez–Rueda–Feito,
+       e.g. `i_overlay`) and line/arc segmentation (Rosin & West) before the edge limit — against
+       `too_many_edges` and `silhouette_open` (RM-036)
+    3. volume decomposition: the part as its extruded-silhouette hull minus removal volumes found by
+       a cell decomposition on the part's own face planes (ASV, Sakurai, Woo), each removal volume
+       recognised recursively as a cut — against `cuts.inside` (RM-033)
+    4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
+       found by curvature and tangency, removed to a sharp core that the existing readers recognise,
+       and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against
+       `curved_surface` where the residue is a blend, and `edge_bands` (RM-034)
+    5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
+       cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
+       revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and
+       `tilted` (RM-035)
+    6. one shared segmentation for all readers: hybrid variational shape approximation and
+       multi-model fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) with an MDL
+       score, growing the surface IR slice by slice (RM-037)
+    7. design-intent relations: GlobFit-style parallel/coaxial/equal-radius detection,
+       constraint beautification, symmetry and regularity detection written as mirror, pattern and
+       shared parameters (RM-038)
+    8. bounded search over Boolean combinations of recognised half-spaces (Shapiro & Vossler,
+       Buchele & Crawford, InverseCSG, Szalinski) for candidate selection (RM-039)
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's
