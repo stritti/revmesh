@@ -66,7 +66,7 @@ Lochabstand. Entscheidend für den Vergleich ist, ob sich ein Maß ändern und d
 neu aufbauen lässt, nicht nur, ob die Konvertierung einen Volumenkörper liefert.
 
 Der Vergleich beruht auf der Dokumentation; ein direkter Praxistest der Eckplatte mit beiden
-Verfahren steht aus. Siehe das [Datei-Handbuch für SolidCraft v0.60.2](https://github.com/tangency-labs/solidcraft/blob/v0.60.2/docs/book/src/guide/files.md)
+Verfahren steht aus. Siehe das [Datei-Handbuch für SolidCraft v0.61.0](https://github.com/tangency-labs/solidcraft/blob/v0.61.0/docs/book/src/guide/files.md)
 und die [revmesh-Anleitung](/de/guide/use#einen-mesh-body-konvertieren).
 
 ## Netz zu B-rep in CAD-Apps (bearbeitbarer Volumenkörper, keine Feature-Historie)
