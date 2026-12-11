@@ -692,7 +692,7 @@ mod tests {
             tris.push([[x, 0.0], [x + 0.002, 0.0], [x + 0.002, 0.003]]);
         }
         let grid = Grid::new([[0.0, 0.0], [400.0, 100.0]].iter(), 0.002, eps);
-        let n = grid.entries(tris.iter().map(|t| t.as_slice()), eps);
+        let n = grid.entries(tris.iter(), eps);
         assert_eq!(n, super::MAX_CELLS + 1);
         let _ = loops(tris, eps);
     }
