@@ -2119,6 +2119,28 @@ mod chain_tests {
         assert_eq!(rings.len(), 1, "{rings:?}");
     }
 
+    /// A closed ring is closed although an opening's corner lies just past `eps` from its start
+    /// (within the wider reach that extends open runs): both rings come back (Codex review of
+    /// #274).
+    #[test]
+    fn a_closed_ring_is_not_chained_into_an_opening_just_past_the_tolerance() {
+        let eps = 0.001;
+        let c = 0.00085;
+        let pieces = vec![
+            ([0.0, 0.0], [1.0, 0.0]),
+            ([1.0, 0.0], [1.0, 1.0]),
+            ([1.0, 1.0], [0.0, 1.0]),
+            ([0.0, 1.0], [0.0, 0.0]),
+            // The opening, clockwise.
+            ([c, c], [c, 0.5]),
+            ([c, 0.5], [0.5, 0.5]),
+            ([0.5, 0.5], [0.5, c]),
+            ([0.5, c], [c, c]),
+        ];
+        let rings = chain(&pieces, eps).expect("both close");
+        assert_eq!(rings.len(), 2, "{rings:?}");
+    }
+
     /// Two separate closed contours touching at one vertex must not be chained into a single
     /// self-touching ring: the merged ring is rejected, the outlines stay separate.
     #[test]

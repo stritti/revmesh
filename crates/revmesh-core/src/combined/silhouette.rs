@@ -291,7 +291,10 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
             // Close only when nothing left can extend: a short boundary piece whose
             // neighbours match each other within eps must still be chained in, or the
             // ring closes over it and the piece is left orphaned.
-            if dist(end, start) <= eps && near(end, &used).is_none() {
+            // Only a start within `eps` keeps a closed ring open: the wider reach extends runs
+            // that cannot close, never one that can (an opening's corner just past `eps`
+            // away would otherwise be chained into it, Codex review of #274).
+            if dist(end, start) <= eps && within(end, &used, eps).is_none() {
                 closed = true;
                 break;
             }
@@ -301,7 +304,7 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
             if ring.len() > 2
                 && dist(end, ring[1]) <= eps
                 && segment_distance(start, ring[ring.len() - 1], end) <= eps
-                && near(end, &used).is_none()
+                && within(end, &used, eps).is_none()
             {
                 ring.remove(0);
                 closed = true;
