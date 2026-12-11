@@ -59,7 +59,9 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    ([Allgemeine Konvertierungskonzepte](/de/guide/concepts), RM-033–RM-040), gezielt gegen die
    gemessenen Hauptblocker (`curved_surface`, `too_many_edges`, `inside`) und am Holdout-Set
    gemessen, nie durch Regeln pro Teil: zuerst Host-Feature-Proben (11.1), dann Kontur-Silhouetten
-   (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4); geplant, nichts geliefert.
+   (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4). In Arbeit: an den
+   Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet; die Vorarbeit an Teilen mit
+   wenig Krümmung davor ist gemergt (**unreleased**, siehe Punkt 11).
    Läuft neben 8.4.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (**unreleased**, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
@@ -495,6 +497,13 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       gekrümmten Wände werden wie Bohrungen beiseitegelegt und gegen die Bogenseiten der Kontur
       geprüft, `combined/curves.rs`; eine 45°-Verjüngung unter dem Boden einer Sacklochbohrung ist
       `hole_<n>_chamfer_in` — `combined/holes.rs::find_tapers`, ein `Hole<n>Taper`-Kegelschnitt;
+      Bohrungen und Senkungen aus CSG-/Mesh-Boolean-Exporten, deren Nahtecken auf den Sehnen des
+      anderen Polygons statt auf dessen Kreis liegen, werden ebenfalls gelesen, und Facetten
+      dünner als die halbe Toleranz kippen ein Teil nicht mehr —
+      `combined/holes.rs::faceted_circle` (**unreleased**, #276); eine Senkung, deren Mündung auf
+      einer Fläche im Inneren eines kombinierten Teils öffnet (nicht auf der Quaderfläche), ist
+      `hole_<n>_mouth`, ihr Kegel läuft nur durch leeren Raum weiter —
+      `combined/holes.rs::inner_mouth` (**unreleased**, #277);
       ein Schnitt darf Inseln stehen lassen (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) und
       sein Boden auf eine weiterführende Bohrung öffnen, und eine von Taschen und Schlitzen
       unterbrochene Durchgangsbohrung ist eine Bohrung — `combined/cuts.rs::cut_along`,
@@ -592,15 +601,26 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 11. **Allgemeine Erkennungsmechanismen (Literaturrecherche, 2026-12-11)** — aus
     [Allgemeine Konvertierungskonzepte](/de/guide/concepts); jedes Paket im
     [Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
-    (RM-033–RM-040). Geplant, keins begonnen. Erfolg wird am Holdout-Korpus
+    (RM-033–RM-040). In Arbeit seit 2026-12-11. Erfolg wird am Holdout-Korpus
     (`corpus/printables-holdout.json`) mit den bestehenden Exakt-oder-nichts-, Volumen- und
-    Rebuild-Gates gemessen:
+    Rebuild-Gates gemessen. Stand auf main `ab10a87` (2026-12-11): 20 von 108 Korpusteilen werden
+    konvertiert (typisch 7/45, Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7). Gemergte
+    Vorarbeit (**unreleased**): Bohrungen und Senkungen aus CSG-Exporten und innere
+    Senkungsmündungen (#276, #277, siehe 8.4) brachten Teile in beiden Sets eine Stufe weiter,
+    kippten aber keins. Versucht und verworfen: die Passtoleranz gekrümmter Wände 2–3× zu lockern
+    für Wände mit verrauschten Eckrundungen (rund 270 typische und 550 Holdout-Wandgruppen passen
+    erst bei 2–6× Toleranz) kippte 0 Teile und ließ mehrere Holdout-Teile früher scheitern;
+    Rauschen ist dort also nicht der Blocker. Verbleibende Blocker auf diesem Stand: typisch
+    gekrümmte Fläche 12, Flächen im Inneren 8, zu viele Silhouettenkanten 8, offene Silhouette 3;
+    Holdout gekrümmte Fläche 15, zu viele Silhouettenkanten 9, Flächen im Inneren 8, offene
+    Silhouette 6, Kantenband 3, geneigt 3:
     1. Host-Feature-Proben über RM-007/008 hinaus: Revolve, Extrude-Taper, Draft, Mirror, Sphere,
        Torus, Shell und Skizzen auf platzierten Ebenen, jede über `evaluate` gestagt und als
        supported/unsupported festgehalten (RM-040)
     2. Silhouetten aus den Konturkanten des Meshs mit robuster 2D-Boolescher Operation
        (Martínez–Rueda–Feito, z. B. `i_overlay`) und Linien-/Bogen-Segmentierung (Rosin & West) vor
-       der Kantengrenze — gegen `too_many_edges` und `silhouette_open` (RM-036)
+       der Kantengrenze — gegen `too_many_edges` und `silhouette_open` (RM-036) — in Arbeit seit
+       2026-12-11
     3. Volumenzerlegung: das Teil als Hülle der extrudierten Silhouetten minus Abtragsvolumen, die
        eine Zellzerlegung an den eigenen Flächenebenen findet (ASV, Sakurai, Woo), jedes
        Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033)
