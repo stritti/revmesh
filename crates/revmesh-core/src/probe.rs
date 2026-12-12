@@ -246,8 +246,12 @@ pub fn feature_probe_design(operation: &str) -> Option<String> {
 
 /// A feature probe's outcome from staging and running [`FEATURE_PROBE_COMMAND`] on its design:
 /// `unknown` when the design could not be staged at all (the probe never reached the host),
-/// `unsupported` when the host answered with an error — a design it cannot open fails the call —
-/// and `supported` when the staged design opened and evaluated.
+/// `unsupported` when the host answered with an error — a design it cannot open fails the call,
+/// and a feature that fails to rebuild is a successful reply with the failure in
+/// `timeline[*].error` — and `supported` only when the staged design opened and every timeline
+/// feature evaluated. The reply is read with the same parser as the import's sandbox self-check
+/// ([`crate::import::SelfCheck::from_inspect_reply`]), so a failed feature rebuild is never
+/// recorded as support.
 #[must_use]
 pub fn feature_outcome(operation: &str, staged: bool, reply: Result<&str, &str>) -> ProbeOutcome {
     if !staged {
@@ -258,22 +262,19 @@ pub fn feature_outcome(operation: &str, staged: bool, reply: Result<&str, &str>)
         };
     }
     match reply {
-        Ok(reply) => {
-            let command_error = serde_json::from_str::<serde_json::Value>(reply)
-                .ok()
-                .and_then(|v| v.get("error").and_then(serde_json::Value::as_str).map(str::to_owned))
-                .filter(|e| !e.is_empty());
-            match command_error {
-                Some(error) => ProbeOutcome {
-                    operation: operation.to_owned(),
-                    state: ProbeState::Unsupported,
-                    note: format!("command error: {error}"),
-                },
-                None => {
-                    ProbeOutcome { operation: operation.to_owned(), state: ProbeState::Supported, note: reply.chars().take(160).collect() }
-                }
+        Ok(reply) => match crate::import::SelfCheck::from_inspect_reply(reply) {
+            crate::import::SelfCheck::Passed => {
+                ProbeOutcome { operation: operation.to_owned(), state: ProbeState::Supported, note: reply.chars().take(160).collect() }
             }
-        }
+            crate::import::SelfCheck::Failed(reason) => {
+                ProbeOutcome { operation: operation.to_owned(), state: ProbeState::Unsupported, note: reason }
+            }
+            crate::import::SelfCheck::Unavailable => ProbeOutcome {
+                operation: operation.to_owned(),
+                state: ProbeState::Unknown,
+                note: "the inspect reply could not be read".to_owned(),
+            },
+        },
         Err(error) => {
             ProbeOutcome { operation: operation.to_owned(), state: ProbeState::Unsupported, note: error.chars().take(160).collect() }
         }
@@ -527,5 +528,18 @@ mod feature_probe_tests {
         assert_eq!(call_error.state, ProbeState::Unsupported, "{call_error:?}");
         let not_staged = feature_outcome("feature.revolve", false, Err("staging failed"));
         assert_eq!(not_staged.state, ProbeState::Unknown, "{not_staged:?}");
+    }
+
+    /// A successful `document.inspect` reply whose timeline carries a feature error is a failed
+    /// rebuild, not host support: unsupported, with the feature's name and reason kept.
+    #[test]
+    fn a_timeline_feature_error_is_unsupported_with_its_reason() {
+        let reply = r#"{"timeline": [{"name": "Extrude1", "error": null}, {"name": "Shell1", "error": "cannot shell a mesh face"}]}"#;
+        let outcome = feature_outcome("feature.shell", true, Ok(reply));
+        assert_eq!(outcome.state, ProbeState::Unsupported, "{outcome:?}");
+        assert!(outcome.note.contains("Shell1"), "{outcome:?}");
+        assert!(outcome.note.contains("cannot shell a mesh face"), "{outcome:?}");
+        let fine = feature_outcome("feature.sphere", true, Ok(r#"{"timeline": [{"name": "Extrude1", "error": null}]}"#));
+        assert_eq!(fine.state, ProbeState::Supported, "{fine:?}");
     }
 }
