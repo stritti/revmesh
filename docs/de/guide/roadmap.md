@@ -48,7 +48,7 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    auf, ob ein `move` einen Body drehen kann. Seit dem Upgrade des Design-Formats auf `solidcraft/84`
    (**unreleased**) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
    Feld `rotation` ignoriert der Host) und misst, dass die gestagte Platte sich wirklich gedreht hat:
-   SolidCraft 0.61.0 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
+   SolidCraft 0.62.0 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
    nächste Schritt; bis dahin bleiben sie Pose-erhalten-oder-ablehnen (das Netz bleibt) und die
    `align`-Option die separate, explizit getestete Neuausrichtung; Rollback-Probes bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
@@ -123,7 +123,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
    `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 16 von 58 erkannt, alle
-   16 in SolidCraft 0.61.0 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   16 in SolidCraft 0.62.0 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
    des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
    seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
    Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen
@@ -217,7 +217,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     viele Silhouettenkanten 10, Flächen innen 10); die nächsten Gewinne kommen also von
     Mechanismen, die jedes Teil zerlegen — durch Abziehen erklären, den scharfen Kern unter den
     Übergängen erkennen, gekrümmte Bereiche nach ihrer Achse einordnen, Silhouetten aus
-    Konturkanten bauen — nicht von noch einem Leser. SolidCraft 0.61.0 hat schon Revolve, Draft,
+    Konturkanten bauen — nicht von noch einem Leser. SolidCraft 0.62.0 hat schon Revolve, Draft,
     Mirror, Sphere, Torus und platzierte Skizzenebenen; das Vokabular ist für diese Teile nicht mehr
     die Grenze, Freiform-Übergänge bleiben eine.
 
@@ -520,7 +520,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
-      gelistet; SolidCraft 0.61 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
+      gelistet; SolidCraft 0.62 hat kein Kontextmenü, daher ist das Panel der Ort dafür)
       Auffindbarkeit und hilfreiche Berichte: der Convert-Befehl dort angeboten, wo die
       Mesh-Bodies sind, der Import über *Datei › Öffnen*, sobald SolidCraft
       einem Plugin ein Format überlässt, und eine fehlgeschlagene Erkennung, die nennt, was sie
