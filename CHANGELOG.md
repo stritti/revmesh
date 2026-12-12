@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.11.0](https://github.com/stritti/revmesh/compare/v0.10.0...v0.11.0) (2026-12-12)
+
+
+### Features
+
+* **combined:** fall back to a robust 2D union where silhouette edges cannot be chained ([#281](https://github.com/stritti/revmesh/issues/281)) ([2b13e40](https://github.com/stritti/revmesh/commit/2b13e408dd2cc86b9f3239237d3c9727d454f9ca))
+* **combined:** read bores and countersinks from CSG exports, leave needle facets out ([#276](https://github.com/stritti/revmesh/issues/276)) ([2efedef](https://github.com/stritti/revmesh/commit/2efedefc1b3dac281dc342bf4c22821658e4742d))
+* **combined:** read countersinks whose mouth opens on a face inside the part ([#277](https://github.com/stritti/revmesh/issues/277)) ([ab10a87](https://github.com/stritti/revmesh/commit/ab10a8787388254f8b53668f435a6383926edfa6))
+* **combined:** read pockets round a round hub as one cut (servo plate) ([#268](https://github.com/stritti/revmesh/issues/268)) ([d725133](https://github.com/stritti/revmesh/commit/d725133a422b6e6ade91e32f345760354141a3ed))
+* **combined:** read terraced pockets, crossing cuts and open cuts over slopes ([#275](https://github.com/stritti/revmesh/issues/275)) ([6fcd49f](https://github.com/stritti/revmesh/commit/6fcd49f922a3764eb6950f4260da952f976ebd03))
+* **combined:** split dense silhouettes in near-linear time and raise the edge limit ([#279](https://github.com/stritti/revmesh/issues/279)) ([33297a0](https://github.com/stritti/revmesh/commit/33297a09f3b17598e00dfd1de80aa4e8c6bc2683))
+* **corpus:** add a held-out set of 50 printed parts picked blind ([#272](https://github.com/stritti/revmesh/issues/272)) ([9079767](https://github.com/stritti/revmesh/commit/90797679279508573888c48a4a38c5dd60034f03))
+* **corpus:** count a part as recognised only when SolidCraft rebuilds it ([#262](https://github.com/stritti/revmesh/issues/262)) ([9a013f9](https://github.com/stritti/revmesh/commit/9a013f9222eac958e9977355a1752b9cc0155b55))
+* **design:** write the design format SolidCraft saves (solidcraft/84) and gate it (roadmap 10.3) ([#251](https://github.com/stritti/revmesh/issues/251)) ([1dc82b5](https://github.com/stritti/revmesh/commit/1dc82b5237ecbbc0cb4100f59c547833193bf70a))
+* **loft:** detect two-section lofts with ruled sides on the mesh (RM-028, first slice) ([#256](https://github.com/stritti/revmesh/issues/256)) ([b9459c9](https://github.com/stritti/revmesh/commit/b9459c9beec3facbddf8193176d773e116b3fdb7))
+* **mesh,recognize:** split disconnected components and classify them per body (RM-026) ([#252](https://github.com/stritti/revmesh/issues/252)) ([1bb3cc8](https://github.com/stritti/revmesh/commit/1bb3cc81b235f3abe32b9f68bc838e84e6534870))
+* **recognize:** read round outline ends as arcs and carry edge chamfers round them ([#260](https://github.com/stritti/revmesh/issues/260)) ([d2068c2](https://github.com/stritti/revmesh/commit/d2068c24bedca9e4d52b05ec5408fa99aa1d0abc))
+* **recognize:** windows with rounded, chamfered rims in combined parts ([#265](https://github.com/stritti/revmesh/issues/265)) ([850e5b3](https://github.com/stritti/revmesh/commit/850e5b3b3afcf4282221348708f451492373d936))
+* **shell:** detect constant-thickness hollow parts with openings (RM-027, first slice) ([#255](https://github.com/stritti/revmesh/issues/255)) ([5e280e1](https://github.com/stritti/revmesh/commit/5e280e1a085c2074d0a449b930e5bd39632d98dc))
+* **sweep:** detect straight oblique sweeps on the mesh (RM-029, first slice) ([#257](https://github.com/stritti/revmesh/issues/257)) ([23364d1](https://github.com/stritti/revmesh/commit/23364d1ee51103b3b6e7e0e6396c8883f925c22a))
+
+
+### Bug Fixes
+
+* **combined:** bound bore run-on by the whole disc and check strip gaps continuously ([#270](https://github.com/stritti/revmesh/issues/270)) ([1d1914c](https://github.com/stritti/revmesh/commit/1d1914cfe444ed75c67e31869efe5f170d9ef7e9))
+* **combined:** chain silhouettes across boundary runs doubled by export noise ([#274](https://github.com/stritti/revmesh/issues/274)) ([9b71992](https://github.com/stritti/revmesh/commit/9b7199272bccbe159caed08f4fd37d79087f47e6))
+* **ply:** skip binary elements without properties instead of reading them one empty record at a time ([#280](https://github.com/stritti/revmesh/issues/280)) ([aba752b](https://github.com/stritti/revmesh/commit/aba752b6ee7d53f44ba2c5529056fd0084d6bf7b))
+
+
+### Documentation
+
+* **roadmap:** mark roadmap 11 in progress, record [#276](https://github.com/stritti/revmesh/issues/276)/[#277](https://github.com/stritti/revmesh/issues/277) and the current rate ([#278](https://github.com/stritti/revmesh/issues/278)) ([6a65acb](https://github.com/stritti/revmesh/commit/6a65acbe1977ab6bf6390653d9b87e3e31992650))
+* survey general mesh-to-CAD concepts and add roadmap item 11 ([#273](https://github.com/stritti/revmesh/issues/273)) ([e30ec60](https://github.com/stritti/revmesh/commit/e30ec603a4b1aa705e01ab77f6e028e58ff5b868))
+
 ## [0.10.0](https://github.com/stritti/revmesh/compare/v0.9.0...v0.10.0) (2026-12-09)
 
 
