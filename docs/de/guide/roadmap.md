@@ -626,7 +626,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        auf 65536 (mit einer Grenze für Kandidatenpaare), und das Weglassen fast kollinearer Ecken
        begradigt fein vernetzte Bögen nicht mehr zu Sehnen. 8 typische und 8 Holdout-Teile kommen
        über die Silhouetten-Stufe, noch keins kippt (sie stoppen an `silhouette_open` und
-       `cuts.inside`). Zweiter Schritt (**unreleased**, #PRNUM): die Silhouette ist die exakte
+       `cuts.inside`). Zweiter Schritt (**unreleased**, #281): die Silhouette ist die exakte
        Vereinigung (`i_overlay`, Ecken auf ein Raster von einem Viertel der Toleranz gerundet) der
        Randschleifen der zugewandten Dreiecke statt zerschnittener und eingeordneter Kanten,
        abgelehnt ab 2^20 Kantenkreuzungen; gegenüber #279 kommen 3 typische und 6 Holdout-Teile
