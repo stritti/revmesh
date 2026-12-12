@@ -131,7 +131,7 @@
           "stage": "faces"
         },
         "desk-bag-hook.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 25.1,
           "reason": "reason.cutout.not_through",
           "rebuild": null,
@@ -203,12 +203,12 @@
           "stage": "cuts"
         },
         "gridfinity-tool-holder-collection.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_inside",
           "curved_pct": 2.1,
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.combined.too_many_inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "grocery-bag-carrier-handle.stl": {
           "blocker": "reason.combined.too_many_edges",
@@ -235,12 +235,12 @@
           "stage": "recognised"
         },
         "hexagon-a4-paper-tray-modular-design.stl": {
-          "blocker": "reason.combined.edge_band",
+          "blocker": "reason.combined.inside",
           "curved_pct": 0.0,
-          "reason": "reason.combined.edge_band",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "edge_bands"
+          "stage": "cuts"
         },
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "blocker": "reason.combined.inside",
@@ -251,15 +251,15 @@
           "stage": "cuts"
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.inside",
           "curved_pct": 13.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "improved-bambu-lab-reusable-spool-holder.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 5.9,
           "reason": "reason.boss.unknown",
           "rebuild": null,
@@ -267,12 +267,12 @@
           "stage": "silhouettes"
         },
         "ipad-halter-ipad-mount.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.hole",
           "curved_pct": 0.7,
-          "reason": "reason.face.several_outlines",
+          "reason": "reason.combined.hole",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "holes_and_arcs"
         },
         "kitchen-foil-tray-holder.stl": {
           "blocker": "reason.combined.edge_band",
@@ -307,7 +307,7 @@
           "stage": "faces"
         },
         "mk3s-y-axis-motor-mount-ultra.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 0.5,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -315,12 +315,12 @@
           "stage": "silhouettes"
         },
         "onewheel-pint-charger-port-plug.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.inside",
           "curved_pct": 16.7,
-          "reason": "reason.face.no_top_outline",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "parametric-rugged-box.stl": {
           "blocker": "reason.combined.inside",
@@ -339,20 +339,20 @@
           "stage": "faces"
         },
         "plant-pot-traysaucer.stl": {
-          "blocker": "reason.combined.inside",
-          "curved_pct": 39.5,
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts"
-        },
-        "playstation-ps5-dualsense-minimalist-controller-st.stl": {
           "blocker": "reason.combined.too_many_edges",
-          "curved_pct": 43.1,
+          "curved_pct": 39.5,
           "reason": "reason.face.no_top_outline",
           "rebuild": null,
           "result": "mesh",
           "stage": "silhouettes"
+        },
+        "playstation-ps5-dualsense-minimalist-controller-st.stl": {
+          "blocker": "reason.combined.inside",
+          "curved_pct": 43.1,
+          "reason": "reason.combined.inside",
+          "rebuild": null,
+          "result": "mesh",
+          "stage": "cuts"
         },
         "portable-cable-organizer-winder.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -363,7 +363,7 @@
           "stage": "faces"
         },
         "prusa-mini-lcd-back-cover-upgrade.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.silhouette_not_one",
           "curved_pct": 0.9,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -427,7 +427,7 @@
           "stage": "cuts"
         },
         "tablet-stand.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 2.8,
           "reason": "reason.face.several_outlines",
           "rebuild": null,
@@ -459,7 +459,7 @@
           "stage": "faces"
         },
         "watch-stand-no-support.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 3.6,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -501,7 +501,7 @@
           "stage": "faces"
         },
         "bambu-lab-p1p-ptfe-tube-bracket.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 16.2,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -533,12 +533,12 @@
           "stage": "cuts"
         },
         "cable-organizer-clip-easy-to-open-print-in-place.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.inside",
           "curved_pct": 5.4,
           "reason": "reason.boss.unknown",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "cardboard-spool-adapter.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -581,12 +581,12 @@
           "stage": "recognised"
         },
         "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
-          "blocker": "reason.combined.silhouette_self_touching",
+          "blocker": "reason.combined.inside",
           "curved_pct": 4.7,
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "filament-clip-v8.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -637,12 +637,12 @@
           "stage": "recognised"
         },
         "hinge-print-in-place-optimized-for-3d-printing.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.inside",
           "curved_pct": 7.0,
-          "reason": "reason.face.no_top_outline",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "ikea-lack-enclosure.stl": {
           "blocker": "reason.combined.inside",
@@ -677,7 +677,7 @@
           "stage": "silhouettes"
         },
         "knurled-knob.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 37.1,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -712,7 +712,7 @@
           "blocker": null,
           "curved_pct": 5.0,
           "reason": null,
-          "rebuild": "ok",
+          "rebuild": "failed",
           "result": "combined",
           "stage": "recognised"
         },
@@ -792,7 +792,7 @@
           "blocker": null,
           "curved_pct": 0.3,
           "reason": null,
-          "rebuild": "ok",
+          "rebuild": "failed",
           "result": "combined",
           "stage": "recognised"
         },
@@ -924,27 +924,28 @@
       "refusal_reasons": {
         "reason.boss.unknown": 12,
         "reason.combined.cuts_overlap": 1,
-        "reason.combined.edge_band": 5,
-        "reason.combined.inside": 19,
-        "reason.combined.too_many_inside": 1,
+        "reason.combined.edge_band": 4,
+        "reason.combined.hole": 1,
+        "reason.combined.inside": 23,
+        "reason.combined.too_many_inside": 2,
         "reason.cutout.not_through": 4,
-        "reason.face.no_top_outline": 8,
-        "reason.face.several_outlines": 8,
+        "reason.face.no_top_outline": 6,
+        "reason.face.several_outlines": 7,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 6,
-        "reason.plate.not_closed": 17,
+        "reason.plate.not_closed": 15,
         "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 3
       },
       "solidcraft_rebuild": {
-        "failed": 1,
-        "ok": 20
+        "failed": 3,
+        "ok": 18
       },
       "total": 108
     }
   },
-  "revision": "e141c2643bb869d178430cd896d3216db14dccdf",
+  "revision": "9f70d9d87c17249d7a48f291846596f7230732d5",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
