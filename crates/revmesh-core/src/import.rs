@@ -766,8 +766,8 @@ mod tests {
         use crate::recognize::{HoleSpec, PlateSpec, ProfileSpec};
         let german = ImportOptions { locale: Locale::De, ..ImportOptions::default() };
         let result = import(TETRA, "tetra.stl", &german).expect("imports");
-        assert_eq!(result.report.summary, "Ein Netz aus 4 Dreiecken");
-        assert_eq!(result.report.items[0].title, "Als Netz behalten");
+        assert_eq!(result.report.summary, "Als Netz behalten (4 Dreiecke)");
+        assert_eq!(result.report.items[0].title, "Nichts erkannt");
         assert!(result.report.items[0].message.starts_with("Es wurden keine parametrischen Features erkannt: "));
 
         let mut spec = PlateSpec {
@@ -829,7 +829,7 @@ mod tests {
         let mesh = Mesh::new(vec![tri; MAX_RECOGNITION_TRIANGLES + 1]);
         let result = import_mesh(&mesh, "big.stl", &ImportOptions::default());
         assert!(design_has_mesh_body(&result.design));
-        assert_eq!(result.report.summary, format!("A mesh of {} triangles", MAX_RECOGNITION_TRIANGLES + 1));
+        assert_eq!(result.report.summary, format!("Kept as a mesh ({} triangles)", MAX_RECOGNITION_TRIANGLES + 1));
         let item = result.report.items.iter().find(|i| i.code == "revmesh.too_large").expect("the note");
         assert_eq!(item.severity, Severity::Degraded);
         assert!(item.message.contains(&format!("{}", MAX_RECOGNITION_TRIANGLES + 1)), "{}", item.message);
