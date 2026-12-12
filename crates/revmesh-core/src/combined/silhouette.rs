@@ -24,6 +24,12 @@ const MAX_EDGES: usize = 1 << 16;
 /// of edges round one corner) are bounded by this.
 const MAX_PAIRS: usize = 1 << 25;
 
+/// At most this many grid entries are visited while gathering candidate pairs: long edges that
+/// share many cells meet the same candidates in each, before the pairs are deduplicated, so
+/// the visits are bounded on their own. A visit is one hash insert, so this stays under a
+/// second; the corpus's busiest silhouette takes about 8.5 million.
+const MAX_VISITS: usize = 1 << 26;
+
 /// At most this many distinct cut parameters while splitting (4 MiB): edges crossing each
 /// other by the million (a fan of thin triangles round one centre) stay below the pair bound
 /// but would otherwise fill the plugin's memory with their crossings. Every cut becomes one more
@@ -319,12 +325,18 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
     let mut pairs = 0usize;
     // Cut parameters kept so far: crossing edges can hold millions before they are sorted.
     let mut found = 0isize;
+    let mut visits = 0usize;
     for (i, &(a, b)) in edges.iter().enumerate() {
         let mut candidates: HashSet<usize> = HashSet::new();
         grid.cells(&[a, b], eps, |c| {
-            candidates.extend(grid.get(c).iter().map(|&j| j as usize).filter(|&j| j > i));
-            true
+            let here = grid.get(c);
+            visits += here.len();
+            candidates.extend(here.iter().map(|&j| j as usize).filter(|&j| j > i));
+            visits <= MAX_VISITS
         });
+        if visits > MAX_VISITS {
+            return Err(too_many_edges());
+        }
         pairs += candidates.len();
         if pairs > MAX_PAIRS {
             return Err(too_many_edges());
@@ -777,6 +789,27 @@ mod tests {
         let mut touching = ring.clone();
         touching.push([ring[10][0] + 5e-5, ring[10][1]]);
         assert!(!simple(&touching, 1e-4));
+    }
+
+    #[test]
+    fn long_edges_sharing_many_cells_refuse_before_their_visits_add_up() {
+        // 2000 thin 40 mm strips side by side, plus 6000 tiny separate triangles that keep the
+        // median edge short: the grid coarsens until the strips fit, and every long edge then
+        // meets a hundred others in each of its cells — few pairs, but many visits.
+        let mut tris: Vec<[P2; 3]> = Vec::new();
+        for k in 0..2000u32 {
+            let y = f64::from(k) * 0.0024;
+            let (a, b, c, d) = ([0.0, y], [40.0, y], [40.0, y + 0.0012], [0.0, y + 0.0012]);
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        }
+        for k in 0..6000u32 {
+            let (x, y) = (f64::from(k % 100) * 0.5, 10.0 + f64::from(k / 100) * 0.5);
+            tris.push([[x, y], [x + 0.01, y], [x, y + 0.01]]);
+        }
+        let start = std::time::Instant::now();
+        assert_eq!(loops(tris, 1e-3).expect_err("refused").id(), "reason.combined.too_many_edges");
+        assert!(start.elapsed().as_secs() < 10);
     }
 
     #[test]
