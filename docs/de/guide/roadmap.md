@@ -626,12 +626,15 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        auf 65536 (mit einer Grenze für Kandidatenpaare), und das Weglassen fast kollinearer Ecken
        begradigt fein vernetzte Bögen nicht mehr zu Sehnen. 8 typische und 8 Holdout-Teile kommen
        über die Silhouetten-Stufe, noch keins kippt (sie stoppen an `silhouette_open` und
-       `cuts.inside`). Zweiter Schritt (**unreleased**, #281): die Silhouette ist die exakte
-       Vereinigung (`i_overlay`, Ecken auf ein Raster von einem Viertel der Toleranz gerundet) der
-       Randschleifen der zugewandten Dreiecke statt zerschnittener und eingeordneter Kanten,
-       abgelehnt ab 2^20 Kantenkreuzungen; gegenüber #279 kommen 3 typische und 6 Holdout-Teile
-       weiter (`silhouette_open` → `cuts.inside`), 2 Holdout-Teile scheitern früher, noch keins
-       kippt; die Linien-/Bogen-Segmentierung bleibt offen
+       `cuts.inside`). Zweiter Schritt (**unreleased**, #281): wo Zerschneiden und
+       Verketten eine Silhouette nicht schließen (dünne Schichten fast deckungsgleicher Facetten
+       in Kantenansicht oder mehr Kreuzungen, als es zerschneidet), entscheidet die exakte
+       Vereinigung der Randschleifen der zugewandten Dreiecke (`i_overlay`, Ecken auf ein Raster
+       von einem Viertel der Toleranz gerundet und danach auf die eigenen Ecken des Meshs
+       zurückgesetzt), abgelehnt ab 2^20 Kantenkreuzungen oder wenn ein Ring sich selbst
+       berührt; gegenüber #279 kommen 3 typische und 6 Holdout-Teile weiter (meist
+       `silhouette_open` → `cuts.inside`), keins scheitert früher oder ändert sein Ergebnis,
+       noch keins kippt; die Linien-/Bogen-Segmentierung bleibt offen
     3. Volumenzerlegung: das Teil als Hülle der extrudierten Silhouetten minus Abtragsvolumen, die
        eine Zellzerlegung an den eigenen Flächenebenen findet (ASV, Sakurai, Woo), jedes
        Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033)

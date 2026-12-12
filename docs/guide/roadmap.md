@@ -583,12 +583,14 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        the edge limit rose from 4096 to 65536 (with a bound on candidate pairs), and dropping
        near-collinear corners no longer straightens finely meshed arcs into chords. 8 typical and
        8 held-out parts get past the silhouettes stage, none flips yet (they stop at
-       `silhouette_open` and `cuts.inside`). Second step (**unreleased**, #281): the silhouette
-       is the exact union (`i_overlay`, corners snapped to a quarter-tolerance grid) of the
-       front-facing triangles' boundary loops instead of split and classified edges, refused past
-       2^20 edge crossings; against #279, 3 typical and 6 held-out parts get further (`silhouette_open`
-       → `cuts.inside`), 2 held-out parts stop earlier, none flips yet; line/arc segmentation
-       remains
+       `silhouette_open` and `cuts.inside`). Second step (**unreleased**, #281): where splitting and
+       chaining cannot close a silhouette (thin layers of nearly coincident facets seen
+       edge-on, or more crossings than it splits), the exact union of the front-facing
+       triangles' boundary loops decides (`i_overlay`, corners snapped to a quarter-tolerance
+       grid and returned to the mesh's own afterwards), refused past 2^20 edge crossings or
+       when a ring touches itself; against #279, 3 typical and 6 held-out parts get further
+       (mostly `silhouette_open` → `cuts.inside`), none stops earlier or changes its result,
+       none flips yet; line/arc segmentation remains
     3. volume decomposition: the part as its extruded-silhouette hull minus removal volumes found by
        a cell decomposition on the part's own face planes (ASV, Sakurai, Woo), each removal volume
        recognised recursively as a cut — against `cuts.inside` (RM-033)
