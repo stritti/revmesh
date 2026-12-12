@@ -339,12 +339,12 @@
           "stage": "faces"
         },
         "plant-pot-traysaucer.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 39.5,
-          "reason": "reason.combined.inside",
+          "reason": "reason.face.no_top_outline",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "silhouettes"
         },
         "playstation-ps5-dualsense-minimalist-controller-st.stl": {
           "blocker": "reason.combined.too_many_edges",
@@ -533,7 +533,7 @@
           "stage": "cuts"
         },
         "cable-organizer-clip-easy-to-open-print-in-place.stl": {
-          "blocker": "reason.combined.silhouette_open",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 5.4,
           "reason": "reason.boss.unknown",
           "rebuild": null,
@@ -925,10 +925,10 @@
         "reason.boss.unknown": 12,
         "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 5,
-        "reason.combined.inside": 19,
+        "reason.combined.inside": 18,
         "reason.combined.too_many_inside": 1,
         "reason.cutout.not_through": 4,
-        "reason.face.no_top_outline": 8,
+        "reason.face.no_top_outline": 9,
         "reason.face.several_outlines": 8,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
@@ -944,7 +944,7 @@
       "total": 108
     }
   },
-  "revision": "e141c2643bb869d178430cd896d3216db14dccdf",
+  "revision": "fa742f10abf600826c6a249240f07af58439928b",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
