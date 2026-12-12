@@ -70,8 +70,10 @@ pub(super) struct Context<'a> {
     pub(super) round: Round<'a>,
     /// Each extrusion's axis and rings (its outline first, arc sides traced).
     pub(super) rings: &'a [(Axis, Vec<Vec<P2>>)],
-    /// Every facet of the part, for its sections.
-    pub(super) facets: &'a [Facet],
+    /// Every triangle of the part's mesh, for its sections, as read (not moved).
+    pub(super) triangles: &'a [[Vec3; 3]],
+    /// The mesh's box's lowest corner, which the facets are moved from.
+    pub(super) corner: Vec3,
     /// The part's volume.
     pub(super) volume: f64,
 }
@@ -520,7 +522,7 @@ fn slab_rings(
     use i_overlay::core::overlay_rule::OverlayRule;
     use i_overlay::float::single::SingleFloatOverlay;
     let hull = hull_section(cx.rings, axis, h, size);
-    let mesh = mesh_section(cx.facets, axis, h)?;
+    let mesh = mesh_section(cx.triangles, cx.corner, axis, h)?;
     let (lo, hi) = extent;
     let near = vec![vec![[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]]];
     let hull: Vec<Vec<Vec<P2>>> = hull.overlay(&near, OverlayRule::Intersect, FillRule::EvenOdd);
@@ -628,13 +630,14 @@ fn crossing(p: Vec3, q: Vec3, h: f64) -> P2 {
     [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]
 }
 
-/// The mesh's section at `h` along `axis` (in its frame): the loops its facets' sections chain
-/// into. `None` when a point of it is not shared by exactly two facets (the mesh is open there).
-fn mesh_section(facets: &[Facet], axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
+/// The mesh's section at `h` along `axis` (in its frame), its `triangles` moved by `-corner` as
+/// they are read (no copy of the mesh): the loops their sections chain into. `None` when a point
+/// of it is not shared by exactly two triangles (the mesh is open there).
+fn mesh_section(triangles: &[[Vec3; 3]], corner: Vec3, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
     let key = |p: P2| (p[0].to_bits(), p[1].to_bits());
     let mut next: std::collections::HashMap<(u64, u64), Vec<P2>> = std::collections::HashMap::new();
-    for (t, _) in facets {
-        let t = t.map(|p| axis.rotate(p));
+    for t in triangles {
+        let t = t.map(|p| axis.rotate([p[0] - corner[0], p[1] - corner[1], p[2] - corner[2]]));
         if let Some([a, c]) = section(&t, h) {
             if key(a) == key(c) {
                 continue;
@@ -1240,12 +1243,12 @@ mod tests {
             [c(0.0, 0.0, 0.0), c(0.0, 1.0, 0.0), c(1.0, 1.0, 0.0), c(1.0, 0.0, 0.0)],
             [c(0.0, 0.0, 1.0), c(1.0, 0.0, 1.0), c(1.0, 1.0, 1.0), c(0.0, 1.0, 1.0)],
         ];
-        let facets: Vec<Facet> = quads.iter().flat_map(|q| [([q[0], q[1], q[2]], [0.0; 3]), ([q[0], q[2], q[3]], [0.0; 3])]).collect();
-        let loops = mesh_section(&facets, Axis::Z, 0.5).expect("closed");
+        let tris: Vec<[Vec3; 3]> = quads.iter().flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]).collect();
+        let loops = mesh_section(&tris, [0.0; 3], Axis::Z, 0.5).expect("closed");
         assert_eq!(loops.len(), 1);
         assert!((area2(&loops[0]).abs() - 2.0).abs() < 1e-12, "{loops:?}");
         // Without a side face the section is open.
-        assert_eq!(mesh_section(&facets[2..], Axis::Z, 0.5), None);
+        assert_eq!(mesh_section(&tris[2..], [0.0; 3], Axis::Z, 0.5), None);
     }
 
     fn z_cut(outline: Vec<P2>, islands: Vec<Vec<P2>>) -> Cut {

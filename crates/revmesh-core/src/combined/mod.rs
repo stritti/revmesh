@@ -529,9 +529,15 @@ fn recognize_core(
             lo <= from + tol && hi >= to - tol && ring.iter().all(|p| ((p[0] - w.centre[0]).hypot(p[1] - w.centre[1]) - w.r).abs() <= off)
         })
     };
-    // The whole mesh, every facet (needles too), for its sections.
-    let shell: Vec<([Vec3; 3], Vec3)> = mesh.triangles.iter().map(|t| (t.map(|p| sub(p, bounds.min)), [0.0; 3])).collect();
-    let context = cuts::Context { material: &material, round: &round, rings: &traced, facets: &shell, volume: mesh.volume() };
+    // The whole mesh (needles too) for its sections, moved to the box's corner as they are read.
+    let context = cuts::Context {
+        material: &material,
+        round: &round,
+        rings: &traced,
+        triangles: &mesh.triangles,
+        corner: bounds.min,
+        volume: mesh.volume(),
+    };
     let (cuts, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
