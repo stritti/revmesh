@@ -24,13 +24,14 @@ const MAX_EDGES: usize = 1 << 16;
 /// of edges round one corner) are bounded by this.
 const MAX_PAIRS: usize = 1 << 25;
 
-/// At most this many distinct cut parameters while splitting (8 MiB): edges crossing each
+/// At most this many distinct cut parameters while splitting (4 MiB): edges crossing each
 /// other by the million (a fan of thin triangles round one centre) stay below the pair bound
-/// but would otherwise fill the plugin's memory with their crossings. Stacked edges repeat the
-/// same cuts, so repeats are dropped as the lists grow ([`push_cut`]); a part whose silhouette
-/// still needs more refuses as `too_many_edges`. In the corpus that turns three refusals
-/// (`silhouette_open`) into this one and raises no part's peak memory by more than 20 MiB.
-const MAX_CUTS: usize = 1 << 20;
+/// but would otherwise fill the plugin's memory with their crossings. Every cut becomes one more
+/// piece, and the pieces with their dedup table take about 150 bytes each, so this keeps them
+/// near 90 MiB with the edge limit's own pieces. Stacked edges repeat the same cuts, so repeats
+/// are dropped as the lists grow ([`push_cut`]); a part whose silhouette still needs more
+/// refuses as `too_many_edges`.
+const MAX_CUTS: usize = 1 << 19;
 
 /// At most this many (cell, item) entries in a [`Grid`]: about 30 MiB even when every entry
 /// has a cell of its own. The corpus's densest silhouette takes about 150,000.
@@ -462,8 +463,7 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
         if closed {
             // Two separate contours touching at one vertex must not be chained into a single
             // self-touching ring: reject it, the outlines stay separate.
-            let simple = (0..ring.len()).all(|i| (i + 1..ring.len()).all(|j| dist(ring[i], ring[j]) > eps));
-            if !simple {
+            if !simple(&ring, eps) {
                 return Err(Reason::new("reason.combined.silhouette_self_touching"));
             }
             rings.push(ring);
@@ -473,6 +473,27 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
     }
     leftovers_open(stuck, &rings, pieces, eps)?;
     Ok(rings)
+}
+
+/// Whether no two corners of `ring` lie within `eps` of each other, through a hash grid of
+/// `eps` cells: two such corners lie in neighbouring cells, and a simple ring holds at most a
+/// few corners per cell, so the check takes linear time however many corners a dense outline
+/// has.
+fn simple(ring: &[P2], eps: f64) -> bool {
+    let cell = |p: P2| ((p[0] / eps).floor() as i64, (p[1] / eps).floor() as i64);
+    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::with_capacity(ring.len());
+    for (i, &p) in ring.iter().enumerate() {
+        let (x, y) = cell(p);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if cells.get(&(x + dx, y + dy)).is_some_and(|near| near.iter().any(|&j| dist(ring[j], p) <= eps)) {
+                    return false;
+                }
+            }
+        }
+        cells.entry((x, y)).or_default().push(i);
+    }
+    true
 }
 
 /// At most this many samples per leftover segment: however long a segment is, it is checked
@@ -621,7 +642,7 @@ fn hull(mut points: Vec<P2>) -> Vec<P2> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Grid, MAX_EDGES, P2, area2, drop_collinear, loops};
+    use super::{Grid, MAX_EDGES, P2, area2, drop_collinear, loops, simple};
     use std::collections::HashSet;
 
     /// A half disc of radius `r` on a `w` × `h` rectangle (the disc's diameter on the rectangle's
@@ -738,6 +759,24 @@ mod tests {
             })
             .collect();
         assert!(loops(tris, 1e-3).is_err());
+    }
+
+    #[test]
+    fn a_dense_round_outline_is_checked_for_self_touching_in_linear_time() {
+        // A disc as a fan of 60,000 triangles: 60,000 boundary corners, which a pairwise
+        // check would compare 1.8 billion times.
+        let n = 60_000u32;
+        let at = |k: u32| {
+            let a = 2.0 * std::f64::consts::PI * f64::from(k) / f64::from(n);
+            [10.0 * a.cos(), 10.0 * a.sin()]
+        };
+        let ring: Vec<P2> = (0..n).map(at).collect();
+        let start = std::time::Instant::now();
+        assert!(simple(&ring, 1e-4));
+        assert!(start.elapsed().as_secs() < 5);
+        let mut touching = ring.clone();
+        touching.push([ring[10][0] + 5e-5, ring[10][1]]);
+        assert!(!simple(&touching, 1e-4));
     }
 
     #[test]
