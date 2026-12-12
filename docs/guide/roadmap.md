@@ -58,8 +58,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
    blockers (`curved_surface`, `too_many_edges`, `inside`) and measured on the held-out set, never
    by per-part rules: host feature probes first (11.1), then contour silhouettes (11.2), volume
    decomposition (11.3) and blend suppression (11.4). In progress: contour silhouettes (11.2,
-   RM-036) are being worked on since 2026-12-11; the low-curvature groundwork before it is merged
-   (**unreleased**, see item 11). Runs next to 8.4.
+   RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
+   2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
+   Runs next to 8.4.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
@@ -593,7 +594,18 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        none flips yet; line/arc segmentation remains
     3. volume decomposition: the part as its extruded-silhouette hull minus removal volumes found by
        a cell decomposition on the part's own face planes (ASV, Sakurai, Woo), each removal volume
-       recognised recursively as a cut — against `cuts.inside` (RM-033)
+       recognised recursively as a cut — against `cuts.inside` (RM-033) — in progress since
+       2026-12-12. First step (**unreleased**): an inside piece that is no single cut along any
+       axis is read in slabs along an axis between its own face levels; each slab's outline is
+       the section of the outlines' intersection less the mesh's section (and less the cuts
+       already found) where the piece's walls bound it (`i_overlay`), so floors facing both ways
+       (overhangs) and walls meeting other features need no rule of their own; slabs with the
+       same outline merge, at most 16 cuts per piece, and the slabs must bound every facet of the
+       piece. A piece nothing explains that is a needle of export noise (under 0.1 mm across,
+       not a flat strip, all of them under 10⁻⁴ of the volume) is left out. Against main
+       `2b13e40`: 2 typical and 1 held-out part get past `cuts`, none stops earlier or changes
+       its result, none flips yet; the next blocker there is `cuts_overlap` (slabs beside cuts
+       along other axes) and pieces whose walls are not all parallel to one axis
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against

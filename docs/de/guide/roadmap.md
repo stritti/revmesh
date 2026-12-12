@@ -60,8 +60,9 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    gemessenen Hauptblocker (`curved_surface`, `too_many_edges`, `inside`) und am Holdout-Set
    gemessen, nie durch Regeln pro Teil: zuerst Host-Feature-Proben (11.1), dann Kontur-Silhouetten
    (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4). In Arbeit: an den
-   Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet; die Vorarbeit an Teilen mit
-   wenig Krümmung davor ist gemergt (**unreleased**, siehe Punkt 11).
+   Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
+   (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
+   (**unreleased**, siehe Punkt 11).
    Läuft neben 8.4.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (**unreleased**, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
@@ -637,7 +638,20 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        noch keins kippt; die Linien-/Bogen-Segmentierung bleibt offen
     3. Volumenzerlegung: das Teil als Hülle der extrudierten Silhouetten minus Abtragsvolumen, die
        eine Zellzerlegung an den eigenen Flächenebenen findet (ASV, Sakurai, Woo), jedes
-       Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033)
+       Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033) — in Arbeit
+       seit 2026-12-12. Erster Schritt (**unreleased**): ein inneres Stück, das entlang keiner
+       Achse ein einzelner Schnitt ist, wird in Scheiben entlang einer Achse zwischen seinen
+       eigenen Flächenebenen gelesen; die Kontur jeder Scheibe ist der Schnitt der
+       Kontur-Schnittmenge minus dem Netzschnitt (und minus den schon gefundenen Schnitten), wo
+       die Wände des Stücks ihn begrenzen (`i_overlay`), sodass Böden in beide Richtungen
+       (Hinterschnitte) und Wände an anderen Features keine eigene Regel brauchen; Scheiben mit
+       gleicher Kontur verschmelzen, höchstens 16 Schnitte je Stück, und die Scheiben müssen jede
+       Facette des Stücks begrenzen. Ein Stück, das nichts erklärt und eine Export-Nadel ist
+       (unter 0,1 mm quer, kein flacher Streifen, alle zusammen unter 10⁻⁴ des Volumens), bleibt
+       außen vor. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
+       keins scheitert früher oder ändert sein Ergebnis, noch keins kippt; nächster Blocker dort
+       ist `cuts_overlap` (Scheiben neben Schnitten entlang anderer Achsen) und Stücke, deren
+       Wände nicht alle zu einer Achse parallel sind
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,
