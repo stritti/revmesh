@@ -3315,6 +3315,32 @@ fn a_terraced_pocket_is_cut_in_slabs() {
     assert!((spec.volume() - (4000.0 - 12.0 * 12.0 * 3.0 - 6.0 * 6.0 * 3.0)).abs() < 1e-6, "{}", spec.volume());
 }
 
+/// A block with an undercut pocket from its top (roadmap 11.3): a 4 x 4 mm neck from the top
+/// down to z = 7, a 10 x 10 mm chamber under it (its ceiling faces down) down to z = 4, and a
+/// 2 x 2 mm well on down to z = 2. Its floors face up in two planes and its ceiling down, so it
+/// is no single cut along any axis; in slabs along Z between those levels it is three.
+#[test]
+fn an_undercut_pocket_is_cut_in_slabs() {
+    let mesh = voxels([20, 20, 10], &|i, j, k| {
+        let neck = (8..12).contains(&i) && (8..12).contains(&j) && k >= 7;
+        let chamber = (5..15).contains(&i) && (5..15).contains(&j) && (4..7).contains(&k);
+        let well = (9..11).contains(&i) && (9..11).contains(&j) && (2..4).contains(&k);
+        !(neck || chamber || well)
+    });
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let cuts: Vec<(Axis, f64, f64, Vec<[f64; 2]>)> =
+        spec.cuts.iter().map(|c| (c.axis, c.from, c.to, from_lowest(&silhouette_corners(&c.outline)))).collect();
+    assert_eq!(
+        cuts,
+        [
+            (Axis::Z, 2.0, 4.0, vec![[9.0, 9.0], [11.0, 9.0], [11.0, 11.0], [9.0, 11.0]]),
+            (Axis::Z, 4.0, 7.0, vec![[5.0, 5.0], [15.0, 5.0], [15.0, 15.0], [5.0, 15.0]]),
+            (Axis::Z, 7.0, 10.0, vec![[8.0, 8.0], [12.0, 8.0], [12.0, 12.0], [8.0, 12.0]]),
+        ]
+    );
+    assert!((spec.volume() - (4000.0 - 48.0 - 300.0 - 8.0)).abs() < 1e-6, "{}", spec.volume());
+}
+
 /// The ring's corners without those on a straight run (the voxels' unit steps along a side).
 fn silhouette_corners(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
     crate::combined::silhouette::drop_collinear(ring.to_vec(), 1e-6)

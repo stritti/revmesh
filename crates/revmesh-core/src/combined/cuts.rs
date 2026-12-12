@@ -30,6 +30,33 @@ const WALL_SAMPLES: usize = 16;
 /// At most this many facets are grouped into cuts (each pair is compared).
 const MAX_FACETS: usize = 4096;
 
+/// At most this many slabs one piece is read in (see [`slabs`]).
+const MAX_SLABS: usize = 64;
+
+/// At most this many cuts one piece's slabs make (more is no design anyone edits).
+const MAX_SLAB_CUTS: usize = 16;
+
+/// Levels closer than this many tolerances are one (a slab thinner is export noise).
+const LEVEL_GAP: f64 = 10.0;
+
+/// How far, in tolerances, a corner of a removal volume's section is moved back to the mesh's
+/// nearest corner (where the mesh's wall leaves the outlines' side at a shallow angle, their
+/// crossing slides along it).
+const CORNER_REACH: f64 = 20.0;
+
+/// How wide, in tolerances, a needle of export noise may be across its length (a tenth of a
+/// millimetre at the default tolerance: under what a printer's nozzle or a mill makes).
+const NOISE_WIDTH: f64 = 100.0;
+
+/// How many times [`NOISE_WIDTH`] either shorter extent of a needle's box may reach.
+const NOISE_SPREAD: f64 = 3.0;
+
+/// The share of the part's volume all noise pieces' boxes together may hold.
+const NOISE_SHARE: f64 = 1e-4;
+
+/// A cut's outline with the islands it leaves, in a slab's section.
+type Section = (Vec<P2>, Vec<Vec<P2>>);
+
 /// A corner on a grid of the tolerance, to match corners that coincide.
 type Cell = (i64, i64);
 
@@ -43,18 +70,25 @@ pub(super) struct Context<'a> {
     pub(super) round: Round<'a>,
     /// Each extrusion's axis and rings (its outline first, arc sides traced).
     pub(super) rings: &'a [(Axis, Vec<Vec<P2>>)],
+    /// Every triangle of the part's mesh, for its sections, as read (not moved).
+    pub(super) triangles: &'a [[Vec3; 3]],
+    /// The mesh's box's lowest corner, which the facets are moved from.
+    pub(super) corner: Vec3,
+    /// The part's volume.
+    pub(super) volume: f64,
 }
 
 /// The cuts the facets `inside` the outlines' intersection make, in the order of their axes
 /// (X, Y, Z), starts and positions. `Err` when a piece is no straight blind cut, or cuts overlap.
-pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) -> Result<Vec<Cut>, Reason> {
+pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) -> Result<(Vec<Cut>, Vec<[Vec3; 3]>), Reason> {
     if inside.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     if inside.len() > MAX_FACETS {
         return Err(Reason::new("reason.combined.too_many_inside").with("max", MAX_FACETS));
     }
     let mut cuts = Vec::new();
+    let mut rest: Vec<Vec<&Facet>> = Vec::new();
     for piece in pieces(inside, tol) {
         let facets: Vec<&Facet> = piece.iter().map(|&i| &inside[i]).collect();
         // The longest of the axes the piece is a cut along, the first on a tie.
@@ -64,7 +98,35 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
                 if best.as_ref().is_none_or(|b| cut[0].to - cut[0].from > b[0].to - b[0].from + tol) { Some(cut) } else { best }
             },
         );
-        cuts.extend(best.ok_or(super::INSIDE)?);
+        match best {
+            Some(found) => cuts.extend(found),
+            None => rest.push(facets),
+        }
+    }
+    // The rest as the removal volume in slabs along an axis (roadmap 11.3), less what the cuts
+    // found so far take: the fewest cuts, the first axis on a tie.
+    // A piece no cut explains that is a needle of export noise (see [`needle_box`]) is left out,
+    // as long as all of them together hold under [`NOISE_SHARE`] of the part's volume: cutting or
+    // leaving them changes the volume far below the gate, while reading them would refuse it.
+    let mut noise: Vec<[Vec3; 3]> = Vec::new();
+    let mut held = 0.0;
+    for facets in rest {
+        let best = [Axis::X, Axis::Y, Axis::Z]
+            .into_iter()
+            .filter_map(|axis| slabs(&facets, axis, size, tol, cx, &cuts))
+            .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best });
+        if let Some(found) = best {
+            cuts.extend(found);
+            continue;
+        }
+        let Some(volume) = needle_box(&facets, tol) else {
+            return Err(super::INSIDE);
+        };
+        held += volume;
+        if held > NOISE_SHARE * cx.volume.abs() {
+            return Err(super::INSIDE);
+        }
+        noise.extend(facets.iter().map(|(t, _)| *t));
     }
     cuts.sort_by(|a, b| {
         a.axis.index().cmp(&b.axis.index()).then(a.from.total_cmp(&b.from)).then(corner(&a.outline).total_cmp(&corner(&b.outline)))
@@ -84,7 +146,28 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
             }
         }
     }
-    Ok(cuts)
+    Ok((cuts, noise))
+}
+
+/// Whether the piece is export noise: a needle, across its longest extent narrower than
+/// [`NOISE_WIDTH`] tolerances (the geometric mean of its box's two shorter extents), neither of
+/// them more than [`NOISE_SPREAD`] times that (a flat strip of wall is no needle) — a whisker of
+/// a tenth of a millimetre an exporter left in a wall, a sliver of degenerate facets. Its box's
+/// volume with it.
+fn needle_box(facets: &[&Facet], tol: f64) -> Option<f64> {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for (t, _) in facets {
+        for p in t {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    let mut extent = [0, 1, 2].map(|k| hi[k] - lo[k]);
+    extent.sort_by(f64::total_cmp);
+    ((extent[0] * extent[1]).sqrt() <= NOISE_WIDTH * tol && extent[1] <= NOISE_SPREAD * NOISE_WIDTH * tol)
+        .then(|| extent[0] * extent[1] * extent[2])
 }
 
 /// Whether two cuts' outlines share more than their sides: a corner of one lies inside the other
@@ -319,6 +402,366 @@ fn cut_span(ends: &[&Facet], walls: &[&Facet], axis: Axis, from: f64, to: f64, t
         return None;
     }
     parts.into_iter().map(|part| cut(silhouette::loops(part, tol).ok()?)).collect()
+}
+
+/// The piece as slabs along `axis` (roadmap 11.3, a cell decomposition of the removal volume on
+/// the piece's own face levels, Sakurai 1995 and Woo 2003): where its facets are ends (facing
+/// along the axis) and walls (parallel to it), but no single cut, the removal volume between two
+/// adjacent levels (the planes of its ends and where its walls start or stop) is a prism. Its
+/// outline is the section half way between the levels of what the outlines' intersection holds
+/// and the mesh does not, where the piece's walls bound it ([`slab_rings`]): ends facing either
+/// way, overhangs included, and walls meeting other features' faces need no rule of their own.
+/// Inner rings are islands it leaves standing; adjacent slabs with the same outlines are one
+/// cut. `None` unless the slabs bound every facet of the piece.
+fn slabs(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, known: &[Cut]) -> Option<Vec<Cut>> {
+    let b = axis.index();
+    let (ends, walls): (Vec<&Facet>, Vec<&Facet>) = facets.iter().copied().partition(|(_, n)| n[b].abs() >= 1.0 - PARALLEL);
+    if walls.is_empty() || walls.iter().any(|(_, n)| n[b].abs() > PARALLEL) {
+        return None;
+    }
+    let mut levels: Vec<f64> = ends.iter().map(|(t, _)| t[0][b]).chain(walls.iter().flat_map(|(t, _)| t.iter().map(|p| p[b]))).collect();
+    levels.sort_by(f64::total_cmp);
+    levels.dedup_by(|x, y| *x - *y <= LEVEL_GAP * tol);
+    if levels.len() < 2 || levels.len() > MAX_SLABS + 1 {
+        return None;
+    }
+    let rotated: Vec<([Vec3; 3], P2)> = walls
+        .iter()
+        .map(|(t, n)| {
+            let m = axis.rotate(*n);
+            (t.map(|p| axis.rotate(p)), [m[0], m[1]])
+        })
+        .collect();
+    // The piece's extent across the axis, a little grown: its removal volume lies within it.
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for (t, _) in facets {
+        for p in t {
+            let q = axis.rotate(*p);
+            for k in 0..2 {
+                lo[k] = lo[k].min(q[k] - ISLAND_CLEAR * tol);
+                hi[k] = hi[k].max(q[k] + ISLAND_CLEAR * tol);
+            }
+        }
+    }
+    let mut cuts: Vec<Cut> = Vec::new();
+    // The cuts of the slab below, to extend where a slab repeats them.
+    let mut below: Vec<usize> = Vec::new();
+    for w in levels.windows(2) {
+        let (from, to) = (snap_mm(w[0]), snap_mm(w[1]));
+        let h = f64::midpoint(w[0], w[1]);
+        let section = slab_rings(&rotated, h, axis, size, tol, cx, known, (lo, hi))?;
+        if section.is_empty() {
+            below.clear();
+            continue;
+        }
+        let same = below.len() == section.len()
+            && below.iter().zip(&section).all(|(&i, (outline, islands))| {
+                same_ring(&cuts[i].outline, outline, tol)
+                    && cuts[i].islands.len() == islands.len()
+                    && cuts[i].islands.iter().zip(islands).all(|(x, y)| same_ring(x, y, tol))
+            });
+        if same {
+            for &i in &below {
+                cuts[i].to = to;
+            }
+            continue;
+        }
+        below = (cuts.len()..cuts.len() + section.len()).collect();
+        cuts.extend(section.into_iter().map(|(outline, islands)| Cut { axis, outline, from, to, islands }));
+        if cuts.len() > MAX_SLAB_CUTS {
+            return None;
+        }
+    }
+    // Every facet of the piece on the boundary of the slabs (or of the cuts found before): else
+    // the section explained something else.
+    let all: Vec<&Cut> = cuts.iter().chain(known).collect();
+    (!cuts.is_empty() && bounds(facets, &all, size, tol)).then_some(cuts)
+}
+
+/// Whether every facet lies on the boundary of one of the cuts or on the box's face (its
+/// corners, the middles of its sides and its centre each on one).
+fn bounds(facets: &[&Facet], cuts: &[&Cut], size: Vec3, tol: f64) -> bool {
+    facets.iter().all(|(t, n)| {
+        let mid = |a: Vec3, b: Vec3| [0, 1, 2].map(|i| f64::midpoint(a[i], b[i]));
+        let centre = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
+        [t[0], t[1], t[2], mid(t[0], t[1]), mid(t[1], t[2]), mid(t[2], t[0]), centre]
+            .iter()
+            .all(|p| cuts.iter().any(|c| on_cut(c, &[*p], *n, tol)) || on_box(*p, *n, size, tol))
+    })
+}
+
+/// Whether the point `p` of a facet facing `n` lies on the box's face it faces.
+fn on_box(p: Vec3, n: Vec3, size: Vec3, tol: f64) -> bool {
+    (0..3).any(|i| (n[i] <= -1.0 + PARALLEL && p[i].abs() <= tol) || (n[i] >= 1.0 - PARALLEL && (p[i] - size[i]).abs() <= tol))
+}
+
+/// Whether two rings trace the same outline: every corner of each within twice `tol` of the
+/// other's sides.
+fn same_ring(a: &[P2], b: &[P2], tol: f64) -> bool {
+    let near = |r: &[P2], p: P2| (0..r.len()).any(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) <= 2.0 * tol);
+    a.iter().all(|&p| near(b, p)) && b.iter().all(|&p| near(a, p))
+}
+
+/// The removal volume's section at `h` along `axis` (in its frame) the piece's `walls` (in that
+/// frame) bound: the outlines' intersection's section within the piece's `extent` less the
+/// mesh's and less what the `known` cuts take there, the parts of it a wall's section lies on
+/// the boundary of, each an outline with its islands (counter-clockwise), in a stable order.
+/// `None` when the mesh's section does not close (an open or non-manifold mesh there).
+#[allow(clippy::too_many_arguments)] // one section's inputs
+fn slab_rings(
+    walls: &[([Vec3; 3], P2)],
+    h: f64,
+    axis: Axis,
+    size: Vec3,
+    tol: f64,
+    cx: &Context,
+    known: &[Cut],
+    extent: ([f64; 2], [f64; 2]),
+) -> Option<Vec<Section>> {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let hull = hull_section(cx.rings, axis, h, size);
+    let mesh = mesh_section(cx.triangles, cx.corner, axis, h)?;
+    let (lo, hi) = extent;
+    let near = vec![vec![[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]]];
+    let hull: Vec<Vec<Vec<P2>>> = hull.overlay(&near, OverlayRule::Intersect, FillRule::EvenOdd);
+    let mut removed = hull.overlay(&mesh, OverlayRule::Difference, FillRule::EvenOdd);
+    for cut in known {
+        let rings: Vec<Vec<P2>> = std::iter::once(cut.outline.clone()).chain(cut.islands.iter().cloned()).collect();
+        let taken = prism_section(cut.axis, &rings, Some((cut.from, cut.to)), axis, h, size);
+        if !taken.is_empty() {
+            removed = removed.overlay(&taken, OverlayRule::Difference, FillRule::EvenOdd);
+        }
+    }
+    // Each wall's section, as a point half way along it.
+    let marks: Vec<P2> =
+        walls.iter().filter_map(|(t, _)| section(t, h).map(|[a, c]| [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1])])).collect();
+    let on = |ring: &[P2], p: P2| (0..ring.len()).any(|i| segment_distance(p, ring[i], ring[(i + 1) % ring.len()]) <= 2.0 * tol);
+    let thick = |r: &[P2]| {
+        let perimeter: f64 = (0..r.len()).map(|i| (r[(i + 1) % r.len()][0] - r[i][0]).hypot(r[(i + 1) % r.len()][1] - r[i][1])).sum();
+        r.len() >= 3 && area2(r).abs() > 10.0 * tol * perimeter
+    };
+    // Corners back on the mesh's nearest corner within reach (see [`CORNER_REACH`]).
+    let corners: Vec<P2> = mesh.iter().flatten().copied().collect();
+    let grid = CORNER_REACH * tol;
+    let mut cells: std::collections::HashMap<Cell, Vec<P2>> = std::collections::HashMap::new();
+    for &p in &corners {
+        cells.entry(((p[0] / grid).floor() as i64, (p[1] / grid).floor() as i64)).or_default().push(p);
+    }
+    let hull_sides: Vec<(P2, P2)> = hull.iter().flatten().flat_map(|r| (0..r.len()).map(move |i| (r[i], r[(i + 1) % r.len()]))).collect();
+    let restore = |p: P2| -> P2 {
+        // Only a corner where the mesh's wall leaves the outlines' side.
+        if !hull_sides.iter().any(|&(a, c)| segment_distance(p, a, c) <= tol) {
+            return p;
+        }
+        let (i, j) = ((p[0] / grid).floor() as i64, (p[1] / grid).floor() as i64);
+        let d = |q: &P2| (q[0] - p[0]).hypot(q[1] - p[1]);
+        (i - 1..=i + 1)
+            .flat_map(|x| (j - 1..=j + 1).map(move |y| (x, y)))
+            .filter_map(|c| cells.get(&c))
+            .flatten()
+            .filter(|q| d(q) <= grid)
+            .min_by(|a, b| d(a).total_cmp(&d(b)))
+            .copied()
+            .unwrap_or(p)
+    };
+    let snap = |r: Vec<P2>| -> Vec<P2> {
+        let mut r: Vec<P2> = r.into_iter().map(&restore).collect();
+        r.dedup();
+        while r.len() > 1 && r.first() == r.last() {
+            r.pop();
+        }
+        silhouette::drop_collinear(r, tol).into_iter().map(|p| p.map(snap_mm)).collect()
+    };
+    let mut out: Vec<Section> = Vec::new();
+    for shape in removed {
+        let hit = marks.iter().any(|m| shape.iter().any(|r| on(r, *m)));
+        let mut rings = shape.into_iter();
+        let Some(outline) = rings.next() else { continue };
+        if !hit || !thick(&outline) {
+            continue;
+        }
+        let mut outline = snap(outline);
+        if area2(&outline) < 0.0 {
+            outline.reverse();
+        }
+        let islands = rings
+            .filter(|r| thick(r))
+            .map(|r| {
+                let mut r = snap(r);
+                if area2(&r) < 0.0 {
+                    r.reverse();
+                }
+                r
+            })
+            .filter(|r| r.len() >= 3)
+            .collect();
+        if outline.len() >= 3 {
+            out.push((outline, islands));
+        }
+    }
+    out.sort_by(|x, y| corner(&x.0).total_cmp(&corner(&y.0)));
+    Some(out)
+}
+
+/// Where the triangle `t` (in an axis's frame) crosses the plane at `h` along it: the two points
+/// on its sides, corners at or below `h` counted below.
+fn section(t: &[Vec3; 3], h: f64) -> Option<[P2; 2]> {
+    let mut cross: Vec<P2> = Vec::with_capacity(2);
+    for i in 0..3 {
+        let (p, q) = edge(t[i], t[(i + 1) % 3]);
+        if (p[2] > h) != (q[2] > h) {
+            cross.push(crossing(p, q, h));
+        }
+    }
+    let [a, c] = cross[..] else { return None };
+    Some([a, c])
+}
+
+/// An edge's ends in a fixed order, so both triangles sharing it compute its crossing alike.
+fn edge(p: Vec3, q: Vec3) -> (Vec3, Vec3) {
+    if (p[0], p[1], p[2]) <= (q[0], q[1], q[2]) { (p, q) } else { (q, p) }
+}
+
+/// Where the edge from `p` to `q` crosses the plane at `h` (third coordinate).
+fn crossing(p: Vec3, q: Vec3, h: f64) -> P2 {
+    let s = (h - p[2]) / (q[2] - p[2]);
+    [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]
+}
+
+/// The mesh's section at `h` along `axis` (in its frame), its `triangles` moved by `-corner` as
+/// they are read (no copy of the mesh): the loops their sections chain into. `None` when a point
+/// of it is not shared by exactly two triangles (the mesh is open there).
+fn mesh_section(triangles: &[[Vec3; 3]], corner: Vec3, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
+    let key = |p: P2| (p[0].to_bits(), p[1].to_bits());
+    let mut next: std::collections::HashMap<(u64, u64), Vec<P2>> = std::collections::HashMap::new();
+    for t in triangles {
+        let t = t.map(|p| axis.rotate([p[0] - corner[0], p[1] - corner[1], p[2] - corner[2]]));
+        if let Some([a, c]) = section(&t, h) {
+            if key(a) == key(c) {
+                continue;
+            }
+            next.entry(key(a)).or_default().push(c);
+            next.entry(key(c)).or_default().push(a);
+        }
+    }
+    if next.values().any(|v| v.len() != 2) {
+        return None;
+    }
+    let mut seen: std::collections::HashSet<(u64, u64)> = std::collections::HashSet::new();
+    let mut loops = Vec::new();
+    let mut starts: Vec<(u64, u64)> = next.keys().copied().collect();
+    starts.sort_unstable();
+    for start in starts {
+        if !seen.insert(start) {
+            continue;
+        }
+        let first = [f64::from_bits(start.0), f64::from_bits(start.1)];
+        let mut ring = vec![first];
+        let (mut prev, mut at) = (start, key(next[&start][0]));
+        while at != start {
+            if !seen.insert(at) {
+                return None;
+            }
+            ring.push([f64::from_bits(at.0), f64::from_bits(at.1)]);
+            let n = &next[&at];
+            let step = if key(n[0]) == prev { key(n[1]) } else { key(n[0]) };
+            (prev, at) = (at, step);
+        }
+        if ring.len() >= 3 {
+            loops.push(ring);
+        }
+    }
+    Some(loops)
+}
+
+/// The section at `h` along `axis` (in its frame) of the intersection of the extrusions
+/// `rings` (each its axis and rings) within the box `size`. Boundaries counter-clockwise,
+/// openings clockwise.
+fn hull_section(rings: &[(Axis, Vec<Vec<P2>>)], axis: Axis, h: f64, size: Vec3) -> Vec<Vec<P2>> {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let world = axis.profile_axes();
+    let bounds = |k: usize| {
+        let (x, y): (f64, f64) = (0.0, axis.profile_sign(k) * size[world[k]]);
+        (x.min(y), x.max(y))
+    };
+    let (r0, r1) = (bounds(0), bounds(1));
+    let mut shapes: Vec<Vec<Vec<P2>>> = vec![vec![vec![[r0.0, r1.0], [r0.1, r1.0], [r0.1, r1.1], [r0.0, r1.1]]]];
+    for (a, rs) in rings {
+        let clip = prism_section(*a, rs, None, axis, h, size);
+        if clip.is_empty() {
+            return Vec::new();
+        }
+        shapes = shapes.overlay(&clip, OverlayRule::Intersect, FillRule::EvenOdd);
+    }
+    let mut out = Vec::new();
+    for shape in shapes {
+        for (k, mut ring) in shape.into_iter().enumerate() {
+            ring.dedup();
+            if ring.len() < 3 {
+                continue;
+            }
+            if (k == 0) != (area2(&ring) > 0.0) {
+                ring.reverse();
+            }
+            out.push(ring);
+        }
+    }
+    out
+}
+
+/// The section at `h` along `axis` (in its frame) of a prism along `a` whose profile is `rings`
+/// (even-odd), over `span` along `a` (`None`: through the box `size`, and a little past it):
+/// its rings when `a` is the axis (none outside the span), else the rectangles its profile's
+/// intervals at `h` sweep over the span. Even-odd rings, none when the plane misses it.
+fn prism_section(a: Axis, rings: &[Vec<P2>], span: Option<(f64, f64)>, axis: Axis, h: f64, size: Vec3) -> Vec<Vec<P2>> {
+    let b = axis.index();
+    if a == axis {
+        return match span {
+            Some((from, to)) if h <= from || h >= to => Vec::new(),
+            _ => rings.to_vec(),
+        };
+    }
+    let world = axis.profile_axes();
+    // The extent along the axis's frame coordinate `k`, over the span where `k` runs along `a`.
+    let range = |k: usize| {
+        let sign = axis.profile_sign(k);
+        let (lo, hi) = match span {
+            Some(s) if world[k] == a.index() => s,
+            _ => (-1.0, size[world[k]] + 1.0),
+        };
+        ((sign * lo).min(sign * hi), (sign * lo).max(sign * hi))
+    };
+    let (r0, r1) = (range(0), range(1));
+    let rect = |x0: f64, x1: f64, y0: f64, y1: f64| vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    let pa = a.profile_axes();
+    let Some(kb) = (0..2).find(|&k| pa[k] == b) else { return Vec::new() };
+    let kc = 1 - kb;
+    let at = a.profile_sign(kb) * h;
+    let mut cross: Vec<f64> = Vec::new();
+    for r in rings {
+        for i in 0..r.len() {
+            let (p, q) = (r[i], r[(i + 1) % r.len()]);
+            if (p[kb] > at) != (q[kb] > at) {
+                cross.push(p[kc] + (at - p[kb]) / (q[kb] - p[kb]) * (q[kc] - p[kc]));
+            }
+        }
+    }
+    cross.sort_by(f64::total_cmp);
+    let Some(j) = (0..2).find(|&k| world[k] == pa[kc]) else { return Vec::new() };
+    let sign = a.profile_sign(kc) * axis.profile_sign(j);
+    cross
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|w| {
+            let (lo, hi) = ((sign * w[0]).min(sign * w[1]), (sign * w[0]).max(sign * w[1]));
+            if j == 0 { rect(lo, hi, r1.0, r1.1) } else { rect(r0.0, r0.1, lo, hi) }
+        })
+        .collect()
 }
 
 /// The walls (all parallel to `axis`, no ends) as a cut whose ends lie on other features' faces
@@ -761,6 +1204,51 @@ mod tests {
         for (g, w) in grown.iter().zip(want) {
             assert!((g[0] - w[0]).abs() < 1e-12 && (g[1] - w[1]).abs() < 1e-12, "{grown:?}");
         }
+    }
+
+    #[test]
+    fn a_needle_is_noise_and_a_wall_is_not() {
+        // A whisker 0.06 x 0.04 mm across, 0.3 long: noise, with its box's volume.
+        let needle = wall([5.0, 5.0], [5.06, 5.04], 0.0, 0.3, [0.55, -0.83, 0.0]);
+        let refs: Vec<&Facet> = needle.iter().collect();
+        let held = needle_box(&refs, TOL).expect("a needle");
+        assert!((held - 0.06 * 0.04 * 0.3).abs() < 1e-9, "{held}");
+        // A wall 2 mm wide and 1 tall, however thin across: no needle.
+        let wide = wall([5.0, 5.0], [7.0, 5.0], 0.0, 1.0, [0.0, -1.0, 0.0]);
+        let refs: Vec<&Facet> = wide.iter().collect();
+        assert_eq!(needle_box(&refs, TOL), None);
+    }
+
+    #[test]
+    fn a_prism_across_the_axis_sweeps_strips() {
+        // An L outline along X in (y, z): y 0..10 for z 0..2, y 0..3 up to z 8. At z = 5 along
+        // Z it holds the strip y 0..3, over x within the span 2..6.
+        let l = vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [3.0, 2.0], [3.0, 8.0], [0.0, 8.0]]];
+        let strips = prism_section(Axis::X, &l, Some((2.0, 6.0)), Axis::Z, 5.0, [20.0, 20.0, 20.0]);
+        assert_eq!(strips, vec![vec![[2.0, 0.0], [6.0, 0.0], [6.0, 3.0], [2.0, 3.0]]]);
+        // Along its own axis: its rings within the span, none outside it.
+        assert_eq!(prism_section(Axis::Z, &l, Some((0.0, 4.0)), Axis::Z, 2.0, [20.0; 3]), l);
+        assert_eq!(prism_section(Axis::Z, &l, Some((0.0, 4.0)), Axis::Z, 5.0, [20.0; 3]), Vec::<Vec<P2>>::new());
+    }
+
+    #[test]
+    fn a_closed_mesh_sections_into_loops_and_an_open_one_does_not() {
+        // A unit cube's six faces, two triangles each.
+        let c = |x: f64, y: f64, z: f64| [x, y, z];
+        let quads = [
+            [c(0.0, 0.0, 0.0), c(1.0, 0.0, 0.0), c(1.0, 0.0, 1.0), c(0.0, 0.0, 1.0)],
+            [c(1.0, 0.0, 0.0), c(1.0, 1.0, 0.0), c(1.0, 1.0, 1.0), c(1.0, 0.0, 1.0)],
+            [c(1.0, 1.0, 0.0), c(0.0, 1.0, 0.0), c(0.0, 1.0, 1.0), c(1.0, 1.0, 1.0)],
+            [c(0.0, 1.0, 0.0), c(0.0, 0.0, 0.0), c(0.0, 0.0, 1.0), c(0.0, 1.0, 1.0)],
+            [c(0.0, 0.0, 0.0), c(0.0, 1.0, 0.0), c(1.0, 1.0, 0.0), c(1.0, 0.0, 0.0)],
+            [c(0.0, 0.0, 1.0), c(1.0, 0.0, 1.0), c(1.0, 1.0, 1.0), c(0.0, 1.0, 1.0)],
+        ];
+        let tris: Vec<[Vec3; 3]> = quads.iter().flat_map(|q| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]).collect();
+        let loops = mesh_section(&tris, [0.0; 3], Axis::Z, 0.5).expect("closed");
+        assert_eq!(loops.len(), 1);
+        assert!((area2(&loops[0]).abs() - 2.0).abs() < 1e-12, "{loops:?}");
+        // Without a side face the section is open.
+        assert_eq!(mesh_section(&tris[2..], [0.0; 3], Axis::Z, 0.5), None);
     }
 
     fn z_cut(outline: Vec<P2>, islands: Vec<Vec<P2>>) -> Cut {

@@ -125,8 +125,8 @@
     "ikea-skadis-hook-collection-kolekce-hacku.stl": {
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "stage": "holes_and_arcs",
+      "blocker": "reason.combined.curved",
       "rebuild": null,
       "curved_pct": 13.1
     },
@@ -462,9 +462,9 @@
   "printables-typical": {
     "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
+      "reason": "reason.combined.cuts_overlap",
       "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "blocker": "reason.combined.cuts_overlap",
       "rebuild": null,
       "curved_pct": 4.7
     },
@@ -494,9 +494,9 @@
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.top_edge_unsupported",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.top_edge_unsupported",
       "rebuild": null,
       "curved_pct": 6.0
     },
@@ -727,8 +727,8 @@
     "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
       "result": "mesh",
       "reason": "reason.hole.no_floor",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 65.1
     },

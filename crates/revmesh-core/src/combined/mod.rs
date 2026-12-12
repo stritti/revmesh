@@ -529,13 +529,21 @@ fn recognize_core(
             lo <= from + tol && hi >= to - tol && ring.iter().all(|p| ((p[0] - w.centre[0]).hypot(p[1] - w.centre[1]) - w.r).abs() <= off)
         })
     };
-    let cuts =
-        cuts::find_cuts(&inside, size, tol, &cuts::Context { material: &material, round: &round, rings: &traced }).map_err(with_core)?;
+    // The whole mesh (needles too) for its sections, moved to the box's corner as they are read.
+    let context = cuts::Context {
+        material: &material,
+        round: &round,
+        rings: &traced,
+        triangles: &mesh.triangles,
+        corner: bounds.min,
+        volume: mesh.volume(),
+    };
+    let (cuts, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
     let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
-    if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol)) {
+    if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol) || noise.contains(t)) {
         return Err(with_core(INSIDE));
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
