@@ -199,8 +199,8 @@ mod tests {
         assert_eq!(Locale::De.text("progress.done"), "Fertig");
         assert_eq!(Locale::En.text("progress.done"), "Done");
         assert_eq!(Locale::De.text("no.such.message"), "no.such.message");
-        assert_eq!(Locale::En.format("report.mesh.summary", &[("triangles", &12)]), "A mesh of 12 triangles");
-        assert_eq!(Locale::De.format("report.mesh.summary", &[("triangles", &12)]), "Ein Netz aus 12 Dreiecken");
+        assert_eq!(Locale::En.format("report.mesh.summary", &[("triangles", &12)]), "Kept as a mesh (12 triangles)");
+        assert_eq!(Locale::De.format("report.mesh.summary", &[("triangles", &12)]), "Als Netz behalten (12 Dreiecke)");
     }
 
     #[test]
