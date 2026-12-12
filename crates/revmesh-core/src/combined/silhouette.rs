@@ -807,9 +807,9 @@ mod tests {
             let (x, y) = (f64::from(k % 100) * 0.5, 10.0 + f64::from(k / 100) * 0.5);
             tris.push([[x, y], [x + 0.01, y], [x, y + 0.01]]);
         }
-        let start = std::time::Instant::now();
+        // Without the visit budget these strips are accepted (8000 rings), so the refusal is
+        // that budget's; a wall-clock bound would not hold in unoptimised coverage builds.
         assert_eq!(loops(tris, 1e-3).expect_err("refused").id(), "reason.combined.too_many_edges");
-        assert!(start.elapsed().as_secs() < 10);
     }
 
     #[test]
