@@ -36,8 +36,8 @@ partly outdated:
 
 - Since the design format upgrade to `solidcraft/84` (PR #251) an extrude has `extent.taper`
   (draft) and a `move` can turn a body (`rotate_axis` + `angle`); the placement probe measures a
-  real turn on SolidCraft 0.61.0.
-- SolidCraft 0.61.0's document model (`crates/doc/src/document.rs` at tag `v0.61.0`) also has
+  real turn on SolidCraft 0.62.0.
+- SolidCraft 0.62.0's document model (`crates/doc/src/document.rs` at tag `v0.62.0`) also has
   `Revolve`, `Loft`, `Sweep`, `Shell`, `Draft`, `Mirror`, `Sphere`, `Torus`, `Cone`, `Dome`, `Rib`,
   `ConstructionPlane` and sketches on custom, offset or placed planes. revmesh writes none of these
   yet except cone, and each needs a capability probe before it is used (RM-007, new RM-040).

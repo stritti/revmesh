@@ -39,8 +39,8 @@ stimmt nur noch teilweise:
 
 - Seit dem Upgrade auf das Designformat `solidcraft/84` (PR #251) hat eine Extrusion
   `extent.taper` (Formschräge), und ein `move` kann einen Körper drehen (`rotate_axis` + `angle`);
-  die Platzierungsprobe misst unter SolidCraft 0.61.0 eine echte Drehung.
-- Das Dokumentmodell von SolidCraft 0.61.0 (`crates/doc/src/document.rs` am Tag `v0.61.0`) kennt
+  die Platzierungsprobe misst unter SolidCraft 0.62.0 eine echte Drehung.
+- Das Dokumentmodell von SolidCraft 0.62.0 (`crates/doc/src/document.rs` am Tag `v0.62.0`) kennt
   außerdem `Revolve`, `Loft`, `Sweep`, `Shell`, `Draft`, `Mirror`, `Sphere`, `Torus`, `Cone`,
   `Dome`, `Rib`, `ConstructionPlane` und Skizzen auf eigenen, versetzten oder platzierten Ebenen.
   revmesh schreibt davon bisher nur den Kegel; jedes braucht vor der Nutzung eine

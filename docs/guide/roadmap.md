@@ -45,7 +45,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
    turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
    the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
-   ignores) and measures that the staged plate really turned: SolidCraft 0.61.0 answers
+   ignores) and measures that the staged plate really turned: SolidCraft 0.62.0 answers
    supported. Writing slanted parts with a turned `move` is the next step; until then they keep
    pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
    explicitly tested reorientation; rollback probes remain open.
@@ -115,7 +115,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
    counts (`rebuild` in `corpus/results.json`); 16 of 58 recognised, all 16 rebuilt in SolidCraft
-   0.61.0 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
+   0.62.0 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
    ends written as arcs; the shelf bracket since a combined part's windows keep rounded corners as
    arc sides, a top or bottom chamfer runs round a window's rim too, carried sides may mitre at a
    sharp corner, and a bore through an inner wall runs from one opening into another; the servo
@@ -198,7 +198,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     and its blockers are the typical set's (curved surface 17, too many silhouette edges 10, faces
     inside 10), so the next gains come from mechanisms that decompose any part — explain it by
     subtraction, recognise the sharp core under its blends, classify curved regions by their axis,
-    build silhouettes from contour edges — not from one more reader. SolidCraft 0.61.0 already has
+    build silhouettes from contour edges — not from one more reader. SolidCraft 0.62.0 already has
     revolve, draft, mirror, sphere, torus and placed sketch planes, so the vocabulary is no longer
     the limit for these parts; freeform blends remain one.
 
@@ -483,7 +483,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
-      others is listed as not convertible; SolidCraft 0.61 has no context menu, so the panel is
+      others is listed as not convertible; SolidCraft 0.62 has no context menu, so the panel is
       the place to offer it) discoverability and actionable reports: the convert command offered
       where the mesh bodies are, the import reached from *File › Open* where
       SolidCraft allows a plugin to take over a format, and a failed recognition naming what
