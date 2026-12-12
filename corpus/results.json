@@ -62,7 +62,7 @@
       "result": "mesh",
       "reason": "reason.boss.unknown",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
       "curved_pct": 5.9
     },
@@ -84,9 +84,9 @@
     },
     "gridfinity-tool-holder-collection.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.too_many_inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.too_many_inside",
       "rebuild": null,
       "curved_pct": 2.1
     },
@@ -102,7 +102,7 @@
       "result": "mesh",
       "reason": "reason.cutout.not_through",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
       "curved_pct": 25.1
     },
@@ -125,8 +125,8 @@
     "ikea-skadis-hook-collection-kolekce-hacku.stl": {
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 13.1
     },
@@ -142,7 +142,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 3.6
     },
@@ -150,15 +150,15 @@
       "result": "mesh",
       "reason": "reason.face.several_outlines",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
       "curved_pct": 2.8
     },
     "playstation-ps5-dualsense-minimalist-controller-st.stl": {
       "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 43.1
     },
@@ -180,9 +180,9 @@
     },
     "prusa-mini-lcd-back-cover-upgrade.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 0.9
     },
@@ -388,9 +388,9 @@
     },
     "onewheel-pint-charger-port-plug.stl": {
       "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 16.7
     },
@@ -430,7 +430,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 0.5
     },
@@ -444,9 +444,9 @@
     },
     "ipad-halter-ipad-mount.stl": {
       "result": "mesh",
-      "reason": "reason.face.several_outlines",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.hole",
+      "stage": "holes_and_arcs",
+      "blocker": "reason.combined.hole",
       "rebuild": null,
       "curved_pct": 0.7
     },
@@ -462,9 +462,9 @@
   "printables-typical": {
     "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_self_touching",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 4.7
     },
@@ -472,7 +472,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
       "curved_pct": 16.2
     },
@@ -647,8 +647,8 @@
     "cable-organizer-clip-easy-to-open-print-in-place.stl": {
       "result": "mesh",
       "reason": "reason.boss.unknown",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 5.4
     },
@@ -678,9 +678,9 @@
     },
     "hinge-print-in-place-optimized-for-3d-printing.stl": {
       "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 7.0
     },
@@ -712,7 +712,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_open",
+      "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
       "curved_pct": 37.1
     },
