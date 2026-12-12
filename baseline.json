@@ -251,12 +251,12 @@
           "stage": "cuts"
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved",
           "curved_pct": 13.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "holes_and_arcs"
         },
         "improved-bambu-lab-reusable-spool-holder.stl": {
           "blocker": "reason.combined.silhouette_self_touching",
@@ -485,12 +485,12 @@
           "stage": "cuts"
         },
         "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.top_edge_unsupported",
           "curved_pct": 6.0,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.top_edge_unsupported",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "arduino-uno-mounting-plate.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -581,9 +581,9 @@
           "stage": "recognised"
         },
         "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.cuts_overlap",
           "curved_pct": 4.7,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.cuts_overlap",
           "rebuild": null,
           "result": "mesh",
           "stage": "cuts"
@@ -685,12 +685,12 @@
           "stage": "silhouettes"
         },
         "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 65.1,
           "reason": "reason.hole.no_floor",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "lboxx-mounting-plate.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -923,11 +923,12 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.cuts_overlap": 1,
+        "reason.combined.cuts_overlap": 2,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 23,
+        "reason.combined.inside": 21,
         "reason.combined.too_many_inside": 2,
+        "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_through": 4,
         "reason.face.no_top_outline": 6,
         "reason.face.several_outlines": 7,
@@ -945,7 +946,7 @@
       "total": 108
     }
   },
-  "revision": "99df280ffe8821980cafeb4977b29785622cf43d",
+  "revision": "4b7b44c6f05addb10b52670d7ebb4cdc62494f0f",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
