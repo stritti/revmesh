@@ -7,7 +7,7 @@ erneut.
 
 ## Version
 
-`"format": "solidcraft/88"`: SolidCraft 0.62.0 speichert selbst `solidcraft/88`, und revmesh schreibt genau
+`"format": "solidcraft/89"`: SolidCraft 0.62.0 speichert selbst `solidcraft/89`, und revmesh schreibt genau
 dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
 seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
 jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
@@ -42,12 +42,16 @@ Thicken-Häute und Gewindeflanken — nichts davon schreibt revmesh. Der Sprung 
 (SolidCraft 0.62.0) hat alle Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from
 solidcraft/85`); v86 hat keine Upgrade-Schritte, nur neue optionale Felder (`keep_removed` eines
 Schnitts, Plugin-Daten-Auslassungen, akzeptierte Kabelwege), die revmesh nicht schreibt.
+Der Sprung von 88 auf 89 (SolidCraft 0.62.0) hat alle Fixture-Designs identisch neu gebaut
+(`cargo xtask design-format --from solidcraft/88`); der einzige v89-Upgrade-Schritt schreibt
+Blech-Feature-Regelnamen um (RM-030, die revmesh noch nicht schreibt), und die übrigen Änderungen
+sind neue optionale Felder und Cache-Synonyme, die revmesh nicht schreibt.
 
 ## Obere Ebene
 
 ```json
 {
-  "format": "solidcraft/88", "name": "", "units": "mm",
+  "format": "solidcraft/89", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
