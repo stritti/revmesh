@@ -589,9 +589,12 @@ impl PlyReader {
     }
 
     /// Skips elements whose announced count is zero, so `body_pos == elements.len()` means the
-    /// body is fully read.
+    /// body is fully read — and, in a binary body, elements without properties: their records
+    /// take no bytes and hold nothing, so reading their announced count one empty record at a
+    /// time (up to 2^64) would never end.
     fn skip_done(&mut self) {
-        while self.body_pos < self.elements.len() && self.body_left == 0 {
+        let empty = |r: &Self| r.phase == Phase::BodyBinary && r.elements[r.body_pos].props.is_empty();
+        while self.body_pos < self.elements.len() && (self.body_left == 0 || empty(self)) {
             self.body_pos += 1;
             if self.body_pos < self.elements.len() {
                 self.body_left = self.elements[self.body_pos].count;
@@ -735,6 +738,23 @@ mod tests {
         let mesh = read(text.as_bytes()).expect("reads");
         assert_eq!(mesh.triangles.len(), 4);
         assert!((mesh.volume().abs() - 1000.0 / 6.0).abs() < 1e-9, "{}", mesh.volume());
+    }
+
+    #[test]
+    fn a_binary_element_without_properties_is_skipped_whatever_its_count() {
+        // Its records take no bytes: one empty record at a time, this count would never be read.
+        let body = write_binary(&tetra());
+        let at = body.windows(10).position(|w| w == b"end_header").expect("header end");
+        let mut bytes = body[..at].to_vec();
+        bytes.extend_from_slice(b"element empty 4951991891881000000\n");
+        bytes.extend_from_slice(&body[at..]);
+        assert_eq!(read(&bytes).expect("reads").triangles.len(), 4);
+        // Before the vertices too.
+        let v = body.windows(14).position(|w| w == b"element vertex").expect("vertex element");
+        let mut first = body[..v].to_vec();
+        first.extend_from_slice(b"element empty 4951991891881000000\n");
+        first.extend_from_slice(&body[v..]);
+        assert_eq!(read(&first).expect("reads").triangles.len(), 4);
     }
 
     #[test]
