@@ -55,7 +55,7 @@ Baseline main: aebe9668fb320da95b07949494f2f13d1a32f818; release manifest at thi
 | RM-037 | P1 | Shared variational / multi-model segmentation (roadmap 11.6) | 009,014,015 | every facet assigned to one plane/cylinder/cone/sphere/torus/blend region or explicit residue; deterministic seeds and label order; MDL score; legacy readers unchanged until each slice proves equivalence |
 | RM-038 | P1 | Relations, symmetry, regularity (roadmap 11.7) | 018,040 | parallel/coaxial/equal-radius relations and mirror/pattern detection with false-symmetry negatives; written as shared parameters, `pattern` or probed `mirror`; parameter-edit rebuild tests (RM-024) |
 | RM-039 | P2 | Bounded Boolean candidate search (roadmap 11.8) | 020,033 | at most a fixed number of CSG candidates over recognised half-spaces, each gated by volume/surface checks before scoring; budget-bounded (RM-004) |
-| RM-040 | P0 | Host feature probes (roadmap 11.1) | 007 | revolve, extrude taper, draft, mirror, sphere, torus, shell and placed sketch planes each staged via `evaluate` on the pinned host and recorded supported/unsupported/unknown in `details.probes` |
+| RM-040 | P0 | Host feature probes (roadmap 11.1) | 007 | done (**unreleased**): revolve, extrude taper, draft, mirror, sphere, torus, shell and placed sketch planes each staged as a minimal design via `evaluate` (`document.inspect`) on the pinned host and recorded supported/unsupported/unknown in `details.probes` (probe schema `revmesh.probe/2`, `FEATURE_PROBES` in `probe.rs`); all eight build on SolidCraft 0.62.0 |
 
 See the [Untessellator spike](untessellator-spike.md) for measurements and acceptance
 gates for using external surface-fit evidence in RM-014–016 without changing recognition.

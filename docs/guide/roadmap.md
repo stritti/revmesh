@@ -57,7 +57,11 @@ The following gates precede new broad recognisers. No item below is marked shipp
    ([General conversion concepts](/guide/concepts), RM-033–RM-040), aimed at the measured top
    blockers (`curved_surface`, `too_many_edges`, `inside`) and measured on the held-out set, never
    by per-part rules: host feature probes first (11.1), then contour silhouettes (11.2), volume
-   decomposition (11.3) and blend suppression (11.4). In progress: contour silhouettes (11.2,
+   decomposition (11.3) and blend suppression (11.4). The host feature probes (11.1, RM-040) are
+   done (**unreleased**): revolve, extrude taper, draft, mirror, sphere, torus, shell and placed
+   sketch planes are each staged as a minimal design and opened with `document.inspect`, recorded
+   supported/unsupported/unknown in `details.probes` (probe schema `revmesh.probe/2`); all eight
+   build on SolidCraft 0.62.0. In progress: contour silhouettes (11.2,
    RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
    2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
    Runs next to 8.4.
