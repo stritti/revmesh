@@ -107,12 +107,12 @@
           "stage": "faces"
         },
         "car-seat-headrest-hook.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.inside",
           "curved_pct": 23.4,
-          "reason": "reason.face.no_top_outline",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "cat-key-hook.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -251,7 +251,7 @@
           "stage": "cuts"
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 13.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
@@ -259,7 +259,7 @@
           "stage": "silhouettes"
         },
         "improved-bambu-lab-reusable-spool-holder.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 5.9,
           "reason": "reason.boss.unknown",
           "rebuild": null,
@@ -275,12 +275,12 @@
           "stage": "silhouettes"
         },
         "kitchen-foil-tray-holder.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.edge_band",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "kitchen-packet-organizer.stl": {
           "blocker": "reason.combined.cuts_overlap",
@@ -363,7 +363,7 @@
           "stage": "faces"
         },
         "prusa-mini-lcd-back-cover-upgrade.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 0.9,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -427,7 +427,7 @@
           "stage": "cuts"
         },
         "tablet-stand.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.silhouette_open",
           "curved_pct": 2.8,
           "reason": "reason.face.several_outlines",
           "rebuild": null,
@@ -525,12 +525,12 @@
           "stage": "faces"
         },
         "blum-clip-mounting-plate-jig.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.inside",
           "curved_pct": 1.6,
-          "reason": "reason.face.several_outlines",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "cable-organizer-clip-easy-to-open-print-in-place.stl": {
           "blocker": "reason.combined.too_many_edges",
@@ -645,12 +645,12 @@
           "stage": "silhouettes"
         },
         "ikea-lack-enclosure.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.inside",
           "curved_pct": 1.6,
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
           "blocker": "reason.combined.inside",
@@ -661,12 +661,12 @@
           "stage": "cuts"
         },
         "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 16.3,
-          "reason": "reason.face.several_outlines",
+          "reason": "reason.combined.edge_band",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "edge_bands"
         },
         "ikea-skadis-spacer.stl": {
           "blocker": "reason.combined.too_many_edges",
@@ -685,12 +685,12 @@
           "stage": "silhouettes"
         },
         "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.inside",
           "curved_pct": 65.1,
           "reason": "reason.hole.no_floor",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "lboxx-mounting-plate.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -805,12 +805,12 @@
           "stage": "cuts"
         },
         "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
-          "blocker": "reason.combined.too_many_edges",
+          "blocker": "reason.combined.inside",
           "curved_pct": 29.4,
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
-          "stage": "silhouettes"
+          "stage": "cuts"
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -924,16 +924,16 @@
       "refusal_reasons": {
         "reason.boss.unknown": 12,
         "reason.combined.cuts_overlap": 1,
-        "reason.combined.edge_band": 3,
-        "reason.combined.inside": 15,
+        "reason.combined.edge_band": 5,
+        "reason.combined.inside": 18,
         "reason.combined.too_many_inside": 1,
         "reason.cutout.not_through": 4,
-        "reason.face.no_top_outline": 10,
-        "reason.face.several_outlines": 10,
+        "reason.face.no_top_outline": 9,
+        "reason.face.several_outlines": 8,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 6,
-        "reason.plate.not_closed": 19,
+        "reason.plate.not_closed": 17,
         "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 3
       },
@@ -944,7 +944,7 @@
       "total": 108
     }
   },
-  "revision": "2efedefc1b3dac281dc342bf4c22821658e4742d",
+  "revision": "fa742f10abf600826c6a249240f07af58439928b",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

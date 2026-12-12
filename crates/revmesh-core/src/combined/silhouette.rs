@@ -17,7 +17,36 @@ use crate::reason::Reason;
 type Key = (u64, u64);
 
 /// At most this many edges are split against each other (the grid keeps the work near linear).
-const MAX_EDGES: usize = 4096;
+const MAX_EDGES: usize = 1 << 16;
+
+/// At most this many candidate pairs are tested while splitting: the edge limit bounds the
+/// work only where the edges spread out; edges crowding into a few cells (stacked levels, a fan
+/// of edges round one corner) are bounded by this.
+const MAX_PAIRS: usize = 1 << 25;
+
+/// At most this many grid entries are visited while gathering candidate pairs: long edges that
+/// share many cells meet the same candidates in each, before the pairs are deduplicated, so
+/// the visits are bounded on their own. A visit is one hash insert, so this stays under a
+/// second; the corpus's busiest silhouette takes about 8.5 million.
+const MAX_VISITS: usize = 1 << 26;
+
+/// At most this many distinct cut parameters while splitting (4 MiB): edges crossing each
+/// other by the million (a fan of thin triangles round one centre) stay below the pair bound
+/// but would otherwise fill the plugin's memory with their crossings. Every cut becomes one more
+/// piece, and the pieces with their dedup table take about 150 bytes each, so this keeps them
+/// near 90 MiB with the edge limit's own pieces. Stacked edges repeat the same cuts, so repeats
+/// are dropped as the lists grow ([`push_cut`]); a part whose silhouette still needs more
+/// refuses as `too_many_edges`.
+const MAX_CUTS: usize = 1 << 19;
+
+/// At most this many (cell, item) entries in a [`Grid`]: about 30 MiB even when every entry
+/// has a cell of its own. The corpus's densest silhouette takes about 150,000.
+const MAX_CELLS: usize = 1 << 19;
+
+/// The refusal for a silhouette too large to split within the budgets.
+fn too_many_edges() -> Reason {
+    Reason::new("reason.combined.too_many_edges").with("max", MAX_EDGES)
+}
 
 /// How many tolerances apart a boundary run may end from the next one's start and still chain
 /// on, where nothing lies within one tolerance.
@@ -67,39 +96,19 @@ pub(super) fn loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Re
     });
     let edges = open_edges(&tris);
     if edges.len() > MAX_EDGES {
-        return Err(Reason::new("reason.combined.too_many_edges").with("max", MAX_EDGES));
+        return Err(too_many_edges());
     }
-    let pieces = split(&edges, eps);
+    let pieces = split(&edges, eps)?;
     // The triangles in a uniform grid, so the inside test checks one cell instead of every
-    // triangle: a point lies in a triangle only when the triangle's box covers the point's cell.
-    let boxes: Vec<[f64; 4]> = tris
-        .iter()
-        .map(|t| {
-            let xs = t.map(|p| p[0]);
-            let ys = t.map(|p| p[1]);
-            [
-                xs.iter().copied().fold(f64::INFINITY, f64::min),
-                xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-                ys.iter().copied().fold(f64::INFINITY, f64::min),
-                ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-            ]
-        })
-        .collect();
-    let lo = [boxes.iter().map(|b| b[0]).fold(f64::INFINITY, f64::min), boxes.iter().map(|b| b[2]).fold(f64::INFINITY, f64::min)];
-    let cell = boxes.iter().map(|b| (b[1] - b[0]).max(b[3] - b[2])).fold(0.0, f64::max).max(eps);
-    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    for (i, b) in boxes.iter().enumerate() {
-        for cx in ((b[0] - lo[0]) / cell).floor() as i64..=((b[1] - lo[0]) / cell).floor() as i64 {
-            for cy in ((b[2] - lo[1]) / cell).floor() as i64..=((b[3] - lo[1]) / cell).floor() as i64 {
-                grid.entry((cx, cy)).or_default().push(i);
-            }
-        }
+    // triangle. Cells about the mean triangle's size; each triangle is entered only in the cells
+    // it covers, so a long thin one (a fan around a dense outline) costs its length, not its box.
+    let area: f64 = tris.iter().map(|t| cross(sub(t[1], t[0]), sub(t[2], t[0])) / 2.0).sum();
+    let mut grid = Grid::new(tris.iter().flatten(), (area / tris.len().max(1) as f64).sqrt(), eps);
+    grid.coarsen(|g| g.entries(tris.iter(), eps));
+    for (i, t) in tris.iter().enumerate() {
+        grid.insert(i, t, eps)?;
     }
-    let inside = |p: P2| {
-        let cx = ((p[0] - lo[0]) / cell).floor() as i64;
-        let cy = ((p[1] - lo[1]) / cell).floor() as i64;
-        grid.get(&(cx, cy)).into_iter().flatten().any(|&i| in_triangle(&tris[i], p))
-    };
+    let inside = |p: P2| grid.at(p).iter().any(|&i| in_triangle(&tris[i as usize], p));
     let mut kept = Vec::new();
     for (a, b) in pieces {
         let len = dist(a, b);
@@ -152,47 +161,185 @@ fn open_edges(tris: &[[P2; 3]]) -> Vec<(P2, P2)> {
     order.into_iter().filter(|e| count.get(e).is_some_and(|n| *n > 0)).map(|(a, b)| (corners[a as usize], corners[b as usize])).collect()
 }
 
-/// The edges cut where they cross or touch each other, pieces shorter than `eps` and repeats
-/// dropped. The pairs are found through a uniform grid (cell size: the longest edge, so an
-/// edge's box spans at most two cells per axis and two edges can meet only in a cell they
-/// share) — on a dense silhouette that is linear in the edge count instead of quadratic.
-fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
-    let mut cuts: Vec<Vec<f64>> = vec![vec![0.0, 1.0]; edges.len()];
-    let lo = [
-        edges.iter().map(|e| e.0[0].min(e.1[0])).fold(f64::INFINITY, f64::min),
-        edges.iter().map(|e| e.0[1].min(e.1[1])).fold(f64::INFINITY, f64::min),
-    ];
-    let cell = edges.iter().map(|(a, b)| dist(*a, *b)).fold(0.0, f64::max).max(eps);
-    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    for (i, &(a, b)) in edges.iter().enumerate() {
-        // Expanded by eps, so two edges whose ends come within eps still share a cell.
-        let bx = [a[0].min(b[0]) - eps, a[0].max(b[0]) + eps];
-        let by = [a[1].min(b[1]) - eps, a[1].max(b[1]) + eps];
-        for cx in ((bx[0] - lo[0]) / cell).floor() as i64..=((bx[1] - lo[0]) / cell).floor() as i64 {
-            for cy in ((by[0] - lo[1]) / cell).floor() as i64..=((by[1] - lo[1]) / cell).floor() as i64 {
-                grid.entry((cx, cy)).or_default().push(i);
-            }
-        }
+/// A uniform grid over convex items (segments and triangles), each entered in exactly the cells
+/// its `margin`-neighbourhood overlaps, row by row: an item costs about its area plus its length
+/// in cells, never its bounding box, so neither a long diagonal edge nor a thin fan triangle
+/// spreads over the grid.
+struct Grid {
+    lo: P2,
+    cell: f64,
+    items: HashMap<(i64, i64), Vec<u32>>,
+    /// How many (cell, item) entries the grid holds.
+    entries: usize,
+}
+
+impl Grid {
+    /// A grid from the lowest of `points`, cells `cell` wide (never below `eps`).
+    fn new<'a>(points: impl Iterator<Item = &'a P2>, cell: f64, eps: f64) -> Self {
+        let lo = points.fold([f64::INFINITY; 2], |lo, p| [lo[0].min(p[0]), lo[1].min(p[1])]);
+        let lo = if lo[0].is_finite() { lo } else { [0.0; 2] };
+        Self { lo, cell: if cell.is_finite() { cell.max(eps) } else { eps }, items: HashMap::new(), entries: 0 }
     }
-    // Deduplicate candidate pairs per edge before accumulating cuts: no global pair set (a dense
-    // longest-edge cell with thousands of short arc edges would retain millions of pairs and
-    // exhaust the plugin's memory budget), and no duplicate cut parameters from a pair shared by
-    // several cells. Each unordered pair is processed once, from its lower-indexed edge, so the
-    // cut vectors grow with the real intersections only.
-    for (i, &(a, b)) in edges.iter().enumerate() {
-        let bx = [a[0].min(b[0]) - eps, a[0].max(b[0]) + eps];
-        let by = [a[1].min(b[1]) - eps, a[1].max(b[1]) + eps];
-        let mut candidates: HashSet<usize> = HashSet::new();
-        for cx in ((bx[0] - lo[0]) / cell).floor() as i64..=((bx[1] - lo[0]) / cell).floor() as i64 {
-            for cy in ((by[0] - lo[1]) / cell).floor() as i64..=((by[1] - lo[1]) / cell).floor() as i64 {
-                if let Some(v) = grid.get(&(cx, cy)) {
-                    for &j in v {
-                        if j > i {
-                            candidates.insert(j);
-                        }
+
+    /// The cell `p` lies in.
+    fn of(&self, p: P2) -> (i64, i64) {
+        (((p[0] - self.lo[0]) / self.cell).floor() as i64, ((p[1] - self.lo[1]) / self.cell).floor() as i64)
+    }
+
+    /// Calls `f` with each cell the convex polygon `poly` (two or three corners) comes within
+    /// `margin` of: per row, the polygon's span inside the row widened by `margin`.
+    /// Stops early once `f` returns `false`.
+    fn cells(&self, poly: &[P2], margin: f64, mut f: impl FnMut((i64, i64)) -> bool) {
+        let (y0, y1) = poly.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+        let r0 = self.of([self.lo[0], y0 - margin]).1;
+        let r1 = self.of([self.lo[0], y1 + margin]).1;
+        for r in r0..=r1 {
+            let lo = self.lo[1] + r as f64 * self.cell - margin;
+            let hi = self.lo[1] + (r + 1) as f64 * self.cell + margin;
+            let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+            let mut take = |x: f64| {
+                x0 = x0.min(x);
+                x1 = x1.max(x);
+            };
+            for (k, &p) in poly.iter().enumerate() {
+                if (lo..=hi).contains(&p[1]) {
+                    take(p[0]);
+                }
+                let q = poly[(k + 1) % poly.len()];
+                for y in [lo, hi] {
+                    if (p[1] - y) * (q[1] - y) < 0.0 {
+                        take(lerp(p, q, (y - p[1]) / (q[1] - p[1]))[0]);
                     }
                 }
             }
+            if x0 > x1 {
+                continue;
+            }
+            for c in self.of([x0 - margin, 0.0]).0..=self.of([x1 + margin, 0.0]).0 {
+                if !f((c, r)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Doubles the cells until the items fit [`MAX_CELLS`] entries, `entries` counting them
+    /// at the grid's current cell width: few long, spread-out edges beside many short ones would
+    /// otherwise fill millions of cells. Counting allocates nothing; coarser cells only cost
+    /// more candidate pairs, which [`MAX_PAIRS`] bounds.
+    fn coarsen(&mut self, entries: impl Fn(&Self) -> usize) {
+        for _ in 0..64 {
+            if entries(self) <= MAX_CELLS {
+                break;
+            }
+            self.cell *= 2.0;
+        }
+    }
+
+    /// How many entries `items` would take, counted only up to just past [`MAX_CELLS`]: the
+    /// count stops there, inside an item too, so a grid far too fine costs no more than the
+    /// budget to reject.
+    fn entries<Q: AsRef<[P2]>>(&self, items: impl Iterator<Item = Q>, margin: f64) -> usize {
+        let mut n = 0;
+        for poly in items {
+            self.cells(poly.as_ref(), margin, |_| {
+                n += 1;
+                n <= MAX_CELLS
+            });
+            if n > MAX_CELLS {
+                break;
+            }
+        }
+        n
+    }
+
+    /// Enters item `i`, the convex polygon `poly`, in every cell it comes within `margin` of.
+    /// `Err` once the grid holds more than [`MAX_CELLS`] entries, so a grid the estimate
+    /// misjudged refuses instead of exhausting the plugin's memory.
+    fn insert(&mut self, i: usize, poly: &[P2], margin: f64) -> Result<(), Reason> {
+        let id = u32::try_from(i).map_err(|_| too_many_edges())?;
+        let mut at = Vec::new();
+        self.cells(poly, margin, |c| {
+            at.push(c);
+            true
+        });
+        self.entries += at.len();
+        if self.entries > MAX_CELLS {
+            return Err(too_many_edges());
+        }
+        for c in at {
+            self.items.entry(c).or_default().push(id);
+        }
+        Ok(())
+    }
+
+    /// The items entered in cell `c`.
+    fn get(&self, c: (i64, i64)) -> &[u32] {
+        self.items.get(&c).map_or(&[], Vec::as_slice)
+    }
+
+    /// The items entered in the cell `p` lies in.
+    fn at(&self, p: P2) -> &[u32] {
+        self.get(self.of(p))
+    }
+}
+
+/// Adds the cut parameter `t` to an edge's `cuts` and returns by how many entries the list grew
+/// (negative when a compaction shrank it). Once a
+/// list doubles, its exact repeats are dropped: stacked edges cut one another at the same
+/// corners over and over, and keeping each repeat fills the memory before anything is sorted.
+/// Exact repeats only, so the pieces cut from the list stay the same.
+fn push_cut(cuts: &mut Vec<f64>, t: f64) -> isize {
+    let before = cuts.len();
+    cuts.push(t);
+    if cuts.len() >= 64 && cuts.len().is_power_of_two() {
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
+    }
+    cuts.len().cast_signed() - before.cast_signed()
+}
+
+/// The edges cut where they cross or touch each other, pieces shorter than `eps` and repeats
+/// dropped. The pairs are found through a [`Grid`] of cells about the median edge's length: two
+/// edges can meet only in a cell they share, and a cell holds only the edges passing near it, so
+/// the work stays near linear in the edge count even beside a few long edges.
+fn split(edges: &[(P2, P2)], eps: f64) -> Result<Vec<(P2, P2)>, Reason> {
+    let mut cuts: Vec<Vec<f64>> = vec![vec![0.0, 1.0]; edges.len()];
+    // Cells about the median edge's length (a dense curve's short edges set it, not a few long
+    // sides); each edge is entered in the cells within eps of it (so two edges whose ends come
+    // within eps still share a cell), not in its whole box: a long diagonal edge stays a strip of
+    // cells, and the cells stay small where a dense curve's short edges crowd. Where the long
+    // edges would still fill too many cells, the cells grow until they fit (MAX_CELLS).
+    let mut lengths: Vec<f64> = edges.iter().map(|(a, b)| dist(*a, *b)).collect();
+    let median = if lengths.is_empty() { eps } else { *lengths.select_nth_unstable_by(edges.len() / 2, f64::total_cmp).1 };
+    let mut grid = Grid::new(edges.iter().flat_map(|(a, b)| [a, b]), median, eps);
+    grid.coarsen(|g| g.entries(edges.iter().map(|(a, b)| [*a, *b]), eps));
+    for (i, (a, b)) in edges.iter().enumerate() {
+        grid.insert(i, &[*a, *b], eps)?;
+    }
+    // Deduplicate candidate pairs per edge before accumulating cuts: no global pair set (a dense
+    // cell with thousands of short arc edges would retain millions of pairs and exhaust the
+    // plugin's memory budget), and no duplicate cut parameters from a pair shared by several
+    // cells. Each unordered pair is processed once, from its lower-indexed edge, so the cut
+    // vectors grow with the real intersections only.
+    let mut pairs = 0usize;
+    // Cut parameters kept so far: crossing edges can hold millions before they are sorted.
+    let mut found = 0isize;
+    let mut visits = 0usize;
+    for (i, &(a, b)) in edges.iter().enumerate() {
+        let mut candidates: HashSet<usize> = HashSet::new();
+        grid.cells(&[a, b], eps, |c| {
+            let here = grid.get(c);
+            visits += here.len();
+            candidates.extend(here.iter().map(|&j| j as usize).filter(|&j| j > i));
+            visits <= MAX_VISITS
+        });
+        if visits > MAX_VISITS {
+            return Err(too_many_edges());
+        }
+        pairs += candidates.len();
+        if pairs > MAX_PAIRS {
+            return Err(too_many_edges());
         }
         let mut candidates: Vec<usize> = candidates.into_iter().collect();
         candidates.sort_unstable();
@@ -203,7 +350,7 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
             for (k, p, (o, e)) in [(i, c, (a, b)), (i, d, (a, b)), (j, a, (c, d)), (j, b, (c, d))] {
                 if segment_distance(p, o, e) <= eps {
                     let de = sub(e, o);
-                    cuts[k].push((dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
+                    found += push_cut(&mut cuts[k], (dot(sub(p, o), de) / dot(de, de)).clamp(0.0, 1.0));
                 }
             }
             let den = cross(r, s);
@@ -211,10 +358,13 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
                 let t = cross(sub(c, a), s) / den;
                 let u = cross(sub(c, a), r) / den;
                 if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
-                    cuts[i].push(t);
-                    cuts[j].push(u);
+                    found += push_cut(&mut cuts[i], t);
+                    found += push_cut(&mut cuts[j], u);
                 }
             }
+        }
+        if found > MAX_CUTS.cast_signed() {
+            return Err(too_many_edges());
         }
     }
     let mut seen = HashSet::new();
@@ -235,7 +385,7 @@ fn split(edges: &[(P2, P2)], eps: f64) -> Vec<(P2, P2)> {
             }
         }
     }
-    pieces
+    Ok(pieces)
 }
 
 /// The directed pieces joined end to start into closed loops. The extension search runs through
@@ -325,8 +475,7 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
         if closed {
             // Two separate contours touching at one vertex must not be chained into a single
             // self-touching ring: reject it, the outlines stay separate.
-            let simple = (0..ring.len()).all(|i| (i + 1..ring.len()).all(|j| dist(ring[i], ring[j]) > eps));
-            if !simple {
+            if !simple(&ring, eps) {
                 return Err(Reason::new("reason.combined.silhouette_self_touching"));
             }
             rings.push(ring);
@@ -336,6 +485,27 @@ pub(crate) fn chain(pieces: &[(P2, P2)], eps: f64) -> Result<Vec<Vec<P2>>, Reaso
     }
     leftovers_open(stuck, &rings, pieces, eps)?;
     Ok(rings)
+}
+
+/// Whether no two corners of `ring` lie within `eps` of each other, through a hash grid of
+/// `eps` cells: two such corners lie in neighbouring cells, and a simple ring holds at most a
+/// few corners per cell, so the check takes linear time however many corners a dense outline
+/// has.
+fn simple(ring: &[P2], eps: f64) -> bool {
+    let cell = |p: P2| ((p[0] / eps).floor() as i64, (p[1] / eps).floor() as i64);
+    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::with_capacity(ring.len());
+    for (i, &p) in ring.iter().enumerate() {
+        let (x, y) = cell(p);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if cells.get(&(x + dx, y + dy)).is_some_and(|near| near.iter().any(|&j| dist(ring[j], p) <= eps)) {
+                    return false;
+                }
+            }
+        }
+        cells.entry((x, y)).or_default().push(i);
+    }
+    true
 }
 
 /// At most this many samples per leftover segment: however long a segment is, it is checked
@@ -427,18 +597,251 @@ fn leftovers_open(stuck: Vec<Vec<P2>>, rings: &[Vec<P2>], pieces: &[(P2, P2)], e
 }
 
 /// The loop without the corners that lie within `eps` of the line through their neighbours, on
-/// it between them.
-pub(crate) fn drop_collinear(mut ring: Vec<P2>, eps: f64) -> Vec<P2> {
+/// it between them — and every corner dropped before stays within `eps` of the side that now
+/// spans it, so a densely meshed curve is not straightened corner by corner into a chord far
+/// off it (the outline then does not depend on how finely the curve was meshed).
+pub(crate) fn drop_collinear(ring: Vec<P2>, eps: f64) -> Vec<P2> {
+    /// A side whose dropped corners span a hull of more corners than this keeps its next corner,
+    /// so the check stays bounded. Distance to a side is convex, so the dropped corners are kept
+    /// as their convex hull only: an exactly straight run of any length is two corners.
+    const RUN: usize = 256;
+    // Each corner with (the hull of) the corners dropped between its predecessor and it.
+    let mut ring: Vec<(P2, Vec<P2>)> = ring.into_iter().map(|p| (p, Vec::new())).collect();
     let mut i = 0;
     while ring.len() > 3 && i < ring.len() {
         let n = ring.len();
-        let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
-        if segment_distance(b, a, c) <= eps && dot(sub(b, a), sub(c, b)) > 0.0 {
-            ring.remove(i);
+        let (a, c) = (ring[(i + n - 1) % n].0, ring[(i + 1) % n].0);
+        let (b, before) = (&ring[i].0, &ring[i].1);
+        let after = &ring[(i + 1) % n].1;
+        let near = |p: &P2| segment_distance(*p, a, c) <= eps;
+        let drop = dot(sub(*b, a), sub(c, *b)) > 0.0 && before.len() + after.len() < RUN && near(b) && before.iter().chain(after).all(near);
+        if drop {
+            let (b, mut gone) = ring.remove(i);
+            gone.push(b);
+            let next = i % ring.len();
+            gone.append(&mut ring[next].1);
+            ring[next].1 = hull(gone);
             i = i.saturating_sub(1);
         } else {
             i += 1;
         }
     }
-    ring
+    ring.into_iter().map(|(p, _)| p).collect()
+}
+
+/// The convex hull of `points` (Andrew's monotone chain), corners on its sides left out: the
+/// farthest any of `points` lies from a segment is the farthest one of these lies.
+fn hull(mut points: Vec<P2>) -> Vec<P2> {
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    points.dedup();
+    if points.len() < 3 {
+        return points;
+    }
+    let mut out: Vec<P2> = Vec::with_capacity(points.len() + 1);
+    for pass in [false, true] {
+        let start = out.len();
+        let order: Box<dyn Iterator<Item = &P2>> = if pass { Box::new(points.iter().rev()) } else { Box::new(points.iter()) };
+        for &p in order {
+            while out.len() >= start + 2 && cross(sub(out[out.len() - 1], out[out.len() - 2]), sub(p, out[out.len() - 2])) <= 0.0 {
+                out.pop();
+            }
+            out.push(p);
+        }
+        out.pop();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Grid, MAX_EDGES, P2, area2, drop_collinear, loops, simple};
+    use std::collections::HashSet;
+
+    /// A half disc of radius `r` on a `w` × `h` rectangle (the disc's diameter on the rectangle's
+    /// top side, centred), the disc as a fan of `n` long thin triangles round its centre.
+    fn d_shape(r: f64, w: f64, h: f64, n: usize) -> Vec<[P2; 3]> {
+        let arc = |k: usize| {
+            let a = std::f64::consts::PI * k as f64 / n as f64;
+            [r * a.cos(), r * a.sin()]
+        };
+        let mut tris: Vec<[P2; 3]> = (0..n).map(|k| [[0.0, 0.0], arc(k), arc(k + 1)]).collect();
+        tris.push([[-w / 2.0, -h], [w / 2.0, -h], [w / 2.0, 0.0]]);
+        tris.push([[-w / 2.0, -h], [w / 2.0, 0.0], [-w / 2.0, 0.0]]);
+        tris
+    }
+
+    /// The most area a half circle of radius `r` loses to chords at most 1e-3 inside it.
+    fn eps_area(r: f64) -> f64 {
+        1e-3 * std::f64::consts::PI * r
+    }
+
+    #[test]
+    fn a_dense_round_outline_beside_long_sides_is_one_ring() {
+        // More arc edges than the old limit of 4096, next to 100 mm sides: the grid's cells
+        // follow the short arc edges, so splitting stays near linear.
+        let n = 6000;
+        assert!(n > 4096 && n < MAX_EDGES);
+        let (r, w, h) = (10.0, 100.0, 5.0);
+        let rings = loops(d_shape(r, w, h, n), 1e-3).expect("one ring");
+        assert_eq!(rings.len(), 1);
+        let area = area2(&rings[0]) / 2.0;
+        let exact = std::f64::consts::PI * r * r / 2.0 + w * h;
+        // Corners within eps of a side are dropped: the arc's chords then lie up to eps inside
+        // it, about two thirds of eps times its length in area.
+        assert!((area - exact).abs() < eps_area(r), "{area} vs {exact}");
+    }
+
+    #[test]
+    fn the_ring_does_not_depend_on_how_finely_the_arc_is_meshed() {
+        // Metamorphic: the same part meshed coarse and fine gives the same outline up to the
+        // chords' sagitta (RM-036).
+        let coarse = loops(d_shape(10.0, 40.0, 5.0, 64), 1e-3).expect("coarse");
+        let fine = loops(d_shape(10.0, 40.0, 5.0, 8192), 1e-3).expect("fine");
+        assert_eq!((coarse.len(), fine.len()), (1, 1));
+        let sagitta = 10.0 * (1.0 - (std::f64::consts::PI / 128.0).cos());
+        let (a, b) = (area2(&coarse[0]) / 2.0, area2(&fine[0]) / 2.0);
+        assert!(b > a && b - a < sagitta * std::f64::consts::PI * 10.0, "{a} vs {b}");
+    }
+
+    #[test]
+    fn a_densely_cut_rectangle_keeps_four_corners() {
+        // 600 collinear corners per side: far more than one side's check holds, but a straight
+        // run's hull is its two ends, so every one of them is dropped.
+        let n = 600;
+        let mut ring: Vec<P2> = Vec::new();
+        for (a, b) in [([0.0, 0.0], [60.0, 0.0]), ([60.0, 0.0], [60.0, 30.0]), ([60.0, 30.0], [0.0, 30.0]), ([0.0, 30.0], [0.0, 0.0])] {
+            for k in 0..n {
+                let t = f64::from(k) / f64::from(n);
+                ring.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+            }
+        }
+        let corners = drop_collinear(ring, 1e-3);
+        assert_eq!(corners.len(), 4, "{corners:?}");
+    }
+
+    #[test]
+    fn long_spread_edges_beside_tiny_ones_coarsen_the_grid_instead_of_filling_memory() {
+        // Mostly 2 µm edges (they set the median) and 200 separate 100 mm sides: at the median's
+        // cell those sides alone would take 10^7 cells.
+        let eps = 1e-3;
+        let mut tris: Vec<[P2; 3]> = Vec::new();
+        for k in 0..200 {
+            let y = f64::from(k) * 0.5;
+            tris.push([[0.0, y], [100.0, y], [100.0, y + 0.01]]);
+        }
+        for k in 0..1000 {
+            let x = 200.0 + f64::from(k) * 0.01;
+            tris.push([[x, 0.0], [x + 0.002, 0.0], [x + 0.002, 0.003]]);
+        }
+        // Either way it returns (rings or a refusal), without a multi-million-cell grid.
+        let _ = loops(tris, eps);
+    }
+
+    #[test]
+    fn a_grid_far_too_fine_is_rejected_after_counting_only_its_budget() {
+        // 1000 thin 100 mm triangles across the rows beside 4000 tiny ones: at the median's
+        // cell the long ones would take about 10^8 cells. The count stops just past MAX_CELLS
+        // each time the grid doubles, so this ends in a few budget-sized passes.
+        let eps = 1e-3;
+        let mut tris: Vec<[P2; 3]> = Vec::new();
+        for k in 0..1000 {
+            let x = f64::from(k) * 0.05;
+            tris.push([[x, 0.0], [x + 0.02, 0.0], [x + 0.01, 100.0]]);
+        }
+        for k in 0..4000 {
+            let x = 300.0 + f64::from(k) * 0.01;
+            tris.push([[x, 0.0], [x + 0.002, 0.0], [x + 0.002, 0.003]]);
+        }
+        let grid = Grid::new([[0.0, 0.0], [400.0, 100.0]].iter(), 0.002, eps);
+        let n = grid.entries(tris.iter(), eps);
+        assert_eq!(n, super::MAX_CELLS + 1);
+        let _ = loops(tris, eps);
+    }
+
+    #[test]
+    fn a_fan_of_crossing_edges_refuses_before_its_crossings_fill_memory() {
+        // 2500 thin triangles turned round one centre: their 7500 edges cross each other
+        // millions of times, below the pair bound.
+        let tris: Vec<[P2; 3]> = (0..2500)
+            .map(|k| {
+                let a = std::f64::consts::PI * f64::from(k) / 2500.0;
+                let (c, s) = (a.cos(), a.sin());
+                let p = |x: f64, y: f64| [c * x - s * y, s * x + c * y];
+                [p(-20.0, -0.05), p(20.0, -0.05), p(0.0, 0.05)]
+            })
+            .collect();
+        assert!(loops(tris, 1e-3).is_err());
+    }
+
+    #[test]
+    fn a_dense_round_outline_is_checked_for_self_touching_in_linear_time() {
+        // A disc as a fan of 60,000 triangles: 60,000 boundary corners, which a pairwise
+        // check would compare 1.8 billion times.
+        let n = 60_000u32;
+        let at = |k: u32| {
+            let a = 2.0 * std::f64::consts::PI * f64::from(k) / f64::from(n);
+            [10.0 * a.cos(), 10.0 * a.sin()]
+        };
+        let ring: Vec<P2> = (0..n).map(at).collect();
+        let start = std::time::Instant::now();
+        assert!(simple(&ring, 1e-4));
+        assert!(start.elapsed().as_secs() < 5);
+        let mut touching = ring.clone();
+        touching.push([ring[10][0] + 5e-5, ring[10][1]]);
+        assert!(!simple(&touching, 1e-4));
+    }
+
+    #[test]
+    fn long_edges_sharing_many_cells_refuse_before_their_visits_add_up() {
+        // 2000 thin 40 mm strips side by side, plus 6000 tiny separate triangles that keep the
+        // median edge short: the grid coarsens until the strips fit, and every long edge then
+        // meets a hundred others in each of its cells — few pairs, but many visits.
+        let mut tris: Vec<[P2; 3]> = Vec::new();
+        for k in 0..2000u32 {
+            let y = f64::from(k) * 0.0024;
+            let (a, b, c, d) = ([0.0, y], [40.0, y], [40.0, y + 0.0012], [0.0, y + 0.0012]);
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        }
+        for k in 0..6000u32 {
+            let (x, y) = (f64::from(k % 100) * 0.5, 10.0 + f64::from(k / 100) * 0.5);
+            tris.push([[x, y], [x + 0.01, y], [x, y + 0.01]]);
+        }
+        // Without the visit budget these strips are accepted (8000 rings), so the refusal is
+        // that budget's; a wall-clock bound would not hold in unoptimised coverage builds.
+        assert_eq!(loops(tris, 1e-3).expect_err("refused").id(), "reason.combined.too_many_edges");
+    }
+
+    #[test]
+    fn a_long_diagonal_edge_takes_a_strip_of_cells_not_its_box() {
+        let (a, b): (P2, P2) = ([0.0, 0.0], [100.0, 73.0]);
+        let grid = Grid::new([a, b].iter(), 1.0, 1e-3);
+        let mut cells = HashSet::new();
+        grid.cells(&[a, b], 1e-3, |c| {
+            cells.insert(c);
+            true
+        });
+        // Every point of the edge lies in one of its cells…
+        for k in 0..=1000 {
+            let t = f64::from(k) / 1000.0;
+            assert!(cells.contains(&grid.of([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])])));
+        }
+        // …and the cells are a strip along it (about its length plus a row each), not the
+        // 7300 of its box.
+        assert!(cells.len() < 400, "{}", cells.len());
+    }
+
+    #[test]
+    fn a_thin_triangle_is_found_in_every_cell_it_covers() {
+        let t: [P2; 3] = [[0.0, 0.0], [50.0, 20.0], [50.0, 20.5]];
+        let mut grid = Grid::new(t.iter(), 0.5, 1e-3);
+        grid.insert(0, &t, 1e-3).expect("within budget");
+        for k in 1..100 {
+            let s = f64::from(k) / 100.0;
+            // A point inside, between the two long sides.
+            let p = [50.0 * s, 20.25 * s];
+            assert_eq!(grid.at(p), &[0], "{p:?}");
+        }
+        assert!(grid.items.len() < 400, "{}", grid.items.len());
+    }
 }

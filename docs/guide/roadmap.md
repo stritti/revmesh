@@ -577,7 +577,13 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        supported/unsupported (RM-040)
     2. silhouettes from the mesh's contour edges with a robust 2D Boolean (Martínez–Rueda–Feito,
        e.g. `i_overlay`) and line/arc segmentation (Rosin & West) before the edge limit — against
-       `too_many_edges` and `silhouette_open` (RM-036) — in progress since 2026-12-11
+       `too_many_edges` and `silhouette_open` (RM-036) — in progress since 2026-12-11. First step
+       merged (**unreleased**, #279): the split grid follows the median edge and enters each edge
+       only in the cells it covers, so dense curves beside long sides split in near-linear time;
+       the edge limit rose from 4096 to 65536 (with a bound on candidate pairs), and dropping
+       near-collinear corners no longer straightens finely meshed arcs into chords. 8 typical and
+       8 held-out parts get past the silhouettes stage, none flips yet (they stop at
+       `silhouette_open` and `cuts.inside`); contour edges and line/arc segmentation remain
     3. volume decomposition: the part as its extruded-silhouette hull minus removal volumes found by
        a cell decomposition on the part's own face planes (ASV, Sakurai, Woo), each removal volume
        recognised recursively as a cut — against `cuts.inside` (RM-033)
