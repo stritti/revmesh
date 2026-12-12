@@ -10,7 +10,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::float::simplify::SimplifyShape;
@@ -30,11 +30,6 @@ const MAX_EDGES: usize = 1 << 16;
 /// Boolean's snapping converges fast instead of chasing sub-tolerance crossings.
 const SNAP: f64 = 0.25;
 
-/// At most this many candidate pairs are tested while counting crossings: the edge limit bounds the
-/// work only where the edges spread out; edges crowding into a few cells (stacked levels, a fan
-/// of edges round one corner) are bounded by this.
-const MAX_PAIRS: usize = 1 << 25;
-
 /// At most this many (cell, item) entries in a [`Grid`]: about 30 MiB even when every entry
 /// has a cell of its own. The corpus's densest silhouette takes about 150,000.
 const MAX_CELLS: usize = 1 << 19;
@@ -44,6 +39,12 @@ const MAX_CELLS: usize = 1 << 19;
 /// one real corpus silhouette past two million crossings took 166 MiB). Real silhouettes in the
 /// corpus stay under a million: layers overlap along their rims, not all across each other.
 const MAX_CROSSINGS: usize = 1 << 20;
+
+/// At most this many edge pairs [`count_crossings`] tests, met cell by cell (a pair sharing
+/// cells is met in each). The edge limit bounds the work only where the edges spread out; edges
+/// crowding into a few cells (stacked levels, a fan round one corner) are bounded by this. One
+/// test is a few multiplications, so the budget costs well under a second.
+const MAX_CROSSING_TESTS: usize = 1 << 27;
 
 /// The refusal for a silhouette with more boundary edges than [`MAX_EDGES`].
 fn too_many_edges() -> Reason {
@@ -175,7 +176,7 @@ fn boundary_loops(tris: &[[P2; 3]]) -> Result<Vec<Vec<P2>>, Reason> {
 
 /// Counts the proper crossings between the loops' edges (not at shared corners), through a
 /// [`Grid`] of cells about the median edge's length. `Err` past [`MAX_CROSSINGS`] crossings or
-/// [`MAX_PAIRS`] candidate pairs, before the union spends its work on them.
+/// [`MAX_CROSSING_TESTS`] pair tests, before the union spends its work on them.
 fn count_crossings(loops: &[Vec<P2>], eps: f64) -> Result<usize, Reason> {
     let edges: Vec<(P2, P2)> = loops.iter().flat_map(|r| (0..r.len()).map(move |i| (r[i], r[(i + 1) % r.len()]))).collect();
     if edges.is_empty() {
@@ -188,31 +189,31 @@ fn count_crossings(loops: &[Vec<P2>], eps: f64) -> Result<usize, Reason> {
     for (i, (a, b)) in edges.iter().enumerate() {
         grid.insert(i, &[*a, *b], 0.0)?;
     }
+    // Pairs are met cell by cell, a crossing counted only in the cell it lies in: no pair needs
+    // remembering, though two long edges share many cells.
     let (mut pairs, mut crossings) = (0usize, 0usize);
-    for (i, &(a, b)) in edges.iter().enumerate() {
-        let mut candidates: HashSet<usize> = HashSet::new();
-        grid.cells(&[a, b], 0.0, |c| {
-            candidates.extend(grid.get(c).iter().map(|&j| j as usize).filter(|&j| j > i));
-            true
-        });
-        pairs += candidates.len();
-        if pairs > MAX_PAIRS {
+    for (&cell, here) in &grid.items {
+        pairs += here.len() * here.len().saturating_sub(1) / 2;
+        if pairs > MAX_CROSSING_TESTS {
             return Err(too_many_edges());
         }
-        let r = sub(b, a);
-        for j in candidates {
-            let (c, d) = edges[j];
-            let s = sub(d, c);
-            let den = cross(r, s);
-            if den == 0.0 {
-                continue;
-            }
-            let t = cross(sub(c, a), s) / den;
-            let u = cross(sub(c, a), r) / den;
-            if t > 0.0 && t < 1.0 && u > 0.0 && u < 1.0 {
-                crossings += 1;
-                if crossings > MAX_CROSSINGS {
-                    return Err(too_many_edges());
+        for (k, &i) in here.iter().enumerate() {
+            let (a, b) = edges[i as usize];
+            let r = sub(b, a);
+            for &j in &here[k + 1..] {
+                let (c, d) = edges[j as usize];
+                let s = sub(d, c);
+                let den = cross(r, s);
+                if den == 0.0 {
+                    continue;
+                }
+                let t = cross(sub(c, a), s) / den;
+                let u = cross(sub(c, a), r) / den;
+                if t > 0.0 && t < 1.0 && u > 0.0 && u < 1.0 && grid.of(lerp(a, b, t)) == cell {
+                    crossings += 1;
+                    if crossings > MAX_CROSSINGS {
+                        return Err(too_many_edges());
+                    }
                 }
             }
         }
@@ -285,7 +286,7 @@ impl Grid {
     /// Doubles the cells until the items fit [`MAX_CELLS`] entries, `entries` counting them
     /// at the grid's current cell width: few long, spread-out edges beside many short ones would
     /// otherwise fill millions of cells. Counting allocates nothing; coarser cells only cost
-    /// more candidate pairs, which [`MAX_PAIRS`] bounds.
+    /// more pair tests, which [`MAX_CROSSING_TESTS`] bounds.
     fn coarsen(&mut self, entries: impl Fn(&Self) -> usize) {
         for _ in 0..64 {
             if entries(self) <= MAX_CELLS {
@@ -330,11 +331,6 @@ impl Grid {
             self.items.entry(c).or_default().push(id);
         }
         Ok(())
-    }
-
-    /// The items entered in cell `c`.
-    fn get(&self, c: (i64, i64)) -> &[u32] {
-        self.items.get(&c).map_or(&[], Vec::as_slice)
     }
 }
 

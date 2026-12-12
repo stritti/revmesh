@@ -46,3 +46,17 @@ opt-level = "s"
 lto = true
 strip = true
 codegen-units = 1
+
+# The 2D Boolean behind combined silhouettes does hundreds of thousands of segment splits on
+# real parts: unoptimised it makes the debug corpus runs (CI's recognition-rate job, `corpus.py
+# results`) many times slower. Optimise only it and its own crates, so revmesh stays debuggable.
+[profile.dev.package.i_overlay]
+opt-level = 3
+[profile.dev.package.i_float]
+opt-level = 3
+[profile.dev.package.i_shape]
+opt-level = 3
+[profile.dev.package.i_tree]
+opt-level = 3
+[profile.dev.package.i_key_sort]
+opt-level = 3
