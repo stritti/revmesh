@@ -287,9 +287,12 @@ fn fit_helical(facets: &[Facet], idx: &[usize], axis: Vec3) -> Option<(Vec3, f64
     }
     let sol = solve4(ata, atb)?;
     let m0 = [sol[0], sol[1], sol[2]];
-    let p = sol[3];
-    let residual = rows.iter().map(|(n, m)| (dot(*n, m0) + dot(axis, *m) - p * dot(*n, axis)).abs()).fold(0.0, f64::max);
-    Some((m0, p, residual))
+    // The fit solves n.m0 + a.m = q*(n.a) with q = sol[3]; the documented convention is
+    // n.m0 + a.m + pitch*(n.a) = 0, so the physical rise-per-radian pitch is -q. The residual
+    // is measured with the solved q.
+    let q = sol[3];
+    let residual = rows.iter().map(|(n, m)| (dot(*n, m0) + dot(axis, *m) - q * dot(*n, axis)).abs()).fold(0.0, f64::max);
+    Some((m0, -q, residual))
 }
 
 /// The screw-motion residual of one normal line `(n, m = c x n)` about the fitted helical axis.
@@ -326,7 +329,7 @@ fn vertex_residual(facets: &[Facet], idx: &[usize], surface: &KinematicSurface) 
             let nv = sum.map(|c| c / nl);
             let p = [(key[0] as f64) / 1e6, (key[1] as f64) / 1e6, (key[2] as f64) / 1e6];
             let mv = cross(p, nv);
-            worst = worst.max(helical_line_residual(nv, mv, *axis, *m0, *pitch));
+            worst = worst.max(helical_line_residual(nv, mv, *axis, *m0, -*pitch));
         }
         return worst;
     }
@@ -369,6 +372,7 @@ fn facet_tol(atol: f64, h: f64) -> f64 {
 /// fits — a doubly curved or blended residue.
 #[must_use]
 #[allow(clippy::many_single_char_names)] // the scale s, index i, as in the geometry
+#[allow(clippy::too_many_lines)] // one candidate fit per class, read best in one piece
 pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface> {
     // A candidate is accepted only when every facet fits within the tessellation allowance AND
     // the worst facet residual stays under 5 % of the part's scale, so coarse triangulation of
@@ -378,12 +382,26 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
     if idx.len() < 6 {
         return None;
     }
-    let s = facets.iter().flat_map(|(t, _)| t.iter()).map(|c| length(*c)).fold(0.0, f64::max);
+    // Center first, then scale by the part's extent: the scale must measure the geometry, not
+    // the distance from the origin, or a translated mesh would get weaker gates.
+    let centroid = {
+        let mut acc = [0.0; 3];
+        let mut n = 0.0;
+        for (t, _) in facets {
+            for pt in t {
+                acc = [acc[0] + pt[0], acc[1] + pt[1], acc[2] + pt[2]];
+                n += 1.0;
+            }
+        }
+        acc.map(|c| c / n)
+    };
+    let s = facets.iter().flat_map(|(t, _)| t.iter()).map(|c| length(sub(*c, centroid))).fold(0.0, f64::max);
     if !(s.is_finite() && s > 1e-12) {
         return None;
     }
-    // Scaled copy: all residuals below are dimensionless; scale back for the report.
-    let scaled: Vec<Facet> = facets.iter().map(|(t, n)| ([t[0].map(|c| c / s), t[1].map(|c| c / s), t[2].map(|c| c / s)], *n)).collect();
+    // Scaled, centered copy: all residuals below are dimensionless; scale back for the report.
+    let center_scale = |p: Vec3| -> Vec3 { [(p[0] - centroid[0]) / s, (p[1] - centroid[1]) / s, (p[2] - centroid[2]) / s] };
+    let scaled: Vec<Facet> = facets.iter().map(|(t, n)| ([center_scale(t[0]), center_scale(t[1]), center_scale(t[2])], *n)).collect();
     let atol = 4.0 * tol / s;
     let h = |i: usize| {
         let t = &scaled[i].0;
@@ -428,7 +446,7 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
                 let t = &scaled[i].0;
                 let c: Vec3 =
                     [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
-                helical_line_residual(scaled[i].1, cross(c, scaled[i].1), axis, m0, pitch)
+                helical_line_residual(scaled[i].1, cross(c, scaled[i].1), axis, m0, -pitch)
             };
             let worst = idx.iter().map(|&i| miss(i)).fold(0.0, f64::max);
             if idx.iter().all(|&i| miss(i) <= facet_tol(atol, h(i))) && worst <= GLOBAL_RESIDUAL {
@@ -459,19 +477,22 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
     if vres > facet_tol(atol, hmax) {
         return None;
     }
-    // Scale the reported geometry and residuals back to world units.
+    // Scale the reported geometry and residuals back to world units (undo center + scale).
     match &mut best {
         KinematicSurface::Rotational { base, residual, .. } => {
-            *base = base.map(|c| c * s);
+            *base = [base[0] * s + centroid[0], base[1] * s + centroid[1], base[2] * s + centroid[2]];
             *residual = vres * s;
         }
-        KinematicSurface::Helical { m0, pitch, residual, .. } => {
-            *m0 = m0.map(|c| c * s);
+        KinematicSurface::Helical { axis, m0, pitch, residual, .. } => {
+            // A point on the axis is axis x m0; undo the centering translation there.
+            let base = cross(*axis, *m0);
+            let base = [base[0] * s + centroid[0], base[1] * s + centroid[1], base[2] * s + centroid[2]];
+            *m0 = cross(*axis, [base[0] / s.max(1e-12), base[1] / s.max(1e-12), base[2] / s.max(1e-12)]);
             *pitch *= s;
             *residual = vres * s;
         }
         KinematicSurface::Spherical { centre, radius, residual } => {
-            *centre = centre.map(|c| c * s);
+            *centre = [centre[0] * s + centroid[0], centre[1] * s + centroid[1], centre[2] * s + centroid[2]];
             *radius *= s;
             *residual = vres * s;
         }
@@ -718,5 +739,55 @@ mod tests {
         let fs = facets(&Mesh::new(tris));
         let k = classify_kinematic(&fs, TOL).expect("a fine helicoid classifies");
         assert_eq!(k.kind(), "helical", "{k:?}");
+    }
+
+    /// The same solid must classify identically wherever it sits: the fits center on the
+    /// centroid and scale by the part's extent, not by distance from the origin (codex review).
+    #[test]
+    #[allow(clippy::many_single_char_names)] // cube corners c, face vertex v, as in the geometry
+    fn classification_is_translation_invariant() {
+        let mesh = cone_mesh();
+        let shifted =
+            Mesh::new(mesh.triangles.iter().map(|t| [t[0].map(|c| c + 100.0), t[1].map(|c| c + 100.0), t[2].map(|c| c + 100.0)]).collect());
+        let a = classify_kinematic(&facets(&mesh), TOL).expect("original");
+        let b = classify_kinematic(&facets(&shifted), TOL).expect("shifted");
+        assert_eq!(a.kind(), b.kind(), "{a:?} vs {b:?}");
+        // A translated rotated cube still refuses.
+        let mut tris = Vec::new();
+        let v = |x: f64, y: f64, z: f64| [x * 5.0 + 100.0, y * 5.0 + 100.0, z * 5.0 + 100.0];
+        let c = [
+            [-1.0, -1.0, -1.0],
+            [-1.0, -1.0, 1.0],
+            [-1.0, 1.0, -1.0],
+            [-1.0, 1.0, 1.0],
+            [1.0, -1.0, -1.0],
+            [1.0, -1.0, 1.0],
+            [1.0, 1.0, -1.0],
+            [1.0, 1.0, 1.0],
+        ];
+        let faces = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6]];
+        for f in faces {
+            let (a2, b, cc, d) = (
+                v(c[f[0]][0], c[f[0]][1], c[f[0]][2]),
+                v(c[f[1]][0], c[f[1]][1], c[f[1]][2]),
+                v(c[f[2]][0], c[f[2]][1], c[f[2]][2]),
+                v(c[f[3]][0], c[f[3]][1], c[f[3]][2]),
+            );
+            tris.push([a2, b, cc]);
+            tris.push([a2, cc, d]);
+        }
+        let axis = [1.0_f64, 1.0, 1.0];
+        let al = length(axis);
+        let axis = axis.map(|x| x / al);
+        let cube = Mesh::new(tris.iter().map(|t| [rotate(t[0], axis, 0.7), rotate(t[1], axis, 0.7), rotate(t[2], axis, 0.7)]).collect());
+        assert!(classify_kinematic(&facets(&cube), TOL).is_none(), "a translated rotated cube must refuse");
+        // A positive-lead helicoid reports a positive rise-per-radian pitch.
+        let fs = facets(&helix_mesh());
+        let k = classify_kinematic(&fs, TOL).expect("helix classifies");
+        if let KinematicSurface::Helical { pitch, .. } = k {
+            assert!(pitch > 0.0, "pitch {pitch} must be positive for a positive lead");
+        } else {
+            panic!("{k:?}");
+        }
     }
 }
