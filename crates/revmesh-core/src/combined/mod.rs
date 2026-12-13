@@ -253,10 +253,15 @@ impl Refusal {
             });
         }
         if let Some(surface) = crate::surface::classify_curved(&facets, tol) {
+            // RM-035 (roadmap 11.5): name the residue's kinematic class — rotational, extruded,
+            // spherical or helical, with axis and residual — alongside the primitive fit.
+            let kinematic = crate::kinematic::classify_kinematic(&facets, tol)
+                .map(|k| format!("; kinematic: {}, {}", k.kind(), k.detail()))
+                .unwrap_or_default();
             return Box::new(Refusal {
                 reason: Reason::new("reason.combined.curved_surface")
                     .with("kind", surface.kind())
-                    .with("detail", with_blends(surface.detail())),
+                    .with("detail", with_blends(format!("{}{kinematic}", surface.detail()))),
                 core: self.core,
             });
         }

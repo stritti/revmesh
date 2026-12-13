@@ -68,7 +68,11 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    `blend::classify_blends` erkennt tangentiale Streifen konstanter Krümmung und den scharfen
    Kern, und das Refusal-Detail nennt sie (nur Erkennung; das Zurückschreiben von
    Verrundungsketten bleibt offen). In Arbeit: an den
-   Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
+Die kinematische
+   Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (**unreleased**):
+   `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
+   sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
+   Refusal-Detail nennt sie.    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (**unreleased**, siehe Punkt 11).
    Läuft neben 8.4.
