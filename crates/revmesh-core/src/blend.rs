@@ -256,7 +256,7 @@ mod tests {
         let fs = facets(&mesh);
         let blends = classify_blends(&fs, TOL);
         let edge_strips = blends.iter().filter(|b| (b.radius() - 2.0).abs() < 0.2).count();
-        assert!(edge_strips >= 4, "a rounded box has at least four edge strips: {}", edge_strips);
+        assert!(edge_strips >= 4, "a rounded box has at least four edge strips: {edge_strips}");
         for b in &blends {
             // Edge strips are cylinder quarters, corner patches sphere octants.
             assert!(matches!(b.surface, CurvedSurface::Cylinder { .. } | CurvedSurface::Sphere { .. }), "{:?}", b.surface);
@@ -274,7 +274,7 @@ mod tests {
     fn a_plain_box_has_no_blends() {
         let mesh = synth::prism(&[[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]], &[], 6.0, [0.0; 3]);
         let fs = facets(&mesh);
-        assert!(classify_blends(&fs, TOL).is_empty());
+        assert!(classify_blends(&fs, TOL).is_empty(), "a plain box has no blends");
         assert_eq!(sharp_core(fs.len(), &[]).len(), fs.len());
     }
 
@@ -286,12 +286,12 @@ mod tests {
         let mut tris = Vec::new();
         let (n, rings) = (8, 2);
         let mut ring_pts = vec![Vec::new(); rings];
-        for r in 0..rings {
+        for (r, ring) in ring_pts.iter_mut().enumerate() {
             let z = r as f64 * 5.0;
             let rad = 8.0 - r as f64 * 4.0;
             for i in 0..n {
                 let a = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
-                ring_pts[r as usize].push([rad * a.cos(), rad * a.sin(), z]);
+                ring.push([rad * a.cos(), rad * a.sin(), z]);
             }
         }
         for i in 0..n {
