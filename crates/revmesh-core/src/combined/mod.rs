@@ -233,6 +233,14 @@ impl Refusal {
         let with_blends = |detail: String| {
             if blends.is_empty() { detail } else { format!("{detail}; blends: {blend_note}") }
         };
+        // RM-035 (roadmap 11.5): classify the tilted residue kinematically — rotational, extruded,
+        // spherical or helical, with axis and residual — independently of the primitive fits, so
+        // a residue the primitive classifiers cannot name (a helix, say) is still reported.
+        let kinematic = crate::kinematic::classify_kinematic(&facets, tol);
+        let with_kinematic = |detail: String| match &kinematic {
+            Some(k) => format!("{detail}; kinematic: {}, {}", k.kind(), k.detail()),
+            None => detail,
+        };
         // A whole-part primitive (one component covering all tilted facets) wins; otherwise try
         // a whole-part surface of revolution before falling back to a patch-level primitive, so
         // a multi-section lathe is not reported as the sphere one of its bands fits (RM-019).
@@ -240,7 +248,7 @@ impl Refusal {
             return Box::new(Refusal {
                 reason: Reason::new("reason.combined.curved_surface")
                     .with("kind", surface.kind())
-                    .with("detail", with_blends(surface.detail())),
+                    .with("detail", with_blends(with_kinematic(surface.detail()))),
                 core: self.core,
             });
         }
@@ -248,20 +256,15 @@ impl Refusal {
             return Box::new(Refusal {
                 reason: Reason::new("reason.combined.revolved_surface")
                     .with("kind", revolved.kind())
-                    .with("detail", with_blends(revolved.detail())),
+                    .with("detail", with_blends(with_kinematic(revolved.detail()))),
                 core: self.core,
             });
         }
         if let Some(surface) = crate::surface::classify_curved(&facets, tol) {
-            // RM-035 (roadmap 11.5): name the residue's kinematic class — rotational, extruded,
-            // spherical or helical, with axis and residual — alongside the primitive fit.
-            let kinematic = crate::kinematic::classify_kinematic(&facets, tol)
-                .map(|k| format!("; kinematic: {}, {}", k.kind(), k.detail()))
-                .unwrap_or_default();
             return Box::new(Refusal {
                 reason: Reason::new("reason.combined.curved_surface")
                     .with("kind", surface.kind())
-                    .with("detail", with_blends(format!("{}{kinematic}", surface.detail()))),
+                    .with("detail", with_blends(with_kinematic(surface.detail()))),
                 core: self.core,
             });
         }

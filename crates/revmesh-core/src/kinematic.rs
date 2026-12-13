@@ -38,14 +38,16 @@ pub enum KinematicSurface {
         /// Worst vertex distance of the normal lines from the centre, in mm.
         residual: f64,
     },
-    /// A helical surface: every normal makes one constant angle with the axis and every normal
-    /// line stays one constant distance from it (a screw surface's flank).
+    /// A helical (screw-motion) surface: every normal line belongs to the linear complex of the
+    /// screw axis, `n . m0 + a . m = p * (n . a)`.
     Helical {
         /// The unit screw axis.
         axis: Vec3,
-        /// A point on the axis.
-        base: Vec3,
-        /// Worst deviation from the constant angle and distance, normalised by the part's size.
+        /// The axis's Plücker moment (a point on the axis is `axis x m0`).
+        m0: Vec3,
+        /// The pitch (rise per radian), in the surface's length unit.
+        pitch: f64,
+        /// Worst screw-motion constraint miss, in the surface's length unit.
         residual: f64,
     },
 }
@@ -75,8 +77,8 @@ impl KinematicSurface {
             KinematicSurface::Spherical { centre, radius, residual } => {
                 format!("centre ({:.2}, {:.2}, {:.2}), radius {radius:.2} mm, residual {residual:.4} mm", centre[0], centre[1], centre[2])
             }
-            KinematicSurface::Helical { axis, residual, .. } => {
-                format!("axis ({:.3}, {:.3}, {:.3}), residual {residual:.5}", axis[0], axis[1], axis[2])
+            KinematicSurface::Helical { axis, pitch, residual, .. } => {
+                format!("axis ({:.3}, {:.3}, {:.3}), pitch {pitch:.4}, residual {residual:.5}", axis[0], axis[1], axis[2])
             }
         }
     }
@@ -226,34 +228,73 @@ fn fit_rotational(facets: &[Facet], idx: &[usize]) -> Option<(Vec3, Vec3, f64)> 
     Some((axis, base, residual))
 }
 
-/// The helical residual about a candidate `axis`: a helical surface's normals make one constant
-/// angle with the axis and their lines stay one constant distance from it. The residual is the
-/// worst deviation of either from its mean, normalised by the part's scale.
-fn helical_residual(facets: &[Facet], idx: &[usize], axis: Vec3, base: Vec3, scale: f64) -> f64 {
-    let mut angles = Vec::new();
-    let mut dists = Vec::new();
+/// Solves the 4x4 system `a x = b` by Gaussian elimination with partial pivoting.
+fn solve4(mut a: [[f64; 4]; 4], mut b: [f64; 4]) -> Option<[f64; 4]> {
+    for col in 0..4 {
+        let piv = (col..4).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[piv][col].abs() < 1e-12 {
+            return None;
+        }
+        a.swap(col, piv);
+        b.swap(col, piv);
+        for r in 0..4 {
+            if r != col {
+                let f = a[r][col] / a[col][col];
+                for c in 0..4 {
+                    a[r][c] -= f * a[col][c];
+                }
+                b[r] -= f * b[col];
+            }
+        }
+    }
+    Some([b[0] / a[0][0], b[1] / a[1][1], b[2] / a[2][2], b[3] / a[3][3]])
+}
+
+/// The screw-motion (linear complex) constraint of a helical surface about a candidate `axis`:
+/// every normal line `(n_i, m_i = c_i x n_i)` of a screw surface satisfies
+/// `n_i . m0 + a . m_i = p * (n_i . a)` for the axis's Plücker moment `m0` and the pitch `p` —
+/// one linear equation per facet in the four unknowns `(m0, p)`, solved by least squares. Returns
+/// the axis moment, the pitch and the worst residual. A helicoid satisfies this exactly whatever
+/// the tessellation; the former angle/line-distance constancy did not hold with radius.
+#[allow(clippy::many_single_char_names)] // Plücker coordinates (n, m), axis a, moment m0, pitch p
+fn fit_helical(facets: &[Facet], idx: &[usize], axis: Vec3) -> Option<(Vec3, f64, f64)> {
+    let mut ata = [[0.0; 4]; 4];
+    let mut atb = [0.0; 4];
+    let mut rows = Vec::new();
     for &i in idx {
         let t = &facets[i].0;
         let c: Vec3 = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
         let n = facets[i].1;
-        angles.push(dot(n, axis).abs());
-        let cr = cross(axis, n);
-        let denom = length(cr);
-        if denom < 1e-9 {
-            continue;
+        let m = cross(c, n);
+        let r = [n[0], n[1], n[2], -dot(n, axis)];
+        let b = -dot(axis, m);
+        for x in 0..4 {
+            for y in 0..4 {
+                ata[x][y] += r[x] * r[y];
+            }
+            atb[x] += r[x] * b;
         }
-        dists.push(dot(sub(c, base), cr).abs() / denom);
+        rows.push((n, m));
     }
-    let dev = |v: &[f64]| -> f64 {
-        if v.is_empty() {
-            return f64::INFINITY;
+    // Gauge fix: the linear complex is invariant under sliding m0 along the axis, so pin
+    // m0 perpendicular to the axis with a heavily weighted row.
+    for x in 0..4 {
+        for y in 0..4 {
+            let rx = if x < 3 { axis[x] } else { 0.0 };
+            let ry = if y < 3 { axis[y] } else { 0.0 };
+            ata[x][y] += 1e12 * rx * ry;
         }
-        let mean = v.iter().sum::<f64>() / v.len() as f64;
-        v.iter().map(|x| (x - mean).abs()).fold(0.0, f64::max)
-    };
-    let angle_dev = dev(&angles);
-    let dist_dev = dev(&dists) / scale;
-    angle_dev.max(dist_dev)
+    }
+    let sol = solve4(ata, atb)?;
+    let m0 = [sol[0], sol[1], sol[2]];
+    let p = sol[3];
+    let residual = rows.iter().map(|(n, m)| (dot(*n, m0) + dot(axis, *m) - p * dot(*n, axis)).abs()).fold(0.0, f64::max);
+    Some((m0, p, residual))
+}
+
+/// The screw-motion residual of one normal line `(n, m = c x n)` about the fitted helical axis.
+fn helical_line_residual(n: Vec3, m: Vec3, axis: Vec3, m0: Vec3, p: f64) -> f64 {
+    (dot(n, m0) + dot(axis, m) - p * dot(n, axis)).abs()
 }
 
 /// The worst vertex residual of `surface` over the group's vertices — the vertex-refit measurement
@@ -273,11 +314,10 @@ fn vertex_residual(facets: &[Facet], idx: &[usize], surface: &KinematicSurface) 
             e.1 += w;
         }
     }
-    // Helical: the residual is the deviation of the vertices' angle and line-distance from
-    // their means (a constant, not zero), measured with the same geometry as the facet fit.
-    if let KinematicSurface::Helical { axis, base, .. } = surface {
-        let mut angles = Vec::new();
-        let mut dists = Vec::new();
+    // Helical: the vertex residual is the screw-motion constraint miss of the vertex's
+    // normal line, with the fitted axis moment and pitch.
+    if let KinematicSurface::Helical { axis, m0, pitch, .. } = surface {
+        let mut worst = 0.0_f64;
         for (key, (sum, _w)) in &acc {
             let nl = length(*sum);
             if nl < 1e-12 {
@@ -285,21 +325,10 @@ fn vertex_residual(facets: &[Facet], idx: &[usize], surface: &KinematicSurface) 
             }
             let nv = sum.map(|c| c / nl);
             let p = [(key[0] as f64) / 1e6, (key[1] as f64) / 1e6, (key[2] as f64) / 1e6];
-            angles.push(dot(nv, *axis).abs());
-            let cr = cross(*axis, nv);
-            let denom = length(cr);
-            if denom >= 1e-9 {
-                dists.push(dot(sub(p, *base), cr).abs() / denom);
-            }
+            let mv = cross(p, nv);
+            worst = worst.max(helical_line_residual(nv, mv, *axis, *m0, *pitch));
         }
-        let dev = |v: &[f64]| -> f64 {
-            if v.is_empty() {
-                return f64::INFINITY;
-            }
-            let mean = v.iter().sum::<f64>() / v.len() as f64;
-            v.iter().map(|x| (x - mean).abs()).fold(0.0, f64::max)
-        };
-        return dev(&angles).max(dev(&dists));
+        return worst;
     }
     let mut worst = 0.0_f64;
     for (key, (sum, _w)) in &acc {
@@ -341,6 +370,10 @@ fn facet_tol(atol: f64, h: f64) -> f64 {
 #[must_use]
 #[allow(clippy::many_single_char_names)] // the scale s, index i, as in the geometry
 pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface> {
+    // A candidate is accepted only when every facet fits within the tessellation allowance AND
+    // the worst facet residual stays under 5 % of the part's scale, so coarse triangulation of
+    // an unrelated solid (a rotated cube read as a sphere) cannot pass.
+    const GLOBAL_RESIDUAL: f64 = 0.05;
     let idx = tilted(facets);
     if idx.len() < 6 {
         return None;
@@ -358,20 +391,22 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
     };
 
     let mut candidates: Vec<KinematicSurface> = Vec::new();
-    if let Some((direction, residual)) = fit_extruded(&scaled, &idx) {
-        let worst = idx.iter().map(|&i| dot(scaled[i].1, direction).abs()).fold(0.0, f64::max);
-        if idx.iter().all(|&i| dot(scaled[i].1, direction).abs() <= facet_tol(atol, h(i))) && worst <= facet_tol(atol, 1.0) {
-            candidates.push(KinematicSurface::Extruded { direction, residual });
+    if let Some((direction, _residual)) = fit_extruded(&scaled, &idx) {
+        let miss = |i: usize| dot(scaled[i].1, direction).abs();
+        let worst = idx.iter().map(|&i| miss(i)).fold(0.0, f64::max);
+        if idx.iter().all(|&i| miss(i) <= facet_tol(atol, h(i))) && worst <= GLOBAL_RESIDUAL {
+            candidates.push(KinematicSurface::Extruded { direction, residual: worst });
         }
     }
-    if let Some((centre, radius, residual)) = fit_spherical(&scaled, &idx) {
-        let ok = idx.iter().all(|&i| {
+    if let Some((centre, radius, _residual)) = fit_spherical(&scaled, &idx) {
+        let miss = |i: usize| {
             let t = &scaled[i].0;
             let c: Vec3 = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
-            length(cross(sub(c, centre), scaled[i].1)) <= facet_tol(atol, h(i))
-        });
-        if ok {
-            candidates.push(KinematicSurface::Spherical { centre, radius, residual });
+            length(cross(sub(c, centre), scaled[i].1))
+        };
+        let worst = idx.iter().map(|&i| miss(i)).fold(0.0, f64::max);
+        if idx.iter().all(|&i| miss(i) <= facet_tol(atol, h(i))) && worst <= GLOBAL_RESIDUAL && worst <= 0.1 * radius {
+            candidates.push(KinematicSurface::Spherical { centre, radius, residual: worst });
         }
     }
     if let Some((axis, base, _residual)) = fit_rotational(&scaled, &idx) {
@@ -383,16 +418,23 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
             let denom = length(cr);
             if denom < 1e-9 { 0.0 } else { dot(sub(c, base), cr).abs() / denom }
         };
-        let rot_ok = idx.iter().all(|&i| line_miss(i) <= facet_tol(atol, h(i)));
-        if rot_ok {
-            let residual = idx.iter().map(|&i| line_miss(i)).fold(0.0, f64::max);
-            candidates.push(KinematicSurface::Rotational { axis, base, residual });
-        } else {
-            // Not rotational, but perhaps helical about the same axis.
-            let hres = helical_residual(&scaled, &idx, axis, base, 1.0);
-            if hres <= facet_tol(atol, 1.0) {
-                candidates.push(KinematicSurface::Helical { axis, base, residual: hres });
+        let rot_worst = idx.iter().map(|&i| line_miss(i)).fold(0.0, f64::max);
+        if idx.iter().all(|&i| line_miss(i) <= facet_tol(atol, h(i))) && rot_worst <= GLOBAL_RESIDUAL {
+            candidates.push(KinematicSurface::Rotational { axis, base, residual: rot_worst });
+        } else if let Some((m0, pitch, hres)) = fit_helical(&scaled, &idx, axis) {
+            // Not rotational, but perhaps a screw surface about the same axis: the linear
+            // complex `n . m0 + a . m = p (n . a)` must hold per facet.
+            let miss = |i: usize| {
+                let t = &scaled[i].0;
+                let c: Vec3 =
+                    [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+                helical_line_residual(scaled[i].1, cross(c, scaled[i].1), axis, m0, pitch)
+            };
+            let worst = idx.iter().map(|&i| miss(i)).fold(0.0, f64::max);
+            if idx.iter().all(|&i| miss(i) <= facet_tol(atol, h(i))) && worst <= GLOBAL_RESIDUAL {
+                candidates.push(KinematicSurface::Helical { axis, m0, pitch, residual: worst });
             }
+            let _ = hres;
         }
     }
     // Pick by residual, weighted so a more specific class wins a near-tie: a sphere is also
@@ -410,24 +452,32 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
         | KinematicSurface::Extruded { residual, .. } => *residual,
     };
     let mut best = candidates.iter().min_by(|a, b| (res_of(a) * weight(a)).total_cmp(&(res_of(b) * weight(b))))?.clone();
-    // Vertex refit: the fitted surface must hold at the group's vertices too.
+    // Vertex refit: the fitted surface must hold at the group's vertices too, and the measured
+    // vertex residual is what the returned variant reports.
     let vres = vertex_residual(&scaled, &idx, &best);
     let hmax = idx.iter().map(|&i| h(i)).fold(0.0, f64::max);
     if vres > facet_tol(atol, hmax) {
         return None;
     }
-    // Scale the reported geometry back to world units.
+    // Scale the reported geometry and residuals back to world units.
     match &mut best {
-        KinematicSurface::Rotational { base, residual, .. } | KinematicSurface::Helical { base, residual, .. } => {
+        KinematicSurface::Rotational { base, residual, .. } => {
             *base = base.map(|c| c * s);
-            *residual *= s;
+            *residual = vres * s;
+        }
+        KinematicSurface::Helical { m0, pitch, residual, .. } => {
+            *m0 = m0.map(|c| c * s);
+            *pitch *= s;
+            *residual = vres * s;
         }
         KinematicSurface::Spherical { centre, radius, residual } => {
             *centre = centre.map(|c| c * s);
             *radius *= s;
-            *residual *= s;
+            *residual = vres * s;
         }
-        KinematicSurface::Extruded { .. } => {}
+        KinematicSurface::Extruded { residual, .. } => {
+            *residual = vres;
+        }
     }
     Some(best)
 }
@@ -602,5 +652,71 @@ mod tests {
         let a = classify_kinematic(&facets(&mesh), TOL).expect("original");
         let b = classify_kinematic(&facets(&rotated), TOL).expect("rotated");
         assert_eq!(a.kind(), b.kind(), "{a:?} vs {b:?}");
+    }
+
+    /// A 10 mm cube triangulated into 12 triangles and rotated must not classify as spherical:
+    /// the global 5 %-of-scale residual gate rejects it (codex review finding).
+    #[test]
+    #[allow(clippy::many_single_char_names)] // cube corners c, face vertex v, as in the geometry
+    fn a_rotated_coarse_cube_refuses() {
+        let mut tris = Vec::new();
+        let v = |x: f64, y: f64, z: f64| [x * 5.0, y * 5.0, z * 5.0];
+        let c = [
+            [-1.0, -1.0, -1.0],
+            [-1.0, -1.0, 1.0],
+            [-1.0, 1.0, -1.0],
+            [-1.0, 1.0, 1.0],
+            [1.0, -1.0, -1.0],
+            [1.0, -1.0, 1.0],
+            [1.0, 1.0, -1.0],
+            [1.0, 1.0, 1.0],
+        ];
+        let faces = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6]];
+        for f in faces {
+            let (a, b, cc, d) = (
+                v(c[f[0]][0], c[f[0]][1], c[f[0]][2]),
+                v(c[f[1]][0], c[f[1]][1], c[f[1]][2]),
+                v(c[f[2]][0], c[f[2]][1], c[f[2]][2]),
+                v(c[f[3]][0], c[f[3]][1], c[f[3]][2]),
+            );
+            tris.push([a, b, cc]);
+            tris.push([a, cc, d]);
+        }
+        let axis = [1.0_f64, 1.0, 1.0];
+        let al = length(axis);
+        let axis = axis.map(|x| x / al);
+        let mesh = Mesh::new(tris.iter().map(|t| [rotate(t[0], axis, 0.7), rotate(t[1], axis, 0.7), rotate(t[2], axis, 0.7)]).collect());
+        let fs = facets(&mesh);
+        assert!(
+            classify_kinematic(&fs, TOL).is_none(),
+            "a rotated cube must not classify: {:?}",
+            classify_kinematic(&fs, TOL).map(|k| k.detail())
+        );
+    }
+
+    /// A finer tessellation of the same helicoid must still classify helical — the screw-motion
+    /// constraint is exact for a helicoid at any tessellation (codex review finding).
+    #[test]
+    fn a_finer_helicoid_stays_helical() {
+        let (nt, nu) = (240, 8);
+        let lead = 6.0;
+        let mut grid = vec![Vec::new(); nt + 1];
+        for (ti, row) in grid.iter_mut().enumerate() {
+            let t = 4.0 * std::f64::consts::PI * ti as f64 / nt as f64;
+            for u in 0..=nu {
+                let r = 8.0 + u as f64 * 0.25;
+                row.push([r * t.cos(), r * t.sin(), lead * t / (2.0 * std::f64::consts::PI)]);
+            }
+        }
+        let mut tris = Vec::new();
+        for ti in 0..nt {
+            for u in 0..nu {
+                tris.push([grid[ti][u], grid[ti][u + 1], grid[ti + 1][u + 1]]);
+                tris.push([grid[ti][u], grid[ti + 1][u + 1], grid[ti + 1][u]]);
+            }
+        }
+        let fs = facets(&Mesh::new(tris));
+        let k = classify_kinematic(&fs, TOL).expect("a fine helicoid classifies");
+        assert_eq!(k.kind(), "helical", "{k:?}");
     }
 }
