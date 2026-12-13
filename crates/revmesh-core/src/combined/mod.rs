@@ -226,24 +226,37 @@ impl Refusal {
             return Box::new(self);
         }
         let facets = crate::surface::facets(mesh);
+        // RM-034 (roadmap 11.4): name the tangent constant-radius blend strips and the sharp
+        // core they leave, so the refusal says what was set aside, not only what remains.
+        let blends = crate::blend::classify_blends(&facets, tol);
+        let blend_note = crate::blend::summary(facets.len(), &blends);
+        let with_blends = |detail: String| {
+            if blends.is_empty() { detail } else { format!("{detail}; blends: {blend_note}") }
+        };
         // A whole-part primitive (one component covering all tilted facets) wins; otherwise try
         // a whole-part surface of revolution before falling back to a patch-level primitive, so
         // a multi-section lathe is not reported as the sphere one of its bands fits (RM-019).
         if let Some(surface) = crate::surface::classify_curved_whole(&facets, tol) {
             return Box::new(Refusal {
-                reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
+                reason: Reason::new("reason.combined.curved_surface")
+                    .with("kind", surface.kind())
+                    .with("detail", with_blends(surface.detail())),
                 core: self.core,
             });
         }
         if let Some(revolved) = crate::surface::classify_revolve(&facets, tol) {
             return Box::new(Refusal {
-                reason: Reason::new("reason.combined.revolved_surface").with("kind", revolved.kind()).with("detail", revolved.detail()),
+                reason: Reason::new("reason.combined.revolved_surface")
+                    .with("kind", revolved.kind())
+                    .with("detail", with_blends(revolved.detail())),
                 core: self.core,
             });
         }
         if let Some(surface) = crate::surface::classify_curved(&facets, tol) {
             return Box::new(Refusal {
-                reason: Reason::new("reason.combined.curved_surface").with("kind", surface.kind()).with("detail", surface.detail()),
+                reason: Reason::new("reason.combined.curved_surface")
+                    .with("kind", surface.kind())
+                    .with("detail", with_blends(surface.detail())),
                 core: self.core,
             });
         }

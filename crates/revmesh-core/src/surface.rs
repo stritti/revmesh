@@ -359,7 +359,7 @@ fn find(parent: &mut [usize], mut x: usize) -> usize {
 /// The corner-connected components of `members`. When `min_normal_dot` is set, facets whose
 /// normals disagree beyond it — a sharp surface boundary, e.g. a planar cap meeting a curved
 /// wall at 90° — are not unioned across the shared corner, so each side stays its own component.
-fn corner_groups(facets: &[Facet], members: &[usize], min_normal_dot: Option<f64>) -> Vec<Vec<usize>> {
+pub(crate) fn corner_groups(facets: &[Facet], members: &[usize], min_normal_dot: Option<f64>) -> Vec<Vec<usize>> {
     // Union-find over the corner incidences: each corner's list is walked once, so a high-valence
     // fan corner (thousands of facets through one apex) costs linear incidence work, not a
     // per-facet neighbour scan. The parent array is sized to the component's own members, not the
@@ -741,7 +741,7 @@ impl CurvedSurface {
 
 /// Facets whose normals are near-perpendicular meet at a sharp 90° edge — a planar cap on a
 /// curved wall — and must not merge into one component that fits no single surface.
-const SHARP_EDGE_NORMAL_DOT: f64 = 1e-6;
+pub(crate) const SHARP_EDGE_NORMAL_DOT: f64 = 1e-6;
 
 /// Classifies the tilted facets of `facets` (those whose normal is tilted to every axis beyond
 /// `1e-4`): the largest corner-connected group of them, fitted as a cylinder of any axis, a
@@ -800,7 +800,7 @@ fn robust_on(residuals: &[f64], atol: f64) -> bool {
 /// Fits one tilted component as a cylinder, sphere or cone.
 #[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radius r, slope a, as in the geometry
 #[allow(clippy::too_many_lines)] // cylinder, sphere and cone fits with their basis recomputation
-fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedSurface> {
+pub(crate) fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedSurface> {
     let atol = 4.0 * tol;
     let pts: Vec<Vec3> = group.iter().flat_map(|&i| facets[i].0.iter().copied()).collect();
     let nrms: Vec<Vec3> = group.iter().map(|&i| facets[i].1).collect();
@@ -1119,7 +1119,7 @@ fn fit_circle2(pts: &[P2]) -> Option<(P2, f64)> {
 
 /// The algebraic sphere fit of 3D `pts` (Kåsa in 3D): centre and radius, `None` when singular.
 #[allow(clippy::needless_range_loop, clippy::many_single_char_names)] // indexed by the coordinate k, the axis a, as in the fit
-fn fit_sphere(pts: &[Vec3]) -> Option<(Vec3, f64)> {
+pub(crate) fn fit_sphere(pts: &[Vec3]) -> Option<(Vec3, f64)> {
     // Minimise Σ(|p|² − 2c·p − e)² with e = r² − |c|²: a 4x4 normal-equation system.
     let n = pts.len() as f64;
     let mut a = [[0.0; 5]; 4];

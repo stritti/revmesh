@@ -61,7 +61,9 @@ The following gates precede new broad recognisers. No item below is marked shipp
    done (**unreleased**): revolve, extrude taper, draft, mirror, sphere, torus, shell and placed
    sketch planes are each staged as a minimal design and opened with `document.inspect`, recorded
    supported/unsupported/unknown in `details.probes` (probe schema `revmesh.probe/2`); all eight
-   build on SolidCraft 0.62.0. In progress: contour silhouettes (11.2,
+   build on SolidCraft 0.62.0. Blend suppression (11.4, RM-034) first slice done (**unreleased**):
+   `blend::classify_blends` detects tangent constant-radius strips and the sharp core, and the
+   refusal detail names them (detection only; writing fillet chains stays open). In progress: contour silhouettes (11.2,
    RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
    2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
    Runs next to 8.4.
