@@ -110,6 +110,11 @@ impl Guest for Importer {
             let (check, probed) =
                 result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
             probes = probed;
+            // A cancellation during the self-check or the probes must not continue into the
+            // design write.
+            if control::cancelled() {
+                return Err(PluginError::Cancelled);
+            }
             if let SelfCheck::Failed(reason) = &check {
                 log::log(log::Level::Warn, &format!("the recognised design failed the app's rebuild check: {reason}"));
             }
@@ -231,6 +236,12 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
     // extrude taper, draft, mirror, sphere, torus, shell, placed sketch planes — each staged as a
     // minimal design carrying the feature and opened with document.inspect.
     for operation in revmesh_core::probe::FEATURE_PROBES {
+        // An explicit user cancellation stops the probe loop immediately (AGENTS.md): reset the
+        // session and leave the rest unprobed; the caller re-checks and returns Cancelled.
+        if control::cancelled() {
+            evaluate::reset();
+            return (SelfCheck::Unavailable, None);
+        }
         let outcome = match revmesh_core::probe::feature_probe_design(operation) {
             Some(design) => {
                 let staged = stage_design(&design);
