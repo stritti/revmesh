@@ -8,8 +8,8 @@
 
 use std::collections::HashSet;
 
-use crate::mesh::{Vec3, dot, length, sub};
-use crate::surface::{CurvedSurface, Facet, SHARP_EDGE_NORMAL_DOT, classify_group, corner_groups, corner_key};
+use crate::mesh::{Vec3, cross, dot, length, sub};
+use crate::surface::{CurvedSurface, Facet, classify_group, corner_key};
 
 /// A boundary is tangent when the blend's ideal normal there and the neighbour facet's normal
 /// agree within about 11.5° (`cos⁻¹ 0.98`). That is above the tessellation slack of a coarse
@@ -69,14 +69,13 @@ fn surface_normal(surface: &CurvedSurface, p: Vec3) -> Vec3 {
 /// surface's ideal normal at the shared corner against the neighbour facet's normal, so a coarse
 /// tessellation cannot turn a smooth transition into a sharp one. Neighbour normals are
 /// clustered by `TANGENT_DOT`.
-fn boundary(facets: &[Facet], members: &[usize], surface: &CurvedSurface) -> (Vec<Vec3>, bool) {
+fn boundary(
+    facets: &[Facet],
+    at: &std::collections::HashMap<[i64; 3], Vec<usize>>,
+    members: &[usize],
+    surface: &CurvedSurface,
+) -> (Vec<Vec3>, bool) {
     let in_group: HashSet<usize> = members.iter().copied().collect();
-    let mut at: std::collections::HashMap<[i64; 3], Vec<usize>> = std::collections::HashMap::new();
-    for (idx, f) in facets.iter().enumerate() {
-        for pt in &f.0 {
-            at.entry(corner_key(*pt)).or_default().push(idx);
-        }
-    }
     let mut tangent: Vec<Vec3> = Vec::new();
     let mut all_tangent = true;
     let mut seen: HashSet<usize> = HashSet::new();
@@ -87,7 +86,13 @@ fn boundary(facets: &[Facet], members: &[usize], surface: &CurvedSurface) -> (Ve
                     continue;
                 }
                 let n = facets[other].1;
-                let ideal = surface_normal(surface, *pt);
+                // Orient the ideal normal like the candidate facet: on a concave blend (an
+                // internal cavity's rounded edge) the outward mesh normal points toward the
+                // fitted centre, opposite to the radial normal.
+                let mut ideal = surface_normal(surface, *pt);
+                if dot(ideal, facets[idx].1) < 0.0 {
+                    ideal = ideal.map(|c| -c);
+                }
                 if dot(ideal, n) >= TANGENT_DOT {
                     if !tangent.iter().any(|t| dot(*t, n) >= TANGENT_DOT) {
                         tangent.push(n);
@@ -124,6 +129,145 @@ fn residual(surface: &CurvedSurface, pts: &[Vec3]) -> f64 {
     pts.iter().map(|&p| point_res(p)).fold(0.0, f64::max)
 }
 
+/// The facet indices registered at corner `pt`, or an empty slice.
+fn at_get(at: &std::collections::HashMap<[i64; 3], Vec<usize>>, pt: Vec3) -> &[usize] {
+    at.get(&corner_key(pt)).map_or(&[], Vec::as_slice)
+}
+
+/// The area-weighted normal-scatter axis (smallest eigenvector) of `group`.
+fn scatter_axis(facets: &[Facet], group: &[usize]) -> Option<Vec3> {
+    let mut m = [[0.0; 3]; 3];
+    for &i in group {
+        let t = &facets[i].0;
+        let w = length(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+        let n = facets[i].1;
+        for r in 0..3 {
+            for c in 0..3 {
+                m[r][c] += w * n[r] * n[c];
+            }
+        }
+    }
+    let (vals, vecs) = crate::surface::jacobi3(m);
+    let k = (0..3).min_by(|&a, &b| vals[a].total_cmp(&vals[b]))?;
+    let axis = [vecs[0][k], vecs[1][k], vecs[2][k]];
+    let al = length(axis);
+    (al > 1e-9).then_some(axis.map(|c| c / al))
+}
+
+/// A cylinder fit of `group` about `axis`: project the points onto the plane perpendicular to
+/// the axis, fit a circle there algebraically, return (centre, radius, worst point residual).
+#[allow(clippy::many_single_char_names)] // the axis u/v basis, circle centre (cx, cy), radius r, as in the geometry
+fn fit_cylinder_about(facets: &[Facet], group: &[usize], axis: Vec3) -> Option<(Vec3, f64, f64)> {
+    let e = if axis[0].abs() > 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+    let u = cross(axis, e);
+    let ul = length(u);
+    if ul < 1e-12 {
+        return None;
+    }
+    let u = u.map(|c| c / ul);
+    let v = cross(axis, u);
+    let mut pts2: Vec<(f64, f64)> = Vec::new();
+    let mut base = [0.0; 3];
+    for (k, &i) in group.iter().enumerate() {
+        for pt in &facets[i].0 {
+            if k == 0 {
+                base = *pt;
+            }
+            let q = sub(*pt, base);
+            pts2.push((dot(q, u), dot(q, v)));
+        }
+    }
+    // algebraic circle fit
+    let n = pts2.len() as f64;
+    let sx: f64 = pts2.iter().map(|p| p.0).sum();
+    let sy: f64 = pts2.iter().map(|p| p.1).sum();
+    let sxx: f64 = pts2.iter().map(|p| p.0 * p.0).sum();
+    let syy: f64 = pts2.iter().map(|p| p.1 * p.1).sum();
+    let sxy: f64 = pts2.iter().map(|p| p.0 * p.1).sum();
+    let sxz: f64 = pts2.iter().map(|p| p.0 * (p.0 * p.0 + p.1 * p.1)).sum();
+    let syz: f64 = pts2.iter().map(|p| p.1 * (p.0 * p.0 + p.1 * p.1)).sum();
+    let sz: f64 = pts2.iter().map(|p| p.0 * p.0 + p.1 * p.1).sum();
+    let a = [[2.0 * sxx, 2.0 * sxy, sx], [2.0 * sxy, 2.0 * syy, sy], [sx, sy, n]];
+    let b = [sxz, syz, sz];
+    // solve 3x3 by elimination
+    let mut m = a;
+    let mut bb = b;
+    for col in 0..3 {
+        let piv = (col..3).max_by(|&i, &j| m[i][col].abs().total_cmp(&m[j][col].abs()))?;
+        if m[piv][col].abs() < 1e-12 {
+            return None;
+        }
+        m.swap(col, piv);
+        bb.swap(col, piv);
+        for r in 0..3 {
+            if r != col {
+                let f = m[r][col] / m[col][col];
+                for c in 0..3 {
+                    m[r][c] -= f * m[col][c];
+                }
+                bb[r] -= f * bb[col];
+            }
+        }
+    }
+    let cx = bb[0] / m[0][0];
+    let cy = bb[1] / m[1][1];
+    let r = (bb[2] / m[2][2] + cx * cx + cy * cy).sqrt();
+    let centre = [base[0] + u[0] * cx + v[0] * cy, base[1] + u[1] * cx + v[1] * cy, base[2] + u[2] * cx + v[2] * cy];
+    let res = pts2.iter().map(|p| ((p.0 - cx).hypot(p.1 - cy) - r).abs()).fold(0.0, f64::max);
+    Some((centre, r, res))
+}
+
+/// Fit-consistent curved patches: grown from each unvisited curved seed over corner-connected
+/// curved neighbours whose normal stays perpendicular to the patch's running axis (within
+/// about 1.2°), so tangent transitions to other surfaces break the patch. Deterministic: seeds
+/// and neighbours in index order.
+fn grow_patches(facets: &[Facet], at: &std::collections::HashMap<[i64; 3], Vec<usize>>, curved: &[usize]) -> Vec<Vec<usize>> {
+    let in_curved: HashSet<usize> = curved.iter().copied().collect();
+    let mut visited: HashSet<usize> = HashSet::new();
+    let mut out = Vec::new();
+    for &seed in curved {
+        if visited.contains(&seed) {
+            continue;
+        }
+        let mut group = vec![seed];
+        visited.insert(seed);
+        let mut frontier = vec![seed];
+        while let Some(idx) = frontier.pop() {
+            for pt in &facets[idx].0 {
+                for &other in at.get(&corner_key(*pt)).into_iter().flatten() {
+                    if visited.contains(&other) || !in_curved.contains(&other) {
+                        continue;
+                    }
+                    // The patch's axis from at least three facets; until then accept any curved
+                    // neighbour sharing the corner.
+                    if group.len() >= 3
+                        && let Some(axis) = scatter_axis(facets, &group)
+                    {
+                        if dot(facets[other].1, axis).abs() > 0.02 {
+                            continue;
+                        }
+                        // And the patch must stay fittable: a plane's boundary facet shares
+                        // the corner and is perpendicular to the axis, but breaks the circle fit.
+                        let mut trial = group.clone();
+                        trial.push(other);
+                        if let Some((_c, _r, res)) = fit_cylinder_about(facets, &trial, axis)
+                            && res > 4.0 * 0.001
+                        {
+                            continue;
+                        }
+                    }
+                    visited.insert(other);
+                    group.push(other);
+                    frontier.push(other);
+                }
+            }
+        }
+        group.sort_unstable();
+        out.push(group);
+    }
+    out
+}
+
 /// The constant-radius blend strips among `facets` (roadmap 11.4): curved groups that fit a
 /// cylinder, sphere or torus within `tol` — a cone fit means a variable radius and is not a
 /// blend — whose every boundary neighbour is tangent to the strip and which touch at least two
@@ -136,6 +280,8 @@ fn residual(surface: &CurvedSurface, pts: &[Vec3]) -> f64 {
 /// deterministic.
 #[must_use]
 pub fn classify_blends(facets: &[Facet], tol: f64) -> Vec<Blend> {
+    // Bound the diagnostic work: the largest candidate groups first, at most this many.
+    const MAX_CANDIDATES: usize = 64;
     let mut groups: Vec<Vec<usize>> = Vec::new();
     let ir = crate::surface::segment(facets, tol);
     for region in &ir.regions {
@@ -143,13 +289,28 @@ pub fn classify_blends(facets: &[Facet], tol: f64) -> Vec<Blend> {
             groups.push(fs.clone());
         }
     }
-    let tilted: Vec<usize> = (0..facets.len()).filter(|&i| facets[i].1.iter().all(|c| c.abs() > 1e-4)).collect();
-    groups.extend(corner_groups(facets, &tilted, Some(SHARP_EDGE_NORMAL_DOT)));
+    let mut at: std::collections::HashMap<[i64; 3], Vec<usize>> = std::collections::HashMap::new();
+    for (idx, f) in facets.iter().enumerate() {
+        for pt in &f.0 {
+            at.entry(corner_key(*pt)).or_default().push(idx);
+        }
+    }
+    // Curved facets are those whose normal changes across a shared corner (a planar region's
+    // interior normals are all parallel) — an axis-independent partition, so a rotated part's
+    // planar faces stay out. Tangent transitions merge neighbouring patches into groups that
+    // fit no single primitive, so patches are grown fit-consistently: a candidate joins only
+    // while its normal stays perpendicular to the patch's running normal-scatter axis.
+    let curved: Vec<usize> = (0..facets.len())
+        .filter(|&i| facets[i].0.iter().any(|pt| at_get(&at, *pt).iter().any(|&j| j != i && dot(facets[i].1, facets[j].1) < 0.9999)))
+        .collect();
+    groups.extend(grow_patches(facets, &at, &curved));
     let extent_lo =
         facets.iter().flat_map(|(t, _)| t.iter()).fold([f64::INFINITY; 3], |lo, p| [lo[0].min(p[0]), lo[1].min(p[1]), lo[2].min(p[2])]);
     let extent_hi =
         facets.iter().flat_map(|(t, _)| t.iter()).fold([f64::NEG_INFINITY; 3], |hi, p| [hi[0].max(p[0]), hi[1].max(p[1]), hi[2].max(p[2])]);
     let diagonal = length(sub(extent_hi, extent_lo));
+    groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
+    groups.truncate(MAX_CANDIDATES);
     let mut seen_first: HashSet<usize> = HashSet::new();
     let mut blends = Vec::new();
     for g in groups {
@@ -173,7 +334,7 @@ pub fn classify_blends(facets: &[Facet], tol: f64) -> Vec<Blend> {
         if surface_radius(&surface) > diagonal {
             continue; // a near-plane patch read as a huge cylinder is not a blend
         }
-        let (tangent, all_tangent) = boundary(facets, &g, &surface);
+        let (tangent, all_tangent) = boundary(facets, &at, &g, &surface);
         if all_tangent && tangent.len() >= 2 {
             blends.push(Blend { surface, facets: g, tangent_neighbours: tangent });
         }
@@ -316,5 +477,49 @@ mod tests {
         let s = summary(fs.len(), &a);
         assert!(s.contains("blend strip"), "{s}");
         assert!(s.contains("sharp core"), "{s}");
+    }
+
+    fn rotate(p: [f64; 3], axis: [f64; 3], angle: f64) -> [f64; 3] {
+        use crate::mesh::{cross, dot, length};
+        let al = length(axis);
+        let k = axis.map(|c| c / al);
+        let (si, co) = angle.sin_cos();
+        let d = dot(p, k);
+        let cr = cross(k, p);
+        [
+            p[0] * co + cr[0] * si + k[0] * d * (1.0 - co),
+            p[1] * co + cr[1] * si + k[1] * d * (1.0 - co),
+            p[2] * co + cr[2] * si + k[2] * d * (1.0 - co),
+        ]
+    }
+
+    /// A rotated rounded box keeps its blend strips: the curved partition must not depend on
+    /// world-axis normal components (codex review finding).
+    #[test]
+    fn a_rotated_rounded_box_keeps_its_strips() {
+        let mesh = synth::rounded_box(20.0, 20.0, 6.0, 2.0, 8, [0.0; 3]);
+        let rotated = crate::mesh::Mesh::new(
+            mesh.triangles
+                .iter()
+                .map(|t| [rotate(t[0], [1.0, 0.0, 0.0], 0.1), rotate(t[1], [1.0, 0.0, 0.0], 0.1), rotate(t[2], [1.0, 0.0, 0.0], 0.1)])
+                .map(|t| [rotate(t[0], [0.0, 1.0, 0.0], 0.07), rotate(t[1], [0.0, 1.0, 0.0], 0.07), rotate(t[2], [0.0, 1.0, 0.0], 0.07)])
+                .collect(),
+        );
+        let fs = facets(&rotated);
+        let blends = classify_blends(&fs, TOL);
+        let strips = blends.iter().filter(|b| (b.radius() - 2.0).abs() < 0.3).count();
+        assert!(strips >= 4, "rotated box keeps its edge strips: {strips} of {}", blends.len());
+    }
+
+    /// A reversed-winding rounded box (a cavity's rounded edges, normals pointing inward) still
+    /// detects its blends: the ideal normal is oriented like the candidate facet (codex review).
+    #[test]
+    fn a_reversed_winding_cavity_keeps_its_blends() {
+        let mesh = synth::rounded_box(20.0, 20.0, 6.0, 2.0, 8, [0.0; 3]);
+        let flipped = crate::mesh::Mesh::new(mesh.triangles.iter().map(|t| [t[0], t[2], t[1]]).collect());
+        let fs = facets(&flipped);
+        let blends = classify_blends(&fs, TOL);
+        let strips = blends.iter().filter(|b| (b.radius() - 2.0).abs() < 0.3).count();
+        assert!(strips >= 4, "cavity keeps its blends: {strips} of {}", blends.len());
     }
 }
