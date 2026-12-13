@@ -456,12 +456,12 @@ mod tests {
     pub(super) fn cone_mesh() -> Mesh {
         let (n, rings) = (48, 6);
         let mut ring = vec![Vec::new(); rings];
-        for r in 0..rings {
+        for (r, pts) in ring.iter_mut().enumerate() {
             let z = r as f64 * 4.0;
             let rad = 9.0 - r as f64 * 3.0;
             for i in 0..n {
                 let a = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
-                ring[r].push([rad * a.cos(), rad * a.sin(), z]);
+                pts.push([rad * a.cos(), rad * a.sin(), z]);
             }
         }
         let mut tris = Vec::new();
@@ -483,11 +483,11 @@ mod tests {
         let axis = axis.map(|c| c / al);
         let rot = |p: Vec3| rotate(p, axis, 0.7);
         let mut ring = vec![Vec::new(); rings];
-        for r in 0..rings {
+        for (r, pts) in ring.iter_mut().enumerate() {
             let z = r as f64 * 10.0;
             for i in 0..n {
                 let a = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
-                ring[r].push(rot([4.0 * a.cos(), 4.0 * a.sin(), z]));
+                pts.push(rot([4.0 * a.cos(), 4.0 * a.sin(), z]));
             }
         }
         let mut tris = Vec::new();
@@ -505,11 +505,11 @@ mod tests {
     pub(super) fn hemisphere_mesh() -> Mesh {
         let (nu, nv) = (48, 12);
         let mut grid = vec![Vec::new(); nv + 1];
-        for v in 0..=nv {
+        for (v, row) in grid.iter_mut().enumerate() {
             let phi = 0.5 * std::f64::consts::PI * v as f64 / nv as f64;
             for i in 0..nu {
                 let th = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
-                grid[v].push([5.0 * phi.sin() * th.cos(), 5.0 * phi.sin() * th.sin(), 5.0 * phi.cos()]);
+                row.push([5.0 * phi.sin() * th.cos(), 5.0 * phi.sin() * th.sin(), 5.0 * phi.cos()]);
             }
         }
         let mut tris = Vec::new();
@@ -528,11 +528,11 @@ mod tests {
         let (nt, nu) = (96, 2);
         let lead = 6.0; // mm per turn
         let mut grid = vec![Vec::new(); nt + 1];
-        for ti in 0..=nt {
+        for (ti, row) in grid.iter_mut().enumerate() {
             let t = 4.0 * std::f64::consts::PI * ti as f64 / nt as f64;
             for u in 0..=nu {
                 let r = 8.0 + u as f64;
-                grid[ti].push([r * t.cos(), r * t.sin(), lead * t / (2.0 * std::f64::consts::PI)]);
+                row.push([r * t.cos(), r * t.sin(), lead * t / (2.0 * std::f64::consts::PI)]);
             }
         }
         let mut tris = Vec::new();
