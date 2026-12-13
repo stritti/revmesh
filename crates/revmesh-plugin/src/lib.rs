@@ -110,6 +110,11 @@ impl Guest for Importer {
             let (check, probed) =
                 result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
             probes = probed;
+            // A cancellation during the self-check or the probes must not continue into the
+            // design write.
+            if control::cancelled() {
+                return Err(PluginError::Cancelled);
+            }
             if let SelfCheck::Failed(reason) = &check {
                 log::log(log::Level::Warn, &format!("the recognised design failed the app's rebuild check: {reason}"));
             }
@@ -217,13 +222,61 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
         // error: parse the reply and record it as unsupported (see ProbeOutcome::from_reply).
         let probe = match &outcome {
             Ok(reply) => revmesh_core::probe::ProbeOutcome::from_reply(command, reply),
-            Err(error) => revmesh_core::probe::ProbeOutcome { operation: command.to_owned(), supported: false, note: format!("{error:?}") },
+            Err(error) => revmesh_core::probe::ProbeOutcome {
+                operation: command.to_owned(),
+                state: revmesh_core::probe::ProbeState::Unsupported,
+                note: format!("{error:?}"),
+            },
         };
         probes.push(probe);
     }
     evaluate::reset();
     let placement = placement_probe();
+    // RM-040 (roadmap 11.1): probe the write features the importer may want to emit — revolve,
+    // extrude taper, draft, mirror, sphere, torus, shell, placed sketch planes — each staged as a
+    // minimal design carrying the feature and opened with document.inspect.
+    for operation in revmesh_core::probe::FEATURE_PROBES {
+        // An explicit user cancellation stops the probe loop immediately (AGENTS.md): reset the
+        // session and leave the rest unprobed; the caller re-checks and returns Cancelled.
+        if control::cancelled() {
+            evaluate::reset();
+            return (SelfCheck::Unavailable, None);
+        }
+        let outcome = match revmesh_core::probe::feature_probe_design(operation) {
+            Some(design) => {
+                let staged = stage_design(&design);
+                let reply = if staged {
+                    evaluate::run(revmesh_core::probe::FEATURE_PROBE_COMMAND, "{}")
+                } else {
+                    Err(PluginError::InvalidInput(FieldFailure { field: "stage".into(), reason: "staging failed".into() }))
+                };
+                evaluate::reset();
+                let reply = match reply {
+                    Ok(reply) => Ok(reply),
+                    Err(error) => Err(format!("{error:?}")),
+                };
+                revmesh_core::probe::feature_outcome(operation, staged, reply.as_deref().map_err(|e| e.as_str()))
+            }
+            None => revmesh_core::probe::feature_outcome(operation, false, Err("no probe design")),
+        };
+        probes.push(outcome);
+    }
     (verdict, Some(revmesh_core::probe::ProbeReport::new(probes, placement)))
+}
+
+/// Stages a serialised design in 1 MiB chunks; `false` when staging failed.
+fn stage_design(design_json: &str) -> bool {
+    let mut staged = true;
+    for chunk in design_json.as_bytes().chunks(CHUNK) {
+        if evaluate::stage(chunk).is_err() {
+            staged = false;
+            break;
+        }
+    }
+    if !staged {
+        evaluate::reset();
+    }
+    staged
 }
 
 /// RM-008: probes whether the host can place a body at an arbitrary pose — stages the minimal
@@ -233,15 +286,7 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
 /// JSON dependency, so building and interpreting the probe design stays in the core.
 fn placement_probe() -> revmesh_core::probe::ProbeOutcome {
     let probe_json = revmesh_core::probe::placement_probe_design();
-    let mut staged = true;
-    for chunk in probe_json.as_bytes().chunks(CHUNK) {
-        if evaluate::stage(chunk).is_err() {
-            staged = false;
-            break;
-        }
-    }
-    if !staged {
-        evaluate::reset();
+    if !stage_design(&probe_json) {
         return revmesh_core::probe::placement_outcome(Err("the probe design could not be staged"));
     }
     let outcome = evaluate::run(revmesh_core::probe::PLACEMENT_COMMAND, "{}");

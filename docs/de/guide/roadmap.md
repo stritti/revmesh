@@ -59,7 +59,11 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    ([Allgemeine Konvertierungskonzepte](/de/guide/concepts), RM-033–RM-040), gezielt gegen die
    gemessenen Hauptblocker (`curved_surface`, `too_many_edges`, `inside`) und am Holdout-Set
    gemessen, nie durch Regeln pro Teil: zuerst Host-Feature-Proben (11.1), dann Kontur-Silhouetten
-   (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4). In Arbeit: an den
+   (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4). Die Host-Feature-Proben
+   (11.1, RM-040) sind erledigt (**unreleased**): Revolve, Extrude-Taper, Draft, Mirror, Sphere,
+   Torus, Shell und platzierte Skizzierebenen werden je als minimales Design gestaget und mit
+   `document.inspect` geöffnet, als supported/unsupported/unknown in `details.probes` vermerkt
+   (Probe-Schema `revmesh.probe/2`); alle acht bauen auf SolidCraft 0.62.0. In Arbeit: an den
    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (**unreleased**, siehe Punkt 11).
