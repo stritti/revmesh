@@ -561,7 +561,7 @@ impl RevolvedSurface {
 /// eigenvectors as columns).
 #[allow(clippy::many_single_char_names)] // the matrix a, its size n, indices r/c/k
 #[allow(clippy::needless_range_loop)] // indexed by the elimination column
-fn jacobi_n(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
+pub(crate) fn jacobi_n(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
     let n = a.len();
     let mut v: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
     for _ in 0..100 {

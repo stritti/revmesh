@@ -28,6 +28,7 @@ pub mod format;
 pub mod geom2d;
 pub mod i18n;
 pub mod import;
+pub mod kinematic;
 pub mod loft;
 pub mod mesh;
 pub(crate) mod noise;

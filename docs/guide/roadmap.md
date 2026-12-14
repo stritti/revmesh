@@ -64,7 +64,10 @@ The following gates precede new broad recognisers. No item below is marked shipp
    build on SolidCraft 0.62.0. Blend suppression (11.4, RM-034) first slice done (**unreleased**):
    `blend::classify_blends` detects tangent constant-radius strips and the sharp core, and the
    refusal detail names them (detection only; writing fillet chains stays open). In progress: contour silhouettes (11.2,
-   RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
+Kinematic surface classification (11.5,
+   RM-035) first slice done (**unreleased**): `kinematic::classify_kinematic` gives the tilted
+   residue's class — rotational, extruded, spherical or helical — with axis and residual,
+   vertex-refit before acceptance, and the refusal detail names it.    RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
    2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
    Runs next to 8.4.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.

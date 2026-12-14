@@ -163,7 +163,7 @@
           "stage": "silhouettes"
         },
         "eibos-filament-dryer-plug.stl": {
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 38.6,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
@@ -946,7 +946,7 @@
       "total": 108
     }
   },
-  "revision": "f70ddbe6fa3d363f9a04e01cf7e851aa94485c78",
+  "revision": "e926bf29a7c1f327f166e0a7e7965ad330627ab8",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
