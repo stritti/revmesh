@@ -920,7 +920,7 @@ impl CombinedSpec {
             extrude_ids.push(extrude);
         }
         self.cut_features(&mut b);
-        self.curved_cut_features(&mut b, at);
+        self.curved_cut_features(&mut b);
         self.hole_features(&mut b, at);
         self.edge_feature(&mut b, at, z_extrude_id, true);
         self.edge_feature(&mut b, at, z_extrude_id, false);
@@ -1107,15 +1107,15 @@ impl CombinedSpec {
     }
 
     /// The curved removal volumes as sphere cuts (roadmap 11.3, RM-033), parameters
-    /// `ccut_<n>_x/_y/_z` (the centre, relative to the part's corner) and `ccut_<n>_r`.
-    fn curved_cut_features(&self, b: &mut DesignBuilder, at: Vec3) {
+    /// `ccut_<n>_x/_y/_z` (the centre in the part's own frame, like the cuts') and `ccut_<n>_r`.
+    fn curved_cut_features(&self, b: &mut DesignBuilder) {
         for (k, c) in self.curved_cuts.iter().enumerate() {
             let crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } = &c.surface else { continue };
             let n = k + 1;
             let p = format!("ccut_{n}");
-            b.param(Param::user(format!("{p}_x"), snap_mm(centre[0] - at[0])))
-                .param(Param::user(format!("{p}_y"), snap_mm(centre[1] - at[1])))
-                .param(Param::user(format!("{p}_z"), snap_mm(centre[2] - at[2])))
+            b.param(Param::user(format!("{p}_x"), snap_mm(centre[0])))
+                .param(Param::user(format!("{p}_y"), snap_mm(centre[1])))
+                .param(Param::user(format!("{p}_z"), snap_mm(centre[2])))
                 .param(Param::user(format!("{p}_r"), snap_mm(*radius)));
             b.feature(
                 format!("CurvedCut{n}"),

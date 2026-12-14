@@ -561,7 +561,7 @@ fn recognize_core(
         volume: mesh.volume(),
     };
     let (cuts, curved_cuts, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
-    if extrusions.len() < 2 && cuts.is_empty() {
+    if extrusions.len() < 2 && cuts.is_empty() && curved_cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
     let spec =
@@ -1018,7 +1018,16 @@ fn on_boundary(spec: &CombinedSpec, t: &[Vec3; 3], n: Vec3, tol: f64) -> bool {
     let mid = |a: Vec3, b: Vec3| [0, 1, 2].map(|i| f64::midpoint(a[i], b[i]));
     let centre = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
     let points = [t[0], t[1], t[2], mid(t[0], t[1]), mid(t[1], t[2]), mid(t[2], t[0]), centre];
-    points.iter().all(|p| point_on_boundary(spec, *p, n, tol))
+    // A facet of a curved removal volume lies on its fitted surface: its chords stray inside by
+    // their sagitta, at most h²/(8r) for the facet's longest edge h, not by the tolerance.
+    let h = [0, 1, 2].map(|k| length(sub(t[k], t[(k + 1) % 3]))).into_iter().fold(0.0, f64::max);
+    let on_curved = spec.curved_cuts.iter().any(|c| match &c.surface {
+        crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } => {
+            points.iter().all(|p| (length(sub(*p, *centre)) - radius).abs() <= tol + h * h / (8.0 * radius))
+        }
+        _ => false,
+    });
+    on_curved || points.iter().all(|p| point_on_boundary(spec, *p, n, tol))
 }
 
 /// Whether the point `p` of a facet facing `n` lies on the boundary (see [`on_boundary`]).

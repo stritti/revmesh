@@ -172,49 +172,48 @@ fn piece_volume(facets: &[Facet]) -> Option<f64> {
     use crate::mesh::{cross, dot};
     use crate::surface::corner_key;
     use std::collections::HashMap;
-    // Every directed edge once per facet; an edge shared by two facets cancels, so the edges
-    // left once are the rim.
-    let mut edges: HashMap<([i64; 3], [i64; 3]), usize> = HashMap::new();
+    // Every directed edge once per facet, with its direction: an edge whose reverse is also
+    // present is interior, the rest are the rim with the surface's own boundary orientation,
+    // so the closing fan below winds consistently whatever direction the walk takes.
+    type Edge = ([i64; 3], [i64; 3]);
+    let mut counts: HashMap<Edge, usize> = HashMap::new();
+    let mut directed: HashMap<Edge, Edge> = HashMap::new();
     let mut vol = 0.0;
     for (t, _) in facets {
         vol += dot(t[0], cross(t[1], t[2])) / 6.0;
         for k in 0..3 {
             let (a, b) = (corner_key(t[k]), corner_key(t[(k + 1) % 3]));
             let key = if a <= b { (a, b) } else { (b, a) };
-            *edges.entry(key).or_insert(0) += 1;
+            *counts.entry(key).or_insert(0) += 1;
+            directed.entry(key).or_insert((a, b));
         }
     }
-    let rim: Vec<([i64; 3], [i64; 3])> = edges.into_iter().filter(|(_, n)| *n == 1).map(|(e, _)| e).collect();
-    if rim.is_empty() {
-        return None;
-    }
-    // Walk the rim: it is a single loop only where every corner joins exactly two rim edges.
-    let mut next: HashMap<[i64; 3], Vec<[i64; 3]>> = HashMap::new();
-    for (a, b) in &rim {
-        next.entry(*a).or_default().push(*b);
-        next.entry(*b).or_default().push(*a);
-    }
-    if next.values().any(|v| v.len() != 2) {
-        return None;
-    }
-    let start = *next.keys().next()?;
-    let mut loop_pts: Vec<Vec3> = Vec::with_capacity(rim.len());
-    let mut at = start;
-    let mut prev = next[&start][0];
-    loop {
-        loop_pts.push([at[0] as f64 / 1e6, at[1] as f64 / 1e6, at[2] as f64 / 1e6]);
-        let candidates = &next[&at];
-        let following = if candidates[0] == prev { candidates[1] } else { candidates[0] };
-        if following == start {
-            break;
-        }
-        prev = at;
-        at = following;
-        if loop_pts.len() > rim.len() {
+    // Walk the rim head to tail: it is a single loop only when every corner has exactly one
+    // outgoing rim edge and the walk covers them all.
+    let mut next: HashMap<[i64; 3], [i64; 3]> = HashMap::new();
+    for (key, n) in &counts {
+        if n % 2 == 1 && next.insert(directed[key].0, directed[key].1).is_some() {
             return None;
         }
     }
-    if loop_pts.len() != rim.len() {
+    if next.is_empty() {
+        return None;
+    }
+    let start = *next.keys().next()?;
+    let mut loop_pts: Vec<Vec3> = Vec::with_capacity(next.len());
+    let mut at = start;
+    loop {
+        loop_pts.push([at[0] as f64 / 1e6, at[1] as f64 / 1e6, at[2] as f64 / 1e6]);
+        let to = next[&at];
+        if to == start {
+            break;
+        }
+        at = to;
+        if loop_pts.len() > next.len() {
+            return None;
+        }
+    }
+    if loop_pts.len() != next.len() {
         return None;
     }
     let centroid = [

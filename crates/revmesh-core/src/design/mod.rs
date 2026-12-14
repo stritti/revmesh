@@ -248,9 +248,11 @@ pub enum FeatureKind {
         #[serde(skip_serializing_if = "Option::is_none")]
         distance2: Option<String>,
     },
-    /// A sphere primitive: `centre` is its centre (three expressions) and `radius` its radius.
+    /// A sphere primitive: `center` is its centre (three expressions, as the host's sphere schema
+    /// spells it) and `radius` its radius.
     Sphere {
         /// The centre.
+        #[serde(rename = "center")]
         centre: [String; 3],
         /// The radius expression.
         radius: String,

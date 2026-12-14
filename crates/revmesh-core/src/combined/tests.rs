@@ -3566,7 +3566,7 @@ fn a_spherical_bowl_piece_becomes_a_curved_cut() {
     use crate::mesh::Vec3;
     // A hemisphere cap, radius 5, centred at the origin, as a lat-long grid (nu around, nv from
     // the pole to the equator); each facet's normal points from the centre out.
-    let (nu, nv, r) = (64, 24, 5.0);
+    let (nu, nv, r) = (64_usize, 24_usize, 5.0);
     let pt = |i: usize, j: usize| {
         let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
         let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
@@ -3609,4 +3609,73 @@ fn a_spherical_bowl_piece_becomes_a_curved_cut() {
     // The hemisphere's volume 2/3 pi r^3 = 261.8 mm³, within the tessellation's 3 mm³.
     let want = 2.0 / 3.0 * std::f64::consts::PI * 125.0;
     assert!((curved[0].volume - want).abs() < 3.0, "volume {}", curved[0].volume);
+}
+
+/// A curved removal volume passes the acceptance checks a straight cut passes (roadmap 11.3,
+/// RM-033): its facets lie on the fitted sphere, so `on_boundary` accepts them, the volume gate
+/// takes the piece's volume out exactly, and the design writes a sphere cut with the host's
+/// `center` field, the centre in the part's own frame also where the part sits elsewhere in the
+/// file.
+#[test]
+fn a_curved_cut_passes_boundary_volume_and_design() {
+    use crate::kinematic::KinematicSurface;
+    let r = 5.0;
+    let centre = [10.0, 10.0, 20.0];
+    let bowl = 2.0 / 3.0 * std::f64::consts::PI * r * r * r;
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 20.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts: Vec::new(),
+        curved_cuts: vec![crate::recognize::CurvedCut {
+            surface: KinematicSurface::Spherical { centre, radius: r, residual: 0.01 },
+            volume: bowl,
+        }],
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    // A bowl cap facet (from the hemisphere the detection test builds) lies on the sphere: the
+    // final boundary validation accepts it. Its normal faces into the cavity.
+    let (nu, nv) = (64_usize, 24_usize);
+    let pt = |i: usize, j: usize| {
+        let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
+        let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
+        [centre[0] + r * theta.sin() * phi.cos(), centre[1] + r * theta.sin() * phi.sin(), centre[2] - r * theta.cos()]
+    };
+    let tol = 0.02;
+    for i in 0..nu {
+        for [a, b, c] in [[pt(0, 0), pt(i + 1, 1), pt(i, 1)], [pt(i, 12), pt(i + 1, 13), pt(i + 1, 12)]] {
+            let n = {
+                let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+                let cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                let len = (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
+                [cr[0] / len, cr[1] / len, cr[2] / len]
+            };
+            assert!(super::on_boundary(&spec, &[a, b, c], n, tol), "cap facet ({i}) on the boundary");
+        }
+    }
+    // The volume gate takes the bowl out exactly.
+    assert!((spec.volume() - (8000.0 - bowl)).abs() < 1e-6, "spec volume {}", spec.volume());
+    // The design writes a sphere cut with the host's `center` field, its centre local.
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("part").to_json()).expect("json");
+    let value = |name: &str| json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+    let sphere = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "sphere").expect("a sphere cut").clone();
+    assert_eq!(sphere["center"], serde_json::json!(["ccut_1_x", "ccut_1_y", "ccut_1_z"]));
+    assert_eq!(sphere["operation"], "cut");
+    assert_eq!(value("ccut_1_x"), Some("10 mm".into()));
+    assert_eq!(value("ccut_1_y"), Some("10 mm".into()));
+    assert_eq!(value("ccut_1_z"), Some("20 mm".into()));
+    // Where the part sits in the file moves only the move, not the sphere cut's local centre.
+    let json2: serde_json::Value = serde_json::from_str(&spec.to_design_at("part", [5.0, -3.0, 12.5]).to_json()).expect("json");
+    let value2 = |name: &str| json2["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+    assert_eq!(value2("ccut_1_x"), Some("10 mm".into()));
+    assert_eq!(value2("ccut_1_z"), Some("20 mm".into()));
 }
