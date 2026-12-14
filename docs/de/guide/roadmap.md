@@ -63,7 +63,11 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    (11.1, RM-040) sind erledigt (**unreleased**): Revolve, Extrude-Taper, Draft, Mirror, Sphere,
    Torus, Shell und platzierte Skizzierebenen werden je als minimales Design gestaget und mit
    `document.inspect` geöffnet, als supported/unsupported/unknown in `details.probes` vermerkt
-   (Probe-Schema `revmesh.probe/2`); alle acht bauen auf SolidCraft 0.62.0. In Arbeit: an den
+   (Probe-Schema `revmesh.probe/2`); alle acht bauen auf SolidCraft 0.62.0. Die
+   Übergangsunterdrückung (11.4, RM-034) hat ihren ersten Slice (**unreleased**):
+   `blend::classify_blends` erkennt tangentiale Streifen konstanter Krümmung und den scharfen
+   Kern, und das Refusal-Detail nennt sie (nur Erkennung; das Zurückschreiben von
+   Verrundungsketten bleibt offen). In Arbeit: an den
    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (**unreleased**, siehe Punkt 11).
