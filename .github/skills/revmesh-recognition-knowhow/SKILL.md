@@ -136,7 +136,7 @@ and per-face deviation in the import report — roadmap 5.4.
 - Pure recognition math never crosses the plugin boundary; anything that does (design JSON fields,
   host calls, report JSON) must pass the plugin-interface conformance check in the `solidcraft-*`
   skills against SolidCraft's `docs/plugins.md` — [at the pinned tag
-  `v0.63.0`](https://github.com/tangency-labs/solidcraft/blob/v0.63.0/docs/plugins.md) and [at
+  `v0.64.0`](https://github.com/tangency-labs/solidcraft/blob/v0.64.0/docs/plugins.md) and [at
   `main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md): compatible with
   the host, and using every part of the interface that applies.
 - Deterministic: fixed seeds, no threads, no network, no system randomness in the sandbox.
@@ -221,5 +221,5 @@ classical algorithms to the measured blockers and to backlog RM-033–RM-040:
   Boolean and Rosin–West line/arc segmentation (RM-036).
 - Foundation: hybrid VSA / multi-model segmentation with an MDL score (RM-037); design intent via
   GlobFit-style relations, symmetry, regularity (RM-038); bounded CSG candidate search (RM-039).
-- SolidCraft 0.63.0's document model has Revolve, Draft, Mirror, Sphere, Torus, Shell, Loft, Sweep
+- SolidCraft 0.64.0's document model has Revolve, Draft, Mirror, Sphere, Torus, Shell, Loft, Sweep
   and placed sketch planes; probe each before writing it (RM-040). No freeform surface feature.
