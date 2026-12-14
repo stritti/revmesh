@@ -382,7 +382,7 @@
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
       "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
+      "blocker": "reason.combined.tilted",
       "rebuild": null,
       "curved_pct": 38.6
     },
