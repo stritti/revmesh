@@ -67,12 +67,13 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    Übergangsunterdrückung (11.4, RM-034) hat ihren ersten Slice (**unreleased**):
    `blend::classify_blends` erkennt tangentiale Streifen konstanter Krümmung und den scharfen
    Kern, und das Refusal-Detail nennt sie (nur Erkennung; das Zurückschreiben von
-   Verrundungsketten bleibt offen). In Arbeit: an den
-Die kinematische
+   Verrundungsketten bleibt offen). Die kinematische
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (**unreleased**):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
-   Refusal-Detail nennt sie.    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
+   Refusal-Detail nennt sie. Auf dem Korpus gemessen: das Unterdrücken der erkannten Streifen
+   vor der Erkennung kippt keinen der Curved-Surface-Blocker (11.4). In Arbeit: an den
+   Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (**unreleased**, siehe Punkt 11).
    Läuft neben 8.4.
@@ -660,7 +661,12 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        gleicher Kontur verschmelzen, höchstens 16 Schnitte je Stück, und die Scheiben müssen jede
        Facette des Stücks begrenzen. Ein Stück, das nichts erklärt und eine Export-Nadel ist
        (unter 0,1 mm quer, kein flacher Streifen, alle zusammen unter 10⁻⁴ des Volumens), bleibt
-       außen vor. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
+       außen vor. Ein Stück, das kein gerader Schnitt und keine Scheibe erklärt, kann ein
+       gekrümmtes Abtragsvolumen sein — eine Kugelschale etwa: der kinematische Klassifikator
+       fitet sie, und die Spezifikation zieht das Volumen des Stücks (am Rand geschlossen) exakt
+       ab, als Kugelschnitt geschrieben (`CurvedCut`). Auf dem Korpus gemessen: bisher 0 Kipps —
+       die verbleibenden inneren Stücke sind gemischte gekrümmte Patches, die die Zellzerlegung
+       zuerst splitten muss. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
        keins scheitert früher oder ändert sein Ergebnis, noch keins kippt; nächster Blocker dort
        ist `cuts_overlap` (Scheiben neben Schnitten entlang anderer Achsen) und Stücke, deren
        Wände nicht alle zu einer Achse parallel sind

@@ -469,7 +469,12 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
         | KinematicSurface::Helical { residual, .. }
         | KinematicSurface::Extruded { residual, .. } => *residual,
     };
-    let mut best = candidates.iter().min_by(|a, b| (res_of(a) * weight(a)).total_cmp(&(res_of(b) * weight(b))))?.clone();
+    // A near-tie in the weighted residuals (the fits are exact to floating-point noise on a
+    // perfect primitive) goes to the more specific class: a sphere is also rotational.
+    let score = |c: &KinematicSurface| res_of(c) * weight(c);
+    let smin = candidates.iter().map(&score).fold(f64::INFINITY, f64::min);
+    let tie = |a: &KinematicSurface, b: &KinematicSurface| weight(a).total_cmp(&weight(b)).then_with(|| res_of(a).total_cmp(&res_of(b)));
+    let mut best = candidates.iter().filter(|c| score(c) <= smin + 1e-12 + 1e-9 * smin).min_by(|a, b| tie(a, b))?.clone();
     // Vertex refit: the fitted surface must hold at the group's vertices too, and the measured
     // vertex residual is what the returned variant reports.
     let vres = vertex_residual(&scaled, &idx, &best);

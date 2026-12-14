@@ -248,6 +248,17 @@ pub enum FeatureKind {
         #[serde(skip_serializing_if = "Option::is_none")]
         distance2: Option<String>,
     },
+    /// A sphere primitive: `center` is its centre (three expressions, as the host's sphere schema
+    /// spells it) and `radius` its radius.
+    Sphere {
+        /// The centre.
+        #[serde(rename = "center")]
+        centre: [String; 3],
+        /// The radius expression.
+        radius: String,
+        /// What it does to existing bodies.
+        operation: Operation,
+    },
     /// A box primitive from its lowest `corner` (three expressions), `length` along X, `width`
     /// along Y and `height` along Z.
     Box {
@@ -512,6 +523,7 @@ impl FeatureKind {
             Self::Extrude { operation, .. }
             | Self::Cylinder { operation, .. }
             | Self::Cone { operation, .. }
+            | Self::Sphere { operation, .. }
             | Self::Box { operation, .. } => *operation != Operation::NewBody,
             Self::Hole { .. } | Self::Pattern { .. } | Self::Combine { .. } => true,
             Self::MeshImport { .. }

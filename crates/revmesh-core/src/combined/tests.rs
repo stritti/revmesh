@@ -118,6 +118,7 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![crate::recognize::Cut {
             axis: Axis::Y,
             outline: vec![[2.0, -10.0], [6.0, -10.0], [6.0, -6.0], [2.0, -6.0]],
@@ -345,6 +346,7 @@ fn volume_of_a_spec() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -409,6 +411,7 @@ fn blind_holes_from_the_far_face() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![crate::recognize::CombinedHole {
             axis: Axis::Z,
@@ -476,6 +479,7 @@ fn crossing_holes_take_the_crossing_once() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![
             CombinedHole {
@@ -877,6 +881,7 @@ fn positions_follow_the_base() {
                 cutout_arcs: Vec::new(),
             },
         ],
+        curved_cuts: Vec::new(),
         cuts: vec![Cut {
             axis: Axis::Y,
             outline: vec![[10.0, -20.0], [30.0, -20.0], [30.0, -10.0], [10.0, -10.0]],
@@ -1312,6 +1317,7 @@ fn a_curved_wall_off_the_outline_is_refused() {
     let spec = CombinedSpec {
         size: [60.0, 40.0, 30.0],
         extrusions: vec![Extrusion { axis: Axis::X, outline: RAMP.to_vec(), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -1381,6 +1387,7 @@ fn a_taper_from_the_high_face_points_down() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![CombinedHole {
             axis: Axis::Z,
@@ -1437,6 +1444,7 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
     let spec = CombinedSpec {
         size: [20.0, 20.0, 10.0],
         extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
+        curved_cuts: Vec::new(),
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(4.0, 6.0)] }],
         holes: vec![CombinedHole {
             axis: Axis::Z,
@@ -1465,6 +1473,7 @@ fn a_through_hole_in_an_island_is_not_taken_twice() {
     let spec = CombinedSpec {
         size: [20.0, 20.0, 10.0],
         extrusions: vec![Extrusion { axis: Axis::Z, outline: square(0.0, 20.0), cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() }],
+        curved_cuts: Vec::new(),
         cuts: vec![Cut { axis: Axis::Z, outline: square(2.0, 18.0), from: 8.0, to: 10.0, islands: vec![square(8.0, 12.0)] }],
         holes: vec![CombinedHole {
             axis: Axis::Z,
@@ -1823,6 +1832,7 @@ fn chamfer_strips_at_differing_angles_are_refused() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -2260,6 +2270,7 @@ fn stepped_l_spec() -> CombinedSpec {
     CombinedSpec {
         size: [60.0, 40.0, 30.0],
         extrusions: vec![z, y],
+        curved_cuts: Vec::new(),
         cuts: Vec::new(),
         holes: Vec::new(),
         top_edge: None,
@@ -2344,6 +2355,7 @@ fn a_candidate_wall_must_reach_the_bands_level() {
     let spec = CombinedSpec {
         size: [60.0, 40.0, 30.0],
         extrusions: vec![z, y],
+        curved_cuts: Vec::new(),
         cuts: Vec::new(),
         holes: Vec::new(),
         top_edge: None,
@@ -2870,6 +2882,7 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![slot],
         holes: vec![],
         top_edge: None,
@@ -2893,6 +2906,7 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![Cut {
             axis: Axis::Z,
             outline: vec![[5.0, 10.0], [10.0, 10.0], [10.0, 15.0], [5.0, 15.0]],
@@ -2907,6 +2921,7 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
     // The same notch with the cut's side as long as the notch: its far wall only meets the tab's
     // ends, and the tab is still left out.
     let flush = CombinedSpec {
+        curved_cuts: Vec::new(),
         cuts: vec![Cut {
             axis: Axis::Z,
             outline: vec![[5.0, 5.0], [10.0, 5.0], [10.0, 20.0], [5.0, 20.0]],
@@ -2934,6 +2949,7 @@ fn windowed(corners: Vec<[f64; 2]>, arcs: Vec<Option<crate::recognize::ArcSide>>
             arcs: vec![],
             cutout_arcs: if arcs.is_empty() { Vec::new() } else { vec![arcs] },
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -3361,6 +3377,7 @@ fn crossing_cuts_take_their_crossing_once() {
             cutout_arcs: Vec::new(),
         }],
         // Along X in (y, z), along Y in (x, −z).
+        curved_cuts: Vec::new(),
         cuts: vec![
             cut(Axis::X, vec![[8.0, 3.0], [12.0, 3.0], [12.0, 7.0], [8.0, 7.0]]),
             cut(Axis::Y, vec![[8.0, -7.0], [12.0, -7.0], [12.0, -3.0], [8.0, -3.0]]),
@@ -3388,6 +3405,7 @@ fn a_cuts_corner_on_the_box_is_pushed_out_along_its_sides() {
             cutout_arcs: Vec::new(),
         }],
         // Along Y in (x, −z): its tip at x = 20, z = 10, the box's corner.
+        curved_cuts: Vec::new(),
         cuts: vec![crate::recognize::Cut {
             axis: Axis::Y,
             outline: vec![[20.0, -10.0], [16.0, -2.0], [12.0, -2.0]],
@@ -3431,6 +3449,7 @@ fn a_cuts_side_on_the_box_without_an_outline_is_tabbed() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![],
         holes: vec![],
         top_edge: None,
@@ -3482,6 +3501,7 @@ fn a_blind_hole_crossing_a_cut_takes_the_crossing_once() {
             cutout_arcs: Vec::new(),
         }],
         cuts,
+        curved_cuts: Vec::new(),
         holes,
         top_edge: None,
         bottom_edge: None,
@@ -3510,6 +3530,7 @@ fn an_acute_tip_on_the_box_is_not_pushed_into_one_point() {
             arcs: vec![],
             cutout_arcs: Vec::new(),
         }],
+        curved_cuts: Vec::new(),
         cuts: vec![crate::recognize::Cut {
             axis: Axis::Y,
             outline: vec![[0.0, -10.0], [100.0, -9.99], [100.0, -9.98]],
@@ -3535,4 +3556,126 @@ fn an_acute_tip_on_the_box_is_not_pushed_into_one_point() {
     let k = corners.len();
     let apart = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) > 1e-9;
     assert!((0..k).all(|i| apart(corners[i], corners[(i + 1) % k])), "{corners:?}");
+}
+
+/// A spherical bowl a straight cut cannot make is read as a curved cut (roadmap 11.3, RM-033):
+/// a hemisphere cap of radius 5 mm as the only inside piece, its fitted surface spherical with
+/// the piece's volume (closed at its rim) taken out exactly.
+#[test]
+fn a_spherical_bowl_piece_becomes_a_curved_cut() {
+    use crate::mesh::Vec3;
+    // A hemisphere cap, radius 5, centred at the origin, as a lat-long grid (nu around, nv from
+    // the pole to the equator); each facet's normal points from the centre out.
+    let (nu, nv, r) = (64_usize, 24_usize, 5.0);
+    let pt = |i: usize, j: usize| {
+        let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
+        let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
+        [r * theta.sin() * phi.cos(), r * theta.sin() * phi.sin(), r * theta.cos()]
+    };
+    let mut tris: Vec<[Vec3; 3]> = Vec::new();
+    for i in 0..nu {
+        tris.push([pt(0, 0), pt(i, 1), pt(i + 1, 1)]);
+        for j in 1..nv {
+            let (a, b, c, d) = (pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1));
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        }
+    }
+    let facets: Vec<([Vec3; 3], Vec3)> = tris
+        .iter()
+        .map(|t| {
+            let c = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+            let len = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+            (*t, [c[0] / len, c[1] / len, c[2] / len])
+        })
+        .collect();
+    let cx = super::cuts::Context {
+        material: &|_| true,
+        round: &|_, _, _, _| false,
+        rings: &[],
+        triangles: &tris,
+        corner: [0.0; 3],
+        volume: 1000.0,
+    };
+    let (cuts, curved, noise) = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], 1e-3, &cx).expect("finds");
+    assert_eq!(cuts, Vec::<crate::recognize::Cut>::new());
+    assert_eq!(noise, Vec::<[Vec3; 3]>::new());
+    assert_eq!(curved.len(), 1, "{curved:?}");
+    let crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } = &curved[0].surface else {
+        panic!("not spherical: {:?}", curved[0].surface);
+    };
+    assert!((radius - 5.0).abs() < 0.2, "radius {radius}");
+    assert!((0..3).all(|k| centre[k].abs() < 0.2), "centre {centre:?}");
+    // The hemisphere's volume 2/3 pi r^3 = 261.8 mm³, within the tessellation's 3 mm³.
+    let want = 2.0 / 3.0 * std::f64::consts::PI * 125.0;
+    assert!((curved[0].volume - want).abs() < 3.0, "volume {}", curved[0].volume);
+}
+
+/// A curved removal volume passes the acceptance checks a straight cut passes (roadmap 11.3,
+/// RM-033): its facets lie on the fitted sphere, so `on_boundary` accepts them, the volume gate
+/// takes the piece's volume out exactly, and the design writes a sphere cut with the host's
+/// `center` field, the centre in the part's own frame also where the part sits elsewhere in the
+/// file.
+#[test]
+fn a_curved_cut_passes_boundary_volume_and_design() {
+    use crate::kinematic::KinematicSurface;
+    let r = 5.0;
+    let centre = [10.0, 10.0, 20.0];
+    let bowl = 2.0 / 3.0 * std::f64::consts::PI * r * r * r;
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 20.0],
+        extrusions: vec![crate::recognize::Extrusion {
+            axis: Axis::Z,
+            outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+            cutouts: vec![],
+            arcs: vec![],
+            cutout_arcs: Vec::new(),
+        }],
+        cuts: Vec::new(),
+        curved_cuts: vec![crate::recognize::CurvedCut {
+            surface: KinematicSurface::Spherical { centre, radius: r, residual: 0.01 },
+            volume: bowl,
+        }],
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    // A bowl cap facet (from the hemisphere the detection test builds) lies on the sphere: the
+    // final boundary validation accepts it. Its normal faces into the cavity.
+    let (nu, nv) = (64_usize, 24_usize);
+    let pt = |i: usize, j: usize| {
+        let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
+        let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
+        [centre[0] + r * theta.sin() * phi.cos(), centre[1] + r * theta.sin() * phi.sin(), centre[2] - r * theta.cos()]
+    };
+    let tol = 0.02;
+    for i in 0..nu {
+        for [a, b, c] in [[pt(0, 0), pt(i + 1, 1), pt(i, 1)], [pt(i, 12), pt(i + 1, 13), pt(i + 1, 12)]] {
+            let n = {
+                let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+                let cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                let len = (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
+                [cr[0] / len, cr[1] / len, cr[2] / len]
+            };
+            assert!(super::on_boundary(&spec, &[a, b, c], n, tol), "cap facet ({i}) on the boundary");
+        }
+    }
+    // The volume gate takes the bowl out exactly.
+    assert!((spec.volume() - (8000.0 - bowl)).abs() < 1e-6, "spec volume {}", spec.volume());
+    // The design writes a sphere cut with the host's `center` field, its centre local.
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("part").to_json()).expect("json");
+    let value = |name: &str| json["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+    let sphere = json["features"].as_array().expect("features").iter().find(|f| f["type"] == "sphere").expect("a sphere cut").clone();
+    assert_eq!(sphere["center"], serde_json::json!(["ccut_1_x", "ccut_1_y", "ccut_1_z"]));
+    assert_eq!(sphere["operation"], "cut");
+    assert_eq!(value("ccut_1_x"), Some("10 mm".into()));
+    assert_eq!(value("ccut_1_y"), Some("10 mm".into()));
+    assert_eq!(value("ccut_1_z"), Some("20 mm".into()));
+    // Where the part sits in the file moves only the move, not the sphere cut's local centre.
+    let json2: serde_json::Value = serde_json::from_str(&spec.to_design_at("part", [5.0, -3.0, 12.5]).to_json()).expect("json");
+    let value2 = |name: &str| json2["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
+    assert_eq!(value2("ccut_1_x"), Some("10 mm".into()));
+    assert_eq!(value2("ccut_1_z"), Some("20 mm".into()));
 }

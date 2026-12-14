@@ -78,16 +78,22 @@ pub(super) struct Context<'a> {
     pub(super) volume: f64,
 }
 
+/// What [`find_cuts`] returns: the straight cuts, the curved removal volumes (see
+/// [`crate::recognize::CurvedCut`]), and the noise pieces' triangles.
+pub(super) type CutsFound = (Vec<Cut>, Vec<crate::recognize::CurvedCut>, Vec<[Vec3; 3]>);
+
 /// The cuts the facets `inside` the outlines' intersection make, in the order of their axes
-/// (X, Y, Z), starts and positions. `Err` when a piece is no straight blind cut, or cuts overlap.
-pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) -> Result<(Vec<Cut>, Vec<[Vec3; 3]>), Reason> {
+/// (X, Y, Z), starts and positions, plus any curved removal volumes a piece makes.
+/// `Err` when a piece is no straight blind cut, or cuts overlap.
+pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) -> Result<CutsFound, Reason> {
     if inside.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
+        return Ok((Vec::new(), Vec::new(), Vec::new()));
     }
     if inside.len() > MAX_FACETS {
         return Err(Reason::new("reason.combined.too_many_inside").with("max", MAX_FACETS));
     }
     let mut cuts = Vec::new();
+    let mut curved: Vec<crate::recognize::CurvedCut> = Vec::new();
     let mut rest: Vec<Vec<&Facet>> = Vec::new();
     for piece in pieces(inside, tol) {
         let facets: Vec<&Facet> = piece.iter().map(|&i| &inside[i]).collect();
@@ -119,6 +125,16 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
             cuts.extend(found);
             continue;
         }
+        // RM-033 (roadmap 11.3): a piece no straight cut or slab explains may be a curved
+        // removal volume — a spherical bowl, say. The kinematic classifier fits it; the
+        // piece's volume (closed at its rim) is taken out of the spec's volume exactly.
+        let piece: Vec<Facet> = facets.iter().map(|f| **f).collect();
+        if let Some(k @ crate::kinematic::KinematicSurface::Spherical { .. }) = crate::kinematic::classify_kinematic(&piece, tol)
+            && let Some(vol) = piece_volume(&piece)
+        {
+            curved.push(crate::recognize::CurvedCut { surface: k, volume: vol });
+            continue;
+        }
         let Some(volume) = needle_box(&facets, tol) else {
             return Err(super::INSIDE);
         };
@@ -146,7 +162,70 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
             }
         }
     }
-    Ok((cuts, noise))
+    Ok((cuts, curved, noise))
+}
+
+/// The volume the piece's surface encloses when closed at its rim: the signed volume of its
+/// triangles plus a fan from the rim loop to the loop's centroid. `None` when the piece's
+/// boundary is not a single loop.
+fn piece_volume(facets: &[Facet]) -> Option<f64> {
+    use crate::mesh::{cross, dot};
+    use crate::surface::corner_key;
+    use std::collections::HashMap;
+    // Every directed edge once per facet, with its direction: an edge whose reverse is also
+    // present is interior, the rest are the rim with the surface's own boundary orientation,
+    // so the closing fan below winds consistently whatever direction the walk takes.
+    type Edge = ([i64; 3], [i64; 3]);
+    let mut counts: HashMap<Edge, usize> = HashMap::new();
+    let mut directed: HashMap<Edge, Edge> = HashMap::new();
+    let mut vol = 0.0;
+    for (t, _) in facets {
+        vol += dot(t[0], cross(t[1], t[2])) / 6.0;
+        for k in 0..3 {
+            let (a, b) = (corner_key(t[k]), corner_key(t[(k + 1) % 3]));
+            let key = if a <= b { (a, b) } else { (b, a) };
+            *counts.entry(key).or_insert(0) += 1;
+            directed.entry(key).or_insert((a, b));
+        }
+    }
+    // Walk the rim head to tail: it is a single loop only when every corner has exactly one
+    // outgoing rim edge and the walk covers them all.
+    let mut next: HashMap<[i64; 3], [i64; 3]> = HashMap::new();
+    for (key, n) in &counts {
+        if n % 2 == 1 && next.insert(directed[key].0, directed[key].1).is_some() {
+            return None;
+        }
+    }
+    if next.is_empty() {
+        return None;
+    }
+    let start = *next.keys().next()?;
+    let mut loop_pts: Vec<Vec3> = Vec::with_capacity(next.len());
+    let mut at = start;
+    loop {
+        loop_pts.push([at[0] as f64 / 1e6, at[1] as f64 / 1e6, at[2] as f64 / 1e6]);
+        let to = next[&at];
+        if to == start {
+            break;
+        }
+        at = to;
+        if loop_pts.len() > next.len() {
+            return None;
+        }
+    }
+    if loop_pts.len() != next.len() {
+        return None;
+    }
+    let centroid = [
+        loop_pts.iter().map(|p| p[0]).sum::<f64>() / loop_pts.len() as f64,
+        loop_pts.iter().map(|p| p[1]).sum::<f64>() / loop_pts.len() as f64,
+        loop_pts.iter().map(|p| p[2]).sum::<f64>() / loop_pts.len() as f64,
+    ];
+    for k in 0..loop_pts.len() {
+        let (a, b) = (loop_pts[k], loop_pts[(k + 1) % loop_pts.len()]);
+        vol += dot(centroid, cross(a, b)) / 6.0;
+    }
+    Some(vol.abs())
 }
 
 /// Whether the piece is export noise: a needle, across its longest extent narrower than
