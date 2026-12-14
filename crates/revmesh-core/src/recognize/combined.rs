@@ -529,6 +529,9 @@ pub struct CombinedSpec {
     pub extrusions: Vec<Extrusion>,
     /// The cuts, none overlapping another.
     pub cuts: Vec<Cut>,
+    /// Curved removal volumes the straight cuts cannot make — a spherical bowl, say (roadmap
+    /// 11.3, RM-033): its fitted surface and the volume it takes out.
+    pub curved_cuts: Vec<CurvedCut>,
     /// The round holes, by axis and position.
     pub holes: Vec<CombinedHole>,
     /// A round or 45° chamfer on some of the top edges (the Z outline's sides at the top),
@@ -540,6 +543,16 @@ pub struct CombinedSpec {
     /// Rounds or 45° chamfers on mid-height step edges (horizontal edges of the sharp part at
     /// 0 < z < size\[2]), if any (roadmap 8.4).
     pub step_edges: Vec<StepEdge>,
+}
+
+/// A curved removal volume: the fitted surface (spherical for now) and the piece's volume, so
+/// the volume gate can take it out exactly.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CurvedCut {
+    /// The fitted kinematic surface.
+    pub surface: crate::kinematic::KinematicSurface,
+    /// The volume the removal takes out, in mm³.
+    pub volume: f64,
 }
 
 /// A round or 45° chamfer on a mid-height step edge of a combined part (roadmap 8.4): a horizontal
@@ -701,7 +714,8 @@ impl CombinedSpec {
                 if s.concave && !s.chamfer { per_unit * (s.to - s.from) } else { -per_unit * (s.to - s.from) }
             })
             .sum();
-        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends
+        let curved: f64 = self.curved_cuts.iter().map(|c| c.volume).sum();
+        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends - curved
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -906,6 +920,7 @@ impl CombinedSpec {
             extrude_ids.push(extrude);
         }
         self.cut_features(&mut b);
+        self.curved_cut_features(&mut b, at);
         self.hole_features(&mut b, at);
         self.edge_feature(&mut b, at, z_extrude_id, true);
         self.edge_feature(&mut b, at, z_extrude_id, false);
@@ -1085,6 +1100,29 @@ impl CombinedSpec {
                     // The start stays driven by `cut_<n>_0` less the move's start, even where the
                     // two are equal now: after an edit they need not stay equal.
                     extent: Extent::positive(format!("cut_{n}_len")).starting_at(less(format!("cut_{n}_0"), &self.origin(c.axis))),
+                    operation: Operation::Cut,
+                },
+            );
+        }
+    }
+
+    /// The curved removal volumes as sphere cuts (roadmap 11.3, RM-033), parameters
+    /// `ccut_<n>_x/_y/_z` (the centre, relative to the part's corner) and `ccut_<n>_r`.
+    fn curved_cut_features(&self, b: &mut DesignBuilder, at: Vec3) {
+        for (k, c) in self.curved_cuts.iter().enumerate() {
+            let crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } = &c.surface else { continue };
+            let n = k + 1;
+            let p = format!("ccut_{n}");
+            b.param(Param::user(format!("{p}_x"), snap_mm(centre[0] - at[0])))
+                .param(Param::user(format!("{p}_y"), snap_mm(centre[1] - at[1])))
+                .param(Param::user(format!("{p}_z"), snap_mm(centre[2] - at[2])))
+                .param(Param::user(format!("{p}_r"), snap_mm(*radius)));
+            b.feature(
+                format!("CurvedCut{n}"),
+                vec!["Body1".into()],
+                FeatureKind::Sphere {
+                    centre: [format!("{p}_x"), format!("{p}_y"), format!("{p}_z")],
+                    radius: format!("{p}_r"),
                     operation: Operation::Cut,
                 },
             );

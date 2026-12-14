@@ -525,6 +525,7 @@ fn recognize_core(
         size,
         extrusions: extrusions.clone(),
         cuts: Vec::new(),
+        curved_cuts: Vec::new(),
         holes: Vec::new(),
         top_edge: None,
         bottom_edge: None,
@@ -559,11 +560,12 @@ fn recognize_core(
         corner: bounds.min,
         volume: mesh.volume(),
     };
-    let (cuts, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
+    let (cuts, curved_cuts, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
     if extrusions.len() < 2 && cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
-    let spec = CombinedSpec { size, extrusions, cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
+    let spec =
+        CombinedSpec { size, extrusions, cuts, curved_cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
     if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol) || noise.contains(t)) {
         return Err(with_core(INSIDE));
     }

@@ -63,11 +63,13 @@ The following gates precede new broad recognisers. No item below is marked shipp
    supported/unsupported/unknown in `details.probes` (probe schema `revmesh.probe/2`); all eight
    build on SolidCraft 0.62.0. Blend suppression (11.4, RM-034) first slice done (**unreleased**):
    `blend::classify_blends` detects tangent constant-radius strips and the sharp core, and the
-   refusal detail names them (detection only; writing fillet chains stays open). In progress: contour silhouettes (11.2,
-Kinematic surface classification (11.5,
-   RM-035) first slice done (**unreleased**): `kinematic::classify_kinematic` gives the tilted
+   refusal detail names them (detection only; writing fillet chains stays open). Kinematic
+   surface classification (11.5, RM-035) first slice done (**unreleased**):
+   `kinematic::classify_kinematic` gives the tilted
    residue's class — rotational, extruded, spherical or helical — with axis and residual,
-   vertex-refit before acceptance, and the refusal detail names it.    RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
+   vertex-refit before acceptance, and the refusal detail names it. Measured on the corpus:
+   suppressing the detected strips before recognition flips none of the curved-surface blockers
+   (11.4). In progress: contour silhouettes (11.2, RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
    2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
    Runs next to 8.4.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
@@ -611,7 +613,12 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        (overhangs) and walls meeting other features need no rule of their own; slabs with the
        same outline merge, at most 16 cuts per piece, and the slabs must bound every facet of the
        piece. A piece nothing explains that is a needle of export noise (under 0.1 mm across,
-       not a flat strip, all of them under 10⁻⁴ of the volume) is left out. Against main
+       not a flat strip, all of them under 10⁻⁴ of the volume) is left out. A piece no straight
+       cut or slab explains may be a curved removal volume — a spherical bowl, say: the kinematic
+       classifier fits it and the spec takes the piece's volume (closed at its rim) out exactly,
+       written as a sphere cut (`CurvedCut`). Measured on the corpus: 0 flips so far — the
+       remaining inside pieces are mixed curved patches that need the cell decomposition to split
+       first. Against main
        `2b13e40`: 2 typical and 1 held-out part get past `cuts`, none stops earlier or changes
        its result, none flips yet; the next blocker there is `cuts_overlap` (slabs beside cuts
        along other axes) and pieces whose walls are not all parallel to one axis
