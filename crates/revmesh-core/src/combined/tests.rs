@@ -3643,7 +3643,7 @@ fn a_curved_cut_passes_boundary_volume_and_design() {
     };
     // A bowl cap facet (from the hemisphere the detection test builds) lies on the sphere: the
     // final boundary validation accepts it. Its normal faces into the cavity.
-    let (nu, nv) = (64_usize, 24_usize);
+    let (nu, nv) = (48_usize, 12_usize);
     let pt = |i: usize, j: usize| {
         let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
         let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
@@ -3678,4 +3678,76 @@ fn a_curved_cut_passes_boundary_volume_and_design() {
     let value2 = |name: &str| json2["params"].as_array().expect("params").iter().find(|p| p["name"] == name).map(|p| p["expr"].clone());
     assert_eq!(value2("ccut_1_x"), Some("10 mm".into()));
     assert_eq!(value2("ccut_1_z"), Some("20 mm".into()));
+}
+
+/// A mixed rest piece that no single fit explains is split into cells at its own face levels
+/// (roadmap 11.3, RM-033), and each cell is read on its own: two hemisphere caps touching at
+/// their poles form one piece that classifies as no single sphere, but splits into two cells,
+/// each a spherical curved cut.
+#[test]
+fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
+    use crate::mesh::Vec3;
+    let cap = |centre: Vec3, r: f64, up: bool, nu: usize, nv: usize| -> Vec<([Vec3; 3], Vec3)> {
+        let pt = |i: usize, j: usize| {
+            let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
+            let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
+            let z = if up { centre[2] + r * theta.cos() } else { centre[2] - r * theta.cos() };
+            [centre[0] + r * theta.sin() * phi.cos(), centre[1] + r * theta.sin() * phi.sin(), z]
+        };
+        let mut tris: Vec<[Vec3; 3]> = Vec::new();
+        for i in 0..nu {
+            tris.push(if up { [pt(0, 0), pt(i, 1), pt(i + 1, 1)] } else { [pt(0, 0), pt(i + 1, 1), pt(i, 1)] });
+            for j in 1..nv {
+                let (a, b, c, d) = (pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1));
+                if up {
+                    tris.push([a, b, c]);
+                    tris.push([a, c, d]);
+                } else {
+                    tris.push([a, c, b]);
+                    tris.push([a, d, c]);
+                }
+            }
+        }
+        tris.iter()
+            .map(|t| {
+                let c = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+                let d = [c[0] - centre[0], c[1] - centre[1], c[2] - centre[2]];
+                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let s = if up { 1.0 } else { -1.0 };
+                let mut n = [s * d[0] / len, s * d[1] / len, s * d[2] / len];
+                // Snap near-axis normals, as `along_axes` does in the pipeline.
+                for k in 0..3 {
+                    if n[k].abs() > 0.99 {
+                        n = [0.0, 0.0, 0.0];
+                        n[k] = if n[k] > 0.0 { 1.0 } else { -1.0 };
+                    }
+                }
+                (*t, n)
+            })
+            .collect()
+    };
+    let (nu, nv) = (48_usize, 12_usize);
+    let mut facets = cap([10.0, 10.0, 0.0], 5.0, true, nu, nv);
+    facets.extend(cap([10.0, 10.0, 10.0], 5.0, false, nu, nv));
+    let tris: Vec<[Vec3; 3]> = facets.iter().map(|(t, _)| *t).collect();
+    let cx = super::cuts::Context {
+        material: &|_| true,
+        round: &|_, _, _, _| false,
+        rings: &[],
+        triangles: &tris,
+        corner: [0.0; 3],
+        volume: 8000.0,
+    };
+    let found = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], 1e-3, &cx);
+    let (cuts, curved, noise) = match found {
+        Ok(v) => v,
+        Err(e) => panic!("finds: {e:?}"),
+    };
+    assert_eq!(cuts, Vec::<crate::recognize::Cut>::new());
+    assert_eq!(noise, Vec::<[Vec3; 3]>::new());
+    assert_eq!(curved.len(), 2, "{curved:?}");
+    let want = 2.0 / 3.0 * std::f64::consts::PI * 125.0;
+    for c in &curved {
+        assert!((c.volume - want).abs() < 8.0, "volume {}", c.volume);
+    }
 }

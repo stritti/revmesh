@@ -36,6 +36,10 @@ const MAX_SLABS: usize = 64;
 /// At most this many cuts one piece's slabs make (more is no design anyone edits).
 const MAX_SLAB_CUTS: usize = 16;
 
+/// At most this many cells one rest piece is split into (see [`split_cells`]); more is no
+/// decomposition anyone would read back as a design.
+const MAX_CELLS: usize = 16;
+
 /// Levels closer than this many tolerances are one (a slab thinner is export noise).
 const LEVEL_GAP: f64 = 10.0;
 
@@ -134,6 +138,29 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         {
             curved.push(crate::recognize::CurvedCut { surface: k, volume: vol });
             continue;
+        }
+        // RM-033 (roadmap 11.3): a mixed piece no slab or curved fit explains is split into cells
+        // at its own face levels (see [`split_cells`]), and each cell is read on its own — a
+        // straight cut, slabs, or a curved removal volume.
+        if let Some(cells) = split_cells(&facets, tol) {
+            let mut known = cuts.clone();
+            let mut cell_cuts: Vec<Cut> = Vec::new();
+            let mut cell_curved: Vec<crate::recognize::CurvedCut> = Vec::new();
+            let mut all = true;
+            for cell in &cells {
+                let Some((found, curved_cut)) = explain_cell(cell, &known, size, tol, cx) else {
+                    all = false;
+                    break;
+                };
+                known.extend(found.iter().cloned());
+                cell_cuts.extend(found);
+                cell_curved.extend(curved_cut);
+            }
+            if all {
+                cuts.extend(cell_cuts);
+                curved.extend(cell_curved);
+                continue;
+            }
         }
         let Some(volume) = needle_box(&facets, tol) else {
             return Err(super::INSIDE);
@@ -324,6 +351,81 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
         i = parent[i];
     }
     i
+}
+
+/// The piece split into cells by planes at its own face levels along the axis with the most of
+/// them (the levels of every corner along the axis, thinned like the slabs'): each facet joins the
+/// cell its centroid along the axis falls into, so a wall spanning several cells is read in each.
+/// `None` when no axis gives between 2 and [`MAX_CELLS`] cells or fewer than two cells are filled —
+/// then the piece is no decomposition worth reading back.
+fn split_cells<'a>(facets: &[&'a Facet], tol: f64) -> Option<Vec<Vec<&'a Facet>>> {
+    // The piece's own face planes along the axis: the corners of the facets facing along it.
+    let levels_of = |b: usize| {
+        let mut lv: Vec<f64> =
+            facets.iter().filter(|(_, n)| n[b].abs() >= 1.0 - PARALLEL).flat_map(|(t, _)| t.iter().map(|p| p[b])).collect();
+        lv.sort_by(f64::total_cmp);
+        lv.dedup_by(|x, y| *x - *y <= LEVEL_GAP * tol);
+        lv
+    };
+    let mut best: Option<(usize, Vec<f64>)> = None;
+    for axis in Axis::ALL {
+        let lv = levels_of(axis.index());
+        let cells = lv.len().saturating_sub(1);
+        // The coarsest split wins: the piece's own face planes, not the tessellation's rows.
+        if (2..=MAX_CELLS).contains(&cells) && best.as_ref().is_none_or(|(n, _)| cells < *n) {
+            best = Some((axis.index(), lv));
+        }
+    }
+    let (b, levels) = best?;
+    let mut cells: Vec<Vec<&Facet>> = vec![Vec::new(); levels.len() - 1];
+    for f in facets {
+        let mid = f.0.iter().map(|p| p[b]).sum::<f64>() / 3.0;
+        // The cell whose level span holds the centroid, clamped to the first/last cell.
+        let mut k = levels.len() - 2;
+        for (w, window) in levels.windows(2).enumerate() {
+            if mid < window[1] {
+                k = w;
+                break;
+            }
+        }
+        cells[k].push(*f);
+    }
+    let filled = cells.iter().filter(|c| !c.is_empty()).count();
+    (filled >= 2).then_some(cells)
+}
+
+/// One cell of a split piece, as cuts along an axis or in slabs (against `known`), or as a curved
+/// removal volume (spherical) — `None` when the cell is none of those.
+fn explain_cell(
+    cell: &[&Facet],
+    known: &[Cut],
+    size: Vec3,
+    tol: f64,
+    cx: &Context,
+) -> Option<(Vec<Cut>, Option<crate::recognize::CurvedCut>)> {
+    let best_cut = [Axis::X, Axis::Y, Axis::Z].into_iter().filter_map(|axis| cut_along(cell, axis, size, tol, cx)).fold(
+        None,
+        |best: Option<Vec<Cut>>, cut| {
+            if best.as_ref().is_none_or(|b| cut[0].to - cut[0].from > b[0].to - b[0].from + tol) { Some(cut) } else { best }
+        },
+    );
+    if let Some(found) = best_cut {
+        return Some((found, None));
+    }
+    let best_slab = [Axis::X, Axis::Y, Axis::Z]
+        .into_iter()
+        .filter_map(|axis| slabs(cell, axis, size, tol, cx, known))
+        .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best });
+    if let Some(found) = best_slab {
+        return Some((found, None));
+    }
+    let piece: Vec<Facet> = cell.iter().map(|f| **f).collect();
+    if let Some(k @ crate::kinematic::KinematicSurface::Spherical { .. }) = crate::kinematic::classify_kinematic(&piece, tol)
+        && let Some(vol) = piece_volume(&piece)
+    {
+        return Some((Vec::new(), Some(crate::recognize::CurvedCut { surface: k, volume: vol })));
+    }
+    None
 }
 
 /// The piece as cuts along `axis`, if it is: its facets facing up the axis all in one plane (their

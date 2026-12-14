@@ -618,7 +618,11 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        classifier fits it and the spec takes the piece's volume (closed at its rim) out exactly,
        written as a sphere cut (`CurvedCut`). Measured on the corpus: 0 flips so far — the
        remaining inside pieces are mixed curved patches that need the cell decomposition to split
-       first. Against main
+       first. Second step (**unreleased**): a mixed rest piece no slab or curved fit explains is
+       split into cells at its own face planes along the coarsest axis (at most 16 cells), each
+       cell read on its own — a straight cut, slabs, or a curved removal volume. Measured on the
+       corpus: 0 flips; one typical part moves from `cuts.inside` to `cuts_overlap` (the cell
+       cuts overlap where their outlines do). Against main
        `2b13e40`: 2 typical and 1 held-out part get past `cuts`, none stops earlier or changes
        its result, none flips yet; the next blocker there is `cuts_overlap` (slabs beside cuts
        along other axes) and pieces whose walls are not all parallel to one axis
