@@ -961,8 +961,8 @@ fn closes_like<'a>(new: &[[Vec3; 3]], old: impl Iterator<Item = &'a [Vec3; 3]>) 
 }
 
 /// The sharp core of `mesh` (see the module docs), or `None` when it has no blend to take out,
-/// the face search would take more than [`MAX_FITS`] ball fits, or `budget` is cancelled (asked
-/// every [`CANCEL_EVERY`] blend facets and per blend region). `tol` is the recognisers' fit
+/// the face search would take more than `MAX_FITS` ball fits, or `budget` is cancelled (asked
+/// every `CANCEL_EVERY` blend facets and per blend region). `tol` is the recognisers' fit
 /// tolerance.
 #[must_use]
 pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<SharpCore> {
