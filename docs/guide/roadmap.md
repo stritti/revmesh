@@ -63,13 +63,22 @@ The following gates precede new broad recognisers. No item below is marked shipp
    supported/unsupported/unknown in `details.probes` (probe schema `revmesh.probe/2`); all eight
    build on SolidCraft 0.62.0. Blend suppression (11.4, RM-034) first slice done (**unreleased**):
    `blend::classify_blends` detects tangent constant-radius strips and the sharp core, and the
-   refusal detail names them (detection only; writing fillet chains stays open). Kinematic
+   refusal detail names them. Second step done (**unreleased**): `sharp_core::sharp_core` maps
+   every plane–plane rolling-ball blend (edge rounds convex and concave, corner balls, mitres where
+   two rounds turn a corner, rounds running out on an end face or into a wall) onto its sharp core
+   by the ball's central projection (Zhu & Menq 2002, Kós–Martin–Várady 2000); a part no other
+   recogniser takes is recognised on that core and written with one `Blend<n>` fillet per radius
+   (`blend_r`), edges picked by their midpoints. Gates: the round must run along its whole edge,
+   and the core's volume less the fillets' must match the mesh within 1 %. SolidCraft-built test
+   parts rebuild exactly in 0.63.0; the corpus is unchanged (typical 7/45, holdout 3/50, no
+   regressions), since its curved residue is rounds and chamfers around arcs (torus and cone
+   bands) that this plane–plane step leaves alone. Open: axisymmetric blends around holes and
+   bosses. Kinematic
    surface classification (11.5, RM-035) first slice done (**unreleased**):
    `kinematic::classify_kinematic` gives the tilted
    residue's class — rotational, extruded, spherical or helical — with axis and residual,
-   vertex-refit before acceptance, and the refusal detail names it. Measured on the corpus:
-   suppressing the detected strips before recognition flips none of the curved-surface blockers
-   (11.4). In progress: contour silhouettes (11.2, RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
+   vertex-refit before acceptance, and the refusal detail names it. In progress: contour silhouettes (11.2,
+   RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
    2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
    Runs next to 8.4.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.

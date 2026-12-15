@@ -913,11 +913,21 @@ pub fn rounded_box_with_holes(x: f64, y: f64, z: f64, r: f64, holes: &[(f64, f64
 
 /// Ear clipping, after bridging each hole into the outline from its rightmost corner.
 pub(crate) fn triangulate(outline: &[P2], holes: &[Vec<P2>]) -> Vec<[P2; 3]> {
+    try_triangulate(outline, holes).expect("a simple polygon always has an ear")
+}
+
+/// [`triangulate`] for rings read from a mesh: `None` where a hole sees no outline corner or the
+/// polygon has no ear left (it was not simple), instead of a panic. The outline runs
+/// counter-clockwise, as do the holes.
+pub(crate) fn try_triangulate(outline: &[P2], holes: &[Vec<P2>]) -> Option<Vec<[P2; 3]>> {
     let n = outline.len();
+    if n < 3 {
+        return None;
+    }
     if holes.is_empty() && (0..n).all(|i| orient(outline[(i + n - 1) % n], outline[i], outline[(i + 1) % n]) > 0.0) {
         // A convex outline: a fan from its first corner (and no cubic ear search for test
         // outlines of thousands of corners).
-        return (1..n - 1).map(|i| [outline[0], outline[i], outline[i + 1]]).collect();
+        return Some((1..n - 1).map(|i| [outline[0], outline[i], outline[i + 1]]).collect());
     }
     let max_x = |ring: &[P2]| ring.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
     let mut holes: Vec<Vec<P2>> = holes.iter().map(|h| h.iter().rev().copied().collect()).collect();
@@ -925,15 +935,13 @@ pub(crate) fn triangulate(outline: &[P2], holes: &[Vec<P2>]) -> Vec<[P2; 3]> {
     let mut poly = outline.to_vec();
     for k in 0..holes.len() {
         let hole = &holes[k];
-        let m = (0..hole.len()).max_by(|&a, &b| hole[a][0].total_cmp(&hole[b][0])).expect("a hole has corners");
+        let m = (0..hole.len()).max_by(|&a, &b| hole[a][0].total_cmp(&hole[b][0]))?;
         let from = hole[m];
         let mut candidates: Vec<usize> = (0..poly.len()).collect();
         let dist = |p: P2| (p[0] - from[0]).powi(2) + (p[1] - from[1]).powi(2);
         candidates.sort_by(|&a, &b| dist(poly[a]).total_cmp(&dist(poly[b])));
-        let bridge = candidates
-            .into_iter()
-            .find(|&p| !crosses(from, poly[p], &poly) && holes[k..].iter().all(|h| !crosses(from, poly[p], h)))
-            .expect("every hole can see the outline");
+        let bridge =
+            candidates.into_iter().find(|&p| !crosses(from, poly[p], &poly) && holes[k..].iter().all(|h| !crosses(from, poly[p], h)))?;
         let mut merged = poly[..=bridge].to_vec();
         merged.extend(hole[m..].iter().chain(&hole[..=m]));
         merged.extend_from_slice(&poly[bridge..]);
@@ -943,23 +951,18 @@ pub(crate) fn triangulate(outline: &[P2], holes: &[Vec<P2>]) -> Vec<[P2; 3]> {
     let mut out = Vec::new();
     while poly.len() > 3 {
         let n = poly.len();
-        let ear = (0..n)
-            .find(|&i| {
-                let (a, b, c) = (poly[(i + n - 1) % n], poly[i], poly[(i + 1) % n]);
-                orient(a, b, c) > 0.0
-                    && poly.iter().all(|&p| {
-                        same(p, a)
-                            || same(p, b)
-                            || same(p, c)
-                            || !(orient(a, b, p) >= 0.0 && orient(b, c, p) >= 0.0 && orient(c, a, p) >= 0.0)
-                    })
-            })
-            .expect("a simple polygon always has an ear");
+        let ear = (0..n).find(|&i| {
+            let (a, b, c) = (poly[(i + n - 1) % n], poly[i], poly[(i + 1) % n]);
+            orient(a, b, c) > 0.0
+                && poly.iter().all(|&p| {
+                    same(p, a) || same(p, b) || same(p, c) || !(orient(a, b, p) >= 0.0 && orient(b, c, p) >= 0.0 && orient(c, a, p) >= 0.0)
+                })
+        })?;
         out.push([poly[(ear + n - 1) % n], poly[ear], poly[(ear + 1) % n]]);
         poly.remove(ear);
     }
     out.push([poly[0], poly[1], poly[2]]);
-    out
+    Some(out)
 }
 
 /// A stepped L whose mid-height step edge at y = 15 is rounded only over x ∈ [30, 40] and

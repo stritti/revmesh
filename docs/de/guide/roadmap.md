@@ -66,13 +66,22 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    (Probe-Schema `revmesh.probe/2`); alle acht bauen auf SolidCraft 0.62.0. Die
    Übergangsunterdrückung (11.4, RM-034) hat ihren ersten Slice (**unreleased**):
    `blend::classify_blends` erkennt tangentiale Streifen konstanter Krümmung und den scharfen
-   Kern, und das Refusal-Detail nennt sie (nur Erkennung; das Zurückschreiben von
-   Verrundungsketten bleibt offen). Die kinematische
+   Kern, und das Refusal-Detail nennt sie. Zweiter Schritt erledigt (**unreleased**):
+   `sharp_core::sharp_core` bildet jede Rolling-Ball-Rundung zwischen Ebenen (konvexe und konkave
+   Kantenrundungen, Eckkugeln, Gehrungen, wo zwei Rundungen um eine Ecke laufen, Rundungen, die an
+   einer Stirnfläche auslaufen oder in eine Wand laufen) per Zentralprojektion der Kugel auf den
+   scharfen Kern ab (Zhu & Menq 2002, Kós–Martin–Várady 2000); ein Teil, das kein anderer
+   Erkenner nimmt, wird auf diesem Kern erkannt und mit einem `Blend<n>`-Fillet pro Radius
+   (`blend_r`) geschrieben, Kanten über ihre Mittelpunkte gewählt. Gates: die Rundung muss über
+   die ganze Kante laufen, und das Kernvolumen abzüglich der Fillets muss auf 1 % zum Mesh passen.
+   In SolidCraft gebaute Testteile bauen in 0.63.0 exakt nach; der Korpus bleibt unverändert
+   (typical 7/45, Holdout 3/50, keine Regression), weil sein gekrümmter Rest Rundungen und Fasen
+   um Bögen sind (Torus- und Kegelbänder), die dieser Ebene–Ebene-Schritt nicht anfasst. Offen:
+   rotationssymmetrische Übergänge um Bohrungen und Zapfen. Die kinematische
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (**unreleased**):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
-   Refusal-Detail nennt sie. Auf dem Korpus gemessen: das Unterdrücken der erkannten Streifen
-   vor der Erkennung kippt keinen der Curved-Surface-Blocker (11.4). In Arbeit: an den
+   Refusal-Detail nennt sie. In Arbeit: an den
    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (**unreleased**, siehe Punkt 11).

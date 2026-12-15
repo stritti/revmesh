@@ -61,7 +61,8 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
             let rotated = frame.rotate_mesh(mesh);
             deviations(&rotated, &Recognition::Combined { spec: (**spec).clone(), offset: [0.0; 3] })
         }
-        Recognition::Unrecognized { .. } => Vec::new(),
+        // The rounds' surfaces are no walls of the sharp core; its deviations are not the mesh's.
+        Recognition::Blended { .. } | Recognition::Unrecognized { .. } => Vec::new(),
     }
 }
 
@@ -271,6 +272,18 @@ pub enum Recognition {
         frame: Frame,
         /// Where the part's bounding box corner was in the file.
         offset: Vec3,
+    },
+    /// A part whose constant-radius blends were taken out (roadmap 11.4, RM-034): `inner` is what
+    /// the recognisers found in the sharp core ([`crate::sharp_core`]), `rounds` the edge rounds
+    /// the design fillets again after it, and `volume` the part's volume with them (the core's
+    /// recognised volume less what the fillets take away, plus what they fill in).
+    Blended {
+        /// The sharp core's recognition (a plate, profile, combined part or stack).
+        inner: Box<Recognition>,
+        /// The edge rounds to fillet, in file coordinates.
+        rounds: Vec<crate::sharp_core::EdgeRound>,
+        /// The part's volume with the rounds.
+        volume: f64,
     },
     /// Nothing the recognisers know; the mesh is kept as it is.
     Unrecognized {
@@ -586,6 +599,7 @@ impl Recognition {
             Self::Stack { spec, .. } => spec.volume(),
             Self::Slanted { prism, .. } => prism.volume(),
             Self::SlantedCombined { spec, .. } => spec.volume(),
+            Self::Blended { volume, .. } => *volume,
             Self::Unrecognized { .. } => 0.0,
         }
     }
@@ -639,6 +653,12 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
         Recognition::Combined { .. } => ("combined", None),
         Recognition::Stack { .. } => ("stack", None),
         Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } => ("slanted", None),
+        Recognition::Blended { inner, .. } => match *inner {
+            Recognition::Plate { .. } => ("plate", None),
+            Recognition::Profile { .. } => ("profile", None),
+            Recognition::Stack { .. } => ("stack", None),
+            _ => ("combined", None),
+        },
         Recognition::Unrecognized { reason } => {
             if let Some(partial) = crate::partial::recognize_partially(mesh) {
                 let volume = partial.recognition.volume() - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
@@ -768,6 +788,12 @@ pub fn topology_ok(mesh: &Mesh) -> bool {
 }
 
 fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget) -> Recognition {
+    recognize_inner(mesh, max_rotated_triangles, budget, true)
+}
+
+/// [`recognize_with`], with the sharp-core attempt (`blends`) or without it (on a sharp core).
+#[allow(clippy::too_many_lines)] // the axis and recogniser loop, as before, plus the blend attempt
+fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget, blends: bool) -> Recognition {
     // Topology gate (roadmap 6.6, ComplexGen's closed face loops): every edge must belong to
     // exactly two facets, in opposite directions, so the recognised faces close into loops.
     // Refused before any axis is tried; a twisted or non-manifold fake never reaches the
@@ -900,5 +926,45 @@ fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate:
             }
         }
     }
+    if best.is_none()
+        && blends
+        && let Some(found) = recognize_blended(mesh, max_rotated_triangles, budget, tolerance(scale))
+    {
+        return found;
+    }
     best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
+}
+
+/// Roadmap 11.4 (RM-034): the part with its constant-radius blends taken out — the sharp core
+/// ([`crate::sharp_core`]) — recognised as any part is, the rounds filleted again by the design.
+/// Tried last, so a part another recogniser takes as it is keeps that result. The core must be
+/// a whole recognition (not slanted), and the part's volume — the core's recognised volume less
+/// what the fillets take away (or plus what they fill in) — must match the mesh's within the gate.
+pub(crate) fn recognize_blended(
+    mesh: &Mesh,
+    max_rotated_triangles: usize,
+    budget: &mut crate::budget::Budget,
+    tol: f64,
+) -> Option<Recognition> {
+    if !budget.spend(1) {
+        return None;
+    }
+    let core = crate::sharp_core::sharp_core(mesh, tol, budget)?;
+    if core.rounds.is_empty() {
+        return None;
+    }
+    let inner = recognize_inner(&core.mesh, max_rotated_triangles, budget, false);
+    if !matches!(inner, Recognition::Plate { .. } | Recognition::Profile { .. } | Recognition::Combined { .. } | Recognition::Stack { .. })
+    {
+        return None;
+    }
+    // The fillets' volume from their radii, turns and the whole edges they round: a wrong radius
+    // or a round along part of an edge shows here.
+    let rounds: f64 = core.rounds.iter().map(|r| if r.concave { r.volume() } else { -r.volume() }).sum();
+    let volume = inner.volume() + rounds;
+    crate::check::volume_matches(volume, mesh.volume()).then(|| Recognition::Blended {
+        inner: Box::new(inner),
+        rounds: core.rounds,
+        volume,
+    })
 }

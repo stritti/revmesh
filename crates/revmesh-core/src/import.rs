@@ -350,7 +350,7 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
 /// The design, summary and volume of a recognised part (not slanted, not unrecognised). The plate
 /// goes through the neutral [`crate::plan::ModelPlan`] (RM-005/RM-006): both plugins share this
 /// import path, so the plan is the single adapter between recognition and the design writer.
-fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f64) {
+pub(crate) fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f64) {
     let volume = found.volume();
     match found {
         Recognition::Plate { plate, offset } => {
@@ -361,6 +361,11 @@ fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f6
         Recognition::Profile { profile, offset, axis } => (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), volume),
         Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
         Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
+        Recognition::Blended { inner, rounds, .. } => {
+            let (mut design, summary, _) = recognised_design(inner, locale);
+            crate::sharp_core::push_rounds(&mut design, rounds);
+            (design, summary, volume)
+        }
         Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } | Recognition::Unrecognized { .. } => {
             unreachable!("the caller handles slanted and unrecognised parts")
         }
