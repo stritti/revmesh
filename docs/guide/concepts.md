@@ -12,15 +12,16 @@ whose parts are never inspected while tuning) move, not just the typical set's.
 
 ## Where recognition stands
 
-On 2026-12-11 the typical Printables set converts 7 of 45 parts and the held-out set 3 of 50. On
+In v0.11.0 (main `6dd3a4e`, 2026-12-15) the typical Printables set converts 7 of 45 parts and the held-out set 3 of 50 (plus 1 partly). On
 the held-out set the combined recogniser stops at (furthest stage, [corpus notes](https://github.com/stritti/revmesh/blob/main/research/printables-corpus.md)):
 
 | Blocker | Held-out parts | What it means |
 |---|---|---|
-| `faces.curved_surface` | 17 | a curved region is left after the edge bands — big rounds, spheres, tori, revolved or organic surfaces |
-| `silhouettes.too_many_edges` | 10 | the union of the projected triangles has more than 4,096 open edges (`combined/silhouette.rs`), mostly finely tessellated curves |
-| `cuts.inside` | 10 | a face lies inside the outlines' intersection — a pocket, a step or a rib that the intersection of extrusions cannot explain |
-| `silhouettes.silhouette_open` | 4 | the projected outline does not close |
+| `faces.curved_surface` | 15 | a curved region is left after the edge bands — big rounds, spheres, tori, revolved or organic surfaces |
+| `cuts.inside` | 11 | a face lies inside the outlines' intersection — a pocket, a step or a rib that the intersection of extrusions cannot explain |
+| `silhouettes.too_many_edges` | 5 | the union of the projected triangles has more than 4,096 open edges (`combined/silhouette.rs`), mostly finely tessellated curves |
+| `edge_bands.edge_band` | 4 | a round or chamfer band along an edge that the edge-band check cannot read |
+| `silhouettes.silhouette_self_touching` | 3 | the projected outline touches itself |
 | `faces.tilted` | 3 | a slanted plane |
 
 The recognisers today are a pipeline of specialised readers (plate, prism, stack, combined), each

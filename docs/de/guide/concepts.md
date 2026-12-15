@@ -14,16 +14,17 @@ die des typischen Sets.
 
 ## Wo die Erkennung steht
 
-Am 2026-12-11 konvertiert das typische Printables-Set 7 von 45 Teilen und das Holdout-Set 3 von 50.
+In v0.11.0 (main `6dd3a4e`, 2026-12-15) konvertiert das typische Printables-Set 7 von 45 Teilen und das Holdout-Set 3 von 50 (plus 1 teilweise).
 Im Holdout-Set bleibt der Combined-Erkenner hier stehen (weiteste Stufe,
 [Korpus-Notizen](https://github.com/stritti/revmesh/blob/main/research/printables-corpus.md)):
 
 | Blocker | Holdout-Teile | Bedeutung |
 |---|---|---|
-| `faces.curved_surface` | 17 | nach den Kantenbändern bleibt eine gekrümmte Fläche — große Rundungen, Kugeln, Tori, Rotations- oder Freiformflächen |
-| `silhouettes.too_many_edges` | 10 | die Vereinigung der projizierten Dreiecke hat mehr als 4.096 offene Kanten (`combined/silhouette.rs`), meist fein tesselierte Kurven |
-| `cuts.inside` | 10 | eine Fläche liegt innerhalb des Schnitts der Umrisse — eine Tasche, eine Stufe oder eine Rippe, die der Schnitt von Extrusionen nicht erklärt |
-| `silhouettes.silhouette_open` | 4 | der projizierte Umriss schließt nicht |
+| `faces.curved_surface` | 15 | nach den Kantenbändern bleibt eine gekrümmte Fläche — große Rundungen, Kugeln, Tori, Rotations- oder Freiformflächen |
+| `cuts.inside` | 11 | eine Fläche liegt innerhalb des Schnitts der Umrisse — eine Tasche, eine Stufe oder eine Rippe, die der Schnitt von Extrusionen nicht erklärt |
+| `silhouettes.too_many_edges` | 5 | die Vereinigung der projizierten Dreiecke hat mehr als 4.096 offene Kanten (`combined/silhouette.rs`), meist fein tesselierte Kurven |
+| `edge_bands.edge_band` | 4 | ein Rundungs- oder Fasenband entlang einer Kante, das die Kantenband-Prüfung nicht lesen kann |
+| `silhouettes.silhouette_self_touching` | 3 | der projizierte Umriss berührt sich selbst |
 | `faces.tilted` | 3 | eine schräge Ebene |
 
 Die Erkenner sind heute eine Kette spezialisierter Leser (Platte, Prisma, Stapel, Combined), jeder

@@ -3,7 +3,7 @@
 **Illustrated strategy paper (PDF):** [English](/downloads/reverse-engineering-strategy.en.pdf) · [Deutsch](/downloads/reverse-engineering-strategy.de.pdf).
 
 Done items carry the release they shipped in (`vX.Y.Z`); work merged after the latest release
-(v0.5.0) is marked **unreleased** and gets its tag when release-please cuts the next one (v0.6.0).
+(v0.11.0) is marked **unreleased** and gets its tag when release-please cuts the next one.
 Tags are read from the `chore: release` commits and `CHANGELOG.md` — never invented.
 
 ## Peer-reviewed execution order (roadmap 10)
@@ -13,44 +13,44 @@ The following gates precede new broad recognisers. No item below is marked shipp
 
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
    transaction gates before expanding recognition. The baseline is pinned in `baseline.json`
-   (`scripts/baseline.py`, checked in CI, **unreleased**). The fidelity gates are strengthened
-   (**unreleased**, RM-003): `check_rebuild` measures and gates the surface deviation in both
+   (`scripts/baseline.py`, checked in CI, v0.9.0). The fidelity gates are strengthened
+   (v0.9.0, RM-003): `check_rebuild` measures and gates the surface deviation in both
    directions, and an equal-volume wrong-hole fixture proves the volume gate alone is not enough.
-   The transaction gate is pinned by tests (**unreleased**, RM-022): the convert plan is pure and
+   The transaction gate is pinned by tests (v0.9.0, RM-022): the convert plan is pure and
    all-or-nothing — one delete of the import feature, then the adds in dependency order — so one
    `plugin.run` transaction is one undo step, refusals write nothing, and every solid-modifying
    step is scoped to the selected body only (non-selected bodies and shared-import dependencies
-   covered by plugin-test fixtures). On the pinned host (**unreleased**, RM-022):
+   covered by plugin-test fixtures). On the pinned host (v0.10.0, RM-022):
    `cargo xtask check` now also proves a failed write leaves nothing written and the input
    untouched, and that a single `edit.undo` after a successful `timeline.delete` restores the
    deleted feature and its volume.
 2. P0 — 10.2: versioned report, bounded CAD-neutral model plan and thin adapters for both plugins.
-   The versioned report is done (**unreleased**, RM-002): `details` with schema `revmesh.report/1`,
+   The versioned report is done (v0.9.0, RM-002): `details` with schema `revmesh.report/1`,
    explicit `null` metrics and pinned `revmesh.*` codes, round-trip tested. The model plan's
-   vertical slice is done (**unreleased**, RM-005): `plan::ModelPlan` (schema `revmesh.plan/1`)
+   vertical slice is done (v0.9.0, RM-005): `plan::ModelPlan` (schema `revmesh.plan/1`)
    maps a recognised plate and emits the identical design and parameter names as the direct path,
-   proven by test. The plate adapter is in place (**unreleased**, RM-006): the shared import path —
+   proven by test. The plate adapter is in place (v0.9.0, RM-006): the shared import path —
    both plugins use it — routes plates through the plan, so no host-specific recognition logic
    remains there; the other recognition kinds follow with their adapters. The parameter-rebuild
-   gate is strengthened (**unreleased**, RM-024): `cargo xtask check` now rebuilds the edited
+   gate is strengthened (v0.10.0, RM-024): `cargo xtask check` now rebuilds the edited
    design on the pinned host after bumping a driving parameter, exports the rebuilt part and
    re-recognises it — every plain hole's position and diameter must still match the edited
    design's resolved `hole_<i>_*` values (pattern-generated holes stay pinned by the native
    expression tests).
 3. P0 — 10.3: host capability probes (placement, evaluate, rollback, native features); preserve
    original pose by default. Explicit reorientation (8.5) is a different operation. The evaluate
-   side is probed (**unreleased**, RM-007): the sandbox self-check runs all five `evaluate`
+   side is probed (v0.9.0, RM-007): the sandbox self-check runs all five `evaluate`
    commands on the staged design and records each in the report's `details.probes` (schema
    `revmesh.probe/1`), unsupported operations explicit with the host's answer. The placement probe
-   is in too (**unreleased**, RM-008): `details.probes.placement` records whether a `move` can
-   turn a body. Since the design format upgrade to `solidcraft/84` (**unreleased**) the probe uses
+   is in too (v0.9.0, RM-008): `details.probes.placement` records whether a `move` can
+   turn a body. Since the design format upgrade to `solidcraft/84` (v0.11.0) the probe uses
    the host's own fields (`rotate_axis` + `angle`; the earlier `rotation` field was one the host
    ignores) and measures that the staged plate really turned: SolidCraft 0.62.0 answers
    supported. Writing slanted parts with a turned `move` is the next step; until then they keep
    pose-or-refuse (the mesh is kept) and the import's `align` option stays the separate,
    explicitly tested reorientation; rollback probes remain open.
 4. P1 — 8.4 / 8.2: continue corpus-driven mid-height rounds/chamfers and safe partial recognition.
-   Top/bottom edge chamfers at **any angle** (not only 45°) are recognised now (**unreleased**, roadmap 8.4):
+   Top/bottom edge chamfers at **any angle** (not only 45°) are recognised now (v0.10.0, roadmap 8.4):
    the band verification takes the strip plane's own angle (5°–85° from the face) and the design emits the
    two legs (`distance`/`distance2`); volume and 45° behaviour unchanged, tested at 60° end to end.
 5. P1 — 11: general recognition mechanisms from the literature survey of 2026-12-11
@@ -58,12 +58,12 @@ The following gates precede new broad recognisers. No item below is marked shipp
    blockers (`curved_surface`, `too_many_edges`, `inside`) and measured on the held-out set, never
    by per-part rules: host feature probes first (11.1), then contour silhouettes (11.2), volume
    decomposition (11.3) and blend suppression (11.4). The host feature probes (11.1, RM-040) are
-   done (**unreleased**): revolve, extrude taper, draft, mirror, sphere, torus, shell and placed
+   done (v0.11.0): revolve, extrude taper, draft, mirror, sphere, torus, shell and placed
    sketch planes are each staged as a minimal design and opened with `document.inspect`, recorded
    supported/unsupported/unknown in `details.probes` (probe schema `revmesh.probe/2`); all eight
-   build on SolidCraft 0.62.0. Blend suppression (11.4, RM-034) first slice done (**unreleased**):
+   build on SolidCraft 0.62.0. Blend suppression (11.4, RM-034) first slice done (v0.11.0):
    `blend::classify_blends` detects tangent constant-radius strips and the sharp core, and the
-   refusal detail names them. Second step done (**unreleased**): `sharp_core::sharp_core` maps
+   refusal detail names them. Second step done (v0.11.0): `sharp_core::sharp_core` maps
    every plane–plane rolling-ball blend (edge rounds convex and concave, corner balls, mitres where
    two rounds turn a corner, rounds running out on an end face or into a wall) onto its sharp core
    by the ball's central projection (Zhu & Menq 2002, Kós–Martin–Várady 2000); a part no other
@@ -74,17 +74,17 @@ The following gates precede new broad recognisers. No item below is marked shipp
    regressions), since its curved residue is rounds and chamfers around arcs (torus and cone
    bands) that this plane–plane step leaves alone. Open: axisymmetric blends around holes and
    bosses. Kinematic
-   surface classification (11.5, RM-035) first slice done (**unreleased**):
+   surface classification (11.5, RM-035) first slice done (v0.11.0):
    `kinematic::classify_kinematic` gives the tilted
    residue's class — rotational, extruded, spherical or helical — with axis and residual,
    vertex-refit before acceptance, and the refusal detail names it. In progress: contour silhouettes (11.2,
    RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
-   2026-12-12; the low-curvature groundwork before them is merged (**unreleased**, see item 11).
+   2026-12-12; the low-curvature groundwork before them is merged (v0.11.0, see item 11).
    Runs next to 8.4.
-6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (**unreleased**, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
+6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
-8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (**unreleased**, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
-9. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study. First slices done (**unreleased**, detection only — nothing is written to the design yet): `mesh::components` splits a mesh into its bodies and `recognize::classify_components` reports each (RM-026); `shell::classify_shell` finds a constant-thickness hollow part and its openings (RM-027); `loft::classify_loft` finds a two-section loft with ruled sides along a world axis (RM-028); `sweep::classify_sweep` finds a profile swept along a straight oblique path (RM-029). Open: wiring them into the report, writing the features, multi-section lofts and curved sweep paths.
+8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (v0.10.0, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
+9. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study. First slices done (v0.11.0, detection only — nothing is written to the design yet): `mesh::components` splits a mesh into its bodies and `recognize::classify_components` reports each (RM-026); `shell::classify_shell` finds a constant-thickness hollow part and its openings (RM-027); `loft::classify_loft` finds a two-section loft with ruled sides along a world axis (RM-028); `sweep::classify_sweep` finds a profile swept along a straight oblique path (RM-029). Open: wiring them into the report, writing the features, multi-section lofts and curved sweep paths.
 10. P3 — 10.8: optional external MCP candidate generator; no model training commitment.
 
 See [implementation backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
@@ -101,47 +101,48 @@ strategy review (item 9, full reasoning and references in
 noise-adaptive preprocessing with automatic axis alignment, a wider analytical vocabulary, native
 features under the WASM budget, and staged fallbacks with noise benchmarks.
 
-1. **Design intent in the parameters** (roadmap 8.1): done (**unreleased**) for plates,
+1. **Design intent in the parameters** (roadmap 8.1): done (v0.6.0) for plates,
    outlines, stacks and combined parts — holes, slots, bosses, pads, pockets and cuts are
    written as expressions on the part's base parameters, and the move follows the base.
 2. **Partial recognition instead of all-or-nothing** (roadmap 8.2): unknown openings right
    through a part — including stepped ones across an intermediate shoulder — and a round along
    the top edge (the flat mending plate), are cut from the mesh's facets on a parametric part
-   (**unreleased**); top/bottom pockets (recesses that do not go right through) are plugged as
-   openings too (**unreleased**); unknown bosses, other non-through regions, bottom-edge rounds,
+   (v0.6.0); top/bottom pockets (recesses that do not go right through) are plugged as
+   openings too (v0.10.0); unknown bosses, other non-through regions, bottom-edge rounds,
    other axes and the convert command still turn the whole part into a mesh.
 3. **Measure the recognition rate on real files** (roadmap 8.3): the rate on the Printables
    corpus is tracked in CI (the `recognition rate` job runs
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` and
-   prints it per file and per refusal reason; today all seven fully recognised, **unreleased**);
+   prints it per file and per refusal reason; today all seven fully recognised, v0.10.0);
    the same job measures six CAD-exported Prusa MK3S parts, mesh2cad's
    real-parts set, downloaded by `scripts/corpus.py` (GPL-2.0, not vendored): today
    two of six recognised (the belt idler since item 4: tapers, nut traps, engraved text), the
    other four stopped first by faces along no axis: 45° bed-side chamfers along outline edges
    (three parts: an arc notch, a hexagon trap open to the side, all round the outline), then a
    slanted corner clip (one) and a segmented extrusion with embossed text (one), no part on a
-   single gap (**unreleased**). A third set, 45 typical printed parts chosen by search on
+   single gap (v0.6.0). A third set, 45 typical printed parts chosen by search on
    Printables (CC0 / CC BY, downloaded by `scripts/corpus.py`, see
-   `research/printables-corpus.md`), gives the order of the recogniser work below: 3 of 45
-   recognised (the modular enclosure's bar since a box rounded all over is written along X or
-   Y too, **unreleased**). The corpus records per part how far the combined recogniser gets
+   `research/printables-corpus.md`), gives the order of the recogniser work below: 7 of 45
+   convert in v0.11.0 (the modular enclosure's bar since a box rounded all over is written along
+   X or Y too, v0.9.0). The corpus records per part how far the combined recogniser gets
    (`stage` and `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's
-   corpus comment lists the parts that got further): of the 46 kept as meshes (12 of 58
-   recognised overall), 17 stop at faces tilted to every axis (15 of them now named as a
-   cylinder of any axis, sphere, cone or torus via `reason.combined.curved_surface`, RM-017;
-   doubly curved or slanted surface left after the bands), 11 at silhouettes (8 too many edges, 2 open, 1 self-touching), 13 at
-   cuts inside the outlines (drafted walls: the pinned design format cannot emit prismatic
-   drafts), 2 at a single extrusion, 2 at the edge-band check and 1 at a hole (**unreleased**).
+   corpus comment lists the parts that got further): of the 41 kept as meshes in v0.11.0
+   (main `6dd3a4e`, 17 of 58 recognised overall), 17 stop at cuts inside the outlines
+   (14 `reason.combined.inside`, 2 overlapping cuts, 1 too many inside pieces), 14 at faces tilted
+   to every axis (13 named as a cylinder of any axis, sphere, cone or torus via
+   `reason.combined.curved_surface`, RM-017, 1 tilted), 5 at the edge-band check, 4 at
+   silhouettes (3 too many edges, 1 self-touching) and 1 at a single extrusion.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
-   counts (`rebuild` in `corpus/results.json`); 16 of 58 recognised, all 16 rebuilt in SolidCraft
-   0.62.0 (the nylock spacer tool after cut sides in the part's own wall are pushed out and round
+   counts (`rebuild` in `corpus/results.json`); 17 of 58 recognised, 16 of them rebuilt in the
+   pinned SolidCraft 0.65.0 (the Flashforge AD5X enclosure is recognised but its design fails the
+   rebuild, so it counts as not converted; the nylock spacer tool after cut sides in the part's own wall are pushed out and round
    ends written as arcs; the shelf bracket since a combined part's windows keep rounded corners as
    arc sides, a top or bottom chamfer runs round a window's rim too, carried sides may mitre at a
    sharp corner, and a bore through an inner wall runs from one opening into another; the servo
    mounting plate since pockets round a round hub are one cut with the hub as island, a cut's
    round sides may be chords of a curved wall, and cut corners on a round rim are pushed off it,
-   **unreleased**).
+   v0.11.0).
    Every part has a chain of blockers, so the recogniser work goes part by part; the five other near misses
    without curved surface each need a larger new piece (pockets with rounded inner corners,
    stacked outlines with a hole inside, 45° faces inside the outlines).
@@ -151,21 +152,21 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    item 3), holes right through a stack, circular arc sides in combined parts' outlines and 45°
    tapers under a combined part's blind hole floors (mesh2cad's `chamfer_in`), nut traps
    (a pocket over a hole), cuts with islands (engraved text) and holes broken by pockets are
-   done (**unreleased**); a round or 45° chamfer on some of a rectangular plate's four top
+   done (v0.6.0–v0.7.0); a round or 45° chamfer on some of a rectangular plate's four top
    edges and on some of its four bottom edges is recognised as well, and a round or 45°
    chamfer on some of a combined part's top and bottom edges (the Z outline's sides at the top
    and at the bottom, with sphere octant blends at corners rounded with the same radius) is
-   recognised too (**unreleased**); a round or 45° chamfer on a combined part's mid-height step
+   recognised too (v0.7.0); a round or 45° chamfer on a combined part's mid-height step
    edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
-   wall) is recognised as well and written as a fillet/chamfer of that edge (**unreleased**) —
+   wall) is recognised as well and written as a fillet/chamfer of that edge (v0.9.0) —
    roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
    bottom edges, and for combined parts' straight mid-height step edges; where such a treated
    step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
-   with it (**unreleased**, roadmap 9.3's first slice). What remains of 8.4 is treatments on
+   with it (v0.9.0, roadmap 9.3's first slice). What remains of 8.4 is treatments on
    edges slanted in plan and doubly curved blends (16 of the 42 unrecognised corpus parts stop
    there first, item 3); those need the wider analytical vocabulary of 9.3, well ahead of
    splines.
-5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (**unreleased**) — the
+5. **Slanted parts as an aligned parametric part** (roadmap 8.5): done (v0.8.0) — the
    import's **Align slanted parts to the axes** option (`align` in the dialog) writes a slanted
    part — a prism (recognised since 6.1) or a combined part found in the principal frame
    (9.2, `Recognition::SlantedCombined`) — as a plain Z plate/profile or intersection of
@@ -176,12 +177,12 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    and cut-outs: still mesh-only — see
    [Not recognised yet](/guide/recognition#not-recognised-yet). Arc sides became parametric
    (roadmap 5.2), full ellipses did too (v0.5.0, roadmap 5.2), and any other curve a
-   spline holds within the tolerance became a spline side as well (**unreleased**, roadmap 5.2);
+   spline holds within the tolerance became a spline side as well (v0.6.0, roadmap 5.2);
    these two are what is left of the curve gap in reworkable sketches (item 5).
 7. **Converting bodies above 16,384 triangles** (roadmap 8.6): the convert command refuses them
    because of `model.mesh`'s transfer budget; needs an upstream change in SolidCraft.
 8. **Discoverability and actionable reports** (roadmap 8.7): the convert command is now offered
-   where the mesh bodies are (the **Mesh bodies** panel, **unreleased**); *File › Open* keeps
+   where the mesh bodies are (the **Mesh bodies** panel, v0.6.0); *File › Open* keeps
    SolidCraft's own STL import, and a failed recognition says why but not what to try next.
 9. **A higher recognition ceiling beyond the lossless facet merge** (roadmap 7.4's remainder,
    [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
@@ -301,7 +302,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       (`ellipse_b`) and an `Angle` from the sketch's X axis (`ellipse_angle`), as
       `ellipse_sketch` in `crates/revmesh-core/src/design/sketch.rs`; a cut-out that is one full
       ellipse gets `cutout_<n>_ellipse_a`/`_b`/`_angle`) — a curve that is no circular arc or full
-      ellipse (a spline, a partial conic) is a spline side (done, **unreleased**: a long gentle
+      ellipse (a spline, a partial conic) is a spline side (done in v0.6.0: a long gentle
       run on no circle is fitted as a natural cubic spline through as few of its corners as keep
       them all within the tolerance — a partial conic is such a curve — in
       `plate/spline.rs::fit_spline`, recognised in `plate/outline.rs::curved_sides` and, for
@@ -432,7 +433,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 8. **Usable in practice** — from the product review of both plugins on 2026-11-30 (after the
    clean-code reviews were closed): what decides whether an imported part can be edited and
    designed on, rather than which shapes are recognised:
-   1. (done, **unreleased**: `anchored` and `pattern_pos_param` in
+   1. (done in v0.6.0: `anchored` and `pattern_pos_param` in
       `recognize/to_design.rs` write a part's hole, slot, boss, pad, pocket and cut positions on
       its base parameters — for a plate `base_cx`/`base_cy`/`base_z0`, for an outline its
       bounding box's `base_<l>`/`base_c<l>` across the profile plane with `extrude_0`/`extrude_len`
@@ -444,7 +445,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       on a symmetry line or at an even distance from an edge is written as an expression on the
       base parameters (`hole_2_x` = `base_cx`, `hole_3_x` = `base_cx + base_x / 2 - 10`), so
       changing the base keeps it where the designer meant it
-   2. (partly done, **unreleased**: `partial.rs` plugs the through-openings along Z that no
+   2. (partly done in v0.6.0: `partial.rs` plugs the through-openings along Z that no
       recogniser knows and the top-edge cap (the outer wall run whose top and bottom border loops
       differ — a round or chamfer all round), recognises the plugged part and cuts each feature
       back out of its own facets — `mesh_import`, `mesh_convert`, `combine` cut — exact, within
@@ -454,7 +455,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       parametric base and report what is missing instead of falling back to a mesh for the whole
       part — the volume gate then has to account for the missing feature (a spike settles
       whether the remainder can stay as a mesh body combined with the base)
-   3. (the tracking half done, **unreleased**: `recognize::classify` plus the
+   3. (the tracking half done in v0.6.0: `recognize::classify` plus the
       `recognition_rate` example report the rate per refusal reason over
       `plugin/revmesh/tests/printables/`, CI's `recognition rate` job prints the table, and
       `crates/revmesh-core/tests/printables.rs::the_corpus_recognition_rate` holds the counts;
@@ -462,7 +463,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       printables README) a real-world corpus: about 50 functional parts (CC0 / CC BY, as in
       `plugin/revmesh/tests/printables/`) with the recognition rate per kind of failure tracked
       in CI, so the open points are ordered by how often each gap occurs
-   4. (partly done, **unreleased**: outlines with only some corners rounded are recognised, with
+   4. (partly done in v0.6.0: outlines with only some corners rounded are recognised, with
       one radius per corner (`0` for a sharp corner) and one fillet feature per non-zero radius
       group — `outline_shape` in `plate/outline.rs`, `radius_groups` in `recognize/to_design.rs`;
       a plain hole right through a top boss (mesh2cad 0.33's `through_boss`) is a `Hole<n>`
@@ -485,13 +486,13 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       `combined/holes.rs::find_tapers`, a `Hole<n>Taper` cone cut; bores and countersinks exported
       by CSG/mesh-boolean tools, whose seam corners lie on the other polygon's chords rather than
       on its circle, are read too, and facets thinner than half the tolerance no longer tilt a
-      part — `combined/holes.rs::faceted_circle` (**unreleased**, #276); a countersink whose
+      part — `combined/holes.rs::faceted_circle` (v0.11.0, #276); a countersink whose
       mouth opens on a face inside a combined part (not on the box face) is `hole_<n>_mouth`, its
       cone running on only through empty space — `combined/holes.rs::inner_mouth`
-      (**unreleased**, #277); a cut may leave islands
+      (v0.11.0, #277); a cut may leave islands
       standing (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) and its floor may open on a hole
       going on down, and a through hole broken by pockets and slots is one hole —
-      `combined/cuts.rs::cut_along`, `with_holes`; a round or 45° chamfer on some of a rectangular plate's four bottom edges is recognised too — `top_fillet_fit` read the other way round (the bottom outline as the top's inset), checked and written like the top edges as `FilletStart1`/`ChamferStart1` with `bottom_fillet_r`/`bottom_chamfer` (**unreleased**); combined parts' mid-height step edges and holes in stacks and combined parts remain, see
+      `combined/cuts.rs::cut_along`, `with_holes`; a round or 45° chamfer on some of a rectangular plate's four bottom edges is recognised too — `top_fillet_fit` read the other way round (the bottom outline as the top's inset), checked and written like the top edges as `FilletStart1`/`ChamferStart1` with `bottom_fillet_r`/`bottom_chamfer` (v0.7.0); combined parts' mid-height step edges and holes in stacks and combined parts remain, see
       [Not recognised yet](/guide/recognition#not-recognised-yet)) the common gaps in printed
       parts: rounds or chamfers on only some vertical edges, top edges of non-rectangular
       outlines, holes in stacks and combined parts
@@ -500,7 +501,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
       offers them
    6. converting bodies above `model.mesh`'s 16,384-triangle transfer budget: chunked reads or a
       larger budget, requested upstream
-   7. (first step done, **unreleased**: the `revmesh-convert` package's docked **Mesh bodies**
+   7. (first step done in v0.6.0: the `revmesh-convert` package's docked **Mesh bodies**
       panel lists the open design's mesh bodies — `panel.rs` reads them from `document.inspect` —
       and converts the one picked with its **Convert** button; a body imported together with
       others is listed as not convertible; SolidCraft 0.62 has no context menu, so the panel is
@@ -513,7 +514,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    strategy review on 2026-12-02 (reasoning, evidence and references:
    [research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md);
    concepts mapped in [Comparable tools → Concepts from the list, applied to revmesh](/guide/comparison#concepts-from-the-list-applied-to-revmesh)):
-   1. noise-adaptive preprocessing (first step done, **unreleased**: every import now computes
+   1. noise-adaptive preprocessing (first step done in v0.9.0: every import now computes
       the dihedral-angle profile of the shared edges — flat / right-angle crease / scatter — and
       reports a `revmesh.noisy` note when the scatter share passes the noise threshold, whatever
       the recognition verdict was; the profile is report-only and feeds the dual path below):
@@ -529,8 +530,8 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    2. automatic 3-2-1 / principal-axis alignment before recognition (Unmesh, Detessellate's
       `MeshPlacement`), the inverse rigid transform applied only through a proven host capability (10.3) — builds on 8.5:
       slanted parts are recognised since 6.1 but kept a mesh
-   3. a wider analytical vocabulary and stable intersection construction (first slice done,
-      **unreleased**: sphere-octant corner blends at the ends of mid-height step-edge treatments,
+   3. a wider analytical vocabulary and stable intersection construction (first slice done in
+      v0.9.0: sphere-octant corner blends at the ends of mid-height step-edge treatments,
       verified as an octant of the step edge's own round radius and carried with it): general
       spheres (small noisy patches merged into one spherical region) and cones (normal-ray,
       algebraic and constant-normal-angle fits with robust non-linear refinement), coaxial
@@ -584,7 +585,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     (RM-033–RM-040). In progress since 2026-12-11. Success is measured on the held-out corpus
     (`corpus/printables-holdout.json`) with the existing exact-or-nothing, volume and rebuild gates.
     Status at main `ab10a87` (2026-12-11): 20 of 108 corpus parts convert (typical 7/45, held-out
-    3/50 plus 1 partial, Prusa 2/6, checked 7/7). Merged groundwork (**unreleased**): bores and
+    3/50 plus 1 partial, Prusa 2/6, checked 7/7). Merged groundwork (v0.11.0): bores and
     countersinks from CSG exports and inner countersink mouths (#276, #277, see 8.4) moved parts a
     stage further on both sets but flipped none. Tried and rejected: loosening the curved-wall fit
     tolerance 2–3× for walls with noisy corner rounds (about 270 typical and 550 held-out wall
@@ -599,12 +600,12 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     2. silhouettes from the mesh's contour edges with a robust 2D Boolean (Martínez–Rueda–Feito,
        e.g. `i_overlay`) and line/arc segmentation (Rosin & West) before the edge limit — against
        `too_many_edges` and `silhouette_open` (RM-036) — in progress since 2026-12-11. First step
-       merged (**unreleased**, #279): the split grid follows the median edge and enters each edge
+       merged (v0.11.0, #279): the split grid follows the median edge and enters each edge
        only in the cells it covers, so dense curves beside long sides split in near-linear time;
        the edge limit rose from 4096 to 65536 (with a bound on candidate pairs), and dropping
        near-collinear corners no longer straightens finely meshed arcs into chords. 8 typical and
        8 held-out parts get past the silhouettes stage, none flips yet (they stop at
-       `silhouette_open` and `cuts.inside`). Second step (**unreleased**, #281): where splitting and
+       `silhouette_open` and `cuts.inside`). Second step (v0.11.0, #281): where splitting and
        chaining cannot close a silhouette (thin layers of nearly coincident facets seen
        edge-on, or more crossings than it splits), the exact union of the front-facing
        triangles' boundary loops decides (`i_overlay`, corners snapped to a quarter-tolerance
@@ -615,7 +616,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     3. volume decomposition: the part as its extruded-silhouette hull minus removal volumes found by
        a cell decomposition on the part's own face planes (ASV, Sakurai, Woo), each removal volume
        recognised recursively as a cut — against `cuts.inside` (RM-033) — in progress since
-       2026-12-12. First step (**unreleased**): an inside piece that is no single cut along any
+       2026-12-12. First step (v0.11.0): an inside piece that is no single cut along any
        axis is read in slabs along an axis between its own face levels; each slab's outline is
        the section of the outlines' intersection less the mesh's section (and less the cuts
        already found) where the piece's walls bound it (`i_overlay`), so floors facing both ways
@@ -627,7 +628,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        classifier fits it and the spec takes the piece's volume (closed at its rim) out exactly,
        written as a sphere cut (`CurvedCut`). Measured on the corpus: 0 flips so far — the
        remaining inside pieces are mixed curved patches that need the cell decomposition to split
-       first. Second step (**unreleased**): a mixed rest piece no slab or curved fit explains is
+       first. Second step (v0.11.0): a mixed rest piece no slab or curved fit explains is
        split into cells at its own face planes along the coarsest axis (at most 16 cells),
        facets clipped at the split planes so a spanning wall is read trimmed in each cell; each
        cell read on its own — a straight cut, slabs, or a curved removal volume; a spherical

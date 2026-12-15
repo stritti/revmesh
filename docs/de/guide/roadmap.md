@@ -3,8 +3,8 @@
 **Illustriertes Strategiepapier (PDF):** [Deutsch](/downloads/reverse-engineering-strategy.de.pdf) · [English](/downloads/reverse-engineering-strategy.en.pdf).
 
 Erledigte Punkte tragen das Release, in dem sie erschienen sind (`vX.Y.Z`); Arbeit, die nach dem
-neuesten Release (v0.5.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren Tag,
-sobald release-please das nächste Release (v0.6.0) schneidet. Die Tags liest man aus den
+neuesten Release (v0.11.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren
+Tag, sobald release-please das nächste Release schneidet. Die Tags liest man aus den
 `chore: release`-Commits und der `CHANGELOG.md` — nie erfinden.
 
 ## Begutachtete Umsetzungsreihenfolge (Roadmap 10)
@@ -13,46 +13,46 @@ Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 b
 Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
 
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
-   Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, **unreleased**).
-   Die Fidelity-Gates sind gestärkt (**unreleased**, RM-003): `check_rebuild` misst und prüft die
+   Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, v0.9.0).
+   Die Fidelity-Gates sind gestärkt (v0.9.0, RM-003): `check_rebuild` misst und prüft die
    Oberflächenabweichung in beide Richtungen, und eine Fixture mit gleichem Volumen, aber falschem
    Loch zeigt, dass das Volumen-Gate allein nicht reicht. Das Transaktions-Gate ist per Tests gepinnt
-   (**unreleased**, RM-022): der Convert-Plan ist rein und atomar — ein Delete des Import-Features,
+   (v0.9.0, RM-022): der Convert-Plan ist rein und atomar — ein Delete des Import-Features,
    dann die Adds in Abhängigkeitsreihenfolge — sodass eine `plugin.run`-Transaktion ein Undo-Schritt
    ist, Verweigerungen nichts schreiben und jeder volumenverändernde Schritt nur auf den gewählten
    Body scoped ist (Nicht-gewählte Bodies und Shared-Import-Abhängigkeiten über Plugin-Test-Fixtures
-   abgedeckt). Auf dem gepinnten Host (**unreleased**, RM-022): `cargo xtask check` beweist jetzt
+   abgedeckt). Auf dem gepinnten Host (v0.10.0, RM-022): `cargo xtask check` beweist jetzt
    außerdem, dass ein fehlgeschlagener Schreibvorgang nichts schreibt und die Eingabe unberührt
    lässt, und dass ein einzelnes `edit.undo` nach einem erfolgreichen `timeline.delete` das
    gelöschte Feature samt Volumen wiederherstellt.
 2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
-   Der versionierte Bericht ist done (**unreleased**, RM-002): `details` mit Schema
+   Der versionierte Bericht ist done (v0.9.0, RM-002): `details` mit Schema
    `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.
-   Der Vertical Slice des Modellplans ist done (**unreleased**, RM-005): `plan::ModelPlan` (Schema
+   Der Vertical Slice des Modellplans ist done (v0.9.0, RM-005): `plan::ModelPlan` (Schema
    `revmesh.plan/1`) bildet eine erkannte Platte ab und erzeugt das identische Design mit denselben
    Parameternamen wie der direkte Pfad, per Test bewiesen. Der Platten-Adapter ist eingebaut
-   (**unreleased**, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
+   (v0.9.0, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
    durch den Plan, sodass dort keine host-spezifische Erkennungslogik bleibt; die anderen
    Erkennungsarten folgen mit ihren Adaptern. Das Parameter-Rebuild-Gate ist gestärkt
-   (**unreleased**, RM-024): `cargo xtask check` baut das editierte Design nach dem Hochsetzen
+   (v0.10.0, RM-024): `cargo xtask check` baut das editierte Design nach dem Hochsetzen
    eines treibenden Parameters auf dem gepinnten Host neu, exportiert das rebuilt Teil und
    erkennt es erneut — jede Position und jeder Durchmesser eines einfachen Lochs muss weiterhin
    zu den aufgelösten `hole_<i>_*`-Werten des editierten Designs passen (mustererzeugte Löcher
    bleiben über die nativen Ausdrucks-Tests gepinnt).
 3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
    standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation. Die Evaluate-Seite
-   ist geprobt (**unreleased**, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos
+   ist geprobt (v0.9.0, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos
    auf dem gestagten Design aus und zeichnet jedes in `details.probes` des Berichts auf (Schema
    `revmesh.probe/1`), nicht unterstützte Operationen explizit mit der Antwort des Hosts. Der
-   Placement-Probe ist ebenfalls drin (**unreleased**, RM-008): `details.probes.placement` zeichnet
+   Placement-Probe ist ebenfalls drin (v0.9.0, RM-008): `details.probes.placement` zeichnet
    auf, ob ein `move` einen Body drehen kann. Seit dem Upgrade des Design-Formats auf `solidcraft/84`
-   (**unreleased**) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
+   (v0.11.0) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
    Feld `rotation` ignoriert der Host) und misst, dass die gestagte Platte sich wirklich gedreht hat:
    SolidCraft 0.62.0 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
    nächste Schritt; bis dahin bleiben sie Pose-erhalten-oder-ablehnen (das Netz bleibt) und die
    `align`-Option die separate, explizit getestete Neuausrichtung; Rollback-Probes bleiben offen.
 4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
-   Kantenfasen an Ober-/Unterseite unter **jedem Winkel** (nicht nur 45°) werden jetzt erkannt (**unreleased**, Roadmap 8.4):
+   Kantenfasen an Ober-/Unterseite unter **jedem Winkel** (nicht nur 45°) werden jetzt erkannt (v0.10.0, Roadmap 8.4):
    Die Band-Verifikation übernimmt den Winkel der Streifenebene selbst (5°–85° zur Fläche), das Design gibt beide
    Schenkel aus (`distance`/`distance2`); Volumen- und 45°-Verhalten unverändert, bei 60° Ende-zu-Ende getestet.
 5. P1 — 11: allgemeine Erkennungsmechanismen aus der Literaturrecherche vom 2026-12-11
@@ -60,13 +60,13 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    gemessenen Hauptblocker (`curved_surface`, `too_many_edges`, `inside`) und am Holdout-Set
    gemessen, nie durch Regeln pro Teil: zuerst Host-Feature-Proben (11.1), dann Kontur-Silhouetten
    (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4). Die Host-Feature-Proben
-   (11.1, RM-040) sind erledigt (**unreleased**): Revolve, Extrude-Taper, Draft, Mirror, Sphere,
+   (11.1, RM-040) sind erledigt (v0.11.0): Revolve, Extrude-Taper, Draft, Mirror, Sphere,
    Torus, Shell und platzierte Skizzierebenen werden je als minimales Design gestaget und mit
    `document.inspect` geöffnet, als supported/unsupported/unknown in `details.probes` vermerkt
    (Probe-Schema `revmesh.probe/2`); alle acht bauen auf SolidCraft 0.62.0. Die
-   Übergangsunterdrückung (11.4, RM-034) hat ihren ersten Slice (**unreleased**):
+   Übergangsunterdrückung (11.4, RM-034) hat ihren ersten Slice (v0.11.0):
    `blend::classify_blends` erkennt tangentiale Streifen konstanter Krümmung und den scharfen
-   Kern, und das Refusal-Detail nennt sie. Zweiter Schritt erledigt (**unreleased**):
+   Kern, und das Refusal-Detail nennt sie. Zweiter Schritt erledigt (v0.11.0):
    `sharp_core::sharp_core` bildet jede Rolling-Ball-Rundung zwischen Ebenen (konvexe und konkave
    Kantenrundungen, Eckkugeln, Gehrungen, wo zwei Rundungen um eine Ecke laufen, Rundungen, die an
    einer Stirnfläche auslaufen oder in eine Wand laufen) per Zentralprojektion der Kugel auf den
@@ -78,18 +78,18 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    (typical 7/45, Holdout 3/50, keine Regression), weil sein gekrümmter Rest Rundungen und Fasen
    um Bögen sind (Torus- und Kegelbänder), die dieser Ebene–Ebene-Schritt nicht anfasst. Offen:
    rotationssymmetrische Übergänge um Bohrungen und Zapfen. Die kinematische
-   Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (**unreleased**):
+   Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
    Refusal-Detail nennt sie. In Arbeit: an den
    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
-   (**unreleased**, siehe Punkt 11).
+   (v0.11.0, siehe Punkt 11).
    Läuft neben 8.4.
-6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (**unreleased**, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
+6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (**unreleased**, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).
-9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (**unreleased**, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
+8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).
+9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (v0.11.0, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
 10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
 
 Der [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
@@ -106,53 +106,53 @@ Strategie-Reviews zum Reverse Engineering (Punkt 9, vollständige Begründung un
 rausch-adaptive Vorverarbeitung mit automatischer Achs-Ausrichtung, ein breiteres analytisches
 Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks mit Rausch-Benchmarks.
 
-1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): erledigt (**unveröffentlicht**)
+1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): erledigt (v0.6.0)
    für Platten, Konturen, Stapel und kombinierte Teile — Bohrungen, Langlöcher, Zapfen, Pads, Taschen
    und Schnitte werden als Ausdrücke auf den Grundparametern des Teils geschrieben, und das
    Verschieben folgt der Basis.
 2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): unbekannte durchgehende Durchbrüche
    — gestufte über eine Zwischenstufe hinweg eingeschlossen — und eine Verrundung entlang der
    Oberkante (die flache Verbindungsplatte) werden aus den Netzfacetten auf einem parametrischen
-   Teil geschnitten (**unveröffentlicht**); Taschen an Ober-/Unterseite (Aussparungen, die nicht
-   ganz durchgehen) werden ebenfalls als Öffnungen gestopft (**unveröffentlicht**); unbekannte
+   Teil geschnitten (v0.6.0); Taschen an Ober-/Unterseite (Aussparungen, die nicht
+   ganz durchgehen) werden ebenfalls als Öffnungen gestopft (v0.10.0); unbekannte
    Zapfen, andere nicht durchgehende Bereiche, Verrundungen an der Unterkante, andere Achsen und
    der Convert-Befehl machen das ganze Teil weiterhin zum Netz.
 3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): die Quote über den
    Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
    `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
    und druckt sie pro Datei und pro Ablehnungsgrund; heute alle sieben vollständig erkannt,
-   **unveröffentlicht**); derselbe Job misst sechs CAD-exportierte
+   v0.10.0); derselbe Job misst sechs CAD-exportierte
    Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/corpus.py`
    (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4:
    Verjüngungen, Mutterfallen, gravierter Text), die anderen vier scheitern zuerst an Flächen
    entlang keiner Achse: 45°-Fasen am Druckbett entlang von Umrisskanten (drei Teile: eine
    Bogenaussparung, eine seitlich offene Sechskantfalle, rundum am Umriss), dann ein schräger
    Eckschnitt (eins) und eine segmentierte Extrusion mit geprägter Schrift (eins), kein Teil an
-   nur einer Lücke (**unveröffentlicht**). Ein dritter Satz, 45 typische Druckteile, per Suche
+   nur einer Lücke (v0.6.0). Ein dritter Satz, 45 typische Druckteile, per Suche
    auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/corpus.py`,
    siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
-   3 von 45 erkannt (der Riegel des Modular-Enclosure, seit eine rundum verrundete Box auch
-   entlang X oder Y geschrieben wird, **unveröffentlicht**). Der Korpus hält pro Teil fest, wie
+   7 von 45 werden in v0.11.0 konvertiert (der Riegel des Modular-Enclosure, seit eine rundum
+   verrundete Box auch entlang X oder Y geschrieben wird, v0.9.0). Der Korpus hält pro Teil fest, wie
    weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
    seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
-   46 als Mesh behaltenen Teilen (insgesamt 12 von 58 erkannt) stoppen 17 an zu jeder Achse
-   geneigten Flächen (15 davon jetzt als Zylinder beliebiger Achse, Kugel, Kegel oder Torus
-   über `reason.combined.curved_surface` benannt, RM-017; doppelt gekrümmte oder schräge Fläche
-   nach den Kantenbändern), 11 an
-   Silhouetten (8 zu viele Kanten, 2 offen, 1 selbstberührend), 13 an Cuts innerhalb der Umrisse
-   (entworfene Wände: das gepinnte Design-Format kann keine prismatischen Entwürfe), 2 an nur
-   einer Extrusion, 2 an der Kantenband-Prüfung und 1 an einer Bohrung (**unveröffentlicht**).
+   41 in v0.11.0 als Mesh behaltenen Teilen (main `6dd3a4e`, insgesamt 17 von 58 erkannt) stoppen
+   17 an Cuts innerhalb der Umrisse (14 `reason.combined.inside`, 2 überlappende Cuts, 1 zu viele
+   Innenstücke), 14 an zu jeder Achse geneigten Flächen (13 als Zylinder beliebiger Achse, Kugel,
+   Kegel oder Torus über `reason.combined.curved_surface` benannt, RM-017, 1 geneigt), 5 an der
+   Kantenband-Prüfung, 4 an Silhouetten (3 zu viele Kanten, 1 selbstberührend) und 1 an nur einer
+   Extrusion.
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
-   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 16 von 58 erkannt, alle
-   16 in SolidCraft 0.62.0 nachgebaut (das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, 16
+   davon im gepinnten SolidCraft 0.65.0 nachgebaut (das Flashforge-AD5X-Gehäuse wird erkannt, aber
+   sein Design scheitert am Nachbau und zählt daher als nicht konvertiert; das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
    des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
    seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
    Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen
    dürfen und eine Bohrung durch eine Innenwand von einer Öffnung in die andere läuft; die
    Servo-Halteplatte, seit Taschen um eine runde Nabe ein Cut mit der Nabe als Insel sind, runde
    Seiten eines Cuts Sehnen einer gekrümmten Wand sein dürfen und Cut-Ecken auf einem runden Rand
-   von ihm weggeschoben werden, **unveröffentlicht**).
+   von ihm weggeschoben werden, v0.11.0).
    Jedes Teil hat eine Kette von Blockern, deshalb geht die
    Erkenner-Arbeit Teil für Teil vor; die fünf übrigen knappen Fehlschläge ohne gekrümmte
    Fläche brauchen je einen größeren neuen Baustein (Taschen mit verrundeten Innenecken,
@@ -169,19 +169,19 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    rechteckigen Platte sowie Verrundungen oder 45°-Fasen an einigen
    Ober- und Unterkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben und unten,
    mit Kugelachtel an Ecken, die mit gleichem Radius verrundet sind) sind erledigt
-   (**unveröffentlicht**); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
+   (v0.6.0–v0.7.0); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
    eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
    der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
-   dieser Kante geschrieben (**unveröffentlicht**); wo eine so behandelte Stufenkante an einer
+   dieser Kante geschrieben (v0.9.0); wo eine so behandelte Stufenkante an einer
    vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
-   (**unveröffentlicht**, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
+   (v0.9.0, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
    Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
    Stufenkanten in mittlerer Höhe kombinierter Teile samt ihren Eckenverschmelzungen erledigt.
    Offen bleiben in 8.4 die Behandlungen an in der Draufsicht schrägen Kanten und doppelt
    gekrümmte Übergänge (16 der 42 nicht erkannten Korpus-Teile stoppen zuerst dort, Punkt 3);
    die brauchen das breitere analytische Vokabular von 9.3, weit vor Splines.
 5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
-   (**unveröffentlicht**) — die Import-Option **Schräge Teile an den Achsen ausrichten**
+   (v0.8.0) — die Import-Option **Schräge Teile an den Achsen ausrichten**
    (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein
    kombiniertes Teil aus dem Hauptachsen-Frame (9.2, `Recognition::SlantedCombined`) — als
    einfache Z-Platte/-Kontur oder Schnitt von Extrusionen, verschoben an die Stelle, an der
@@ -193,12 +193,12 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet). Kreisbogen-Seiten sind
    parametrisch geworden (Roadmap 5.2), ganze Ellipsen ebenso (v0.5.0, Roadmap 5.2),
    und jede andere Kurve, die eine Spline innerhalb der Toleranz hält, wurde ebenfalls zur
-   Spline-Seite (**unveröffentlicht**, Roadmap 5.2); diese beiden sind der Rest der Kurvenlücke
+   Spline-Seite (v0.6.0, Roadmap 5.2); diese beiden sind der Rest der Kurvenlücke
    bei nacharbeitbaren Skizzen (Punkt 5).
 7. **Bodies über 16.384 Dreiecken konvertieren** (Roadmap 8.6): der Convert-Befehl lehnt sie
    wegen des Transfer-Budgets von `model.mesh` ab; braucht eine Änderung in SolidCraft.
 8. **Auffindbarkeit und hilfreiche Berichte** (Roadmap 8.7): der Convert-Befehl wird jetzt dort
-   angeboten, wo die Mesh-Bodies sind (Panel **Mesh-Bodies**, **unveröffentlicht**); *Datei › Öffnen* nutzt weiter
+   angeboten, wo die Mesh-Bodies sind (Panel **Mesh-Bodies**, v0.6.0); *Datei › Öffnen* nutzt weiter
    SolidCrafts eigenen STL-Import, und eine fehlgeschlagene Erkennung sagt warum, aber nicht,
    was man als Nächstes versuchen kann.
 9. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
@@ -327,8 +327,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       X-Achse der Skizze (`ellipse_angle`), als `ellipse_sketch` in
       `crates/revmesh-core/src/design/sketch.rs`; ein Ausschnitt, der eine ganze Ellipse ist, bekommt
       `cutout_<n>_ellipse_a`/`_b`/`_angle`) — eine Kurve, die kein Kreisbogen und keine ganze
-      Ellipse ist (ein Spline, ein partieller Kegelschnitt), ist eine Spline-Seite (erledigt,
-      **unveröffentlicht**: ein langer sanfter Lauf auf keinem Kreis wird als natürlicher
+      Ellipse ist (ein Spline, ein partieller Kegelschnitt), ist eine Spline-Seite (erledigt in
+      v0.6.0: ein langer sanfter Lauf auf keinem Kreis wird als natürlicher
       kubischer Spline durch so wenige seiner Ecken gepasst, dass alle innerhalb der Toleranz
       bleiben — ein partieller Kegelschnitt ist eine solche Kurve — in
       `plate/spline.rs::fit_spline`, erkannt in `plate/outline.rs::curved_sides` und für
@@ -464,7 +464,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 8. **Praxistauglich** — aus dem Produkt-Review beider Plugins am 2026-11-30 (nachdem die
    Clean-Code-Reviews abgeschlossen waren): was darüber entscheidet, ob man ein importiertes Teil
    bearbeiten und daran weiterkonstruieren kann, statt welche Formen erkannt werden:
-   1. (erledigt, **unveröffentlicht**: `anchored` und `pattern_pos_param` in
+   1. (erledigt in v0.6.0: `anchored` und `pattern_pos_param` in
       `recognize/to_design.rs` schreiben die Positionen von Bohrungen, Langlöchern, Zapfen, Pads,
       Taschen und Schnitten eines Teils auf dessen Grundparameter — bei einer Platte
       `base_cx`/`base_cy`/`base_z0`, bei einer Kontur ihr Bounding-Box-Grundfläche
@@ -478,7 +478,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       sitzt, wird als Ausdruck auf den Grundparametern geschrieben (`hole_2_x` = `base_cx`,
       `hole_3_x` = `base_cx + base_x / 2 - 10`), sodass er bei einer Änderung des Grundkörpers
       bleibt, wo der Konstrukteur ihn wollte
-   2. (teilweise erledigt, **unveröffentlicht**: `partial.rs` verschließt die Durchbrüche
+   2. (teilweise erledigt in v0.6.0: `partial.rs` verschließt die Durchbrüche
       entlang Z, die kein Erkenner kennt, und die Oberkanten-Kappe (der äußere Wandlauf, dessen obere
       und untere Begrenzungsschleife sich unterscheiden — eine Verrundung oder Fase rundum),
       erkennt das verschlossene Teil und schneidet jedes Merkmal aus seinen eigenen Facetten
@@ -489,7 +489,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       parametrische Grundkörper und der Bericht nennt, was fehlt, statt das ganze Teil als Netz
       zu importieren — das Volumen-Gate muss dann das fehlende Merkmal berücksichtigen (ein
       Spike klärt, ob der Rest als Netz-Body zusammen mit dem Grundkörper bleiben kann)
-   3. (die Tracking-Hälfte erledigt, **unveröffentlicht**: `recognize::classify` und das Beispiel
+   3. (die Tracking-Hälfte erledigt in v0.6.0: `recognize::classify` und das Beispiel
       `recognition_rate` melden die Quote pro Ablehnungsgrund über
       `plugin/revmesh/tests/printables/`, der CI-Job `recognition rate` druckt die Tabelle, und
       `crates/revmesh-core/tests/printables.rs::the_corpus_recognition_rate` hält die Zahlen fest;
@@ -498,7 +498,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       (CC0 / CC BY, wie in `plugin/revmesh/tests/printables/`), die Erkennungsquote pro Fehlerart
       im CI verfolgt, sodass die offenen Punkte danach geordnet sind, wie oft jede Lücke
       vorkommt
-   4. (teilweise erledigt, **unveröffentlicht**: Konturen, bei denen nur einige Ecken verrundet
+   4. (teilweise erledigt in v0.6.0: Konturen, bei denen nur einige Ecken verrundet
       sind, werden erkannt, mit einem Radius pro Ecke (`0` für eine scharfe Ecke) und einem
       Verrundungs-Feature pro Radiusgruppe ohne Null — `outline_shape` in `plate/outline.rs`,
       `radius_groups` in `recognize/to_design.rs`; ein glattes Durchgangsloch durch einen Zapfen
@@ -523,14 +523,14 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Bohrungen und Senkungen aus CSG-/Mesh-Boolean-Exporten, deren Nahtecken auf den Sehnen des
       anderen Polygons statt auf dessen Kreis liegen, werden ebenfalls gelesen, und Facetten
       dünner als die halbe Toleranz kippen ein Teil nicht mehr —
-      `combined/holes.rs::faceted_circle` (**unreleased**, #276); eine Senkung, deren Mündung auf
+      `combined/holes.rs::faceted_circle` (v0.11.0, #276); eine Senkung, deren Mündung auf
       einer Fläche im Inneren eines kombinierten Teils öffnet (nicht auf der Quaderfläche), ist
       `hole_<n>_mouth`, ihr Kegel läuft nur durch leeren Raum weiter —
-      `combined/holes.rs::inner_mouth` (**unreleased**, #277);
+      `combined/holes.rs::inner_mouth` (v0.11.0, #277);
       ein Schnitt darf Inseln stehen lassen (`Cut::islands`, `cut_<n>_island_<k>_<i>_len`) und
       sein Boden auf eine weiterführende Bohrung öffnen, und eine von Taschen und Schlitzen
       unterbrochene Durchgangsbohrung ist eine Bohrung — `combined/cuts.rs::cut_along`,
-      `with_holes`; eine Verrundung oder 45°-Fase an einigen der vier Unterkanten einer rechteckigen Platte ist ebenfalls erkannt — `top_fillet_fit` umgekehrt gelesen (die untere Kontur als Einzug der oberen), geprüft und geschrieben wie die Oberkanten als `FilletStart1`/`ChamferStart1` mit `bottom_fillet_r`/`bottom_chamfer` (**unveröffentlicht**); Kanten von Stufen in mittlerer Höhe kombinierter Teile sowie Bohrungen in Stapeln und kombinierten Teilen bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
+      `with_holes`; eine Verrundung oder 45°-Fase an einigen der vier Unterkanten einer rechteckigen Platte ist ebenfalls erkannt — `top_fillet_fit` umgekehrt gelesen (die untere Kontur als Einzug der oberen), geprüft und geschrieben wie die Oberkanten als `FilletStart1`/`ChamferStart1` mit `bottom_fillet_r`/`bottom_chamfer` (v0.7.0); Kanten von Stufen in mittlerer Höhe kombinierter Teile sowie Bohrungen in Stapeln und kombinierten Teilen bleiben, siehe [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet)) die
       häufigen Lücken bei Druckteilen: Verrundungen oder Fasen an nur einigen Kanten,
       verrundete Oberkanten, Bohrungen in Stapeln und kombinierten Teilen
    5. schräge Teile (seit 6.1 erkannt, als Netz behalten): eine Import-Option, die sie an den
@@ -538,7 +538,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       angepinnte SolidCraft-Version sie bietet
    6. Bodies über dem Transfer-Budget von `model.mesh` (16.384 Dreiecke) konvertieren:
       stückweises Lesen oder ein größeres Budget, bei SolidCraft angefragt
-   7. (erster Schritt erledigt, **unveröffentlicht**: das angedockte Panel **Mesh-Bodies** des
+   7. (erster Schritt erledigt in v0.6.0: das angedockte Panel **Mesh-Bodies** des
       Pakets `revmesh-convert` listet die Mesh-Bodies der offenen Konstruktion — `panel.rs` liest
       sie aus `document.inspect` — und konvertiert den gewählten mit seiner Schaltfläche
       **Konvertieren**; ein zusammen mit anderen importierter Body wird als nicht konvertierbar
@@ -553,7 +553,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Strategie-Review vom 2026-12-02 (Begründung, Evidenz und Referenzen:
    [research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md);
    Konzepte gemappt in [Vergleichbare Werkzeuge → Konzepte aus der Liste, auf revmesh angewendet](/de/guide/comparison#concepts-from-the-list-applied-to-revmesh)):
-   1. rausch-adaptive Vorverarbeitung (erster Schritt erledigt, **unveröffentlicht**: jeder Import
+   1. rausch-adaptive Vorverarbeitung (erster Schritt erledigt in v0.9.0: jeder Import
       berechnet jetzt das Diederwinkel-Profil der geteilten Kanten — flach / rechter-Winkel-Knick /
       Streuung — und meldet einen `revmesh.noisy`-Hinweis, sobald der Streuanteil die
       Rauschschwelle passiert, unabhängig vom Erkennungsurteil; das Profil ist rein meldend und
@@ -571,7 +571,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       `MeshPlacement`), die inverse rigide Transformation nur über eine nachgewiesene Host-Funktion (10.3) — baut
       auf 8.5 auf: schräge Teile werden seit 6.1 erkannt, aber als Netz behalten
    3. ein breiteres analytisches Vokabular und stabile Schnittkonstruktion (erster Abschnitt
-      erledigt, **unveröffentlicht**: Kugelachtel-Eckenverschmelzungen an den Enden von
+      erledigt in v0.9.0: Kugelachtel-Eckenverschmelzungen an den Enden von
       Stufenkanten-Behandlungen in mittlerer Höhe, geprüft als Oktant des eigenen Rundungsradius
       der Kante und mit der Stufenkante getragen): allgemeine Kugeln
       (kleine verrauschte Teilflächen zu einer Kugelregion verschmolzen) und Kegel
@@ -628,7 +628,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     (`corpus/printables-holdout.json`) mit den bestehenden Exakt-oder-nichts-, Volumen- und
     Rebuild-Gates gemessen. Stand auf main `ab10a87` (2026-12-11): 20 von 108 Korpusteilen werden
     konvertiert (typisch 7/45, Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7). Gemergte
-    Vorarbeit (**unreleased**): Bohrungen und Senkungen aus CSG-Exporten und innere
+    Vorarbeit (v0.11.0): Bohrungen und Senkungen aus CSG-Exporten und innere
     Senkungsmündungen (#276, #277, siehe 8.4) brachten Teile in beiden Sets eine Stufe weiter,
     kippten aber keins. Versucht und verworfen: die Passtoleranz gekrümmter Wände 2–3× zu lockern
     für Wände mit verrauschten Eckrundungen (rund 270 typische und 550 Holdout-Wandgruppen passen
@@ -643,13 +643,13 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     2. Silhouetten aus den Konturkanten des Meshs mit robuster 2D-Boolescher Operation
        (Martínez–Rueda–Feito, z. B. `i_overlay`) und Linien-/Bogen-Segmentierung (Rosin & West) vor
        der Kantengrenze — gegen `too_many_edges` und `silhouette_open` (RM-036) — in Arbeit seit
-       2026-12-11. Erster Schritt gemergt (**unreleased**, #279): das Raster beim Zerschneiden folgt
+       2026-12-11. Erster Schritt gemergt (v0.11.0, #279): das Raster beim Zerschneiden folgt
        der Median-Kante und trägt jede Kante nur in die Zellen ein, die sie berührt, sodass dichte
        Bögen neben langen Seiten nahezu linear zerschnitten werden; die Kantengrenze stieg von 4096
        auf 65536 (mit einer Grenze für Kandidatenpaare), und das Weglassen fast kollinearer Ecken
        begradigt fein vernetzte Bögen nicht mehr zu Sehnen. 8 typische und 8 Holdout-Teile kommen
        über die Silhouetten-Stufe, noch keins kippt (sie stoppen an `silhouette_open` und
-       `cuts.inside`). Zweiter Schritt (**unreleased**, #281): wo Zerschneiden und
+       `cuts.inside`). Zweiter Schritt (v0.11.0, #281): wo Zerschneiden und
        Verketten eine Silhouette nicht schließen (dünne Schichten fast deckungsgleicher Facetten
        in Kantenansicht oder mehr Kreuzungen, als es zerschneidet), entscheidet die exakte
        Vereinigung der Randschleifen der zugewandten Dreiecke (`i_overlay`, Ecken auf ein Raster
@@ -661,7 +661,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     3. Volumenzerlegung: das Teil als Hülle der extrudierten Silhouetten minus Abtragsvolumen, die
        eine Zellzerlegung an den eigenen Flächenebenen findet (ASV, Sakurai, Woo), jedes
        Abtragsvolumen rekursiv als Schnitt erkannt — gegen `cuts.inside` (RM-033) — in Arbeit
-       seit 2026-12-12. Erster Schritt (**unreleased**): ein inneres Stück, das entlang keiner
+       seit 2026-12-12. Erster Schritt (v0.11.0): ein inneres Stück, das entlang keiner
        Achse ein einzelner Schnitt ist, wird in Scheiben entlang einer Achse zwischen seinen
        eigenen Flächenebenen gelesen; die Kontur jeder Scheibe ist der Schnitt der
        Kontur-Schnittmenge minus dem Netzschnitt (und minus den schon gefundenen Schnitten), wo
@@ -675,7 +675,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        fitet sie, und die Spezifikation zieht das Volumen des Stücks (am Rand geschlossen) exakt
        ab, als Kugelschnitt geschrieben (`CurvedCut`). Auf dem Korpus gemessen: bisher 0 Kipps —
        die verbleibenden inneren Stücke sind gemischte gekrümmte Patches, die die Zellzerlegung
-       zuerst splitten muss. Zweiter Schritt (**unreleased**): ein gemischtes Reststück, das kein
+       zuerst splitten muss. Zweiter Schritt (v0.11.0): ein gemischtes Reststück, das kein
        Slab und kein gekrümmter Fit erklärt, wird an seinen eigenen Flächenebenen entlang der
        gröbsten Achse in Zellen gesplittet (höchstens 16), Facetten an den Schnittebenen
        geclippt, sodass eine überspannende Wand in jeder Zelle getrimmt gelesen wird; jede Zelle
