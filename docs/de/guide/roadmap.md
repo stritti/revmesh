@@ -675,7 +675,13 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        fitet sie, und die Spezifikation zieht das Volumen des Stücks (am Rand geschlossen) exakt
        ab, als Kugelschnitt geschrieben (`CurvedCut`). Auf dem Korpus gemessen: bisher 0 Kipps —
        die verbleibenden inneren Stücke sind gemischte gekrümmte Patches, die die Zellzerlegung
-       zuerst splitten muss. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
+       zuerst splitten muss. Zweiter Schritt (**unreleased**): ein gemischtes Reststück, das kein
+       Slab und kein gekrümmter Fit erklärt, wird an seinen eigenen Flächenebenen entlang der
+       gröbsten Achse in Zellen gesplittet (höchstens 16), Facetten an den Schnittebenen
+       geclippt, sodass eine überspannende Wand in jeder Zelle getrimmt gelesen wird; jede Zelle
+       einzeln gelesen — ein gerader Schnitt, Scheiben oder ein gekrümmtes Abtragsvolumen; eine
+       Kugel-Zelle nur, wenn ihre Kugel im Zellen-Intervall liegt oder der Teil außerhalb kein
+       Material enthält. Auf dem Korpus gemessen: 0 Kipps, keine Blocker-Änderungen gegen main. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
        keins scheitert früher oder ändert sein Ergebnis, noch keins kippt; nächster Blocker dort
        ist `cuts_overlap` (Scheiben neben Schnitten entlang anderer Achsen) und Stücke, deren
        Wände nicht alle zu einer Achse parallel sind
