@@ -1198,6 +1198,13 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             let rounds: Vec<usize> =
                 (0..local.len()).filter(|&j| local[j].faces.len() == 2 && local[j].faces.iter().all(|i| p.faces.contains(i))).collect();
             if p.mitre && p.faces.len() == 3 && rounds.len() == 1 {
+                // Only facets on that round's cylinder go back to it (a bulge there stays).
+                let fit = 4.0 * tol.max(1e-3);
+                let round = &local[rounds[0]];
+                if !p.facets.iter().all(|&f| ball_residual(&planes, &round.faces, round.r, &facets[f].0) <= fit) {
+                    ok = false;
+                    break;
+                }
                 let moved = local.remove(k);
                 let to = if rounds[0] > k { rounds[0] - 1 } else { rounds[0] };
                 local[to].facets.extend(moved.facets);
