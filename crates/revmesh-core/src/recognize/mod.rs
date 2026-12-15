@@ -949,7 +949,7 @@ pub(crate) fn recognize_blended(
     if !budget.spend(1) {
         return None;
     }
-    let core = crate::sharp_core::sharp_core(mesh, tol)?;
+    let core = crate::sharp_core::sharp_core(mesh, tol, budget)?;
     if core.rounds.is_empty() {
         return None;
     }

@@ -33,6 +33,14 @@ const FACE_WIDTH_RATIO: f64 = 3.0;
 /// A blend region bordered by more faces than this is not searched (bounded work).
 const MAX_BORDER_FACES: usize = 48;
 
+/// The most ball fits the face search may try over the whole part — per blend facet, every pair
+/// and triple of the region's bordering faces. A part needing more keeps its blends (bounded work
+/// in the sandbox, well inside the host's fuel and deadline).
+const MAX_FITS: usize = 40_000_000;
+
+/// How many blend facets are fitted between two looks at the cancellation callback.
+const CANCEL_EVERY: usize = 512;
+
 /// A facet normal lies in the span of its faces' normals when its distance from that span is at
 /// most this.
 const SPAN_EPS: f64 = 0.02;
@@ -952,11 +960,12 @@ fn closes_like<'a>(new: &[[Vec3; 3]], old: impl Iterator<Item = &'a [Vec3; 3]>) 
     balance.values().all(|v| *v == 0)
 }
 
-/// The sharp core of `mesh` (see the module docs), or `None` when it has no blend to take out.
-/// `tol` is the recognisers' fit tolerance.
+/// The sharp core of `mesh` (see the module docs), or `None` when it has no blend to take out,
+/// the face search would take more than [`MAX_FITS`] ball fits, or `budget` is cancelled (asked
+/// every [`CANCEL_EVERY`] blend facets and per blend region). `tol` is the recognisers' fit
+/// tolerance.
 #[must_use]
-#[allow(clippy::too_many_lines)] // one pass: faces, regions, pieces, mapping
-pub fn sharp_core(mesh: &Mesh, tol: f64) -> Option<SharpCore> {
+pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<SharpCore> {
     let facets: Vec<Facet> = crate::surface::facets(mesh);
     let n = facets.len();
     let valid: Vec<bool> = facets.iter().map(|(_, nm)| nm.iter().all(|c| c.is_finite())).collect();
@@ -1054,6 +1063,8 @@ pub fn sharp_core(mesh: &Mesh, tol: f64) -> Option<SharpCore> {
     }
     // Each region's pieces.
     let mut pieces: Vec<Piece> = Vec::new();
+    let mut fits = 0usize;
+    let mut fitted = 0usize;
     for (ci, members) in comps.iter().enumerate() {
         let mut border: Vec<usize> = Vec::new();
         for &f in members {
@@ -1073,9 +1084,18 @@ pub fn sharp_core(mesh: &Mesh, tol: f64) -> Option<SharpCore> {
         if border.len() < 2 || border.len() > MAX_BORDER_FACES {
             continue;
         }
+        let b = border.len();
+        fits = fits.saturating_add(members.len().saturating_mul(b * (b - 1) / 2 + b * (b - 1) * b.saturating_sub(2) / 6));
+        if fits > MAX_FITS {
+            return None;
+        }
         let mut sig: HashMap<(Vec<usize>, bool), Vec<(usize, f64)>> = HashMap::new();
         let mut ok = true;
         for &f in members {
+            fitted += 1;
+            if fitted.is_multiple_of(CANCEL_EVERY) && budget.cancelled() {
+                return None;
+            }
             let (t, nm) = &facets[f];
             let Some((ids, r, mitre)) = signature(&planes, &border, t, *nm, tol) else {
                 ok = false;
@@ -1285,6 +1305,9 @@ pub fn sharp_core(mesh: &Mesh, tol: f64) -> Option<SharpCore> {
     let mut accepted = vec![false; comps.len()];
     let mut cancelled: Vec<usize> = Vec::new();
     for (&ci, list) in &by_comp {
+        if budget.cancelled() {
+            return None;
+        }
         let old = || list.iter().map(|&i| &facets[i].0);
         let mapped = map_region(&facets, list, &pieces, &piece_of, &planes, &fixed, tol)
             .and_then(|(chunk, vmap)| Some((fill_notches(chunk, old(), &planes, &faces_at, tol, &mut cancelled)?, vmap)))
@@ -1413,7 +1436,7 @@ mod tests {
     #[test]
     fn a_box_rounded_all_over_maps_to_the_sharp_box() {
         let mesh = synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]);
-        let core = sharp_core(&mesh, 1e-3).expect("blends found");
+        let core = sharp_core(&mesh, 1e-3, &crate::budget::Budget::unlimited()).expect("blends found");
         let mut open: HashMap<((i64, i64, i64), (i64, i64, i64)), i32> = HashMap::new();
         let k = |p: Vec3| ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64, (p[2] * 1e6).round() as i64);
         for t in &core.mesh.triangles {
@@ -1446,20 +1469,20 @@ mod tests {
         // The step edge is rounded over two stretches with a sharp gap between: a fillet would
         // round all of it, so no core comes back.
         let mesh = synth::stepped_l_step_edge_gap(2.0, 8, [0.0; 3]);
-        assert!(sharp_core(&mesh, 1e-3).is_none());
+        assert!(sharp_core(&mesh, 1e-3, &crate::budget::Budget::unlimited()).is_none());
     }
 
     #[test]
     fn a_part_without_blends_has_no_core() {
         let mesh = synth::stepped_l([0.0; 3]);
-        assert!(sharp_core(&mesh, 1e-3).is_none());
+        assert!(sharp_core(&mesh, 1e-3, &crate::budget::Budget::unlimited()).is_none());
     }
 
     #[test]
     fn a_rounded_step_edge_maps_to_the_sharp_step() {
         let mesh = synth::stepped_l_step_edge(2.0, false, 8, [0.0; 3]);
         let sharp = synth::stepped_l([0.0; 3]);
-        let core = sharp_core(&mesh, 1e-3).expect("the step round");
+        let core = sharp_core(&mesh, 1e-3, &crate::budget::Budget::unlimited()).expect("the step round");
         assert!((core.mesh.volume() - sharp.volume()).abs() < 1e-3, "{} vs {}", core.mesh.volume(), sharp.volume());
         assert!(!core.rounds.is_empty() && core.rounds.iter().all(|r| (r.radius - 2.0).abs() < 1e-3), "{:?}", core.rounds);
     }
@@ -1504,5 +1527,16 @@ mod tests {
         let (design, _, _) = crate::import::recognised_design(&found, crate::i18n::Locale::En);
         let json = design.to_json_pretty();
         assert!(json.contains("\"Blend1\"") && json.contains("blend_r"), "{json}");
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_run_finds_no_core() {
+        let mesh = crate::synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]);
+        assert!(sharp_core(&mesh, 1e-3, &crate::budget::Budget::new(16, || true)).is_none());
     }
 }
