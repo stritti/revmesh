@@ -6,7 +6,7 @@ from hand-written files opened in it. Re-check it with every SolidCraft release.
 
 ## Version
 
-`"format": "solidcraft/91"`: the format SolidCraft 0.65.0 saves itself, and revmesh
+`"format": "solidcraft/92"`: the format SolidCraft 0.65.0 saves itself, and revmesh
 writes exactly that. An older format would still open, but SolidCraft then runs its upgrade steps on
 every import, and those mark each feature with legacy flags (`least_face_piece_order` on every
 feature, `mirror_outward` on every hole) that keep the imported history on an older build's
@@ -56,7 +56,7 @@ other changes are new optional fields that revmesh does not write.
 
 ```json
 {
-  "format": "solidcraft/91", "name": "", "units": "mm",
+  "format": "solidcraft/92", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
