@@ -3680,14 +3680,17 @@ fn a_curved_cut_passes_boundary_volume_and_design() {
     assert_eq!(value2("ccut_1_z"), Some("20 mm".into()));
 }
 
-/// A mixed rest piece that no single fit explains is split into cells at its own face levels
-/// (roadmap 11.3, RM-033), and each cell is read on its own: two hemisphere caps touching at
-/// their poles form one piece that classifies as no single sphere, but splits into two cells,
-/// each a spherical curved cut.
+/// A mixed rest piece that no single fit explains is split into cells at its own face planes
+/// (roadmap 11.3, RM-033), and each cell is read on its own: an upper hemisphere cap (r = 5) and a
+/// lower one (r = 3) sharing their rim plane through a flat ring form one piece that classifies
+/// as no single sphere, but splits into two cells, each a spherical curved cut. The facets go
+/// through the same normal processing as the pipeline (`surface::facets` + `along_axes`), not
+/// fabricated axis normals.
 #[test]
 fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
     use crate::mesh::Vec3;
-    let cap = |centre: Vec3, r: f64, up: bool, nu: usize, nv: usize| -> Vec<([Vec3; 3], Vec3)> {
+    let (nu, nv) = (48_usize, 18_usize);
+    let cap = |centre: Vec3, r: f64, up: bool| -> Vec<[Vec3; 3]> {
         let pt = |i: usize, j: usize| {
             let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
             let theta = std::f64::consts::FRAC_PI_2 * j as f64 / nv as f64;
@@ -3708,37 +3711,38 @@ fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
                 }
             }
         }
-        tris.iter()
-            .map(|t| {
-                let c = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
-                let d = [c[0] - centre[0], c[1] - centre[1], c[2] - centre[2]];
-                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                let s = if up { 1.0 } else { -1.0 };
-                let mut n = [s * d[0] / len, s * d[1] / len, s * d[2] / len];
-                // Snap near-axis normals, as `along_axes` does in the pipeline.
-                for k in 0..3 {
-                    if n[k].abs() > 0.99 {
-                        n = [0.0, 0.0, 0.0];
-                        n[k] = if n[k] > 0.0 { 1.0 } else { -1.0 };
-                    }
-                }
-                (*t, n)
+        tris
+    };
+    let mut tris = cap([10.0, 10.0, 5.0], 5.0, true);
+    tris.extend(cap([10.0, 10.0, 5.0], 3.0, false));
+    // The flat ring in the shared rim plane z = 5, between the caps' rims (r = 3 and r = 5): a
+    // real face plane, so the piece has end-facet levels there after the production processing.
+    let ring = |r_ring: f64| -> Vec<[f64; 2]> {
+        (0..nu)
+            .map(|i| {
+                let phi = 2.0 * std::f64::consts::PI * i as f64 / nu as f64;
+                [10.0 + r_ring * phi.cos(), 10.0 + r_ring * phi.sin()]
             })
             .collect()
     };
-    let (nu, nv) = (48_usize, 12_usize);
-    let mut facets = cap([10.0, 10.0, 0.0], 5.0, true, nu, nv);
-    facets.extend(cap([10.0, 10.0, 10.0], 5.0, false, nu, nv));
-    let tris: Vec<[Vec3; 3]> = facets.iter().map(|(t, _)| *t).collect();
+    for [a, b, c] in crate::synth::triangulate(&ring(5.0), &[ring(3.0)]) {
+        tris.push([[a[0], a[1], 5.0], [b[0], b[1], 5.0], [c[0], c[1], 5.0]]);
+    }
+    // The production facet pipeline: cross-product normals, then `along_axes` at the part's
+    // tolerance (20 mm part -> 0.02 mm).
+    let tol = 0.02;
+    let mesh = Mesh::new(tris);
+    let facets: Vec<([Vec3; 3], Vec3)> =
+        crate::surface::facets(&mesh).into_iter().map(|(t, n)| (t, super::along_axes(&t, n, tol))).collect();
     let cx = super::cuts::Context {
         material: &|_| true,
         round: &|_, _, _, _| false,
         rings: &[],
-        triangles: &tris,
+        triangles: &mesh.triangles,
         corner: [0.0; 3],
         volume: 8000.0,
     };
-    let found = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], 1e-3, &cx);
+    let found = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], tol, &cx);
     let (cuts, curved, noise) = match found {
         Ok(v) => v,
         Err(e) => panic!("finds: {e:?}"),
@@ -3746,8 +3750,14 @@ fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
     assert_eq!(cuts, Vec::<crate::recognize::Cut>::new());
     assert_eq!(noise, Vec::<[Vec3; 3]>::new());
     assert_eq!(curved.len(), 2, "{curved:?}");
-    let want = 2.0 / 3.0 * std::f64::consts::PI * 125.0;
-    for c in &curved {
-        assert!((c.volume - want).abs() < 8.0, "volume {}", c.volume);
-    }
+    // Each cell's fitted sphere: radius 5 (upper cap) and 3 (lower cap).
+    let mut radii: Vec<f64> = curved
+        .iter()
+        .map(|c| match &c.surface {
+            crate::kinematic::KinematicSurface::Spherical { radius, .. } => *radius,
+            other => panic!("not spherical: {other:?}"),
+        })
+        .collect();
+    radii.sort_by(f64::total_cmp);
+    assert!((radii[0] - 3.0).abs() < 0.2 && (radii[1] - 5.0).abs() < 0.2, "radii {radii:?}");
 }

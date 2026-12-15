@@ -142,16 +142,25 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         // RM-033 (roadmap 11.3): a mixed piece no slab or curved fit explains is split into cells
         // at its own face levels (see [`split_cells`]), and each cell is read on its own — a
         // straight cut, slabs, or a curved removal volume.
-        if let Some(cells) = split_cells(&facets, tol) {
+        if let Some((frags, cell_of, bounds)) = split_cells(&facets, tol) {
+            let mut cells: Vec<Vec<&Facet>> = vec![Vec::new(); bounds.len()];
+            for (i, f) in frags.iter().enumerate() {
+                cells[cell_of[i]].push(f);
+            }
             let mut known = cuts.clone();
             let mut cell_cuts: Vec<Cut> = Vec::new();
             let mut cell_curved: Vec<crate::recognize::CurvedCut> = Vec::new();
             let mut all = true;
-            for cell in &cells {
+            for (cell, &(lo, hi)) in cells.iter().zip(&bounds) {
                 let Some((found, curved_cut)) = explain_cell(cell, &known, size, tol, cx) else {
                     all = false;
                     break;
                 };
+                // The cell's cuts must stay within its level span.
+                if found.iter().any(|c| c.from < lo - tol || c.to > hi + tol) {
+                    all = false;
+                    break;
+                }
                 known.extend(found.iter().cloned());
                 cell_cuts.extend(found);
                 cell_curved.extend(curved_cut);
@@ -193,8 +202,8 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
 }
 
 /// The volume the piece's surface encloses when closed at its rim: the signed volume of its
-/// triangles plus a fan from the rim loop to the loop's centroid. `None` when the piece's
-/// boundary is not a single loop.
+/// triangles plus a fan from each rim loop to that loop's centroid. `None` when the rim does
+/// not close into loops (a corner joining other than two rim edges).
 fn piece_volume(facets: &[Facet]) -> Option<f64> {
     use crate::mesh::{cross, dot};
     use crate::surface::corner_key;
@@ -215,42 +224,62 @@ fn piece_volume(facets: &[Facet]) -> Option<f64> {
             directed.entry(key).or_insert((a, b));
         }
     }
-    // Walk the rim head to tail: it is a single loop only when every corner has exactly one
-    // outgoing rim edge and the walk covers them all.
+    // Walk the rim head to tail: it closes into loops only when every corner has exactly one
+    // incoming and one outgoing rim edge. All loops (a clipped cell has one per split plane) are
+    // closed with fans to one common apex, so the fans cannot overlap each other.
     let mut next: HashMap<[i64; 3], [i64; 3]> = HashMap::new();
+    let mut prev: HashMap<[i64; 3], [i64; 3]> = HashMap::new();
     for (key, n) in &counts {
-        if n % 2 == 1 && next.insert(directed[key].0, directed[key].1).is_some() {
-            return None;
+        if n % 2 == 1 {
+            let (a, b) = directed[key];
+            if next.insert(a, b).is_some() || prev.insert(b, a).is_some() {
+                return None;
+            }
         }
     }
-    if next.is_empty() {
+    if next.is_empty() || next.len() != prev.len() {
         return None;
     }
-    let start = *next.keys().next()?;
-    let mut loop_pts: Vec<Vec3> = Vec::with_capacity(next.len());
-    let mut at = start;
-    loop {
-        loop_pts.push([at[0] as f64 / 1e6, at[1] as f64 / 1e6, at[2] as f64 / 1e6]);
-        let to = next[&at];
-        if to == start {
-            break;
+    let mut visited: std::collections::HashSet<[i64; 3]> = std::collections::HashSet::new();
+    let mut loops: Vec<Vec<Vec3>> = Vec::new();
+    let mut walked = 0;
+    for &start in next.keys() {
+        if !visited.insert(start) {
+            continue;
         }
-        at = to;
-        if loop_pts.len() > next.len() {
-            return None;
+        let mut loop_pts: Vec<Vec3> = Vec::new();
+        let mut at = start;
+        loop {
+            visited.insert(at);
+            walked += 1;
+            loop_pts.push([at[0] as f64 / 1e6, at[1] as f64 / 1e6, at[2] as f64 / 1e6]);
+            let to = next[&at];
+            if to == start {
+                break;
+            }
+            at = to;
+            if loop_pts.len() > next.len() {
+                return None;
+            }
         }
+        loops.push(loop_pts);
     }
-    if loop_pts.len() != next.len() {
+    if walked != next.len() {
         return None;
     }
-    let centroid = [
-        loop_pts.iter().map(|p| p[0]).sum::<f64>() / loop_pts.len() as f64,
-        loop_pts.iter().map(|p| p[1]).sum::<f64>() / loop_pts.len() as f64,
-        loop_pts.iter().map(|p| p[2]).sum::<f64>() / loop_pts.len() as f64,
-    ];
-    for k in 0..loop_pts.len() {
-        let (a, b) = (loop_pts[k], loop_pts[(k + 1) % loop_pts.len()]);
-        vol += dot(centroid, cross(a, b)) / 6.0;
+    let apex = {
+        let n = loops.iter().map(Vec::len).sum::<usize>() as f64;
+        [
+            loops.iter().flat_map(|l| l.iter()).map(|p| p[0]).sum::<f64>() / n,
+            loops.iter().flat_map(|l| l.iter()).map(|p| p[1]).sum::<f64>() / n,
+            loops.iter().flat_map(|l| l.iter()).map(|p| p[2]).sum::<f64>() / n,
+        ]
+    };
+    for loop_pts in &loops {
+        for k in 0..loop_pts.len() {
+            let (a, b) = (loop_pts[k], loop_pts[(k + 1) % loop_pts.len()]);
+            vol += dot(apex, cross(a, b)) / 6.0;
+        }
     }
     Some(vol.abs())
 }
@@ -358,7 +387,16 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 /// cell its centroid along the axis falls into, so a wall spanning several cells is read in each.
 /// `None` when no axis gives between 2 and [`MAX_CELLS`] cells or fewer than two cells are filled —
 /// then the piece is no decomposition worth reading back.
-fn split_cells<'a>(facets: &[&'a Facet], tol: f64) -> Option<Vec<Vec<&'a Facet>>> {
+/// The fragments of a split piece, each with its cell, and the cells' level spans.
+type Split = (Vec<Facet>, Vec<usize>, Vec<(f64, f64)>);
+
+/// The piece split into cells by planes at its own face levels along the axis with the coarsest
+/// split (the levels of the end facets' corners along the axis, thinned like the slabs'). Every
+/// facet is clipped at the split planes (see [`clip_at_plane`]), so a wall spanning several
+/// cells is read in each of them, trimmed to the cell's interval; each fragment joins the cell its
+/// centroid falls into. Returns the fragments, each fragment's cell, and the cells' level spans.
+/// `None` when no axis gives between 2 and [`MAX_CELLS`] cells or fewer than two cells are filled.
+fn split_cells(facets: &[&Facet], tol: f64) -> Option<Split> {
     // The piece's own face planes along the axis: the corners of the facets facing along it.
     let levels_of = |b: usize| {
         let mut lv: Vec<f64> =
@@ -377,21 +415,84 @@ fn split_cells<'a>(facets: &[&'a Facet], tol: f64) -> Option<Vec<Vec<&'a Facet>>
         }
     }
     let (b, levels) = best?;
-    let mut cells: Vec<Vec<&Facet>> = vec![Vec::new(); levels.len() - 1];
-    for f in facets {
+    // Clip every facet at the split planes; the fragments keep the facet's normal.
+    let mut frags: Vec<Facet> = Vec::new();
+    for (t, n) in facets {
+        let mut side = vec![*t];
+        for &level in &levels[1..levels.len() - 1] {
+            let mut next = Vec::new();
+            for tri in side {
+                next.extend(clip_at_plane(tri, b, level));
+            }
+            side = next;
+        }
+        frags.extend(side.into_iter().map(|t| (t, *n)));
+    }
+    let bounds: Vec<(f64, f64)> = levels.windows(2).map(|w| (w[0], w[1])).collect();
+    let mut cell_of = Vec::with_capacity(frags.len());
+    let mut filled = vec![false; bounds.len()];
+    for f in &frags {
         let mid = f.0.iter().map(|p| p[b]).sum::<f64>() / 3.0;
-        // The cell whose level span holds the centroid, clamped to the first/last cell.
-        let mut k = levels.len() - 2;
-        for (w, window) in levels.windows(2).enumerate() {
-            if mid < window[1] {
-                k = w;
-                break;
+        // A fragment lying in a split plane joins the cell on its normal's side; any other joins
+        // the cell whose level span holds its centroid, clamped to the first/last cell.
+        let on_plane = f.0.iter().all(|p| levels.iter().any(|&l| (p[b] - l).abs() <= 1e-9));
+        let mut k = bounds.len() - 1;
+        if on_plane {
+            let at = levels.iter().position(|&l| (mid - l).abs() <= 1e-9).unwrap_or(0);
+            k = if f.1[b] >= 0.0 { at.min(bounds.len() - 1) } else { at.saturating_sub(1) };
+        } else {
+            for (w, span) in bounds.iter().enumerate() {
+                if mid < span.1 {
+                    k = w;
+                    break;
+                }
             }
         }
-        cells[k].push(*f);
+        filled[k] = true;
+        cell_of.push(k);
     }
-    let filled = cells.iter().filter(|c| !c.is_empty()).count();
-    (filled >= 2).then_some(cells)
+    (filled.iter().filter(|&&f| f).count() >= 2).then_some((frags, cell_of, bounds))
+}
+
+/// Clip the triangle at the plane `p[b] = level`: the part on each side as triangles (a crossing
+/// triangle becomes a triangle and a quad, fanned from the polygon's first corner).
+fn clip_at_plane(tri: [Vec3; 3], b: usize, level: f64) -> Vec<[Vec3; 3]> {
+    let eps = 1e-9;
+    let d = [tri[0][b] - level, tri[1][b] - level, tri[2][b] - level];
+    // Points on the plane join the positive side only, so a facet lying in the plane is not
+    // duplicated into both cells.
+    let side = |keep_pos: bool| -> Vec<Vec3> {
+        let mut poly = Vec::with_capacity(4);
+        for i in 0..3 {
+            let (a, da) = (tri[i], d[i]);
+            let (c, dc) = (tri[(i + 1) % 3], d[(i + 1) % 3]);
+            let keep = |x: f64| if keep_pos { x >= -eps } else { x < -eps };
+            if keep(da) {
+                poly.push(a);
+            }
+            if (da > eps && dc < -eps) || (da < -eps && dc > eps) {
+                let t = da / (da - dc);
+                poly.push([a[0] + t * (c[0] - a[0]), a[1] + t * (c[1] - a[1]), a[2] + t * (c[2] - a[2])]);
+            }
+        }
+        poly
+    };
+    let mut out = Vec::new();
+    for keep_pos in [true, false] {
+        let poly = side(keep_pos);
+        if poly.len() < 3 {
+            continue;
+        }
+        // Fan from the first corner; drop zero-area slivers left on the plane.
+        for k in 1..poly.len() - 1 {
+            let t = [poly[0], poly[k], poly[k + 1]];
+            let area2 = crate::mesh::length(crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0])));
+            if area2 > eps {
+                out.push(t);
+            }
+        }
+    }
+    out
 }
 
 /// One cell of a split piece, as cuts along an axis or in slabs (against `known`), or as a curved

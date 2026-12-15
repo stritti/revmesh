@@ -744,7 +744,7 @@
       "result": "mesh",
       "reason": "reason.mesh.not_manifold",
       "stage": "cuts",
-      "blocker": "reason.combined.cuts_overlap",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 0.8
     },

@@ -477,7 +477,7 @@
       },
       "printables-typical": {
         "223022422260-to-2280-m2-adapter-ssd.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.inside",
           "curved_pct": 0.8,
           "reason": "reason.mesh.not_manifold",
           "rebuild": null,
@@ -946,7 +946,7 @@
       "total": 108
     }
   },
-  "revision": "2db75dade29208cd5ab4f950144bf38365143d52",
+  "revision": "ebea000748bbc47d1f0ea859ca1a1354f2fbbd39",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
