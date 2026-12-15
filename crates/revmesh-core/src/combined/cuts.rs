@@ -142,34 +142,10 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         // RM-033 (roadmap 11.3): a mixed piece no slab or curved fit explains is split into cells
         // at its own face levels (see [`split_cells`]), and each cell is read on its own — a
         // straight cut, slabs, or a curved removal volume.
-        if let Some((frags, cell_of, bounds)) = split_cells(&facets, tol) {
-            let mut cells: Vec<Vec<&Facet>> = vec![Vec::new(); bounds.len()];
-            for (i, f) in frags.iter().enumerate() {
-                cells[cell_of[i]].push(f);
-            }
-            let mut known = cuts.clone();
-            let mut cell_cuts: Vec<Cut> = Vec::new();
-            let mut cell_curved: Vec<crate::recognize::CurvedCut> = Vec::new();
-            let mut all = true;
-            for (cell, &(lo, hi)) in cells.iter().zip(&bounds) {
-                let Some((found, curved_cut)) = explain_cell(cell, &known, size, tol, cx) else {
-                    all = false;
-                    break;
-                };
-                // The cell's cuts must stay within its level span.
-                if found.iter().any(|c| c.from < lo - tol || c.to > hi + tol) {
-                    all = false;
-                    break;
-                }
-                known.extend(found.iter().cloned());
-                cell_cuts.extend(found);
-                cell_curved.extend(curved_cut);
-            }
-            if all {
-                cuts.extend(cell_cuts);
-                curved.extend(cell_curved);
-                continue;
-            }
+        if let Some((found_cuts, found_curved)) = split_explain(&facets, size, tol, cx, &cuts) {
+            cuts.extend(found_cuts);
+            curved.extend(found_curved);
+            continue;
         }
         let Some(volume) = needle_box(&facets, tol) else {
             return Err(super::INSIDE);
@@ -225,8 +201,8 @@ fn piece_volume(facets: &[Facet]) -> Option<f64> {
         }
     }
     // Walk the rim head to tail: it closes into loops only when every corner has exactly one
-    // incoming and one outgoing rim edge. All loops (a clipped cell has one per split plane) are
-    // closed with fans to one common apex, so the fans cannot overlap each other.
+    // incoming and one outgoing rim edge. Each loop (a clipped cell has one per split plane) is
+    // closed with a fan in its own boundary plane, to that loop's centroid.
     let mut next: HashMap<[i64; 3], [i64; 3]> = HashMap::new();
     let mut prev: HashMap<[i64; 3], [i64; 3]> = HashMap::new();
     for (key, n) in &counts {
@@ -241,8 +217,19 @@ fn piece_volume(facets: &[Facet]) -> Option<f64> {
         return None;
     }
     let mut visited: std::collections::HashSet<[i64; 3]> = std::collections::HashSet::new();
-    let mut loops: Vec<Vec<Vec3>> = Vec::new();
     let mut walked = 0;
+    // The piece's centroid, to orient each closing fan outward (its Newell normal away from it).
+    let piece_centroid = {
+        let mut acc = [0.0; 3];
+        let mut n = 0.0;
+        for (t, _) in facets {
+            for p in t {
+                acc = [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]];
+                n += 1.0;
+            }
+        }
+        acc.map(|c| c / n)
+    };
     for &start in next.keys() {
         if !visited.insert(start) {
             continue;
@@ -262,24 +249,30 @@ fn piece_volume(facets: &[Facet]) -> Option<f64> {
                 return None;
             }
         }
-        loops.push(loop_pts);
+        let centroid = [
+            loop_pts.iter().map(|p| p[0]).sum::<f64>() / loop_pts.len() as f64,
+            loop_pts.iter().map(|p| p[1]).sum::<f64>() / loop_pts.len() as f64,
+            loop_pts.iter().map(|p| p[2]).sum::<f64>() / loop_pts.len() as f64,
+        ];
+        // Newell normal of the loop as walked; reverse it when the fan would close inward.
+        let mut newell = [0.0; 3];
+        for k in 0..loop_pts.len() {
+            let (a, b) = (loop_pts[k], loop_pts[(k + 1) % loop_pts.len()]);
+            newell[0] += (a[1] - b[1]) * (a[2] + b[2]);
+            newell[1] += (a[2] - b[2]) * (a[0] + b[0]);
+            newell[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        let away = crate::mesh::sub(centroid, piece_centroid);
+        if dot(newell, away) < 0.0 {
+            loop_pts.reverse();
+        }
+        for k in 0..loop_pts.len() {
+            let (a, b) = (loop_pts[k], loop_pts[(k + 1) % loop_pts.len()]);
+            vol += dot(centroid, cross(a, b)) / 6.0;
+        }
     }
     if walked != next.len() {
         return None;
-    }
-    let apex = {
-        let n = loops.iter().map(Vec::len).sum::<usize>() as f64;
-        [
-            loops.iter().flat_map(|l| l.iter()).map(|p| p[0]).sum::<f64>() / n,
-            loops.iter().flat_map(|l| l.iter()).map(|p| p[1]).sum::<f64>() / n,
-            loops.iter().flat_map(|l| l.iter()).map(|p| p[2]).sum::<f64>() / n,
-        ]
-    };
-    for loop_pts in &loops {
-        for k in 0..loop_pts.len() {
-            let (a, b) = (loop_pts[k], loop_pts[(k + 1) % loop_pts.len()]);
-            vol += dot(apex, cross(a, b)) / 6.0;
-        }
     }
     Some(vol.abs())
 }
@@ -387,8 +380,8 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 /// cell its centroid along the axis falls into, so a wall spanning several cells is read in each.
 /// `None` when no axis gives between 2 and [`MAX_CELLS`] cells or fewer than two cells are filled —
 /// then the piece is no decomposition worth reading back.
-/// The fragments of a split piece, each with its cell, and the cells' level spans.
-type Split = (Vec<Facet>, Vec<usize>, Vec<(f64, f64)>);
+/// The fragments of a split piece, each with its cell, the cells' level spans, and the split axis.
+type Split = (usize, Vec<Facet>, Vec<usize>, Vec<(f64, f64)>);
 
 /// The piece split into cells by planes at its own face levels along the axis with the coarsest
 /// split (the levels of the end facets' corners along the axis, thinned like the slabs'). Every
@@ -405,16 +398,16 @@ fn split_cells(facets: &[&Facet], tol: f64) -> Option<Split> {
         lv.dedup_by(|x, y| *x - *y <= LEVEL_GAP * tol);
         lv
     };
-    let mut best: Option<(usize, Vec<f64>)> = None;
+    let mut best: Option<(usize, Vec<f64>, usize)> = None;
     for axis in Axis::ALL {
         let lv = levels_of(axis.index());
         let cells = lv.len().saturating_sub(1);
         // The coarsest split wins: the piece's own face planes, not the tessellation's rows.
-        if (2..=MAX_CELLS).contains(&cells) && best.as_ref().is_none_or(|(n, _)| cells < *n) {
-            best = Some((axis.index(), lv));
+        if (2..=MAX_CELLS).contains(&cells) && best.as_ref().is_none_or(|&(_, _, n)| cells < n) {
+            best = Some((axis.index(), lv, cells));
         }
     }
-    let (b, levels) = best?;
+    let (b, levels, _) = best?;
     // Clip every facet at the split planes; the fragments keep the facet's normal.
     let mut frags: Vec<Facet> = Vec::new();
     for (t, n) in facets {
@@ -433,12 +426,11 @@ fn split_cells(facets: &[&Facet], tol: f64) -> Option<Split> {
     let mut filled = vec![false; bounds.len()];
     for f in &frags {
         let mid = f.0.iter().map(|p| p[b]).sum::<f64>() / 3.0;
-        // A fragment lying in a split plane joins the cell on its normal's side; any other joins
-        // the cell whose level span holds its centroid, clamped to the first/last cell.
-        let on_plane = f.0.iter().all(|p| levels.iter().any(|&l| (p[b] - l).abs() <= 1e-9));
+        // A fragment lying in one split plane joins the cell on its normal's side; any other
+        // joins the cell whose level span holds its centroid, clamped to the first/last cell.
+        let on_plane = levels.iter().position(|&l| f.0.iter().all(|p| (p[b] - l).abs() <= 1e-9));
         let mut k = bounds.len() - 1;
-        if on_plane {
-            let at = levels.iter().position(|&l| (mid - l).abs() <= 1e-9).unwrap_or(0);
+        if let Some(at) = on_plane {
             k = if f.1[b] >= 0.0 { at.min(bounds.len() - 1) } else { at.saturating_sub(1) };
         } else {
             for (w, span) in bounds.iter().enumerate() {
@@ -451,7 +443,7 @@ fn split_cells(facets: &[&Facet], tol: f64) -> Option<Split> {
         filled[k] = true;
         cell_of.push(k);
     }
-    (filled.iter().filter(|&&f| f).count() >= 2).then_some((frags, cell_of, bounds))
+    (filled.iter().filter(|&&f| f).count() >= 2).then_some((b, frags, cell_of, bounds))
 }
 
 /// Clip the triangle at the plane `p[b] = level`: the part on each side as triangles (a crossing
@@ -459,14 +451,15 @@ fn split_cells(facets: &[&Facet], tol: f64) -> Option<Split> {
 fn clip_at_plane(tri: [Vec3; 3], b: usize, level: f64) -> Vec<[Vec3; 3]> {
     let eps = 1e-9;
     let d = [tri[0][b] - level, tri[1][b] - level, tri[2][b] - level];
-    // Points on the plane join the positive side only, so a facet lying in the plane is not
-    // duplicated into both cells.
+    // Vertices on the plane join both sides' polygons, so a triangle ending at the plane keeps
+    // its boundary vertex in each fragment; a triangle lying wholly in the plane is emitted once.
+    let coplanar = d.iter().all(|x| x.abs() <= eps);
     let side = |keep_pos: bool| -> Vec<Vec3> {
         let mut poly = Vec::with_capacity(4);
         for i in 0..3 {
             let (a, da) = (tri[i], d[i]);
             let (c, dc) = (tri[(i + 1) % 3], d[(i + 1) % 3]);
-            let keep = |x: f64| if keep_pos { x >= -eps } else { x < -eps };
+            let keep = |x: f64| if keep_pos { x >= -eps } else { x <= eps };
             if keep(da) {
                 poly.push(a);
             }
@@ -478,7 +471,8 @@ fn clip_at_plane(tri: [Vec3; 3], b: usize, level: f64) -> Vec<[Vec3; 3]> {
         poly
     };
     let mut out = Vec::new();
-    for keep_pos in [true, false] {
+    let sides = if coplanar { 1 } else { 2 };
+    for keep_pos in [true, false].into_iter().take(sides) {
         let poly = side(keep_pos);
         if poly.len() < 3 {
             continue;
@@ -497,13 +491,23 @@ fn clip_at_plane(tri: [Vec3; 3], b: usize, level: f64) -> Vec<[Vec3; 3]> {
 
 /// One cell of a split piece, as cuts along an axis or in slabs (against `known`), or as a curved
 /// removal volume (spherical) — `None` when the cell is none of those.
+/// A cell's level span along the split axis `b`.
+#[derive(Clone, Copy)]
+struct Span {
+    b: usize,
+    lo: f64,
+    hi: f64,
+}
+
 fn explain_cell(
     cell: &[&Facet],
     known: &[Cut],
     size: Vec3,
     tol: f64,
     cx: &Context,
+    span: Span,
 ) -> Option<(Vec<Cut>, Option<crate::recognize::CurvedCut>)> {
+    let Span { b, lo, hi } = span;
     let best_cut = [Axis::X, Axis::Y, Axis::Z].into_iter().filter_map(|axis| cut_along(cell, axis, size, tol, cx)).fold(
         None,
         |best: Option<Vec<Cut>>, cut| {
@@ -521,12 +525,104 @@ fn explain_cell(
         return Some((found, None));
     }
     let piece: Vec<Facet> = cell.iter().map(|f| **f).collect();
-    if let Some(k @ crate::kinematic::KinematicSurface::Spherical { .. }) = crate::kinematic::classify_kinematic(&piece, tol)
-        && let Some(vol) = piece_volume(&piece)
+    if let Some(k @ crate::kinematic::KinematicSurface::Spherical { centre, radius, .. }) =
+        crate::kinematic::classify_kinematic(&piece, tol)
+        && piece_volume(&piece).is_some()
     {
-        return Some((Vec::new(), Some(crate::recognize::CurvedCut { surface: k, volume: vol })));
+        // A sphere cut removes the whole ball, so the cell is only explained when the ball lies
+        // within the cell's level span, or when the out-of-span part of the ball is proven to
+        // remove no additional material (sampled against the part's material predicate): a ball
+        // crossing into the neighbouring cell would remove its material too.
+        let within = centre[b] - radius >= lo - tol && centre[b] + radius <= hi + tol;
+        if within || !ball_span_has_material(centre, radius, b, lo, hi, tol, cx) {
+            // The removed volume is the ball's part within the cell's span (the rest is proven
+            // to hold no material): an analytic spherical segment, exact under tessellation.
+            let vol = spherical_slab_volume(centre, radius, b, lo, hi);
+            return Some((Vec::new(), Some(crate::recognize::CurvedCut { surface: k, volume: vol })));
+        }
     }
     None
+}
+
+/// The volume of the ball `centre`/`radius` within `[lo, hi]` along axis `b`: the closed-form
+/// spherical segment between the two planes.
+fn spherical_slab_volume(centre: Vec3, radius: f64, b: usize, lo: f64, hi: f64) -> f64 {
+    let z0 = (lo - centre[b]).clamp(-radius, radius);
+    let z1 = (hi - centre[b]).clamp(-radius, radius);
+    if z1 <= z0 {
+        return 0.0;
+    }
+    // V = pi * integral of (r^2 - z^2) dz from z0 to z1
+    let f = |z: f64| z * radius * radius - z * z * z / 3.0;
+    std::f64::consts::PI * (f(z1) - f(z0))
+}
+
+/// Whether the part's material meets the ball's portion outside `[lo, hi]` along axis `b`,
+/// sampled on a grid over the ball's bounding box: if any sample is material, the sphere cut
+/// would remove it.
+fn ball_span_has_material(centre: Vec3, radius: f64, b: usize, lo: f64, hi: f64, tol: f64, cx: &Context) -> bool {
+    let step = (2.0 * radius / 12.0).max(tol);
+    let n = (2.0 * radius / step).ceil() as i64 + 1;
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let p = [centre[0] - radius + i as f64 * step, centre[1] - radius + j as f64 * step, centre[2] - radius + k as f64 * step];
+                if crate::mesh::length(crate::mesh::sub(p, centre)) > radius {
+                    continue;
+                }
+                if (p[b] < lo - tol || p[b] > hi + tol) && (cx.material)(p) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// A mixed rest piece split into cells at its own face planes (see [`split_cells`]), each cell
+/// read on its own — a straight cut, slabs, or a curved removal volume — and all of them
+/// accepted: returns the cells' cuts and curved cuts, or `None` when any cell is unexplained or
+/// its cuts leave the cell's level span.
+fn split_explain(
+    facets: &[&Facet],
+    size: Vec3,
+    tol: f64,
+    cx: &Context,
+    known_cuts: &[Cut],
+) -> Option<(Vec<Cut>, Vec<crate::recognize::CurvedCut>)> {
+    let (b, frags, cell_of, bounds) = split_cells(facets, tol)?;
+    let mut cells: Vec<Vec<&Facet>> = vec![Vec::new(); bounds.len()];
+    for (i, f) in frags.iter().enumerate() {
+        cells[cell_of[i]].push(f);
+    }
+    let mut known = known_cuts.to_vec();
+    let mut cell_cuts: Vec<Cut> = Vec::new();
+    let mut cell_curved: Vec<crate::recognize::CurvedCut> = Vec::new();
+    for (cell, &(lo, hi)) in cells.iter().zip(&bounds) {
+        let (found, curved_cut) = explain_cell(cell, &known, size, tol, cx, Span { b, lo, hi })?;
+        // The cell's cuts must stay within its level span along the split axis: directly when
+        // the cut runs along it, through its outline's world extent when not.
+        let in_span = |c: &Cut| {
+            if c.axis.index() == b {
+                c.from >= lo - tol && c.to <= hi + tol
+            } else {
+                let (mut a, mut z) = (f64::INFINITY, f64::NEG_INFINITY);
+                for p in &c.outline {
+                    let x = c.axis.rotate([p[0], p[1], 0.0])[b];
+                    a = a.min(x);
+                    z = z.max(x);
+                }
+                a >= lo - tol && z <= hi + tol
+            }
+        };
+        if found.iter().any(|c| !in_span(c)) {
+            return None;
+        }
+        known.extend(found.iter().cloned());
+        cell_cuts.extend(found);
+        cell_curved.extend(curved_cut);
+    }
+    Some((cell_cuts, cell_curved))
 }
 
 /// The piece as cuts along `axis`, if it is: its facets facing up the axis all in one plane (their
@@ -1358,6 +1454,11 @@ fn inside_or_on(ring: &[P2], p: P2, tol: f64) -> bool {
         }
     }
     inside
+}
+
+#[cfg(test)]
+pub(crate) fn piece_volume_for_test(facets: &[Facet]) -> Option<f64> {
+    piece_volume(facets)
 }
 
 #[cfg(test)]

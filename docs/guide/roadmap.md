@@ -621,8 +621,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        first. Second step (**unreleased**): a mixed rest piece no slab or curved fit explains is
        split into cells at its own face planes along the coarsest axis (at most 16 cells),
        facets clipped at the split planes so a spanning wall is read trimmed in each cell; each
-       cell read on its own — a straight cut, slabs, or a curved removal volume. Measured on the
-       corpus: 0 flips, no blocker changes against main. Against main
+       cell read on its own — a straight cut, slabs, or a curved removal volume; a spherical
+       cell only when its ball lies in the cell's span or the out-of-span part holds no material.
+       Measured on the corpus: 0 flips, no blocker changes against main. Against main
        `2b13e40`: 2 typical and 1 held-out part get past `cuts`, none stops earlier or changes
        its result, none flips yet; the next blocker there is `cuts_overlap` (slabs beside cuts
        along other axes) and pieces whose walls are not all parallel to one axis
