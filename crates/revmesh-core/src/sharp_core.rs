@@ -466,6 +466,7 @@ fn clip_facet(t: &[Vec3; 3], p: &Piece, planes: &[Face], fixed: &HashSet<Key>) -
 /// touches the most faces (a corner ball or mitre over a round); each split point once, by the
 /// first facet that reaches it. Every split point on a triangle edge is inserted into both
 /// facets along that edge, so the regions meet without T-junctions.
+#[allow(clippy::too_many_arguments)] // one region against the whole part's tables
 fn map_region(
     facets: &[Facet],
     list: &[usize],
@@ -474,6 +475,7 @@ fn map_region(
     planes: &[Face],
     fixed: &HashSet<Key>,
     tol: f64,
+    size: f64,
 ) -> Option<(Vec<[Vec3; 3]>, HashMap<Key, Vec3>)> {
     // The piece each corner is mapped by.
     let mut corner_piece: HashMap<Key, usize> = HashMap::new();
@@ -568,13 +570,13 @@ fn map_region(
     let mut comp_planes: Vec<usize> = list.iter().filter_map(|&i| piece_of[i]).flat_map(|pi| pieces[pi].faces.iter().copied()).collect();
     comp_planes.sort_unstable();
     comp_planes.dedup();
-    let ptol = 1e-6 * (1.0 + planes.iter().map(|f| f.offset.abs()).fold(0.0, f64::max)) + 1e-3 * tol;
+    let ptol = 1e-6 * (1.0 + size) + 1e-3 * tol;
     let on = |q: Vec3| -> Vec<usize> {
         comp_planes.iter().copied().filter(|&f| (dot(planes[f].normal, q) - planes[f].offset).abs() <= ptol).collect()
     };
     // Snap every mapped point exactly onto the faces it lies on (a face, a sharp edge, a corner):
     // rounding must not leave a hair-thin facet that turns over.
-    let snap_tol = 1e-4 * (1.0 + planes.iter().map(|f| f.offset.abs()).fold(0.0, f64::max)) + 0.1 * tol;
+    let snap_tol = 1e-4 * (1.0 + size) + 0.1 * tol;
     let snap = |q: Vec3| -> Vec3 {
         let near: Vec<usize> =
             comp_planes.iter().copied().filter(|&f| (dot(planes[f].normal, q) - planes[f].offset).abs() <= snap_tol).collect();
@@ -968,6 +970,8 @@ fn closes_like<'a>(new: &[[Vec3; 3]], old: impl Iterator<Item = &'a [Vec3; 3]>) 
 pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<SharpCore> {
     let facets: Vec<Facet> = crate::surface::facets(mesh);
     let n = facets.len();
+    // Tolerances for points on faces scale with the part, not with where it lies.
+    let size = mesh.bounds().map_or(1.0, |b| length(b.size()));
     let valid: Vec<bool> = facets.iter().map(|(_, nm)| nm.iter().all(|c| c.is_finite())).collect();
     // Edge adjacency by quantised corner keys.
     let mut edges: HashMap<(Key, Key), Vec<usize>> = HashMap::new();
@@ -1217,6 +1221,20 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             if let Some(&m) = meeting.first() {
                 p.r = m;
             }
+            // A mitre is where its rounds cut each other, or a corner ball of their radius whose
+            // facets fit no ball alone: every corner of its facets lies on one of the meeting
+            // rounds' cylinders or on that ball (a bulge there is neither).
+            let fit = 4.0 * tol.max(1e-3);
+            let on_round = |v: Vec3| {
+                edge_r
+                    .iter()
+                    .filter(|(ids, _)| ids.iter().all(|i| p.faces.contains(i)))
+                    .any(|(ids, r)| ball_residual(&planes, ids, *r, &[v]) <= fit)
+                    || ball_residual(&planes, &p.faces, p.r, &[v]) <= fit
+            };
+            if p.mitre && !p.facets.iter().flat_map(|&f| facets[f].0).all(on_round) {
+                ok = false;
+            }
         }
         if ok {
             pieces.extend(local);
@@ -1309,7 +1327,7 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             return None;
         }
         let old = || list.iter().map(|&i| &facets[i].0);
-        let mapped = map_region(&facets, list, &pieces, &piece_of, &planes, &fixed, tol)
+        let mapped = map_region(&facets, list, &pieces, &piece_of, &planes, &fixed, tol, size)
             .and_then(|(chunk, vmap)| Some((fill_notches(chunk, old(), &planes, &faces_at, tol, &mut cancelled)?, vmap)))
             .filter(|(chunk, _)| closes_like(chunk, old()));
         if let Some((chunk, vmap)) = mapped {
@@ -1333,7 +1351,7 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
     }
     if !cancelled.is_empty() {
         cancelled.sort_unstable();
-        let ptol = 1e-6 * (1.0 + planes.iter().map(|f| f.offset.abs()).fold(0.0, f64::max)) + 1e-3 * tol;
+        let ptol = 1e-6 * (1.0 + size) + 1e-3 * tol;
         let on = |q: Vec3| -> Vec<usize> {
             cancelled.iter().copied().filter(|&f| (dot(planes[f].normal, q) - planes[f].offset).abs() <= ptol).collect()
         };
@@ -1342,7 +1360,7 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
     // The rounds: per two-face piece, the sharp edge it rounds — the core's edges on the faces'
     // intersection line. A fillet rounds a whole edge, so the round must run along all of it:
     // nothing of it may be left sharp (a round over part of an edge is no fillet).
-    let line_tol = 1e-6 * (1.0 + planes.iter().map(|f| f.offset.abs()).fold(0.0, f64::max)) + 1e-3 * tol;
+    let line_tol = 1e-6 * (1.0 + size) + 1e-3 * tol;
     let mut rounds = Vec::new();
     for p in pieces.iter().filter(|p| p.faces.len() == 2) {
         let (a, b) = (planes[p.faces[0]], planes[p.faces[1]]);
@@ -1538,5 +1556,37 @@ mod budget_tests {
     fn a_cancelled_run_finds_no_core() {
         let mesh = crate::synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]);
         assert!(sharp_core(&mesh, 1e-3, &crate::budget::Budget::new(16, || true)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::*;
+
+    #[test]
+    fn a_far_moved_part_keeps_its_core() {
+        let near = crate::synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]);
+        let far = crate::synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [100_000.0; 3]);
+        let unlimited = crate::budget::Budget::unlimited();
+        let (a, b) = (sharp_core(&near, 1e-3, &unlimited).expect("near"), sharp_core(&far, 1e-3, &unlimited).expect("far"));
+        assert_eq!(a.rounds.len(), b.rounds.len());
+        assert!((a.mesh.volume() - b.mesh.volume()).abs() < 1e-2, "{} vs {}", a.mesh.volume(), b.mesh.volume());
+    }
+
+    #[test]
+    fn a_bulged_corner_is_no_mitre() {
+        // One corner ball pushed out by a tenth of a millimetre: neither a ball of the rounds'
+        // radius nor their mitre, so the blends stay.
+        let mut mesh = crate::synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]);
+        let c = [18.0, 14.0, 4.0];
+        for t in &mut mesh.triangles {
+            for v in t.iter_mut() {
+                let d = sub(*v, c);
+                if d.iter().all(|x| *x > 1e-9) {
+                    *v = add(c, scale(d, 2.1 / length(d)));
+                }
+            }
+        }
+        assert!(sharp_core(&mesh, 1e-3, &crate::budget::Budget::unlimited()).is_none());
     }
 }
