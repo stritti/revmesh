@@ -72,8 +72,22 @@ The following gates precede new broad recognisers. No item below is marked shipp
    and the core's volume less the fillets' must match the mesh within 1 %. SolidCraft-built test
    parts rebuild exactly in 0.63.0; the corpus is unchanged (typical 7/45, holdout 3/50, no
    regressions), since its curved residue is rounds and chamfers around arcs (torus and cone
-   bands) that this plane–plane step leaves alone. Open: axisymmetric blends around holes and
-   bosses. Kinematic
+   bands) that this plane–plane step leaves alone. Third step done (unreleased): `ring_core`
+   maps the rotationally symmetric blends — a round (torus band) or chamfer (cone band) where a
+   face perpendicular to a world axis meets a cylinder round it: hole rims, boss feet and boss
+   tops, convex and concave — onto the sharp circle in meridian coordinates (the same central
+   projection, in the (ρ, h) half-plane), before the plane–plane step; they are written back as
+   `Blend<n>` fillets and `BlendChamfer<n>` chamfers (`blend_chamfer`) picked on the sharp
+   circle. Gates: every band corner on the quarter circle or chamfer segment, the band a closed
+   ring bordering only the face and the cylinder, every mapped facet facing its surface, and the
+   Pappus volumes within 1 % of the mesh. The new fixture `ring-blends.stl` (an L bracket with a
+   rounded and a chamfered hole and a hole rounded at both ends) rebuilds exactly in SolidCraft
+   0.65.0, also with changed radii. On the corpus it finds ring blends in 15 of 45 typical and 9
+   of 50 held-out parts, every core closed and within 0.01 % of the mesh volume, but flips none
+   (typical 7/45, holdout 3/50, no regressions): their cores still stop at `cuts.inside`, boss
+   readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
+   outline corner with a top-edge round), rings on slanted axes, and the plane–plane step's
+   pinched notch where top-edge rounds meet a sharp vertical edge. Kinematic
    surface classification (11.5, RM-035) first slice done (v0.11.0):
    `kinematic::classify_kinematic` gives the tilted
    residue's class — rotational, extruded, spherical or helical — with axis and residual,

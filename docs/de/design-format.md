@@ -373,6 +373,27 @@ von X = 0 nach X = -5 verschoben, war beim erneuten Export und Einlesen des neu 
 Felder, die SolidCraft selbst ableitet und die weggelassen werden können: `param_names`, `face_names`,
 `edge_refs`.
 
+## Auf einen scharfen Kern zurückgeschriebene Übergänge
+
+Ein Teil, das kein Erkenner so nimmt, wie es ist, kann ohne seine Übergänge gelesen werden
+(Roadmap 11.4): die Rundungen zwischen Ebenen und die Rundungen und Fasen um Bohrungen und
+Zapfen werden auf die scharfen Kanten und Kreise abgebildet, die sie ersetzen, der scharfe Kern
+wird wie jedes Teil erkannt, und sein Design endet mit den zurückgeschriebenen Übergängen.
+Rundungen eines Radius (auf 0,01 mm), entlang gerader Kanten oder um Kreise, teilen sich ein
+`fillet` (`Blend1` mit `blend_r` oder `Blend<g>` mit `blend_r_<g>`); Fasen einer Größe teilen
+sich ein `chamfer` (`BlendChamfer1` mit `blend_chamfer` oder `BlendChamfer<g>` mit
+`blend_chamfer_<g>`, und `blend_chamfer_<g>_2` als `distance2`, wenn die beiden Abstände
+verschieden sind — nur entlang Z, der erste entlang der am meisten nach oben zeigenden Fläche).
+Die Writer des Kerns benennen keine Übergangskanten, daher wird jede Kante über einen Punkt
+gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Eine Fase an einem konkaven
+Kreis (eine Verjüngung unter dem Boden einer Sacklochbohrung, ein Zapfenfuß) fügt Material
+hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
+`crates/revmesh-core/tests/data/ring-blends-source.json` mit `--chord 0.02` gebaut: eine
+60 x 40 x 6-Basis und eine 6 x 40 x 30-Wand, eine Ø8-Bohrung mit 1,5 mm gerundetem oberem Rand,
+eine 1 mm gefaste Ø6-Bohrung, eine Ø5-Bohrung durch die Wand, an beiden Enden 1 mm gerundet)
+importiert auf das Volumen, das SolidCraft für das exportierte Teil gemessen hat; mit
+`blend_r_1 = 0.5`, `blend_r_2 = 2` und `blend_chamfer = 1.5` baut es fehlerfrei nach.
+
 ## Kantennamen: nötig für robuste Verrundungen
 
 Eine Verrundung, die nur Pick-Punkte (`edges`) hat, findet ihre Kanten nach einem Neuaufbau per Nähe wieder. In

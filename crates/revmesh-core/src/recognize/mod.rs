@@ -282,6 +282,9 @@ pub enum Recognition {
         inner: Box<Recognition>,
         /// The edge rounds to fillet, in file coordinates.
         rounds: Vec<crate::sharp_core::EdgeRound>,
+        /// The rounds and chamfers round holes and bosses to fillet or chamfer again
+        /// ([`crate::ring_core`]), in file coordinates.
+        rings: Vec<crate::ring_core::RingBlend>,
         /// The part's volume with the rounds.
         volume: f64,
     },
@@ -949,22 +952,27 @@ pub(crate) fn recognize_blended(
     if !budget.spend(1) {
         return None;
     }
-    let core = crate::sharp_core::sharp_core(mesh, tol, budget)?;
-    if core.rounds.is_empty() {
+    // The rounds and chamfers round holes and bosses first (their bands are no plane–plane
+    // blends), then the plane–plane blends of what is left.
+    let ring = crate::ring_core::ring_core(mesh, tol, budget);
+    let base = ring.as_ref().map_or(mesh, |r| &r.mesh);
+    let (core, rounds) = match crate::sharp_core::sharp_core(base, tol, budget) {
+        Some(core) if !core.rounds.is_empty() => (core.mesh, core.rounds),
+        _ => (base.clone(), Vec::new()),
+    };
+    let rings = ring.map(|r| r.rings).unwrap_or_default();
+    if rounds.is_empty() && rings.is_empty() {
         return None;
     }
-    let inner = recognize_inner(&core.mesh, max_rotated_triangles, budget, false);
+    let inner = recognize_inner(&core, max_rotated_triangles, budget, false);
     if !matches!(inner, Recognition::Plate { .. } | Recognition::Profile { .. } | Recognition::Combined { .. } | Recognition::Stack { .. })
     {
         return None;
     }
-    // The fillets' volume from their radii, turns and the whole edges they round: a wrong radius
-    // or a round along part of an edge shows here.
-    let rounds: f64 = core.rounds.iter().map(|r| if r.concave { r.volume() } else { -r.volume() }).sum();
-    let volume = inner.volume() + rounds;
-    crate::check::volume_matches(volume, mesh.volume()).then(|| Recognition::Blended {
-        inner: Box::new(inner),
-        rounds: core.rounds,
-        volume,
-    })
+    // The fillets' and chamfers' volume from their sizes and the whole edges they run along: a
+    // wrong radius or a round along part of an edge shows here.
+    let edge: f64 = rounds.iter().map(|r| if r.concave { r.volume() } else { -r.volume() }).sum();
+    let ring: f64 = rings.iter().map(|r| if r.concave { r.volume() } else { -r.volume() }).sum();
+    let volume = inner.volume() + edge + ring;
+    crate::check::volume_matches(volume, mesh.volume()).then(|| Recognition::Blended { inner: Box::new(inner), rounds, rings, volume })
 }

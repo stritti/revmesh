@@ -76,8 +76,24 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    die ganze Kante laufen, und das Kernvolumen abzüglich der Fillets muss auf 1 % zum Mesh passen.
    In SolidCraft gebaute Testteile bauen in 0.63.0 exakt nach; der Korpus bleibt unverändert
    (typical 7/45, Holdout 3/50, keine Regression), weil sein gekrümmter Rest Rundungen und Fasen
-   um Bögen sind (Torus- und Kegelbänder), die dieser Ebene–Ebene-Schritt nicht anfasst. Offen:
-   rotationssymmetrische Übergänge um Bohrungen und Zapfen. Die kinematische
+   um Bögen sind (Torus- und Kegelbänder), die dieser Ebene–Ebene-Schritt nicht anfasst. Dritter
+   Schritt erledigt (unveröffentlicht): `ring_core` bildet die rotationssymmetrischen Übergänge —
+   eine Rundung (Torusband) oder Fase (Kegelband), wo eine Fläche senkrecht zu einer Weltachse auf
+   einen Zylinder um sie trifft: Bohrungsränder, Zapfenfüße und Zapfenoberkanten, konvex und
+   konkav — in Meridiankoordinaten auf den scharfen Kreis ab (dieselbe Zentralprojektion, in der
+   (ρ, h)-Halbebene), vor dem Ebene–Ebene-Schritt; zurückgeschrieben werden sie als
+   `Blend<n>`-Fillets und `BlendChamfer<n>`-Fasen (`blend_chamfer`), gewählt auf dem scharfen
+   Kreis. Gates: jede Bandecke auf dem Viertelkreis bzw. der Fasenstrecke, das Band ein
+   geschlossener Ring, der nur an die Fläche und den Zylinder grenzt, jede abgebildete Facette
+   zeigt wie ihre Fläche, und die Pappus-Volumina passen auf 1 % zum Mesh. Das neue Fixture
+   `ring-blends.stl` (ein L-Winkel mit einer gerundeten und einer gefasten Bohrung und einer an
+   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.65.0 exakt nach, auch mit geänderten
+   Radien. Im Korpus findet es Ringübergänge in 15 von 45 typischen und 9 von 50 Holdout-Teilen,
+   jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
+   3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
+   gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
+   Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und die eingeschnürte Kerbe des
+   Ebene–Ebene-Schritts, wo Oberkantenrundungen auf eine scharfe senkrechte Kante treffen. Die kinematische
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
