@@ -367,6 +367,89 @@ fn pushed_off_corners(
     out
 }
 
+/// Whether `poly` holds nothing (`empty`) about the `lines` where the material across the cut
+/// may change, `(coordinate, value)`: probed just either side of each line where it runs inside,
+/// and inside every cell of the lines' grid that `poly` overlaps.
+fn lines_clear(poly: &[[f64; 2]], lines: &[(usize, f64)], tol: f64, empty: &dyn Fn([f64; 2]) -> bool) -> bool {
+    let (lo, hi) = (0..2).fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(mut lo, mut hi), i| {
+        for p in poly {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+        (lo, hi)
+    });
+    // Probed along the stretches where each line runs inside the region, so a short
+    // stretch near a tip is probed too (Codex review of #300).
+    lines.iter().all(|&(i, c)| {
+        if c <= lo[i] + tol || c >= hi[i] - tol {
+            return true;
+        }
+        [c - tol / 2.0, c + tol / 2.0].iter().all(|&w| {
+            line_spans(poly, i, w).iter().all(|&(s0, s1)| {
+                (1..16).all(|j| {
+                    let mut p = [0.0; 2];
+                    p[i] = w;
+                    p[1 - i] = s0 + (s1 - s0) * f64::from(j) / 16.0;
+                    empty(p)
+                })
+            })
+        })
+    }) && {
+        // Seen along the cut's axis the outlines across it hold material in rectangles
+        // between these lines (where two thin bands cross, no probe along either line
+        // need meet it, Codex review of #300): every cell of the lines' grid that the
+        // region overlaps is probed inside the overlap.
+        let grid = |i: usize| {
+            let mut at: Vec<f64> = lines.iter().filter(|l| l.0 == i && l.1 > lo[i] && l.1 < hi[i]).map(|l| l.1).collect();
+            at.extend([lo[i], hi[i]]);
+            at.sort_by(f64::total_cmp);
+            at.dedup_by(|b, a| *b - *a <= tol / 4.0);
+            at
+        };
+        let (xs, ys) = (grid(0), grid(1));
+        xs.windows(2).all(|x| {
+            ys.windows(2).all(|y| {
+                let piece = clip_to_rect(poly, [x[0], y[0]], [x[1], y[1]]);
+                if piece.len() < 3 {
+                    return true;
+                }
+                let k = piece.len() as f64;
+                let mid = piece.iter().fold([0.0; 2], |m, q| [m[0] + q[0] / k, m[1] + q[1] / k]);
+                empty(mid) && piece.iter().all(|q| empty([f64::midpoint(mid[0], q[0]), f64::midpoint(mid[1], q[1])]))
+            })
+        })
+    }
+}
+
+/// `poly` clipped to the rectangle `lo`..`hi` (Sutherland–Hodgman): the corners of the part of
+/// it inside, empty or degenerate when they hardly overlap.
+fn clip_to_rect(poly: &[[f64; 2]], lo: [f64; 2], hi: [f64; 2]) -> Vec<[f64; 2]> {
+    let mut out = poly.to_vec();
+    for (axis, bound, keep_below) in [(0, lo[0], false), (0, hi[0], true), (1, lo[1], false), (1, hi[1], true)] {
+        let kept = |p: [f64; 2]| if keep_below { p[axis] <= bound } else { p[axis] >= bound };
+        let input = std::mem::take(&mut out);
+        let n = input.len();
+        for j in 0..n {
+            let (from, to) = (input[j], input[(j + 1) % n]);
+            if kept(from) != kept(to) {
+                let t = (bound - from[axis]) / (to[axis] - from[axis]);
+                out.push([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+            }
+            if kept(to) {
+                out.push(to);
+            }
+        }
+    }
+    let area: f64 = (0..out.len())
+        .map(|j| {
+            let (a, b) = (out[j], out[(j + 1) % out.len()]);
+            a[0] * b[1] - a[1] * b[0]
+        })
+        .sum::<f64>()
+        / 2.0;
+    if area.abs() <= 1e-12 { Vec::new() } else { out }
+}
+
 /// The stretches where the line `p[i] = w` runs inside `poly`, as ranges of the other coordinate.
 #[allow(clippy::many_single_char_names)] // a, b, i, k, n, o, w as in the geometry
 fn line_spans(poly: &[[f64; 2]], i: usize, w: f64) -> Vec<(f64, f64)> {
@@ -1410,30 +1493,7 @@ impl CombinedSpec {
             }) {
                 return false;
             }
-            let (lo, hi) = (0..2).fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(mut lo, mut hi), i| {
-                for p in poly {
-                    lo[i] = lo[i].min(p[i]);
-                    hi[i] = hi[i].max(p[i]);
-                }
-                (lo, hi)
-            });
-            // Probed along the stretches where each line runs inside the region, so a short
-            // stretch near a tip is probed too (Codex review of #300).
-            lines.iter().all(|&(i, c)| {
-                if c <= lo[i] + tol || c >= hi[i] - tol {
-                    return true;
-                }
-                [c - tol / 2.0, c + tol / 2.0].iter().all(|&w| {
-                    line_spans(poly, i, w).iter().all(|&(s0, s1)| {
-                        (1..16).all(|j| {
-                            let mut p = [0.0; 2];
-                            p[i] = w;
-                            p[1 - i] = s0 + (s1 - s0) * f64::from(j) / 16.0;
-                            empty(p)
-                        })
-                    })
-                })
-            })
+            lines_clear(poly, &lines, tol, &empty)
         };
         // A side whose wall would lie in a face of the part's (the material ends right at it, as
         // where a recess's side runs along a tab's edge that another outline cuts off) gets a

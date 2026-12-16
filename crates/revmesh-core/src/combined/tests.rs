@@ -3646,6 +3646,37 @@ fn a_cut_does_not_grow_over_a_band_crossing_the_added_tip() {
     assert!(!inside([4.14, 6.04]), "{ring:?}");
 }
 
+/// Two thin bands of outlines across the cut, one along each profile coordinate, hold material
+/// only where they cross, a small square no probe along either band's lines need meet (Codex
+/// review of #300): the cut must not grow over it.
+#[test]
+fn a_cut_does_not_grow_over_where_two_thin_bands_cross() {
+    let mut spec = beside_a_wall(vec![[5.0, 5.6], [8.0, 4.0], [5.3, 15.0]], false);
+    spec.extrusions[1].outline =
+        vec![[4.296, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0], [5.0, -9.0], [4.306, -9.0], [4.306, 0.0], [4.296, 0.0]];
+    spec.extrusions.push(crate::recognize::Extrusion {
+        axis: Axis::X,
+        outline: vec![[0.0, 0.0], [5.61, 0.0], [5.61, 9.0], [5.762, 9.0], [5.762, 0.0], [5.772, 0.0], [5.772, 10.0], [0.0, 10.0]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    });
+    spec.cuts[0].to = 8.0;
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.301, 5.767) at z = 4 is where the bands cross.
+    assert!(!inside([4.301, 5.767]), "{ring:?}");
+}
+
 /// A thin slanted rib of another outline passes between any depth samples (Codex review of
 /// #300): the cut must not grow over what that outline holds anywhere through its depth.
 #[test]
