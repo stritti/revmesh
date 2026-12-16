@@ -367,6 +367,21 @@ fn pushed_off_corners(
     out
 }
 
+/// The stretches where the line `p[i] = w` runs inside `poly`, as ranges of the other coordinate.
+#[allow(clippy::many_single_char_names)] // a, b, i, k, n, o, w as in the geometry
+fn line_spans(poly: &[[f64; 2]], i: usize, w: f64) -> Vec<(f64, f64)> {
+    let o = 1 - i;
+    let n = poly.len();
+    let mut at: Vec<f64> = (0..n)
+        .filter_map(|k| {
+            let (a, b) = (poly[k], poly[(k + 1) % n]);
+            ((a[i] > w) != (b[i] > w)).then(|| a[o] + (w - a[i]) * (b[o] - a[o]) / (b[i] - a[i]))
+        })
+        .collect();
+    at.sort_by(f64::total_cmp);
+    at.as_chunks::<2>().0.iter().map(|&[s0, s1]| (s0, s1)).collect()
+}
+
 /// Whether the segment `p`–`q` runs through the inside of `poly`, off its boundary (farther than
 /// `tol` from every side): split where it meets the boundary, some piece's midpoint lies inside.
 #[allow(clippy::many_single_char_names)] // p, q, d, e, t, u as in the geometry
@@ -1402,18 +1417,20 @@ impl CombinedSpec {
                 }
                 (lo, hi)
             });
+            // Probed along the stretches where each line runs inside the region, so a short
+            // stretch near a tip is probed too (Codex review of #300).
             lines.iter().all(|&(i, c)| {
                 if c <= lo[i] + tol || c >= hi[i] - tol {
                     return true;
                 }
-                let o = 1 - i;
-                (0..=16).all(|j| {
-                    let s = lo[o] + (hi[o] - lo[o]) * f64::from(j) / 16.0;
-                    [c - tol / 2.0, c + tol / 2.0].iter().all(|&w| {
-                        let mut p = [0.0; 2];
-                        p[i] = w;
-                        p[o] = s;
-                        !inside(poly, p) || empty(p)
+                [c - tol / 2.0, c + tol / 2.0].iter().all(|&w| {
+                    line_spans(poly, i, w).iter().all(|&(s0, s1)| {
+                        (1..16).all(|j| {
+                            let mut p = [0.0; 2];
+                            p[i] = w;
+                            p[1 - i] = s0 + (s1 - s0) * f64::from(j) / 16.0;
+                            empty(p)
+                        })
                     })
                 })
             })
