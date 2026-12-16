@@ -3618,6 +3618,32 @@ fn a_cut_does_not_grow_over_a_slanted_rib() {
     assert!(!inside([4.1, 5.6]), "{ring:?}");
 }
 
+/// A slanted rib whose band through a shallow cut's depth lies between the samples and away
+/// from the outline's corners (Codex review of #300): the band's ends bound the added region too.
+#[test]
+fn a_cut_does_not_grow_over_a_rib_band_between_samples() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.size = [20.0, 20.0, 200.0];
+    spec.extrusions[0].outline = vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
+    spec.extrusions[1].outline =
+        vec![[5.0, -200.0], [20.0, -200.0], [20.0, 0.0], [5.0, 0.0], [5.0, -97.8], [0.11, 0.0], [0.10, 0.0], [5.0, -98.0]];
+    spec.cuts[0].from = 80.0;
+    spec.cuts[0].to = 81.0;
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.13, 5.6) at z = 80.5 is the rib's.
+    assert!(!inside([4.13, 5.6]), "{ring:?}");
+}
+
 /// Along an axis without an outline the box's side is the part's boundary: a cut's side along
 /// it is pushed out as a tab, as one along an outline is.
 #[test]

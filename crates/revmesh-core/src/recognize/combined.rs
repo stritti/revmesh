@@ -1345,7 +1345,10 @@ impl CombinedSpec {
         // samples, no corner of a ring along the cut's axis lies inside it, and on both sides of
         // every line where a ring across the axis turns (a corner of another outline seen along
         // the cut's axis) it holds nothing either (Codex review of #300).
-        let (rings, lines) = self.material_breaks(k);
+        let (rings, mut lines) = self.material_breaks(k);
+        // The ends of what each outline across the cut holds through its depth are lines too: a
+        // band narrower than the samples' spacing lies between two of them (Codex review of #300).
+        lines.extend(bands.iter().flat_map(|(free, spans)| spans.iter().flat_map(move |&(lo, hi)| [(*free, lo), (*free, hi)])));
         let corners: Vec<[f64; 2]> = rings.iter().flatten().copied().collect();
         let region = |poly: &[[f64; 2]]| {
             let n = poly.len();
