@@ -106,9 +106,23 @@ impl Guest for Importer {
         let mut probes = None;
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.62, locale.text("progress.checking"));
+            // Fillets and chamfers picked only by points (the blends on a sharp core) get the
+            // host's own edge names, so a parameter change keeps them on their edges; a design
+            // whose named blends fail the check is checked again with its points alone.
+            let unnamed = name_picked_edges(&mut result.design).then(|| result.design.clone());
             let mut staged = Vec::new();
-            let (check, probed) =
+            let (mut check, mut probed) =
                 result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
+            if let (SelfCheck::Failed(reason), Some(unnamed)) = (&check, unnamed) {
+                log::log(log::Level::Warn, &format!("the design with named blend edges failed the rebuild check: {reason}"));
+                if control::cancelled() {
+                    return Err(PluginError::Cancelled);
+                }
+                staged.clear();
+                result.design = unnamed;
+                (check, probed) =
+                    result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
+            }
             probes = probed;
             // A cancellation during the self-check or the probes must not continue into the
             // design write.
@@ -262,6 +276,27 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
         probes.push(outcome);
     }
     (verdict, Some(revmesh_core::probe::ProbeReport::new(probes, placement)))
+}
+
+/// Names the edges of the design's fillets and chamfers that pick them only by points (roadmap
+/// 11.4, `revmesh_core::edge_names`): stages the design up to the first such feature, lists its
+/// bodies' edges with `model.edges` and gives each point the name of the edge it lies on. Returns
+/// whether any feature was named; the design keeps its points alone when the host cannot list
+/// the edges. The unnamed design is the caller's to keep for a retry.
+fn name_picked_edges(design: &mut revmesh_core::design::Design) -> bool {
+    let Some((core, bodies)) = revmesh_core::edge_names::unnamed_edge_core(design) else { return false };
+    if !stage_design(&core.to_json()) {
+        return false;
+    }
+    let mut replies = Vec::new();
+    for body in &bodies {
+        match evaluate::run("model.edges", &revmesh_core::probe::args_for("model.edges", Some(body))) {
+            Ok(reply) => replies.push(reply),
+            Err(error) => log::log(log::Level::Warn, &format!("the blend edges could not be listed: {error:?}")),
+        }
+    }
+    evaluate::reset();
+    revmesh_core::edge_names::name_picked_edges(design, &replies) > 0
 }
 
 /// Stages a serialised design in 1 MiB chunks; `false` when staging failed.

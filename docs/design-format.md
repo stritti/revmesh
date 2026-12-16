@@ -387,9 +387,16 @@ with the blends written back. Rounds of one radius (within 0.01 mm), along strai
 round circles, share one `fillet` (`Blend1` with `blend_r`, or `Blend<g>` with `blend_r_<g>`);
 chamfers of one size share one `chamfer` (`BlendChamfer1` with `blend_chamfer`, or
 `BlendChamfer<g>` with `blend_chamfer_<g>`, and `blend_chamfer_<g>_2` as `distance2` when the two
-distances differ — only along Z, the first along the face facing up most). The core's writers
-name no blend edges, so each edge is picked by a point: a straight edge's middle, a point on a
-circle. A chamfer on a concave circle (a taper under a blind hole's floor, a boss's foot) adds
+distances differ — only along Z, the first along the face facing up most). Each edge is picked
+by a point (a straight edge's middle, a point on a circle) and, in the plugin, also named: the
+core's writers keep no face names for the blend edges, so the importer stages the design up to
+the first blend, lists the body's edges with `model.edges` (the host's own `<face A>|<face B>`
+names) and gives each point the name of the one edge it lies on within 0.01 mm
+(`revmesh_core::edge_names`). A blend whose points do not each lie on exactly one listed edge
+keeps its points alone, and a design whose named blends fail the sandbox check is checked again
+without the names. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
+rounds with names; with points alone four were lost ("10 edge reference(s) re-found on the
+nearest edge"). A chamfer on a concave circle (a taper under a blind hole's floor, a boss's foot) adds
 material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.65.0 from
 `crates/revmesh-core/tests/data/ring-blends-source.json` with `--chord 0.02`: a 60 x 40 x 6 base
 and a 6 x 40 x 30 wall, an Ø8 hole rounded 1.5 mm at its top rim, an Ø6 hole chamfered 1 mm, an

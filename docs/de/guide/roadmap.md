@@ -93,7 +93,12 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
    gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
    Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und die eingeschnürte Kerbe des
-   Ebene–Ebene-Schritts, wo Oberkantenrundungen auf eine scharfe senkrechte Kante treffen. Die kinematische
+   Ebene–Ebene-Schritts, wo Oberkantenrundungen auf eine scharfe senkrechte Kante treffen. Stabile
+   Kantennamen für die Übergänge erledigt (unveröffentlicht): der Importer stagt den Kern bis zum
+   ersten Übergang, listet seine Kanten mit `model.edges` und benennt jede gewählte Kante mit dem
+   Namen des Hosts (`edge_names::name_picked_edges`, exakt oder gar nicht), sodass eine
+   Parameteränderung die Fillets und Fasen auf ihren Kanten hält — an der gerundeten Testbox hielt
+   eine geänderte Größe alle zwölf Rundungen, wo Pick-Punkte allein vier verloren. Die kinematische
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das

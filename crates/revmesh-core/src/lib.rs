@@ -24,6 +24,7 @@ pub mod check;
 pub(crate) mod combined;
 pub mod convert;
 pub mod design;
+pub mod edge_names;
 pub mod format;
 pub mod geom2d;
 pub mod i18n;
