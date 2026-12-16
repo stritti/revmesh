@@ -295,6 +295,43 @@ pub fn cylinder_regions(facets: &[Facet], axes: &[Vec3], parallel: f64, tol: f64
     regions
 }
 
+/// The whole cylinders along world axis `axis_idx`: each connected group of facets whose
+/// normal is perpendicular to it (`|n[axis]|` at most `parallel`) that one cylinder fits as a
+/// whole, with that cylinder — [`cylinder_regions`]' single-fit path only, so a group mixing
+/// arcs and straight walls costs one fit instead of a bounded growth search.
+pub(crate) fn whole_cylinders(facets: &[Facet], axis_idx: usize, parallel: f64, tol: f64) -> Vec<(Vec3, f64, Vec<usize>)> {
+    let candidates: Vec<usize> = (0..facets.len()).filter(|&idx| facets[idx].1[axis_idx].abs() <= parallel).collect();
+    let mut found = Vec::new();
+    for mut group in connected_groups(facets, &candidates) {
+        group.sort_unstable();
+        if let Some((centre, radius)) = fit_cylinder(facets, &group, axis_idx, tol) {
+            found.push((centre, radius, group));
+            continue;
+        }
+        // A wall with a few facets of something else on it (a blend's facets nearly parallel
+        // to the axis where it runs into the wall): the rough cylinder through all, the facets
+        // on it, and those fitted exactly — twice, as the rough fit tightens.
+        let (u, v) = ((axis_idx + 1) % 3, (axis_idx + 2) % 3);
+        let mut kept = group;
+        for _ in 0..2 {
+            let Some((centre, radius)) = fit_cylinder(facets, &kept, axis_idx, f64::MAX) else { break };
+            let off = |pt: &Vec3| ((pt[u] - centre[u]).hypot(pt[v] - centre[v]) - radius).abs();
+            let worst = kept.iter().flat_map(|&i| facets[i].0.iter().map(off)).fold(0.0, f64::max);
+            let cut = (worst / 4.0).max(tol);
+            kept.retain(|&i| facets[i].0.iter().all(|pt| off(pt) <= cut));
+            if kept.len() < 6 {
+                break;
+            }
+        }
+        if kept.len() >= 6
+            && let Some((centre, radius)) = fit_cylinder(facets, &kept, axis_idx, tol)
+        {
+            found.push((centre, radius, kept));
+        }
+    }
+    found
+}
+
 /// The bounded surface IR: planes first, then cylinders along the three coordinate axes.
 #[must_use]
 pub fn segment(facets: &[Facet], tol: f64) -> SurfaceIr {

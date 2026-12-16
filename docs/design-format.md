@@ -378,6 +378,25 @@ a slot moved from X = 0 to X = -5 was there when the rebuilt part was exported a
 Fields SolidCraft derives itself and that can be left out: `param_names`, `face_names`,
 `edge_refs`.
 
+## Blends written back on a sharp core
+
+A part no recogniser takes as it is may be read with its blends taken out (roadmap 11.4): the
+plane–plane rounds and the rounds and chamfers round holes and bosses are mapped onto the sharp
+edges and circles they replace, the sharp core is recognised as any part is, and its design ends
+with the blends written back. Rounds of one radius (within 0.01 mm), along straight edges or
+round circles, share one `fillet` (`Blend1` with `blend_r`, or `Blend<g>` with `blend_r_<g>`);
+chamfers of one size share one `chamfer` (`BlendChamfer1` with `blend_chamfer`, or
+`BlendChamfer<g>` with `blend_chamfer_<g>`, and `blend_chamfer_<g>_2` as `distance2` when the two
+distances differ — only along Z, the first along the face facing up most). The core's writers
+name no blend edges, so each edge is picked by a point: a straight edge's middle, a point on a
+circle. A chamfer on a concave circle (a taper under a blind hole's floor, a boss's foot) adds
+material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.65.0 from
+`crates/revmesh-core/tests/data/ring-blends-source.json` with `--chord 0.02`: a 60 x 40 x 6 base
+and a 6 x 40 x 30 wall, an Ø8 hole rounded 1.5 mm at its top rim, an Ø6 hole chamfered 1 mm, an
+Ø5 hole through the wall rounded 1 mm at both ends) imports to the volume SolidCraft measured
+for the part it exported; with `blend_r_1 = 0.5`, `blend_r_2 = 2` and `blend_chamfer = 1.5` it
+rebuilds without errors.
+
 ## Edge names: required for robust fillets
 
 A fillet that has only pick points (`edges`) re-finds its edges by proximity after a rebuild.

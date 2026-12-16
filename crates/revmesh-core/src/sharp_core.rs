@@ -1429,18 +1429,43 @@ fn covers(spans: &mut [(f64, f64)], lo: f64, hi: f64, slack: f64, gap: f64) -> b
     reach >= hi - slack
 }
 
-/// Appends the fillets of `rounds` to a recognised sharp core's `design` (roadmap 11.4): one
-/// `Blend<g>` fillet per radius (rounds whose radii agree within a hundredth of a millimetre
-/// share it), driven by the user parameter `blend_r` (or `blend_r_<g>` per radius), each edge
-/// picked at the middle of the sharp edge it rounds. The core's writers name no blend edges, so
-/// SolidCraft re-finds each edge by its pick point.
-pub fn push_rounds(design: &mut crate::design::Design, rounds: &[EdgeRound]) {
+/// Appends the fillets of `rounds` and the fillets and chamfers of `rings` to a recognised
+/// sharp core's `design` (roadmap 11.4): one `Blend<g>` fillet per radius (rounds whose radii
+/// agree within a hundredth of a millimetre share it, whether along a straight edge or round a
+/// hole or boss), driven by the user parameter `blend_r` (or `blend_r_<g>` per radius), each
+/// edge picked at the middle of the sharp edge it rounds or on the sharp circle; then one
+/// `BlendChamfer<g>` chamfer per size, driven by `blend_chamfer` (or `blend_chamfer_<g>`, with
+/// `blend_chamfer_<g>_2` for the second distance when the two differ — the first runs along the
+/// face facing up most). The core's writers name no blend edges, so SolidCraft re-finds each
+/// edge by its pick point.
+pub fn push_rounds(design: &mut crate::design::Design, rounds: &[EdgeRound], rings: &[crate::ring_core::RingBlend]) {
+    use crate::ring_core::RingKind;
     let mut groups: Vec<(f64, Vec<[f64; 3]>)> = Vec::new();
-    for r in rounds {
-        let radius = crate::mesh::snap_round(r.radius);
+    let mut add = |radius: f64, pick: Vec3| {
+        let radius = crate::mesh::snap_round(radius);
         match groups.iter_mut().find(|(g, _)| (g - radius).abs() < 0.01) {
-            Some((_, pts)) => pts.push(r.midpoint().map(crate::mesh::snap_mm)),
-            None => groups.push((radius, vec![r.midpoint().map(crate::mesh::snap_mm)])),
+            Some((_, pts)) => pts.push(pick.map(crate::mesh::snap_mm)),
+            None => groups.push((radius, vec![pick.map(crate::mesh::snap_mm)])),
+        }
+    };
+    for r in rounds {
+        add(r.radius, r.midpoint());
+    }
+    let mut chamfers: Vec<((f64, f64), Vec<[f64; 3]>)> = Vec::new();
+    for ring in rings {
+        match ring.kind {
+            RingKind::Round { radius } => add(radius, ring.pick),
+            RingKind::Chamfer { radial, axial } => {
+                // The first distance runs along the face facing up most: the face when it faces
+                // up, else the cylinder (its normals are level along Z).
+                let (first, second) = if ring.face_normal[2] > 0.0 { (radial, axial) } else { (axial, radial) };
+                let size = (crate::mesh::snap_round(first), crate::mesh::snap_round(second));
+                let pick = ring.pick.map(crate::mesh::snap_mm);
+                match chamfers.iter_mut().find(|(g, _)| (g.0 - size.0).abs() < 0.01 && (g.1 - size.1).abs() < 0.01) {
+                    Some((_, pts)) => pts.push(pick),
+                    None => chamfers.push((size, vec![pick])),
+                }
+            }
         }
     }
     groups.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1450,6 +1475,22 @@ pub fn push_rounds(design: &mut crate::design::Design, rounds: &[EdgeRound]) {
             if single { ("blend_r".to_owned(), "Blend1".to_owned()) } else { (format!("blend_r_{}", g + 1), format!("Blend{}", g + 1)) };
         design.params.push(crate::design::Param::user(param.clone(), radius));
         design.push_feature(name, vec![], crate::design::FeatureKind::Fillet { edge_names: vec![], edges, radius: param });
+    }
+    chamfers.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
+    let single = chamfers.len() == 1;
+    for (g, ((first, second), edges)) in chamfers.into_iter().enumerate() {
+        let (param, name) = if single {
+            ("blend_chamfer".to_owned(), "BlendChamfer1".to_owned())
+        } else {
+            (format!("blend_chamfer_{}", g + 1), format!("BlendChamfer{}", g + 1))
+        };
+        design.params.push(crate::design::Param::user(param.clone(), first));
+        let distance2 = ((first - second).abs() >= 0.01).then(|| {
+            let p2 = format!("{param}_2");
+            design.params.push(crate::design::Param::user(p2.clone(), second));
+            p2
+        });
+        design.push_feature(name, vec![], crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2 });
     }
 }
 
@@ -1522,10 +1563,10 @@ mod tests {
             turn: std::f64::consts::FRAC_PI_2,
         };
         let mut design = crate::design::DesignBuilder::new("t").build();
-        push_rounds(&mut design, &[round(2.0, 0.0), round(2.004, 5.0)]);
+        push_rounds(&mut design, &[round(2.0, 0.0), round(2.004, 5.0)], &[]);
         assert_eq!(design.params.iter().filter(|p| p.name == "blend_r").count(), 1);
         let mut design = crate::design::DesignBuilder::new("t").build();
-        push_rounds(&mut design, &[round(2.0, 0.0), round(3.0, 5.0)]);
+        push_rounds(&mut design, &[round(2.0, 0.0), round(3.0, 5.0)], &[]);
         assert!(design.params.iter().any(|p| p.name == "blend_r_1") && design.params.iter().any(|p| p.name == "blend_r_2"));
     }
 
@@ -1545,7 +1586,7 @@ mod tests {
         let mesh = synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]);
         let mut budget = crate::budget::Budget::unlimited();
         let found = crate::recognize::recognize_blended(&mesh, usize::MAX, &mut budget, 1e-3).expect("blended");
-        let crate::recognize::Recognition::Blended { inner, rounds, volume } = &found else { panic!("{found:?}") };
+        let crate::recognize::Recognition::Blended { inner, rounds, volume, .. } = &found else { panic!("{found:?}") };
         assert!(matches!(**inner, crate::recognize::Recognition::Plate { .. }), "{inner:?}");
         assert_eq!(rounds.len(), 12);
         assert!(crate::check::volume_matches(*volume, mesh.volume()), "{volume} vs {}", mesh.volume());

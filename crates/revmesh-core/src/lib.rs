@@ -43,6 +43,7 @@ pub mod probe;
 pub mod reason;
 pub mod recognize;
 pub mod report;
+pub mod ring_core;
 pub mod sharp_core;
 pub mod shell;
 pub(crate) mod simplify;

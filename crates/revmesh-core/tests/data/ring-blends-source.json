@@ -1,0 +1,148 @@
+{
+  "format": "solidcraft/92",
+  "name": "ring-l",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1,
+      "name": "Base",
+      "suppressed": false,
+      "type": "box",
+      "corner": [
+        "0 mm",
+        "0 mm",
+        "0 mm"
+      ],
+      "length": "60 mm",
+      "width": "40 mm",
+      "height": "6 mm",
+      "operation": "new_body"
+    },
+    {
+      "id": 2,
+      "name": "Wall",
+      "suppressed": false,
+      "type": "box",
+      "corner": [
+        "0 mm",
+        "0 mm",
+        "0 mm"
+      ],
+      "length": "6 mm",
+      "width": "40 mm",
+      "height": "30 mm",
+      "operation": "join"
+    },
+    {
+      "id": 3,
+      "name": "H1",
+      "suppressed": false,
+      "type": "cylinder",
+      "base": [
+        "25 mm",
+        "12 mm",
+        "-1 mm"
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "radius": "4 mm",
+      "height": "8 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 4,
+      "name": "H2",
+      "suppressed": false,
+      "type": "cylinder",
+      "base": [
+        "45 mm",
+        "28 mm",
+        "-1 mm"
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "radius": "3 mm",
+      "height": "8 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 5,
+      "name": "H3",
+      "suppressed": false,
+      "type": "cylinder",
+      "base": [
+        "-1 mm",
+        "20 mm",
+        "18 mm"
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "radius": "2.5 mm",
+      "height": "8 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 6,
+      "name": "R1",
+      "suppressed": false,
+      "type": "fillet",
+      "edge_names": [],
+      "edges": [
+        [
+          25.0,
+          16.0,
+          6.0
+        ]
+      ],
+      "radius": "1.5 mm"
+    },
+    {
+      "id": 7,
+      "name": "C1",
+      "suppressed": false,
+      "type": "chamfer",
+      "edge_names": [],
+      "edges": [
+        [
+          45.0,
+          31.0,
+          6.0
+        ]
+      ],
+      "distance": "1 mm"
+    },
+    {
+      "id": 8,
+      "name": "R2",
+      "suppressed": false,
+      "type": "fillet",
+      "edge_names": [],
+      "edges": [
+        [
+          0.0,
+          22.5,
+          18.0
+        ],
+        [
+          6.0,
+          22.5,
+          18.0
+        ]
+      ],
+      "radius": "1 mm"
+    }
+  ],
+  "next_id": 9,
+  "reserved_body_names": [],
+  "next_component_color_index": 0
+}

@@ -176,7 +176,8 @@ fn layered_boss(rings: &[(f64, f64)], n: usize) -> Mesh {
 }
 
 /// A boss of 48 facets with a 2 mm round at its foot, the round in 6 bands, is recognised; one
-/// with a 2 mm 45° chamfer there instead is refused.
+/// with a 2 mm 45° chamfer there instead is no round: the plate reader refuses it, and only the
+/// ring-blend core takes it, as a chamfered foot.
 #[test]
 fn rounded_feet_and_chamfered_feet() {
     let (r, f) = (5.0, 2.0);
@@ -187,7 +188,19 @@ fn rounded_feet_and_chamfered_feet() {
         plate.bosses,
         [BossSpec { x: 20.0, y: 20.0, d: 10.0, h: 8.0, fillet: Some(2.0), draft_deg: None, chamfer: None, bottom: false }]
     );
-    reason(&layered_boss(&[(r + f, 0.0), (r, f), (r, 8.0)], 48));
+    chamfered_foot(&layered_boss(&[(r + f, 0.0), (r, f), (r, 8.0)], 48), f);
+}
+
+/// `mesh` is recognised only through its ring-blend core, with a concave chamfer of `size`
+/// (and no round) at the boss's foot.
+fn chamfered_foot(mesh: &Mesh, size: f64) {
+    let Recognition::Blended { rings, rounds, .. } = crate::recognize::recognize(mesh) else { panic!("no blended part") };
+    assert_eq!(rounds.len(), 0);
+    assert!(
+        matches!(rings[..], [crate::ring_core::RingBlend { kind: crate::ring_core::RingKind::Chamfer { radial, axial }, concave: true, .. }]
+            if (radial - size).abs() < 1e-6 && (axial - size).abs() < 1e-6),
+        "{rings:?}"
+    );
 }
 
 /// A round at the foot of an Ø20 boss in two bands of 45° each, the coarsest allowed: the middle
@@ -221,7 +234,7 @@ fn rounded_feet_coarse_coned_and_split() {
     let (plate, _) = found(&layered_boss(&[(6.0, 0.0), (2.0, 4.1)], 48));
     assert_eq!((plate.bosses[0].draft_deg, plate.bosses[0].fillet), (Some(44.29), None));
     // A 45° chamfer in four bands, on a coarse boss of 8 facets round, is no 1 mm round.
-    reason(&layered_boss(&[(6.0, 0.0), (5.75, 0.25), (5.5, 0.5), (5.25, 0.75), (5.0, 1.0), (5.0, 8.0)], 8));
+    chamfered_foot(&layered_boss(&[(6.0, 0.0), (5.75, 0.25), (5.5, 0.5), (5.25, 0.75), (5.0, 1.0), (5.0, 8.0)], 8), 1.0);
     let mut split = layered_boss(&rings, 48);
     // The wall's first facet above the round: corners at Z = 6 + 2 and 6 + 8 on the cylinder.
     let k = split

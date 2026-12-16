@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "ring-blends.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 9, "loss_report": {"summary": "A 60 x 40 x 30 mm part of outlines extruded along Y with 3 holes"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 19541.126413}},
+    "tolerance": 1e-4
+  }
+}
