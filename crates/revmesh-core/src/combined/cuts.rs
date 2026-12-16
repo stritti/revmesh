@@ -12,7 +12,7 @@
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
 use super::silhouette::{self, P2, area2, segment_distance};
-use super::{PARALLEL, SIDE_COS};
+use super::{PARALLEL, SIDE_COS, inside_ring};
 
 use crate::mesh::{Vec3, snap_mm};
 use crate::reason::Reason;
@@ -39,6 +39,10 @@ const MAX_SLAB_CUTS: usize = 16;
 /// At most this many cells one rest piece is split into (see [`split_cells`]); more is no
 /// decomposition anyone would read back as a design.
 const MAX_CELLS: usize = 16;
+
+/// How far outside a cut's side [`covers`] looks for material the cut leaves standing, in mm (at
+/// least ten tolerances): slivers thinner change the volume far below the gate.
+const SLIVER: f64 = 0.05;
 
 /// Levels closer than this many tolerances are one (a slab thinner is export noise).
 const LEVEL_GAP: f64 = 10.0;
@@ -665,7 +669,7 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
                 cuts.extend(cut_span(&beyond, &walls, axis, from, to, tol, cx)?);
                 start = level;
             }
-            return Some(cuts);
+            return covers(&cuts, tol, cx).then_some(cuts);
         }
     }
     // The plane the facets facing one way lie in, or the box's face where there are none.
@@ -675,7 +679,74 @@ fn cut_along(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context) 
         at.all(|v| (v - first).abs() <= tol).then_some(snap_mm(first))
     };
     let (from, to) = (plane(true, 0.0)?, plane(false, size[b])?);
-    cut_span(&ends, &walls, axis, from, to, tol, cx)
+    cut_span(&ends, &walls, axis, from, to, tol, cx).filter(|cuts| covers(cuts, tol, cx))
+}
+
+/// Whether the `cuts` read from a piece's floors leave no floor over material uncut: a floor triangulated in long fans across another feature's edge (a recess's floor
+/// running on into a face the outlines bound) can give a cut a side that runs across its own
+/// floor, leaving a sliver the mesh has not standing beside it. So along each side, a point
+/// [`SLIVER`] outside it, half way through the cut, that lies under a face of the mesh at either
+/// end of the cut (facing along its axis) must hold
+/// nothing by the outlines, or material by the mesh too, or lie in another of the cuts. Such a
+/// piece is read in slabs instead, whose outlines are the section of what the outlines hold and
+/// the mesh does not. Where the mesh's section does not close, there is nothing to compare with,
+/// and the cuts stand.
+fn covers(cuts: &[Cut], tol: f64, cx: &Context) -> bool {
+    let reach = SLIVER.max(10.0 * tol);
+    cuts.iter().all(|c| {
+        let h = f64::midpoint(c.from, c.to);
+        // The mesh's faces at the cut's ends, facing along its axis: its floors and whatever
+        // they run on into.
+        let b = c.axis.index();
+        let floors: Vec<[P2; 3]> = cx
+            .triangles
+            .iter()
+            .map(|t| t.map(|p| [p[0] - cx.corner[0], p[1] - cx.corner[1], p[2] - cx.corner[2]]))
+            .filter(|t| {
+                let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+                let len = crate::mesh::length(n);
+                len > 0.0 && n[b].abs() / len >= 1.0 - PARALLEL && [c.from, c.to].iter().any(|&l| t.iter().all(|p| (p[b] - l).abs() <= tol))
+            })
+            .map(|t| {
+                t.map(|p| {
+                    let r = c.axis.rotate(p);
+                    [r[0], r[1]]
+                })
+            })
+            .collect();
+        let under_floor = |p: P2| {
+            floors.iter().any(|t| {
+                let s = |u: P2, v: P2| (v[0] - u[0]) * (p[1] - u[1]) - (v[1] - u[1]) * (p[0] - u[0]);
+                let d = [s(t[0], t[1]), s(t[1], t[2]), s(t[2], t[0])];
+                d.iter().all(|&x| x >= 0.0) || d.iter().all(|&x| x <= 0.0)
+            })
+        };
+        let section = std::cell::OnceCell::new();
+        let in_mesh = |p: P2| match section.get_or_init(|| mesh_section(cx.triangles, cx.corner, c.axis, h)) {
+            Some(rings) => rings.iter().filter(|r| inside_ring(r, p)).count() % 2 == 1,
+            None => true,
+        };
+        let in_cuts = |p: P2| cuts.iter().any(|o| o.axis == c.axis && inside_or_on(&o.outline, p, tol) && o.from <= h && o.to >= h);
+        let k = c.outline.len();
+        (0..k).all(|i| {
+            let (a, b) = (c.outline[i], c.outline[(i + 1) % k]);
+            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            if len <= 2.0 * reach {
+                return true;
+            }
+            // Outwards: the right of a counter-clockwise ring's side.
+            let out = [(b[1] - a[1]) / len * reach, -(b[0] - a[0]) / len * reach];
+            let steps = (len / reach).ceil().min(256.0);
+            #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)] // 2 to 256
+            let count = steps as usize;
+            (1..count).all(|j| {
+                #[allow(clippy::cast_precision_loss)] // at most 256 steps
+                let t = j as f64 / steps;
+                let p = [a[0] + (b[0] - a[0]) * t + out[0], a[1] + (b[1] - a[1]) * t + out[1]];
+                !under_floor(p) || !(cx.material)(c.axis.unrotate([p[0], p[1], h])) || in_cuts(p) || in_mesh(p)
+            })
+        })
+    })
 }
 
 /// The cut (or cuts, see [`cut_along`]) along `axis` from `from` to `to` whose outline is the
@@ -853,18 +924,25 @@ fn slabs(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, know
     // Every facet of the piece on the boundary of the slabs (or of the cuts found before): else
     // the section explained something else.
     let all: Vec<&Cut> = cuts.iter().chain(known).collect();
-    (!cuts.is_empty() && bounds(facets, &all, size, tol)).then_some(cuts)
+    (!cuts.is_empty() && bounds(facets, &all, size, tol, cx.material)).then_some(cuts)
 }
 
-/// Whether every facet lies on the boundary of one of the cuts or on the box's face (its
-/// corners, the middles of its sides and its centre each on one).
-fn bounds(facets: &[&Facet], cuts: &[&Cut], size: Vec3, tol: f64) -> bool {
+/// Whether every facet lies on the boundary of one of the cuts, on the box's face or on an
+/// outline's face (its corners, the middles of its sides and its centre each on one). A facet of
+/// the piece may run on out of the removal volume into a face the outlines bound (a recess's floor
+/// triangulated in long fans into the face beyond): there the outlines hold nothing just in front
+/// of it and material just behind it.
+fn bounds(facets: &[&Facet], cuts: &[&Cut], size: Vec3, tol: f64, material: &dyn Fn(Vec3) -> bool) -> bool {
+    let on_outline = |p: Vec3, n: Vec3| {
+        let at = |s: f64| [0, 1, 2].map(|i| p[i] + s * 2.0 * tol * n[i]);
+        !material(at(1.0)) && material(at(-1.0))
+    };
     facets.iter().all(|(t, n)| {
         let mid = |a: Vec3, b: Vec3| [0, 1, 2].map(|i| f64::midpoint(a[i], b[i]));
         let centre = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
         [t[0], t[1], t[2], mid(t[0], t[1]), mid(t[1], t[2]), mid(t[2], t[0]), centre]
             .iter()
-            .all(|p| cuts.iter().any(|c| on_cut(c, &[*p], *n, tol)) || on_box(*p, *n, size, tol))
+            .all(|p| cuts.iter().any(|c| on_cut(c, &[*p], *n, tol)) || on_box(*p, *n, size, tol) || on_outline(*p, *n))
     })
 }
 

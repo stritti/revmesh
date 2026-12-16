@@ -3436,6 +3436,67 @@ fn a_cuts_corner_on_the_box_is_pushed_out_along_its_sides() {
     assert_eq!(spec.cuts[0].outline.len(), 3);
 }
 
+/// A recess through a tab that another outline cuts off (a tab standing proud of the front only
+/// over part of the height, as on a printer enclosure's panel): the cut's corner on the tab's side
+/// and its sides along the tab's side and top lie in the part's own faces, which SolidCraft's
+/// boolean cannot imprint. They are pushed out where the tab holds nothing, so no corner of the
+/// written cut lies on the tab's boundary, and the spec keeps the cut as recognised.
+#[test]
+fn a_cut_on_a_tabs_edge_is_pushed_off_the_tab() {
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![
+            // Seen along Z: the body from y = 2 and the tab x 5..15 in front of it.
+            crate::recognize::Extrusion {
+                axis: Axis::Z,
+                outline: vec![[0.0, 2.0], [5.0, 2.0], [5.0, 0.0], [15.0, 0.0], [15.0, 2.0], [20.0, 2.0], [20.0, 20.0], [0.0, 20.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+            // Seen along X (y, z): the tab only from z = 3 to 7.
+            crate::recognize::Extrusion {
+                axis: Axis::X,
+                outline: vec![[2.0, 0.0], [20.0, 0.0], [20.0, 10.0], [2.0, 10.0], [2.0, 7.0], [0.0, 7.0], [0.0, 3.0], [2.0, 3.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+        ],
+        curved_cuts: Vec::new(),
+        // Along Y in (x, −z), through the tab: a corner of it off, one side on its side x = 5,
+        // one on its top z = 7.
+        cuts: vec![crate::recognize::Cut {
+            axis: Axis::Y,
+            outline: vec![[5.0, -4.0], [5.0, -7.0], [8.0, -7.0]],
+            from: 0.0,
+            to: 2.0,
+            islands: vec![],
+        }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    let corners: Vec<[f64; 2]> = sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .filter(|p| p[0].abs() < 50.0)
+        .collect();
+    // On the tab's boundary: its side x = 5 or its top z = 7 (v = −7), within its extent.
+    let on_tab = |p: &[f64; 2]| {
+        ((p[0] - 5.0).abs() < 1e-6 && (-7.0..=-3.0).contains(&p[1])) || ((p[1] + 7.0).abs() < 1e-6 && (5.0..=15.0).contains(&p[0]))
+    };
+    assert!(!corners.iter().any(on_tab), "{corners:?}");
+    assert_eq!(spec.cuts[0].outline.len(), 3);
+}
+
 /// Along an axis without an outline the box's side is the part's boundary: a cut's side along
 /// it is pushed out as a tab, as one along an outline is.
 #[test]

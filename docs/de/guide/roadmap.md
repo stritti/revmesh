@@ -164,9 +164,11 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Extrusion.
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
-   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, 16
-   davon im gepinnten SolidCraft 0.65.0 nachgebaut (das Flashforge-AD5X-Gehäuse wird erkannt, aber
-   sein Design scheitert am Nachbau und zählt daher als nicht konvertiert; das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, alle
+   17 im gepinnten SolidCraft 0.65.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
+   -Seiten in der Fläche eines anderen Umrisses dorthin nach außen geschoben werden, wo das Teil
+   nichts hält, und ein aus einem Boden gelesener Cut, der einen Teil dieses Bodens über Material
+   ungeschnitten lässt, stattdessen in Scheiben gelesen wird, unveröffentlicht; das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
    des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
    seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
    Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen

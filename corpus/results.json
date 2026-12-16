@@ -125,8 +125,8 @@
     "ikea-skadis-hook-collection-kolekce-hacku.stl": {
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
-      "stage": "holes_and_arcs",
-      "blocker": "reason.combined.curved",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 13.1
     },
@@ -462,9 +462,9 @@
   "printables-typical": {
     "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
       "result": "mesh",
-      "reason": "reason.combined.cuts_overlap",
+      "reason": "reason.combined.inside",
       "stage": "cuts",
-      "blocker": "reason.combined.cuts_overlap",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 4.7
     },
@@ -817,7 +817,7 @@
       "reason": null,
       "stage": "recognised",
       "blocker": null,
-      "rebuild": "failed",
+      "rebuild": "ok",
       "curved_pct": 0.0
     }
   },
