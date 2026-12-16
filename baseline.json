@@ -251,12 +251,12 @@
           "stage": "cuts"
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
-          "blocker": "reason.combined.curved",
+          "blocker": "reason.combined.inside",
           "curved_pct": 13.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
           "result": "mesh",
-          "stage": "holes_and_arcs"
+          "stage": "cuts"
         },
         "improved-bambu-lab-reusable-spool-holder.stl": {
           "blocker": "reason.combined.silhouette_self_touching",
@@ -581,9 +581,9 @@
           "stage": "recognised"
         },
         "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.inside",
           "curved_pct": 4.7,
-          "reason": "reason.combined.cuts_overlap",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
           "stage": "cuts"
@@ -736,7 +736,7 @@
           "blocker": null,
           "curved_pct": 0.0,
           "reason": null,
-          "rebuild": "failed",
+          "rebuild": "ok",
           "result": "combined",
           "stage": "recognised"
         },
@@ -923,10 +923,10 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.cuts_overlap": 2,
+        "reason.combined.cuts_overlap": 1,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 21,
+        "reason.combined.inside": 22,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_through": 4,
@@ -940,13 +940,12 @@
         "reason.plate.top_edge_unsupported": 3
       },
       "solidcraft_rebuild": {
-        "failed": 1,
-        "ok": 20
+        "ok": 21
       },
       "total": 108
     }
   },
-  "revision": "199897f5d5734fda0a1b44e612c72426c308b8f5",
+  "revision": "2f2b6363d920b724a05c1d3b1b03bc6eabc63547",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
