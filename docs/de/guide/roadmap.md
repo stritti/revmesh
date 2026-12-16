@@ -87,7 +87,7 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    geschlossener Ring, der nur an die Fläche und den Zylinder grenzt, jede abgebildete Facette
    zeigt wie ihre Fläche, und die Pappus-Volumina passen auf 1 % zum Mesh. Das neue Fixture
    `ring-blends.stl` (ein L-Winkel mit einer gerundeten und einer gefasten Bohrung und einer an
-   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.65.0 exakt nach, auch mit geänderten
+   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.66.0 exakt nach, auch mit geänderten
    Radien. Im Korpus findet es Ringübergänge in 15 von 45 typischen und 9 von 50 Holdout-Teilen,
    jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
    3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
@@ -165,7 +165,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
    `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, alle
-   17 im gepinnten SolidCraft 0.65.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
+   17 im gepinnten SolidCraft 0.66.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
    -Seiten in der Fläche eines anderen Umrisses dorthin nach außen geschoben werden, wo das Teil
    nichts hält, und ein aus einem Boden gelesener Cut, der einen Teil dieses Bodens über Material
    ungeschnitten lässt, stattdessen in Scheiben gelesen wird, unveröffentlicht; das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand

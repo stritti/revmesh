@@ -82,7 +82,7 @@ The following gates precede new broad recognisers. No item below is marked shipp
    ring bordering only the face and the cylinder, every mapped facet facing its surface, and the
    Pappus volumes within 1 % of the mesh. The new fixture `ring-blends.stl` (an L bracket with a
    rounded and a chamfered hole and a hole rounded at both ends) rebuilds exactly in SolidCraft
-   0.65.0, also with changed radii. On the corpus it finds ring blends in 15 of 45 typical and 9
+   0.66.0, also with changed radii. On the corpus it finds ring blends in 15 of 45 typical and 9
    of 50 held-out parts, every core closed and within 0.01 % of the mesh volume, but flips none
    (typical 7/45, holdout 3/50, no regressions): their cores still stop at `cuts.inside`, boss
    readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
@@ -153,7 +153,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
    counts (`rebuild` in `corpus/results.json`); 17 of 58 recognised, all 17 rebuilt in the
-   pinned SolidCraft 0.65.0 (the Flashforge AD5X enclosure since a cut's corners and sides lying
+   pinned SolidCraft 0.66.0 (the Flashforge AD5X enclosure since a cut's corners and sides lying
    in another outline's face are pushed out where the part holds nothing, and a cut read from a
    floor that leaves part of that floor over material uncut is read in slabs instead, unreleased;
    the nylock spacer tool after cut sides in the part's own wall are pushed out and round

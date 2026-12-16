@@ -10,8 +10,8 @@
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
   },
   "host": {
-    "solidcraft_version": "0.65.0",
-    "vendored_wit_sha256": "128a089b2605ea769d5a7011bed228bb64657e3e291f98853dfc4d6c2c882f91"
+    "solidcraft_version": "0.66.0",
+    "vendored_wit_sha256": "74834d25a03174ad89f4d1df4aa49cb4014f37e14c1a7eb9b0f61eaa4333f011"
   },
   "results": {
     "parts": {
@@ -251,12 +251,12 @@
           "stage": "cuts"
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved",
           "curved_pct": 13.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "holes_and_arcs"
         },
         "improved-bambu-lab-reusable-spool-holder.stl": {
           "blocker": "reason.combined.silhouette_self_touching",
@@ -581,9 +581,9 @@
           "stage": "recognised"
         },
         "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.cuts_overlap",
           "curved_pct": 4.7,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.cuts_overlap",
           "rebuild": null,
           "result": "mesh",
           "stage": "cuts"
@@ -736,7 +736,7 @@
           "blocker": null,
           "curved_pct": 0.0,
           "reason": null,
-          "rebuild": "ok",
+          "rebuild": "failed",
           "result": "combined",
           "stage": "recognised"
         },
@@ -923,10 +923,10 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.cuts_overlap": 1,
+        "reason.combined.cuts_overlap": 2,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 22,
+        "reason.combined.inside": 21,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_through": 4,
@@ -940,12 +940,13 @@
         "reason.plate.top_edge_unsupported": 3
       },
       "solidcraft_rebuild": {
-        "ok": 21
+        "failed": 1,
+        "ok": 20
       },
       "total": 108
     }
   },
-  "revision": "2f2b6363d920b724a05c1d3b1b03bc6eabc63547",
+  "revision": "7c4d90a3df5c2df2a93b28d76115bc4bf4316d14",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
