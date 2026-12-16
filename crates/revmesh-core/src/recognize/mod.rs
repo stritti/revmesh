@@ -29,6 +29,8 @@ pub(crate) mod tests;
 mod to_design;
 
 pub use axis::{Axis, Frame};
+#[cfg(test)]
+pub(crate) use combined::simple_ring_for_test as combined_simple_ring_for_test;
 pub use combined::{CombinedHole, CombinedSpec, CurvedCut, Cut, Extrusion, StepEdge, TopEdge};
 pub(crate) use combined::{chamfer_volume, taper_volume};
 pub(crate) use spec::boss_bored_by;
