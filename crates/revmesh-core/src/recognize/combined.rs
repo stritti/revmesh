@@ -1314,8 +1314,22 @@ impl CombinedSpec {
         let on_box = |p: [f64; 2]| !out_of(p) && (0..2).any(|i| (p[i] - lo[i]).abs() <= tol || (p[i] - hi[i]).abs() <= tol);
         let depths = self.cut_depths(k);
         let held = |p: [f64; 2]| depths.iter().any(|&w| self.material_but(traced, c.axis.unrotate([p[0], p[1], w]), k));
+        // Whether a point may hold material at any depth through the cut, as an upper bound
+        // that no sampling can miss: inside every outline along the cut's axis and out of its
+        // openings, and, for each outline across it, within what that outline holds anywhere
+        // through the cut's depth seen along the cut's axis (Codex review of #300: a thin
+        // slanted rib passes between any depth samples). The other cuts are left out, so the
+        // bound only ever says held where the part may be empty.
+        let bands = self.across_bands(k);
+        let may_hold = |p: [f64; 2]| {
+            traced
+                .iter()
+                .filter(|(axis, ..)| *axis == c.axis)
+                .all(|(_, outline, cutouts)| inside(outline, p) && !cutouts.iter().any(|r| inside(r, p)))
+                && bands.iter().all(|(free, spans)| spans.iter().any(|&(lo, hi)| p[*free] >= lo - tol && p[*free] <= hi + tol))
+        };
         // On the box's side a point counts as held, as the box alone treated it before.
-        let empty = |p: [f64; 2]| out_of(p) || (!on_box(p) && !inside(&c.outline, p) && !held(p));
+        let empty = |p: [f64; 2]| out_of(p) || (!on_box(p) && !inside(&c.outline, p) && !held(p) && !may_hold(p));
         // Eight points two tolerances round the corner: some held, some empty.
         let on_wall = |v: [f64; 2]| {
             let round: Vec<bool> = (0..8)
@@ -1406,6 +1420,44 @@ impl CombinedSpec {
         // two pushed corners) the ring may cross itself, and then the cut stays as it came
         // (Codex review of #300).
         if simple_ring(&out, cut, PINCH) { out } else { cut.to_vec() }
+    }
+
+    /// For each outline across the `k`-th cut, the profile coordinate of the cut's that it does
+    /// not run along and the spans of it the outline holds at some depth through the cut (just
+    /// inside its ends), seen along the cut's axis: the outline clipped to the cut's depth, each
+    /// piece's extent. Openings are left out (an upper bound).
+    fn across_bands(&self, k: usize) -> Vec<(usize, Vec<(f64, f64)>)> {
+        use i_overlay::core::fill_rule::FillRule;
+        use i_overlay::core::overlay_rule::OverlayRule;
+        use i_overlay::float::single::SingleFloatOverlay;
+        let c = &self.cuts[k];
+        let tol = self.tol();
+        let b = c.axis.index();
+        let (w0, w1) = if c.to - c.from > tol { (c.from + tol / 2.0, c.to - tol / 2.0) } else { (c.from, c.to) };
+        let mut out = Vec::new();
+        for e in self.extrusions.iter().filter(|e| e.axis != c.axis) {
+            let along = c.axis.rotate(e.axis.unrotate([0.0, 0.0, 1.0]));
+            let Some(free) = (0..2).find(|&i| along[i].abs() < 0.5) else { continue };
+            // The outline in (the cut's free coordinate, depth).
+            let ring: Vec<[f64; 2]> = e
+                .traced_outline()
+                .iter()
+                .map(|p| {
+                    let world = e.axis.unrotate([p[0], p[1], 0.0]);
+                    [c.axis.rotate(world)[free], world[b]]
+                })
+                .collect();
+            let (lo, hi) = ring.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
+            let strip = vec![vec![[lo - 1.0, w0], [hi + 1.0, w0], [hi + 1.0, w1], [lo - 1.0, w1]]];
+            let pieces: Vec<Vec<Vec<[f64; 2]>>> = vec![ring].overlay(&strip, OverlayRule::Intersect, FillRule::EvenOdd);
+            let spans: Vec<(f64, f64)> = pieces
+                .iter()
+                .filter_map(|shape| shape.first())
+                .map(|r| r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0]))))
+                .collect();
+            out.push((free, spans));
+        }
+        out
     }
 
     /// Where the material across the `k`-th cut can change, in its profile coordinates: the

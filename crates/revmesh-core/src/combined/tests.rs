@@ -3595,6 +3595,29 @@ fn a_cut_does_not_grow_over_a_narrow_spike_of_material() {
     assert!(!inside([4.75, 5.6]), "{ring:?}");
 }
 
+/// A thin slanted rib of another outline passes between any depth samples (Codex review of
+/// #300): the cut must not grow over what that outline holds anywhere through its depth.
+#[test]
+fn a_cut_does_not_grow_over_a_slanted_rib() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.extrusions[1].outline =
+        vec![[0.0, -20.0], [20.0, -20.0], [20.0, 0.0], [5.0, 0.0], [5.0, -19.99], [3.405, 0.0], [3.4, 0.0], [4.92, -19.0], [0.0, -19.0]];
+    spec.size = [20.0, 20.0, 20.0];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.1, 5.6) at z = 8.75 is the rib's.
+    assert!(!inside([4.1, 5.6]), "{ring:?}");
+}
+
 /// Along an axis without an outline the box's side is the part's boundary: a cut's side along
 /// it is pushed out as a tab, as one along an outline is.
 #[test]
