@@ -705,7 +705,20 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Material enthält. Auf dem Korpus gemessen: 0 Kipps, keine Blocker-Änderungen gegen main. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
        keins scheitert früher oder ändert sein Ergebnis, noch keins kippt; nächster Blocker dort
        ist `cuts_overlap` (Scheiben neben Schnitten entlang anderer Achsen) und Stücke, deren
-       Wände nicht alle zu einer Achse parallel sind
+       Wände nicht alle zu einer Achse parallel sind; dritter Schritt (unveröffentlicht): Schnitte entlang einer Achse, die die Stücke doppelt
+       oder verschachtelt gelesen haben (die zwei Wände eines Schlitzes, eine tiefere Tasche in
+       einer breiteren von derselben Fläche), werden zusammengeführt — die schmalere entfällt oder
+       wird auf den Teil jenseits der breiteren gekürzt —, und Schnitte entlang aller drei Achsen
+       dürfen sich an einer Stelle kreuzen (das Volumen gibt den gemeinsamen Teil per
+       Inklusion-Exklusion zurück); eine Scheibe, deren Schnitt sich entlang einer schrägen oder
+       gekrümmten Fläche einer anderen Kontur ändert, wird als Vereinigung ihrer Schnitte gelesen,
+       und Folgen solcher Scheiben als ein Schnitt, wo das Netz in der Vereinigung kein Material
+       hält. Gegen main `b1d9a59`: `cuts_overlap` 2 → 0 typisch und 1 → 0 Holdout, 2 Holdout-Teile
+       kommen weiter (bis `holes_and_arcs` und `edge_bands`), 1 Holdout-Teil scheitert früher
+       (zwei deckungsgleiche Schnitte, mit denen es gelesen wurde, widersprachen seinen eigenen
+       Endflächen), keins ändert sein Ergebnis; die meisten Stücke in `cuts.inside` haben Wände
+       parallel zu einer Achse, nächste Blocker sind die Prüfung nach den Schnitten und Zapfen,
+       die in einer Tasche stehen
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,

@@ -144,6 +144,35 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
     }
 }
 
+/// Three square windows through a 30 mm cube, along X, Y and Z, all crossing at its middle: the
+/// volume takes each window out, each pair's crossing back and the cube all three share out
+/// again (roadmap 11.3).
+#[test]
+fn three_cuts_crossing_in_one_place() {
+    use crate::recognize::Cut;
+    let square = |axis: Axis, sign: f64| Cut {
+        axis,
+        outline: [[10.0, 10.0], [20.0, 10.0], [20.0, 20.0], [10.0, 20.0]].map(|p| [p[0], sign * p[1]]).to_vec(),
+        from: 0.0,
+        to: 30.0,
+        islands: vec![],
+    };
+    let mut y = square(Axis::Y, -1.0);
+    y.outline.reverse();
+    let spec = CombinedSpec {
+        size: [30.0, 30.0, 30.0],
+        extrusions: vec![],
+        curved_cuts: Vec::new(),
+        cuts: vec![square(Axis::X, 1.0), y, square(Axis::Z, 1.0)],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    // 27 000 less three windows of 3 000, plus three crossings of 1 000, less the middle 1 000.
+    assert!((spec.volume() - 20_000.0).abs() < 1e-6, "{}", spec.volume());
+}
+
 /// SolidCraft's plate under a ramp with a box cut into its end along X and a triangular notch cut
 /// into its front along Y (opening towards −Y: the cut runs from the face to its floor).
 #[test]

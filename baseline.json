@@ -107,12 +107,12 @@
           "stage": "faces"
         },
         "car-seat-headrest-hook.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved",
           "curved_pct": 23.4,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.curved",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "holes_and_arcs"
         },
         "cat-key-hook.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -283,12 +283,12 @@
           "stage": "edge_bands"
         },
         "kitchen-packet-organizer.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.1,
           "reason": "reason.cutout.not_through",
           "rebuild": "ok",
           "result": "partial",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "magnetic-miniature-painting-handle-holder-system.stl": {
           "blocker": null,
@@ -371,12 +371,12 @@
           "stage": "cuts"
         },
         "prusa-steel-sheet-holder.stl": {
-          "blocker": "reason.combined.edge_band",
+          "blocker": "reason.combined.inside",
           "curved_pct": 0.0,
           "reason": "reason.face.touches",
           "rebuild": null,
           "result": "mesh",
-          "stage": "edge_bands"
+          "stage": "cuts"
         },
         "puzzle-box-easy-to-print-hard-to-solve.stl": {
           "blocker": null,
@@ -581,9 +581,9 @@
           "stage": "recognised"
         },
         "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.inside",
           "curved_pct": 4.7,
-          "reason": "reason.combined.cuts_overlap",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
           "stage": "cuts"
@@ -797,9 +797,9 @@
           "stage": "recognised"
         },
         "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.inside",
           "curved_pct": 1.2,
-          "reason": "reason.combined.cuts_overlap",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
           "stage": "cuts"
@@ -923,10 +923,10 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.cuts_overlap": 2,
+        "reason.combined.curved": 1,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 21,
+        "reason.combined.inside": 22,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_through": 4,
@@ -946,7 +946,7 @@
       "total": 108
     }
   },
-  "revision": "7c4d90a3df5c2df2a93b28d76115bc4bf4316d14",
+  "revision": "b1d9a59604271622b8c84ed2266ac9fa41ea9a4b",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
