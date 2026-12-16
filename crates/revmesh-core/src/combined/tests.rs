@@ -3595,6 +3595,33 @@ fn a_cut_does_not_grow_over_a_narrow_spike_of_material() {
     assert!(!inside([4.75, 5.6]), "{ring:?}");
 }
 
+/// A spike reaching exactly to the added region's far side has its corners on the region's
+/// boundary and its sides crossing it only at those corners (Codex review of #300): the cut
+/// must still not grow over it.
+#[test]
+fn a_cut_does_not_grow_over_a_spike_ending_on_the_regions_side() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.extrusions = vec![crate::recognize::Extrusion {
+        axis: Axis::Z,
+        outline: vec![[5.0, 0.0], [20.0, 0.0], [20.0, 20.0], [5.0, 20.0], [5.0, 5.65], [4.0, 5.65], [4.0, 5.55], [5.0, 5.55]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    }];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    assert!(!inside([4.75, 5.6]), "{ring:?}");
+}
+
 /// A thin slanted rib of another outline passes between any depth samples (Codex review of
 /// #300): the cut must not grow over what that outline holds anywhere through its depth.
 #[test]

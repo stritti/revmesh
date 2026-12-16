@@ -367,6 +367,35 @@ fn pushed_off_corners(
     out
 }
 
+/// Whether the segment `p`–`q` runs through the inside of `poly`, off its boundary (farther than
+/// `tol` from every side): split where it meets the boundary, some piece's midpoint lies inside.
+#[allow(clippy::many_single_char_names)] // p, q, d, e, t, u as in the geometry
+fn enters_region(p: [f64; 2], q: [f64; 2], poly: &[[f64; 2]], tol: f64) -> bool {
+    let n = poly.len();
+    let d = [q[0] - p[0], q[1] - p[1]];
+    let mut ts = vec![0.0, 1.0];
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let e = [b[0] - a[0], b[1] - a[1]];
+        let den = d[0] * e[1] - d[1] * e[0];
+        if den.abs() <= f64::EPSILON * (d[0].hypot(d[1]) * e[0].hypot(e[1])).max(1.0) {
+            continue;
+        }
+        let w = [a[0] - p[0], a[1] - p[1]];
+        let t = (w[0] * e[1] - w[1] * e[0]) / den;
+        let u = (w[0] * d[1] - w[1] * d[0]) / den;
+        if (0.0..=1.0).contains(&t) && (-1e-9..=1.0 + 1e-9).contains(&u) {
+            ts.push(t);
+        }
+    }
+    ts.sort_by(f64::total_cmp);
+    ts.windows(2).any(|w| {
+        let t = f64::midpoint(w[0], w[1]);
+        let x = [p[0] + d[0] * t, p[1] + d[1] * t];
+        inside(poly, x) && (0..n).all(|i| crate::combined::silhouette::segment_distance(x, poly[i], poly[(i + 1) % n]) > tol)
+    })
+}
+
 /// [`simple_ring`] for the combined recogniser's tests.
 #[cfg(test)]
 #[must_use]
@@ -1357,15 +1386,12 @@ impl CombinedSpec {
             if corners.iter().any(|&p| inside(poly, p) && !near_side(p)) {
                 return false;
             }
-            // A ring's side crossing the region's boundary (a spike whose corners lie outside it).
-            let crosses = |p: [f64; 2], q: [f64; 2], r: [f64; 2], t: [f64; 2]| {
-                let side = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-                let (d1, d2, d3, d4) = (side(r, t, p), side(r, t, q), side(p, q, r), side(p, q, t));
-                d1 * d2 < 0.0 && d3 * d4 < 0.0
-            };
+            // A ring's side running through the region (a spike whose corners lie outside it or
+            // on its boundary, Codex review of #300): split each side where it meets the region's
+            // boundary, and no piece's midpoint may lie inside, off the boundary.
             if rings.iter().any(|ring| {
                 let m = ring.len();
-                (0..m).any(|j| (0..n).any(|i| crosses(ring[j], ring[(j + 1) % m], poly[i], poly[(i + 1) % n])))
+                (0..m).any(|j| enters_region(ring[j], ring[(j + 1) % m], poly, tol))
             }) {
                 return false;
             }
