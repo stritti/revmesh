@@ -3568,6 +3568,33 @@ fn a_cut_does_not_grow_into_material_over_part_of_its_depth() {
     assert!(!inside([4.5, 5.5]), "{ring:?}");
 }
 
+/// A narrow spike of material between the samples of a region added to the cut (the outline
+/// reaching out to x = 4.5 over y 5.55..5.65 beside the cut's side on x = 5) keeps the cut from
+/// growing over it (Codex review of #300).
+#[test]
+fn a_cut_does_not_grow_over_a_narrow_spike_of_material() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.extrusions = vec![crate::recognize::Extrusion {
+        axis: Axis::Z,
+        outline: vec![[5.0, 0.0], [20.0, 0.0], [20.0, 20.0], [5.0, 20.0], [5.0, 5.65], [4.5, 5.65], [4.5, 5.55], [5.0, 5.55]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    }];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    assert!(!inside([4.75, 5.6]), "{ring:?}");
+}
+
 /// Along an axis without an outline the box's side is the part's boundary: a cut's side along
 /// it is pushed out as a tab, as one along an outline is.
 #[test]

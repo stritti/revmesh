@@ -220,6 +220,10 @@ fn band_entry(p: [f64; 2], q: [f64; 2], v: [f64; 2], w: f64, tol: f64) -> Option
     (s0.max(s1) > tol).then(|| s0.min(s1).max(tol * (1.0 + 1e-9)))
 }
 
+/// Where the material across a cut can change: the rings along its axis, and the lines (profile
+/// coordinate, value) through the corners of the rings across it.
+type MaterialBreaks = (Vec<Vec<[f64; 2]>>, Vec<(usize, f64)>);
+
 /// An extrusion's axis, its outline and its openings, their arc sides traced.
 type TracedRings = (Axis, Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>);
 
@@ -304,7 +308,13 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
 /// added lies where nothing is left to cut; SolidCraft's boolean cannot imprint a cut's corner
 /// that lies on the part's own edge or face.
 #[allow(clippy::many_single_char_names)] // a, b, v as in the geometry
-fn pushed_off_corners(cut: &[[f64; 2]], on: impl Fn([f64; 2]) -> bool, empty: impl Fn([f64; 2]) -> bool, tol: f64) -> Vec<[f64; 2]> {
+fn pushed_off_corners(
+    cut: &[[f64; 2]],
+    on: impl Fn([f64; 2]) -> bool,
+    empty: impl Fn([f64; 2]) -> bool,
+    region: impl Fn(&[[f64; 2]]) -> bool,
+    tol: f64,
+) -> Vec<[f64; 2]> {
     let m = cut.len();
     let mut out = Vec::with_capacity(m + 4);
     for i in 0..m {
@@ -324,7 +334,7 @@ fn pushed_off_corners(cut: &[[f64; 2]], on: impl Fn([f64; 2]) -> bool, empty: im
                         || (j == 0 && own_x)
                         || empty([v[0] + (x[0] - v[0]) * s + (y[0] - v[0]) * t, v[1] + (x[1] - v[1]) * s + (y[1] - v[1]) * t])
                 })
-            })
+            }) && region(&[v, x, y])
         };
         let clear = |x: [f64; 2], y: [f64; 2], own_side: bool| clear_both(x, y, false, own_side);
         // A corner the sides run straight through is none.
@@ -1316,6 +1326,55 @@ impl CombinedSpec {
                 .collect();
             round.iter().any(|&h| h) && !round.iter().all(|&h| h)
         };
+        // Sampling a region added to the cut can step over a narrow piece of material (a spike
+        // of an outline between two samples): a region counts as clear only when, beyond the
+        // samples, no corner of a ring along the cut's axis lies inside it, and on both sides of
+        // every line where a ring across the axis turns (a corner of another outline seen along
+        // the cut's axis) it holds nothing either (Codex review of #300).
+        let (rings, lines) = self.material_breaks(k);
+        let corners: Vec<[f64; 2]> = rings.iter().flatten().copied().collect();
+        let region = |poly: &[[f64; 2]]| {
+            let n = poly.len();
+            let near_side =
+                |p: [f64; 2]| (0..n).any(|i| crate::combined::silhouette::segment_distance(p, poly[i], poly[(i + 1) % n]) <= tol);
+            if corners.iter().any(|&p| inside(poly, p) && !near_side(p)) {
+                return false;
+            }
+            // A ring's side crossing the region's boundary (a spike whose corners lie outside it).
+            let crosses = |p: [f64; 2], q: [f64; 2], r: [f64; 2], t: [f64; 2]| {
+                let side = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+                let (d1, d2, d3, d4) = (side(r, t, p), side(r, t, q), side(p, q, r), side(p, q, t));
+                d1 * d2 < 0.0 && d3 * d4 < 0.0
+            };
+            if rings.iter().any(|ring| {
+                let m = ring.len();
+                (0..m).any(|j| (0..n).any(|i| crosses(ring[j], ring[(j + 1) % m], poly[i], poly[(i + 1) % n])))
+            }) {
+                return false;
+            }
+            let (lo, hi) = (0..2).fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(mut lo, mut hi), i| {
+                for p in poly {
+                    lo[i] = lo[i].min(p[i]);
+                    hi[i] = hi[i].max(p[i]);
+                }
+                (lo, hi)
+            });
+            lines.iter().all(|&(i, c)| {
+                if c <= lo[i] + tol || c >= hi[i] - tol {
+                    return true;
+                }
+                let o = 1 - i;
+                (0..=16).all(|j| {
+                    let s = lo[o] + (hi[o] - lo[o]) * f64::from(j) / 16.0;
+                    [c - tol / 2.0, c + tol / 2.0].iter().all(|&w| {
+                        let mut p = [0.0; 2];
+                        p[i] = w;
+                        p[o] = s;
+                        !inside(poly, p) || empty(p)
+                    })
+                })
+            })
+        };
         // A side whose wall would lie in a face of the part's (the material ends right at it, as
         // where a recess's side runs along a tab's edge that another outline cuts off) gets a
         // tab outside, as [`tabbed`] gives one along the cut's own outline: just inside it the
@@ -1337,16 +1396,58 @@ impl CombinedSpec {
                 held(at(s, -2.0 * tol)) && empty(at(s, 2.0 * tol))
             });
             let clear = (0..=8).all(|j| (1..=4).all(|k| empty(at(f64::from(j) / 8.0, CUT_TAB * f64::from(k) / 4.0))));
-            if lies_in_face && clear {
+            if lies_in_face && clear && region(&[a, b, at(1.0, CUT_TAB), at(0.0, CUT_TAB)]) {
                 sides.push(at(0.0, CUT_TAB).map(snap_mm));
                 sides.push(at(1.0, CUT_TAB).map(snap_mm));
             }
         }
-        let out = pushed_off_corners(&sides, |v| on_box(v) || on_wall(v), empty, tol);
+        let out = pushed_off_corners(&sides, |v| on_box(v) || on_wall(v), empty, region, tol);
         // Each corner and side is moved on its own: where two moves meet (a short side between
         // two pushed corners) the ring may cross itself, and then the cut stays as it came
         // (Codex review of #300).
         if simple_ring(&out, cut, PINCH) { out } else { cut.to_vec() }
+    }
+
+    /// Where the material across the `k`-th cut can change, in its profile coordinates: the
+    /// rings along its axis (the outlines' and openings' along it, the other cuts'
+    /// along it with their islands), and, as `(coordinate, value)`, the lines through the corners
+    /// of the rings across it (another outline's corner seen along the cut's axis is a line).
+    fn material_breaks(&self, k: usize) -> MaterialBreaks {
+        let c = &self.cuts[k];
+        let mut corners: Vec<Vec<[f64; 2]>> = Vec::new();
+        let mut lines: Vec<(usize, f64)> = Vec::new();
+        let mut across = |axis: Axis, ring: &[[f64; 2]]| {
+            // The profile coordinate (of the cut's) that runs along `axis` carries no line.
+            let along = c.axis.rotate(axis.unrotate([0.0, 0.0, 1.0]));
+            let Some(free) = (0..2).find(|&i| along[i].abs() < 0.5) else { return };
+            for p in ring {
+                let q = c.axis.rotate(axis.unrotate([p[0], p[1], 0.0]));
+                lines.push((free, q[free]));
+            }
+        };
+        for e in &self.extrusions {
+            let rings: Vec<Vec<[f64; 2]>> =
+                std::iter::once(e.traced_outline()).chain((0..e.cutouts.len()).map(|i| e.traced_cutout(i))).collect();
+            for ring in &rings {
+                if e.axis == c.axis {
+                    corners.push(ring.clone());
+                } else {
+                    across(e.axis, ring);
+                }
+            }
+        }
+        for (_, o) in self.cuts.iter().enumerate().filter(|(i, _)| *i != k) {
+            for ring in std::iter::once(&o.outline).chain(&o.islands) {
+                if o.axis == c.axis {
+                    corners.push(ring.clone());
+                } else {
+                    across(o.axis, ring);
+                }
+            }
+        }
+        lines.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+        lines.dedup_by(|x, y| x.0 == y.0 && (x.1 - y.1).abs() <= 1e-9);
+        (corners, lines)
     }
 
     /// The depths through the `k`-th cut at which [`Self::pushed_off_part`] asks whether the part
