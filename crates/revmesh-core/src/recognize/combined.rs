@@ -322,7 +322,7 @@ fn pushed_off_corners(
         let away = |from: [f64; 2]| {
             let d = [v[0] - from[0], v[1] - from[1]];
             let len = d[0].hypot(d[1]);
-            (len > tol).then(|| [v[0] + d[0] / len * CUT_TAB, v[1] + d[1] / len * CUT_TAB].map(snap_mm))
+            (len > tol).then(|| [v[0] + d[0] / len * CUT_TAB, v[1] + d[1] / len * CUT_TAB])
         };
         // Whether the triangle `v, x, y` holds no material: sampled on a grid of quarters, short
         // of `v` itself and of whichever of `v → x` and `v → y` are the cut's own sides.
@@ -337,6 +337,16 @@ fn pushed_off_corners(
             }) && region(&[v, x, y])
         };
         let clear = |x: [f64; 2], y: [f64; 2], own_side: bool| clear_both(x, y, false, own_side);
+        // The moved corner `x`, on the side from `from` run on past `v`, snapped to the grid.
+        // Snapping takes it off that side's line, which would then pass `v`, on the part's edge,
+        // a hair's breadth away, which SolidCraft 0.66's boolean cannot close (the nylock spacer
+        // tool): `v` stays then as a corner bending the side by that hair.
+        let onto_grid = |x: [f64; 2], from: [f64; 2]| {
+            let y = x.map(snap_mm);
+            let off =
+                ((v[0] - from[0]) * (y[1] - from[1]) - (v[1] - from[1]) * (y[0] - from[0])).abs() / (y[0] - from[0]).hypot(y[1] - from[1]);
+            if off > 1e-9 { vec![v, y] } else { vec![y] }
+        };
         // A corner the sides run straight through is none.
         let (va, vb) = ([v[0] - a[0], v[1] - a[1]], [b[0] - v[0], b[1] - v[1]]);
         let straight = (va[0] * vb[1] - va[1] * vb[0]).abs() <= 1e-9 * va[0].hypot(va[1]) * vb[0].hypot(vb[1]);
@@ -349,14 +359,14 @@ fn pushed_off_corners(
             // than the tolerance (an acute tip) would be one point: the corner stays where it is
             // (Codex review of #275).
             (Some(p), Some(q)) if (p[0] - q[0]).hypot(p[1] - q[1]) > tol && clear(p, q, false) => {
-                out.push(p);
-                out.push(q);
+                out.push(p.map(snap_mm));
+                out.push(q.map(snap_mm));
             }
             // Only the side from `b` runs on out of the part (the other one runs back into
             // it): `v` moves on along it, and `a` reaches it across the triangle `v, q, a`.
-            (_, Some(q)) if clear(q, a, true) => out.push(q),
+            (_, Some(q)) if clear(q, a, true) => out.extend(onto_grid(q, b).into_iter().rev()),
             // The same with the sides swapped.
-            (Some(p), _) if clear(p, b, true) => out.push(p),
+            (Some(p), _) if clear(p, b, true) => out.extend(onto_grid(p, a)),
             // A corner turning back into the cut (its sides running on along the part's faces,
             // as round a tab's corner): the notch `a, v, b` holds nothing, so the cut takes it
             // and the corner goes.
