@@ -397,7 +397,7 @@ verschieden sind — nur entlang Z, der erste entlang der am meisten nach oben z
 Die Writer des Kerns benennen keine Übergangskanten, daher wird jede Kante über einen Punkt
 gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Eine Fase an einem konkaven
 Kreis (eine Verjüngung unter dem Boden einer Sacklochbohrung, ein Zapfenfuß) fügt Material
-hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.66.0 aus
+hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
 `crates/revmesh-core/tests/data/ring-blends-source.json` mit `--chord 0.02` gebaut: eine
 60 x 40 x 6-Basis und eine 6 x 40 x 30-Wand, eine Ø8-Bohrung mit 1,5 mm gerundetem oberem Rand,
 eine 1 mm gefaste Ø6-Bohrung, eine Ø5-Bohrung durch die Wand, an beiden Enden 1 mm gerundet)

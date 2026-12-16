@@ -152,8 +152,7 @@ jobs:
             -e "s/(speichert selbst \`)solidcraft\/[0-9]+/\1solidcraft\/${new_fmt}/" \
             docs/design-format.md docs/de/design-format.md
           sed -i -E "s/(\"format\": \"solidcraft\/)[0-9]+(\", \"name\")/\1${new_fmt}\2/" docs/design-format.md docs/de/design-format.md
-          # Regenerate the golden designs with their documented commands (the revmesh-written
-          # ones via the examples, the SolidCraft-authored source by its format label).
+          # Regenerate the revmesh-written golden designs with their documented commands.
           cargo run -q -p revmesh-core --example plate_design > crates/revmesh-core/tests/data/plate-with-hole.json
           cargo run -q -p revmesh-core --example mesh_body_design -- plugin/revmesh/tests/block-60x40x6.stl block-60x40x6 \
             > plugin/revmesh-convert/tests/mesh-block.json
@@ -163,15 +162,22 @@ jobs:
             > plugin/revmesh-convert/tests/mesh-two-plates.json
           cargo run -q -p revmesh-core --example mesh_body_design -- --shared plugin/revmesh/tests/block-60x40x6.stl block-60x40x6 crates/revmesh-core/tests/data/tetra.stl tetra \
             > plugin/revmesh-convert/tests/mesh-shared.json
-          sed -i -E "s/(\"format\": \"solidcraft\/)[0-9]+/\1${new_fmt}/" crates/revmesh-core/tests/data/ring-blends-source.json
-          # Prove the bump is only a label: every fixture design must rebuild the same labelled
-          # with the old and with the new format. If an upgrade step changes what revmesh writes,
-          # stop here instead of opening a PR whose plugin tests would fail.
+          # SolidCraft-authored sources (crates/revmesh-core/tests/data/ring-blends-source.json)
+          # keep their original format label: they are golden files and must not be hand-edited;
+          # an older label still opens, and the format's upgrade steps run on open.
           gh release download "v${LATEST}" -R "${SOLIDCRAFT_REPO}" \
             -p "solidcraft-${LATEST}-linux-x86_64.tar.gz" -O "${RUNNER_TEMP}/solidcraft.tar.gz"
           tar xzf "${RUNNER_TEMP}/solidcraft.tar.gz" -C "${RUNNER_TEMP}"
-          SOLIDCRAFT_CLI="${RUNNER_TEMP}/solidcraft-${LATEST}-linux-x86_64/bin/solidcraft-cli" \
+          export SOLIDCRAFT_CLI="${RUNNER_TEMP}/solidcraft-${LATEST}-linux-x86_64/bin/solidcraft-cli"
+          if [ "${old_fmt}" != "${new_fmt}" ]; then
+            # Prove the bump is only a label: every fixture design must rebuild the same labelled
+            # with the old and with the new format. If an upgrade step changes what revmesh writes,
+            # stop here instead of opening a PR whose plugin tests would fail.
             cargo xtask design-format --from "solidcraft/${old_fmt}"
+          else
+            # The release saves the format revmesh already writes: run the plain gate against the CLI.
+            cargo xtask design-format
+          fi
           echo "new_fmt=${new_fmt}" >> "${GITHUB_OUTPUT}"
           echo "old_fmt=${old_fmt}" >> "${GITHUB_OUTPUT}"
           # The pinned baseline hashes the vendored WIT and the CI SOLIDCRAFT_VERSION, so the
@@ -198,7 +204,7 @@ jobs:
           - re-vendors \`crates/revmesh-plugin/wit/plugin.wit\` from the v${LATEST} tag
           - bumps every SolidCraft version reference (CI \`SOLIDCRAFT_VERSION\`, NOTICE, docs, crate docs, issue template)
 
-          CI on this PR runs the plugin tests against v${LATEST}, which re-check the design format against the CLI itself (\`cargo xtask plugin-test\`). The workflow also bumped \`FORMAT\` to the design format v${LATEST} saves, regenerated the golden designs, and proved the bump with \`cargo xtask design-format --from solidcraft/<old>\`; it stops instead of opening this PR if a v${LATEST} upgrade step would change what revmesh writes.
+          CI on this PR runs the plugin tests against v${LATEST}, which re-check the design format against the CLI itself (\`cargo xtask plugin-test\`). The workflow also bumped \`FORMAT\` to the design format v${LATEST} saves, regenerated the revmesh-written golden designs, and proved the bump with \`cargo xtask design-format --from solidcraft/<old>\` (the plain gate when the release saves the same format); it stops instead of opening this PR if a v${LATEST} upgrade step would change what revmesh writes.
           EOF
             gh pr create --repo "${GITHUB_REPOSITORY}" --head "${branch}" \
               --title "chore: target SolidCraft v${LATEST}" --body-file "${RUNNER_TEMP}/pr-body.md"

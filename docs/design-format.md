@@ -407,7 +407,7 @@ keeps its points alone, and a design whose named blends fail the sandbox check i
 without the names. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
 rounds with names; with points alone four were lost ("10 edge reference(s) re-found on the
 nearest edge"). A chamfer on a concave circle (a taper under a blind hole's floor, a boss's foot) adds
-material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.66.0 from
+material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.65.0 from
 `crates/revmesh-core/tests/data/ring-blends-source.json` with `--chord 0.02`: a 60 x 40 x 6 base
 and a 6 x 40 x 30 wall, an Ø8 hole rounded 1.5 mm at its top rim, an Ø6 hole chamfered 1 mm, an
 Ø5 hole through the wall rounded 1 mm at both ends) imports to the volume SolidCraft measured
