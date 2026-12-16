@@ -236,6 +236,11 @@ fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     inside
 }
 
+/// How near a cut's original corner two of its written sides may cross (see [`simple_ring`]), in
+/// mm: the pushed corners are snapped to the micrometre, and a neighbouring corner moved on along
+/// its side tilts a side through the pinch by a few hundredths.
+const PINCH: f64 = CUT_TAB / 10.0;
+
 /// How far a cut's side that runs along its outline's boundary is pushed out (see [`tabbed`]), in mm.
 const CUT_TAB: f64 = 1.0;
 
@@ -350,6 +355,62 @@ fn pushed_off_corners(cut: &[[f64; 2]], on: impl Fn([f64; 2]) -> bool, empty: im
         }
     }
     out
+}
+
+/// [`simple_ring`] for the combined recogniser's tests.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn simple_ring_for_test(ring: &[[f64; 2]], pinches: &[[f64; 2]]) -> bool {
+    simple_ring(ring, pinches, 1e-6)
+}
+
+/// Whether the ring is simple but for `pinches`: no two of its sides meet anywhere but at their
+/// shared corner, except where two cross within `tol` of one of the `pinches`. A corner pushed
+/// out along both its sides (see [`pushed_off_corners`]) leaves the sides crossing at the corner
+/// itself, a wedge pinched on at its tip, which SolidCraft builds; anything else crossing is a
+/// broken profile.
+#[allow(clippy::many_single_char_names)] // a, b, c, d, p, q as in the geometry
+fn simple_ring(ring: &[[f64; 2]], pinches: &[[f64; 2]], tol: f64) -> bool {
+    let n = ring.len();
+    if n < 3 {
+        return false;
+    }
+    let at_pinch = |p: [f64; 2]| pinches.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) <= tol);
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    // Where the sides `a → b` and `c → d` meet, if they do (a touch counts, at the touching end).
+    let meet = |a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]| -> Option<[f64; 2]> {
+        let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+        let within = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+            r[0] >= p[0].min(q[0]) && r[0] <= p[0].max(q[0]) && r[1] >= p[1].min(q[1]) && r[1] <= p[1].max(q[1])
+        };
+        if (d1 > 0.0) != (d2 > 0.0) && (d3 > 0.0) != (d4 > 0.0) && d1 != 0.0 && d2 != 0.0 && d3 != 0.0 && d4 != 0.0 {
+            let t = d1 / (d1 - d2);
+            return Some([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+        [(d1, c, d, a), (d2, c, d, b), (d3, a, b, c), (d4, a, b, d)]
+            .into_iter()
+            .find(|&(x, p, q, r)| x == 0.0 && within(p, q, r))
+            .map(|x| x.3)
+    };
+    let folds = |a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2], e: [f64; 2]| {
+        // The sides `a → b` and `c → d` share a corner; `e` the far end of the second: whether
+        // the second runs back along the first.
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [d[0] - c[0], d[1] - c[1]]);
+        cross(a, b, e).abs() <= 1e-12 * (u[0].hypot(u[1]) * v[0].hypot(v[1])).max(1e-300) && u[0] * v[0] + u[1] * v[1] < 0.0
+    };
+    (0..n).all(|i| {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        (i + 1..n).all(|j| {
+            let (c, d) = (ring[j], ring[(j + 1) % n]);
+            if j == i + 1 {
+                return !folds(a, b, c, d, d);
+            }
+            if (j + 1) % n == i {
+                return !folds(c, d, a, b, b);
+            }
+            meet(a, b, c, d).is_none_or(at_pinch)
+        })
+    })
 }
 
 /// The cut's outline `cut` with every run of two or more corners on one convex arc side of the
@@ -1241,13 +1302,7 @@ impl CombinedSpec {
         let hi = [side.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max), side.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max)];
         let out_of = |p: [f64; 2]| (0..2).any(|i| p[i] < lo[i] - tol || p[i] > hi[i] + tol);
         let on_box = |p: [f64; 2]| !out_of(p) && (0..2).any(|i| (p[i] - lo[i]).abs() <= tol || (p[i] - hi[i]).abs() <= tol);
-        // Depths just inside the cut's ends and between them.
-        let span = c.to - c.from;
-        let depths: Vec<f64> = if span <= tol {
-            vec![f64::midpoint(c.from, c.to)]
-        } else {
-            (0..=4).map(|i| c.from + tol / 2.0 + (span - tol) * f64::from(i) / 4.0).collect()
-        };
+        let depths = self.cut_depths(k);
         let held = |p: [f64; 2]| depths.iter().any(|&w| self.material_but(traced, c.axis.unrotate([p[0], p[1], w]), k));
         // On the box's side a point counts as held, as the box alone treated it before.
         let empty = |p: [f64; 2]| out_of(p) || (!on_box(p) && !inside(&c.outline, p) && !held(p));
@@ -1287,7 +1342,53 @@ impl CombinedSpec {
                 sides.push(at(1.0, CUT_TAB).map(snap_mm));
             }
         }
-        pushed_off_corners(&sides, |v| on_box(v) || on_wall(v), empty, tol)
+        let out = pushed_off_corners(&sides, |v| on_box(v) || on_wall(v), empty, tol);
+        // Each corner and side is moved on its own: where two moves meet (a short side between
+        // two pushed corners) the ring may cross itself, and then the cut stays as it came
+        // (Codex review of #300).
+        if simple_ring(&out, cut, PINCH) { out } else { cut.to_vec() }
+    }
+
+    /// The depths through the `k`-th cut at which [`Self::pushed_off_part`] asks whether the part
+    /// holds material: just inside each end of every stretch between the levels where the
+    /// material across the cut can change (the cut's ends, the box's faces, the other outlines'
+    /// and openings' corners, the other cuts' ends and corners, along the cut's axis), and eight
+    /// more across each stretch for sides slanting through it (Codex review of #300).
+    fn cut_depths(&self, k: usize) -> Vec<f64> {
+        let c = &self.cuts[k];
+        let tol = self.tol();
+        let b = c.axis.index();
+        let (from, to) = (c.from, c.to);
+        if to - from <= tol {
+            return vec![f64::midpoint(from, to)];
+        }
+        let mut levels = vec![from, to, 0.0, self.size[b]];
+        for e in self.extrusions.iter().filter(|e| e.axis != c.axis) {
+            let rings = std::iter::once(e.traced_outline()).chain((0..e.cutouts.len()).map(|i| e.traced_cutout(i)));
+            for ring in rings {
+                levels.extend(ring.iter().map(|p| e.axis.unrotate([p[0], p[1], 0.0])[b]));
+            }
+        }
+        for (_, o) in self.cuts.iter().enumerate().filter(|(i, _)| *i != k) {
+            if o.axis == c.axis {
+                levels.extend([o.from, o.to]);
+            } else {
+                levels.extend(o.outline.iter().chain(o.islands.iter().flatten()).map(|p| o.axis.unrotate([p[0], p[1], 0.0])[b]));
+            }
+        }
+        levels.retain(|&l| l >= from && l <= to);
+        levels.sort_by(f64::total_cmp);
+        levels.dedup_by(|x, y| *x - *y <= tol);
+        let mut depths = Vec::new();
+        for w in levels.windows(2) {
+            let (lo, hi) = (w[0] + tol / 2.0, w[1] - tol / 2.0);
+            if hi <= lo {
+                depths.push(f64::midpoint(w[0], w[1]));
+                continue;
+            }
+            depths.extend((0..=9).map(|j| lo + (hi - lo) * f64::from(j) / 9.0));
+        }
+        depths
     }
 
     /// Whether the point `p` (the part's frame) lies in the part's material as the spec

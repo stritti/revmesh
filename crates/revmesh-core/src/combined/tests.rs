@@ -3497,6 +3497,77 @@ fn a_cut_on_a_tabs_edge_is_pushed_off_the_tab() {
     assert_eq!(spec.cuts[0].outline.len(), 3);
 }
 
+/// The written outline of the first cut, its free corners in order.
+fn written_cut(spec: &CombinedSpec) -> Vec<[f64; 2]> {
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .collect()
+}
+
+/// A part of a Z box and a Y outline holding material from x = 5 on (`notch`: from x = 4 over
+/// z 1..2), with one Z cut through it.
+fn beside_a_wall(cut: Vec<[f64; 2]>, notch: bool) -> CombinedSpec {
+    // In (x, −z), counter-clockwise.
+    let mut y_outline = vec![[5.0, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0]];
+    if notch {
+        y_outline = vec![[5.0, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0], [5.0, -1.0], [4.0, -1.0], [4.0, -2.0], [5.0, -2.0]];
+    }
+    CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![
+            crate::recognize::Extrusion {
+                axis: Axis::Z,
+                outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+            crate::recognize::Extrusion { axis: Axis::Y, outline: y_outline, cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() },
+        ],
+        curved_cuts: Vec::new(),
+        cuts: vec![crate::recognize::Cut { axis: Axis::Z, outline: cut, from: 0.0, to: 10.0, islands: vec![] }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    }
+}
+
+/// Corners and sides pushed off the part each on their own must not leave the written cut a
+/// ring that crosses itself (Codex review of #300): then the cut stays as recognised.
+#[test]
+fn a_cut_pushed_off_the_part_stays_a_simple_ring() {
+    let spec = beside_a_wall(vec![[7.0, 6.0], [7.0, 8.0], [5.0, 7.0], [5.0, 6.0], [6.0, 5.0]], false);
+    let ring = written_cut(&spec);
+    assert!(crate::recognize::combined_simple_ring_for_test(&ring, &spec.cuts[0].outline), "{ring:?}");
+}
+
+/// Material that another outline holds over only part of a cut's depth (a wall stepping out over
+/// z 1..2) keeps the cut from growing into it (Codex review of #300).
+#[test]
+fn a_cut_does_not_grow_into_material_over_part_of_its_depth() {
+    let spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], true);
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    assert!(!inside([4.5, 5.5]), "{ring:?}");
+}
+
 /// Along an axis without an outline the box's side is the part's boundary: a cut's side along
 /// it is pushed out as a tab, as one along an outline is.
 #[test]
