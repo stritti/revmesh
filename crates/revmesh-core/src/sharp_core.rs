@@ -1436,8 +1436,9 @@ fn covers(spans: &mut [(f64, f64)], lo: f64, hi: f64, slack: f64, gap: f64) -> b
 /// edge picked at the middle of the sharp edge it rounds or on the sharp circle; then one
 /// `BlendChamfer<g>` chamfer per size, driven by `blend_chamfer` (or `blend_chamfer_<g>`, with
 /// `blend_chamfer_<g>_2` for the second distance when the two differ — the first runs along the
-/// face facing up most). The core's writers name no blend edges, so SolidCraft re-finds each
-/// edge by its pick point.
+/// face facing up most). The core's writers name no blend edges: the plugin names them from the
+/// host's edge list afterwards ([`crate::edge_names`]), else SolidCraft re-finds each edge by its
+/// pick point.
 pub fn push_rounds(design: &mut crate::design::Design, rounds: &[EdgeRound], rings: &[crate::ring_core::RingBlend]) {
     use crate::ring_core::RingKind;
     let mut groups: Vec<(f64, Vec<[f64; 3]>)> = Vec::new();

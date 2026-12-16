@@ -87,7 +87,11 @@ The following gates precede new broad recognisers. No item below is marked shipp
    (typical 7/45, holdout 3/50, no regressions): their cores still stop at `cuts.inside`, boss
    readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
    outline corner with a top-edge round), rings on slanted axes, and the plane–plane step's
-   pinched notch where top-edge rounds meet a sharp vertical edge. Kinematic
+   pinched notch where top-edge rounds meet a sharp vertical edge. Stable edge names for the blends
+   done (unreleased): the importer stages the core up to the first blend, lists its edges with
+   `model.edges` and names each picked edge with the host's own name (`edge_names::name_picked_edges`,
+   exact or nothing), so a parameter change keeps the fillets and chamfers on their edges — on the
+   rounded test box a changed size kept all twelve rounds, where pick points alone lost four. Kinematic
    surface classification (11.5, RM-035) first slice done (v0.11.0):
    `kinematic::classify_kinematic` gives the tilted
    residue's class — rotational, extruded, spherical or helical — with axis and residual,
