@@ -109,7 +109,7 @@ impl Guest for Importer {
             // Fillets and chamfers picked only by points (the blends on a sharp core) get the
             // host's own edge names, so a parameter change keeps them on their edges; a design
             // whose named blends fail the check is checked again with its points alone.
-            let unnamed = name_picked_edges(&mut result.design).then(|| result.design.clone());
+            let unnamed = name_picked_edges(&mut result.design);
             let mut staged = Vec::new();
             let (mut check, mut probed) =
                 result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
@@ -281,12 +281,12 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
 /// Names the edges of the design's fillets and chamfers that pick them only by points (roadmap
 /// 11.4, `revmesh_core::edge_names`): stages the design up to the first such feature, lists its
 /// bodies' edges with `model.edges` and gives each point the name of the edge it lies on. Returns
-/// whether any feature was named; the design keeps its points alone when the host cannot list
-/// the edges. The unnamed design is the caller's to keep for a retry.
-fn name_picked_edges(design: &mut revmesh_core::design::Design) -> bool {
-    let Some((core, bodies)) = revmesh_core::edge_names::unnamed_edge_core(design) else { return false };
+/// the design as it was before the names when any feature was named, for the caller's retry; the
+/// design keeps its points alone when the host cannot list the edges.
+fn name_picked_edges(design: &mut revmesh_core::design::Design) -> Option<revmesh_core::design::Design> {
+    let (core, bodies) = revmesh_core::edge_names::unnamed_edge_core(design)?;
     if !stage_design(&core.to_json()) {
-        return false;
+        return None;
     }
     let mut replies = Vec::new();
     for body in &bodies {
@@ -296,7 +296,8 @@ fn name_picked_edges(design: &mut revmesh_core::design::Design) -> bool {
         }
     }
     evaluate::reset();
-    revmesh_core::edge_names::name_picked_edges(design, &replies) > 0
+    let original = design.clone();
+    (revmesh_core::edge_names::name_picked_edges(design, &replies) > 0).then_some(original)
 }
 
 /// Stages a serialised design in 1 MiB chunks; `false` when staging failed.
