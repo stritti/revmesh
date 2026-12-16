@@ -7,7 +7,7 @@ erneut.
 
 ## Version
 
-`"format": "solidcraft/92"`: SolidCraft 0.66.0 speichert selbst `solidcraft/92`, und revmesh schreibt genau
+`"format": "solidcraft/93"`: SolidCraft 0.66.0 speichert selbst `solidcraft/93`, und revmesh schreibt genau
 dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
 seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
 jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
@@ -18,7 +18,11 @@ jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie 
 
 ### Das Format upgraden
 
-Speichert ein SolidCraft-Release ein neueres Format, schlagen beide Gates fehl. Dann:
+Speichert ein SolidCraft-Release ein neueres Format, schlagen beide Gates fehl. Der Workflow
+`SolidCraft version` führt die folgenden Schritte auf seinem Update-PR dann automatisch aus —
+`FORMAT` anheben, Golden-Designs neu erzeugen, den Sprung mit
+`cargo xtask design-format --from <alt>` beweisen — und stoppt statt den PR zu öffnen, wenn der
+Beweis fehlschlägt, also wenn ein Upgrade-Schritt ändern würde, was revmesh schreibt. Dann:
 
 1. Die Änderungsdateien `crates/doc/src/format/v<N>/*.rs` jedes neuen Formats am Release-Tag in
    tangency-labs/solidcraft lesen, vor allem die mit `pub fn step` (sie schreiben ältere Designs beim
@@ -47,16 +51,22 @@ Der Sprung von 88 auf 89 (SolidCraft 0.62.0) hat alle Fixture-Designs identisch 
 Blech-Feature-Regelnamen um (RM-030, die revmesh noch nicht schreibt), und die übrigen Änderungen
 sind neue optionale Felder und Cache-Synonyme, die revmesh nicht schreibt.
 
-Der Sprung von 89 auf 90 (SolidCraft 0.66.0) hat alle Fixture-Designs identisch neu gebaut
+Der Sprung von 89 auf 90 (SolidCraft 0.65.0) hat alle Fixture-Designs identisch neu gebaut
 (`cargo xtask design-format --from solidcraft/89`); der einzige v90-Upgrade-Schritt markiert
 gespeicherte geflippte Align-Features (`flip_moves_only`), die revmesh nicht schreibt, und die übrigen
 Änderungen sind neue optionale Felder, die revmesh nicht schreibt.
+
+Der Sprung von 92 auf 93 (SolidCraft 0.66.0) hat alle
+Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from solidcraft/92`); v93 hat keine
+Upgrade-Schritte, sondern nur neue optionale Felder und neue Feature-Arten (Rebuild Surface, Living
+Hinge, 3D-Skizzen-Constraints, `auto_base` bei Plane at Angle, BOM-Link-Unterdrückung, Move-Einträge
+im Modell-Cache, Midsurface-`tolerance`, `shown_pick`), die revmesh nicht schreibt.
 
 ## Obere Ebene
 
 ```json
 {
-  "format": "solidcraft/92", "name": "", "units": "mm",
+  "format": "solidcraft/93", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
