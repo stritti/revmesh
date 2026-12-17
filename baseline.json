@@ -251,12 +251,12 @@
           "stage": "cuts"
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
-          "blocker": "reason.combined.curved",
+          "blocker": "reason.combined.inside",
           "curved_pct": 13.1,
           "reason": "reason.plate.top_edge_unsupported",
           "rebuild": null,
           "result": "mesh",
-          "stage": "holes_and_arcs"
+          "stage": "cuts"
         },
         "improved-bambu-lab-reusable-spool-holder.stl": {
           "blocker": "reason.combined.silhouette_self_touching",
@@ -736,7 +736,7 @@
           "blocker": null,
           "curved_pct": 0.0,
           "reason": null,
-          "rebuild": "failed",
+          "rebuild": "ok",
           "result": "combined",
           "stage": "recognised"
         },
@@ -940,13 +940,12 @@
         "reason.plate.top_edge_unsupported": 3
       },
       "solidcraft_rebuild": {
-        "failed": 1,
-        "ok": 20
+        "ok": 21
       },
       "total": 108
     }
   },
-  "revision": "b1d9a59604271622b8c84ed2266ac9fa41ea9a4b",
+  "revision": "a475178f7c9a56b4f7bdbe69b48094967ae553bb",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

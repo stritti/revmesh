@@ -125,8 +125,8 @@
     "ikea-skadis-hook-collection-kolekce-hacku.stl": {
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
-      "stage": "holes_and_arcs",
-      "blocker": "reason.combined.curved",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 13.1
     },
@@ -817,7 +817,7 @@
       "reason": null,
       "stage": "recognised",
       "blocker": null,
-      "rebuild": "failed",
+      "rebuild": "ok",
       "curved_pct": 0.0
     }
   },
