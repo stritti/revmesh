@@ -126,7 +126,8 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    eines Ebenenschnitts durch die Achse gelesen, nachgefittet (Linien achsparallel, Rundungen
    tangential) und gegen jeden Vertex, jede Kante und das Volumen geprüft. Blinde, in SolidCraft
    gebaute Drehteile (zufällige Stufenprofile, Bohrungen, Fasen, Rundungen, jede Weltachse, nie
-   darauf abgestimmt): 48 von 50 rebuilt (18 auf main, als extrudierte Kreise); zehn Fast-Drehteile
+   darauf abgestimmt): 129 von 130 rebuilt in vier
+   Serien, eine frische letzte Serie 40 von 40 (main: 18 der ersten 50, als extrudierte Kreise); zehn Fast-Drehteile
    (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
    Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
    Abflachung am Rand und bleibt ein Mesh. Facetten innerhalb 0,5° einer Achse zählen jetzt als

@@ -115,8 +115,8 @@ general mechanisms count: no rule that fits a single part.
    meridian and one `revolve` (`recognize::lathe`); the profile is read through the mesh's own
    vertices along a plane cut through the axis, refitted (lines square to the axes, rounds tangent),
    and checked against every vertex and edge and the volume. Blind SolidCraft-built lathes (random
-   stepped profiles, bores, chamfers, rounds, any world axis, never tuned on): 48 of 50 rebuilt (18
-   on main, as extruded circles); ten near-lathes (cross hole, flat, pin, slot, 12- to 48-gon
+   stepped profiles, bores, chamfers, rounds, any world axis, never tuned on): 129 of 130 rebuilt
+   in four batches, a fresh last batch 40 of 40 (main: 18 of the first 50, as extruded circles); ten near-lathes (cross hole, flat, pin, slot, 12- to 48-gon
    prisms) are not taken for lathes. Corpus 21 → 22/108 (the eibos plug), none lost; the plant-pot
    saucer has a flat on its rim and stays a mesh. Facets within 0.5° of an axis now count as facing
    along it (`along_axes`): no flips, two held-out parts get further. In progress: contour silhouettes (11.2,
