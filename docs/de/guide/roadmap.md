@@ -97,8 +97,21 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
    3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
    gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
-   Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und die eingeschnürte Kerbe des
-   Ebene–Ebene-Schritts, wo Oberkantenrundungen auf eine scharfe senkrechte Kante treffen. Stabile
+   Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und Bohrungsränder, deren Rundung
+   ungleichmäßig vernetzt ist (SolidCraft-eigener Export: der Rundloch-Test der Platte verwirft die
+   ungleichen Schritte). Eingeschnürte Kerben und grobe Zapfenwände erledigt (unveröffentlicht): wo
+   zwei Rundungen sich über einer scharfen Kante in einer Gehrung treffen, berühren sich ihre Kerben
+   in den beiden Stirnflächen an der Ecke, und der Ebene–Ebene-Schritt verfolgt dort jede
+   Kerbenschleife auf ihrer eigenen Fläche; flächenlose Facetten, die Kerben ohne Breite schlossen,
+   gehen in die Facette jenseits ihrer längsten Kante auf (kein T-Stoß mehr für die Leser); und ein
+   Zapfen, dessen gerundeten Fuß oder Kopf ein Übergangsschritt abgenommen hat, wird gelesen, obwohl
+   seine Wand gröber vernetzt ist als die Rundung (Wandkanten wölben sich um ihre eigene Sehne
+   ein, der Deckel bleibt um seine eigene hinter dem Kreis zurück). Neue Fixtures
+   `pinched-notches.stl` und `boss-rounds.stl` (SolidCraft 0.66.0). Auf blinden, in SolidCraft
+   gebauten Testteilen (Quader mit zufälligen Kantenrundungen und Bohrungen, nie darauf
+   abgestimmt) steigen die nachgebauten Teile von 35 auf 43 von 50 und in einer zweiten Serie von
+   30 auf 35 von 40, keins verloren; der Korpus bleibt unverändert (21/108), seine blockierten
+   Teile scheitern vor dem Übergangsschritt. Stabile
    Kantennamen für die Übergänge erledigt (unveröffentlicht): der Importer stagt den Kern bis zum
    ersten Übergang, listet seine Kanten mit `model.edges` und benennt jede gewählte Kante mit dem
    Namen des Hosts (`edge_names::name_picked_edges`, exakt oder gar nicht), sodass eine
@@ -115,8 +128,8 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Teilen auf main `eb0c2c0`): (a) die nächsten Blocker von 11.3 — die Prüfung nach den Schnitten
    und Zapfen, die in einer Tasche stehen —, weil `cuts.inside` 14 typische und 12 Holdout-Teile
    aufhält und auch die Kerne der Ring-Übergänge, die in 15 typischen Teilen schon gefunden werden;
-   (b) der Rest von 11.4 — die eingeklemmte Kerbe im Ebene–Ebene-Schritt und Ringe, die an anderen
-   Übergängen enden; (c) 11.5 vom Klassifizieren zum Schreiben (Revolve, gedrehte Moves), nachdem
+   (b) der Rest von 11.4 — Ringe, die an anderen Übergängen enden (die eingeschnürte Kerbe ist
+   erledigt); (c) 11.5 vom Klassifizieren zum Schreiben (Revolve, gedrehte Moves), nachdem
    gemessen ist, wie viele `curved_surface`-Teile (12 typisch, 15 Holdout) wirklich
    rotationssymmetrisch sind; (d) die Linien-/Bogensegmentierung von 11.2 (`too_many_edges`:
    3 typisch, 5 Holdout).
@@ -750,9 +763,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Kós–Martin–Várady) — gegen `curved_surface`, wo der Rest ein Übergang ist, und `edge_bands`
        (RM-034) — Erkennung, scharfer Kern für Ebene–Ebene-Übergänge und Fillet-Rückschreiben
        erledigt (v0.11.0); rotationssymmetrische Ring-Übergänge und stabile Kantennamen für die
-       geschriebenen Übergänge erledigt (unveröffentlicht, #296, #298); bisher 0 gekippte
-       Korpusteile; offen: Ringe, die an anderen Übergängen enden, schräge Achsen, die
-       eingeklemmte Kerbe (siehe Ausführungsreihenfolge Punkt 5)
+       geschriebenen Übergänge erledigt (unveröffentlicht, #296, #298); eingeschnürte Kerben und
+       grobe Zapfenwände erledigt (unveröffentlicht); bisher 0 gekippte Korpusteile; offen: Ringe,
+       die an anderen Übergängen enden, schräge Achsen, ungleichmäßig vernetzte gerundete
+       Bohrungsränder (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile

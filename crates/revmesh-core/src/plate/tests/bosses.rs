@@ -932,3 +932,22 @@ fn rounded_side_bosses_keep_their_gap() {
         assert!((b.d - 1.996).abs() < 1e-3, "the boss diameter rounds to {}, joining the bosses", b.d);
     }
 }
+
+#[test]
+fn a_boss_meshed_coarser_than_its_rounded_footprint_is_read() {
+    // `boss-rounds.stl` (SolidCraft 0.66.0): a 30 x 20 x 4 plate, its top edges rounded, with a
+    // 10 mm boss 6 high, its top edge rounded. Once the blend steps took the rounds off, the
+    // boss's footprint and top rim are the round's fine corners and its wall is the cylinder's
+    // coarser facets: their middles bow in by their own chords, the top's polygon falls short of
+    // the circle by its own.
+    let path = format!("{}/../../plugin/revmesh/tests/boss-rounds.stl", env!("CARGO_MANIFEST_DIR"));
+    let mesh = crate::stl::parse(&std::fs::read(path).expect("fixture")).expect("STL");
+    let mut budget = crate::budget::Budget::unlimited();
+    let found = crate::recognize::recognize_blended(&mesh, usize::MAX, &mut budget, 1e-3).expect("blended");
+    let crate::recognize::Recognition::Blended { inner, rounds, rings, volume } = &found else { panic!("{found:?}") };
+    let crate::recognize::Recognition::Plate { plate, .. } = &**inner else { panic!("{inner:?}") };
+    assert_eq!(plate.bosses.len(), 1, "{:?}", plate.bosses);
+    assert!((plate.bosses[0].d - 10.0).abs() < 1e-3 && (plate.bosses[0].h - 6.0).abs() < 1e-3, "{:?}", plate.bosses);
+    assert_eq!((rounds.len(), rings.len()), (4, 1));
+    assert!(crate::check::volume_matches(*volume, mesh.volume()), "{volume} vs {}", mesh.volume());
+}

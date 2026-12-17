@@ -412,7 +412,11 @@ material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.65.0 
 and a 6 x 40 x 30 wall, an Ø8 hole rounded 1.5 mm at its top rim, an Ø6 hole chamfered 1 mm, an
 Ø5 hole through the wall rounded 1 mm at both ends) imports to the volume SolidCraft measured
 for the part it exported; with `blend_r_1 = 0.5`, `blend_r_2 = 2` and `blend_chamfer = 1.5` it
-rebuilds without errors.
+rebuilds without errors. `pinched-notches.stl` (a 34 x 21 x 13 block, two top and two bottom edges
+rounded 0.75 mm, every vertical edge sharp) and `boss-rounds.stl` (a 30 x 20 x 4 plate with its top
+edges rounded 1 mm and an Ø10 x 6 boss, its top edge rounded 1 mm) are built by SolidCraft 0.66.0
+from `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds}-source.json` with
+`solidcraft-cli run --in <source> --out <stl>` (default quality).
 
 ## Edge names: required for robust fillets
 

@@ -91,8 +91,18 @@ general mechanisms count: no rule that fits a single part.
    of 50 held-out parts, every core closed and within 0.01 % of the mesh volume, but flips none
    (typical 7/45, holdout 3/50, no regressions): their cores still stop at `cuts.inside`, boss
    readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
-   outline corner with a top-edge round), rings on slanted axes, and the plane–plane step's
-   pinched notch where top-edge rounds meet a sharp vertical edge. Stable edge names for the blends
+   outline corner with a top-edge round), rings on slanted axes, and hole rims whose rounded rim is
+   meshed unevenly (SolidCraft's own export: the plate's round-hole test refuses the uneven steps).
+   Pinched notches and coarse boss walls done (unreleased): where two rounds meet in a mitre over a
+   sharp edge, the notches they leave in the two end faces touch at the corner, and the plane–plane
+   step now traces each notch loop on its own face there; facets of no area that closed zero-width
+   notches go into the facet across their longest edge (no T-junction left for the readers); and a
+   boss whose rounded foot or top a blend step took off reads although its wall is meshed coarser
+   than the round (wall edges bow in by their own chord, the top falls short of the circle by its
+   own). New fixtures `pinched-notches.stl` and `boss-rounds.stl` (SolidCraft 0.66.0). On blind
+   SolidCraft-built test parts (boxes with random edge rounds and holes, never tuned on) the rebuilt
+   parts rise from 35 to 43 of 50 and from 30 to 35 of 40 on a second batch, none lost; the corpus is
+   unchanged (21/108), its blocked parts stop before the blend step. Stable edge names for the blends
    done (unreleased): the importer stages the core up to the first blend, lists its edges with
    `model.edges` and names each picked edge with the host's own name (`edge_names::name_picked_edges`,
    exact or nothing), so a parameter change keeps the fillets and chamfers on their edges — on the
@@ -106,8 +116,8 @@ general mechanisms count: no rule that fits a single part.
    Runs next to 8.4. Order within item 11 (agreed 2026-12-17, by blocked parts on main
    `eb0c2c0`): (a) 11.3's next blockers — the check after the cuts and bosses standing inside a
    pocket — since `cuts.inside` stops 14 typical and 12 held-out parts and also the ring-blend cores
-   already found in 15 typical parts; (b) 11.4's remainder — the pinched notch in the plane–plane
-   step and rings ending on other blends; (c) 11.5 from classifying to writing (revolve, turned
+   already found in 15 typical parts; (b) 11.4's remainder — rings ending on other blends (the
+   pinched notch is done); (c) 11.5 from classifying to writing (revolve, turned
    moves), after measuring how many `curved_surface` parts (12 typical, 15 held-out) are really
    rotational; (d) 11.2's line/arc segmentation (`too_many_edges`: 3 typical, 5 held-out).
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
@@ -694,9 +704,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against
        `curved_surface` where the residue is a blend, and `edge_bands` (RM-034) — detection,
        plane–plane sharp core and fillet write-back done (v0.11.0); axisymmetric ring blends and
-       stable edge names for the written blends done (unreleased, #296, #298); 0 corpus flips so
-       far; open: rings ending on other blends, slanted axes, the pinched-notch case (see
-       execution order point 5)
+       stable edge names for the written blends done (unreleased, #296, #298); pinched notches and
+       coarse boss walls done (unreleased); 0 corpus flips so far; open: rings ending on other
+       blends, slanted axes, unevenly meshed rounded hole rims (see execution order point 5)
     5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and

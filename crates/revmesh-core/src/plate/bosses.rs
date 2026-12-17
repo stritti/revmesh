@@ -1,7 +1,7 @@
 //! What stands on the top face: round bosses and rectangular pads, stripped off so the plate
 //! below can be recognised.
 
-use super::geometry::{boundary_loops, signed_area};
+use super::geometry::{boundary_loops, sagitta, signed_area};
 use super::holes::{axis_rectangle, drop_collinear, round_hole};
 use super::{CHORD_FACET_SPAN, P2, tolerance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, snap_round, sub};
@@ -382,7 +382,22 @@ fn top_covers(b: &FoundBoss, top: &[[P2; 3]], tol: f64) -> bool {
         }
         _ => {
             let area: f64 = top.iter().map(|t| signed_area(t)).sum();
-            (area - b.foot.area(&b.ring)).abs() <= 1e-3 * area.max(tol)
+            if (area - b.foot.area(&b.ring)).abs() <= 1e-3 * area.max(tol) {
+                return true;
+            }
+            // A round top meshed coarser than its footprint (a blend step took the round at its
+            // foot off): each polygon short of the circle by no more than its own chords allow.
+            let Footprint::Round { r, .. } = b.foot else { return false };
+            let Ok(loops) = boundary_loops(top, tol) else { return false };
+            let [rim] = loops.as_slice() else { return false };
+            let short = |poly: &[P2], a: f64| {
+                let full = std::f64::consts::PI * r * r;
+                let gap = 2.0 * std::f64::consts::PI * r * sagitta(poly, r) + 2.0 * std::f64::consts::PI * r * tol;
+                a <= full + 2.0 * std::f64::consts::PI * r * tol && a >= full - gap
+            };
+            short(rim, signed_area(rim).abs())
+                && short(&b.ring, b.foot.area(&b.ring))
+                && (signed_area(rim).abs() - area).abs() <= 1e-6 * area.max(tol)
         }
     }
 }
@@ -555,8 +570,21 @@ fn straight_boss_facet(b: &FoundBoss, t: &crate::mesh::Triangle, top: &mut Vec<[
                 let (p, q) = (t[i], t[(i + 1) % 3]);
                 [f64::midpoint(p[0], q[0]), f64::midpoint(p[1], q[1]), f64::midpoint(p[2], q[2])]
             };
-            let middle_on = |p: Vec3| between(&p) && b.foot.near_wall(flat(&p), CHORD_FACET_SPAN * b.foot.sagitta(&b.ring), tol);
-            if !t.iter().all(corner_on) || !(0..3).all(|i| middle_on(middle(i))) {
+            // An edge's middle bows in by the footprint's sagitta, or by the edge's own as a chord
+            // of the circle (a wall meshed coarser than the footprint, whose round a blend step
+            // took off): a level edge, or one spanning no more of the circle than the facet's
+            // level edge does (a twisted wall's edges span more).
+            let span = |i: usize| super::geometry::distance(flat(&t[i]), flat(&t[(i + 1) % 3]));
+            let level = (0..3).filter(|&i| (t[i][2] - t[(i + 1) % 3][2]).abs() <= tol).map(span).fold(0.0, f64::max);
+            let own = |i: usize| match b.foot {
+                Footprint::Round { r, .. } if span(i) <= level + tol && span(i) <= r => r - (r * r - span(i) * span(i) / 4.0).sqrt(),
+                _ => 0.0,
+            };
+            let middle_on = |i: usize| {
+                let p = middle(i);
+                between(&p) && b.foot.near_wall(flat(&p), (CHORD_FACET_SPAN * b.foot.sagitta(&b.ring)).max(own(i)), tol)
+            };
+            if !t.iter().all(corner_on) || !(0..3).all(middle_on) {
                 return Err(NO_BOSS);
             }
         }
