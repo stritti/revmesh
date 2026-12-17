@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
 
 use super::axis::Axis;
-use super::lathe_holes::{LatheHole, find_holes, holes_volume, plane_angles};
+use super::lathe_holes::{LatheHole, add_margins, find_holes, holes_volume, plane_angles};
 use super::spec::{ArcSide, SplineSide};
 use super::to_design::{arc_polygon_dim, arc_side_params, dimensioned_polygon_params, side_len_params, spline_side_params};
 use crate::design::{
@@ -112,7 +112,9 @@ impl LatheSpec {
             return turned;
         }
         let coarse = crate::synth::faceted_polygon(&self.corners, self.arc_sides(), self.spline_sides(), HOLE_VOLUME_SEGMENTS);
-        turned - holes_volume(&coarse, &self.holes)
+        let n = self.corners.len();
+        let min_side = (0..n).map(|i| crate::geom2d::distance(self.corners[i], self.corners[(i + 1) % n])).fold(f64::INFINITY, f64::min);
+        turned - holes_volume(&coarse, &self.holes, min_side)
     }
 
     /// The largest diameter and the length along the axis.
@@ -242,7 +244,11 @@ impl LatheSpec {
             let n = k + 1;
             b.param(Param::user(format!("hole_{n}_d"), snap_dim(2.0 * hole.radius)));
             b.param(Param::user(format!("hole_{n}_len"), snap_mm(hole.length)));
-            let base = world(hole.origin).map(|c| fmt_number(snap_mm(c)));
+            // Across the axis in place; along it from `revolve_0`, so the holes move with the
+            // part when its placement is edited.
+            let mut base = world(hole.origin).map(|c| fmt_number(snap_mm(c)));
+            let z = snap_mm(hole.origin[2]);
+            base[a] = if z < 0.0 { format!("revolve_0 - {}", fmt_number(-z)) } else { format!("revolve_0 + {}", fmt_number(z)) };
             let mut dir = [0.0; 3];
             dir[u] = hole.dir[0];
             dir[v] = hole.dir[1];
@@ -1113,7 +1119,9 @@ fn lathe_about(
     for hole in &mut holes {
         hole.origin[2] -= h0;
     }
-    let rough = LatheSpec { axis, corners, arcs, splines, holes };
+    let mut rough = LatheSpec { axis, corners, arcs, splines, holes };
+    let poly = rough.polygon();
+    add_margins(&mut rough.holes, &poly);
     // The refitted sides first; where a refit side runs off the mesh (a short side's circle fit
     // through near-collinear samples), the resampled sides as they are.
     let mut refined = rough.clone();
@@ -1251,6 +1259,8 @@ mod tests {
         let json = design.to_json();
         assert_eq!(json.matches(r#""type":"cylinder""#).count(), 5, "{json}");
         assert!(json.contains("hole_5_d") && json.contains("hole_5_len"), "{json}");
+        // Along the axis the holes follow the part's placement.
+        assert_eq!(json.matches(r#""revolve_0 "#).count(), 5, "{json}");
         let (_, de, _) = crate::import::recognised_design(&found, Locale::De);
         assert_eq!(de, "Ein Ø 30 x 12 mm Drehteil um Z mit 5 Bohrungen");
     }

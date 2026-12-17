@@ -32,6 +32,10 @@ const MERIDIONAL_SIN: f64 = 0.32;
 /// The angles tried for the meridian cut when a hole through the axis leaves no free gap.
 const ANGLE_STEPS: usize = 72;
 
+/// The floor of the strict band every corner of a hole's wall must lie in (single-precision
+/// exports), as the lathe's own vertex tolerance.
+const STRICT_FLOOR: f64 = 0.005;
+
 /// The fewest facets a patch must hold to propose a hole's cylinder.
 const MIN_PATCH: usize = 6;
 
@@ -40,6 +44,9 @@ const MIN_PATCH: usize = 6;
 const VOLUME_RINGS: usize = 8;
 const VOLUME_SPOKES: usize = 32;
 const VOLUME_STEPS: usize = 128;
+
+/// The most steps along one line of a hole (a very thin wall in a very long hole).
+const MAX_VOLUME_STEPS: usize = 8192;
 
 /// The holes found and, per facet, whether it lies on one's wall.
 pub(crate) type FoundHoles = (Vec<LatheHole>, Vec<bool>);
@@ -113,13 +120,18 @@ fn basis(d: Vec3) -> (Vec3, Vec3) {
 
 /// The volume the holes take out of the part turned from `poly` (`(r, h)` about the frame's `z`
 /// axis): over an equal-area grid across each hole, the length of each line along it that lies in
-/// the turned part and in no earlier hole, its ends bisected to the boundary.
-pub(crate) fn holes_volume(poly: &[P2], holes: &[LatheHole]) -> f64 {
+/// the turned part and in no earlier hole, its ends bisected to the boundary. `min_side` is the
+/// profile's shortest side: the steps along a line stay under half of it.
+pub(crate) fn holes_volume(poly: &[P2], holes: &[LatheHole], min_side: f64) -> f64 {
     let mut total = 0.0;
     for (i, hole) in holes.iter().enumerate() {
         let (u, v) = basis(hole.dir);
         let material = |p: Vec3| in_profile(poly, [p[0].hypot(p[1]), p[2]]) && !holes[..i].iter().any(|h| h.contains(p));
-        let step = hole.length / VOLUME_STEPS as f64;
+        // Steps of at most half the profile's shortest side, so a thin wall the line crosses
+        // between two steps is not missed (both ends outside it).
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a bounded step count
+        let steps = ((hole.length / (min_side / 2.0)).ceil() as usize).clamp(VOLUME_STEPS, MAX_VOLUME_STEPS);
+        let step = hole.length / steps as f64;
         let mut sum = 0.0;
         for ring in 0..VOLUME_RINGS {
             let rho = hole.radius * ((ring as f64 + 0.5) / VOLUME_RINGS as f64).sqrt();
@@ -130,7 +142,7 @@ pub(crate) fn holes_volume(poly: &[P2], holes: &[LatheHole]) -> f64 {
                 // Step along the line; where the material test flips between two steps, bisect.
                 let mut prev = material(at(0.0));
                 let mut enter = if prev { Some(0.0) } else { None };
-                for k in 1..=VOLUME_STEPS {
+                for k in 1..=steps {
                     let s = k as f64 * step;
                     let now = material(at(s));
                     if now != prev {
@@ -219,18 +231,59 @@ pub(crate) fn find_holes(facets: &[Facet], tol: f64) -> Result<Option<FoundHoles
     if lean.iter().any(|&i| !mask[i]) {
         return Err(());
     }
+    // The wall gathered in the loose band is fitted again as a whole, and every corner on it
+    // must lie on that cylinder within the recognition's vertex tolerance: a dent in a hole's
+    // wall is no hole.
+    let strict = atol.max(STRICT_FLOOR);
+    for (centre, axis, radius, members) in &mut holes {
+        let Some(CurvedSurface::Cylinder { axis: a, centre: c, radius: r }) = crate::surface::classify_group(facets, members, tol) else {
+            return Err(());
+        };
+        let off = |p: Vec3| {
+            let d = sub(p, c);
+            let t = dot(d, a);
+            length([d[0] - t * a[0], d[1] - t * a[1], d[2] - t * a[2]])
+        };
+        if !members.iter().all(|&i| facets[i].0.iter().all(|p| (off(*p) - r).abs() <= strict)) {
+            return Err(());
+        }
+        (*centre, *axis, *radius) = (c, a, r);
+    }
     let found = holes
         .into_iter()
         .map(|(centre, axis, radius, patch)| {
             let ss = patch.iter().flat_map(|&i| facets[i].0.iter().map(move |p| dot(sub(*p, centre), axis)));
             let (lo, hi) = ss.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)));
-            // Past each rim by a little, so the cut leaves no skin where the rim is curved.
-            let margin = (radius / 4.0).min(0.5);
-            let origin = [0, 1, 2].map(|k| centre[k] + (lo - margin) * axis[k]);
-            LatheHole { origin, dir: axis, radius, length: hi - lo + 2.0 * margin }
+            let origin = [0, 1, 2].map(|k| centre[k] + lo * axis[k]);
+            LatheHole { origin, dir: axis, radius, length: hi - lo }
         })
         .collect();
     Ok(Some((found, mask)))
+}
+
+/// Each hole run on past both its ends by a little (a quarter of its radius, at most 0.5 mm), so
+/// the cut leaves no skin where a rim is curved — but only as far as no turned material of the
+/// profile `poly` lies there: past an end that faces another turned section across a narrow gap,
+/// the run-on is halved until it reaches none, or dropped.
+pub(crate) fn add_margins(holes: &mut [LatheHole], poly: &[P2]) {
+    for hole in holes.iter_mut() {
+        let (u, v) = basis(hole.dir);
+        let full = (hole.radius / 4.0).min(0.5);
+        let free = |from: f64, sign: f64, margin: f64| {
+            (1..=4).all(|k| {
+                let s = from + sign * margin * f64::from(k) / 4.0;
+                std::iter::once((0.0, 0.0)).chain((0..16).flat_map(|j| [0.5, 1.0].map(|f| (f, f64::from(j) * PI / 8.0)))).all(|(f, phi)| {
+                    let rho = f * hole.radius;
+                    let p = [0, 1, 2].map(|i| hole.origin[i] + s * hole.dir[i] + rho * (phi.cos() * u[i] + phi.sin() * v[i]));
+                    !in_profile(poly, [p[0].hypot(p[1]), p[2]])
+                })
+            })
+        };
+        let pick = |from: f64, sign: f64| [full, full / 2.0, full / 4.0].into_iter().find(|m| free(from, sign, *m)).unwrap_or(0.0);
+        let (lo, hi) = (pick(0.0, -1.0), pick(hole.length, 1.0));
+        hole.origin = [0, 1, 2].map(|i| hole.origin[i] - lo * hole.dir[i]);
+        hole.length += lo + hi;
+    }
 }
 
 /// The arcs about the axis the facets in `mask` (lathe frame) cover, each `[start, end)` within
@@ -332,7 +385,7 @@ mod tests {
     #[test]
     fn an_axial_hole_through_a_disc_takes_its_cylinder() {
         let hole = LatheHole { origin: [6.0, 0.0, -0.5], dir: [0.0, 0.0, 1.0], radius: 1.0, length: 4.0 };
-        let v = holes_volume(&ring(0.0, 10.0, 3.0), &[hole]);
+        let v = holes_volume(&ring(0.0, 10.0, 3.0), &[hole], 3.0);
         assert!((v - PI * 3.0).abs() < 1e-3 * PI * 3.0, "{v}");
     }
 
@@ -340,12 +393,34 @@ mod tests {
     fn a_cross_hole_takes_only_the_wall_and_crossing_holes_count_once() {
         // Through a tube of walls 4..8, along X at mid-height: two wall pieces of about 4 long.
         let hole = LatheHole { origin: [-9.0, 0.0, 5.0], dir: [1.0, 0.0, 0.0], radius: 0.5, length: 18.0 };
-        let v = holes_volume(&ring(4.0, 8.0, 10.0), std::slice::from_ref(&hole));
+        let v = holes_volume(&ring(4.0, 8.0, 10.0), std::slice::from_ref(&hole), 4.0);
         let approx = 2.0 * PI * 0.25 * 4.0;
         assert!((v - approx).abs() < 0.02 * approx, "{v} vs {approx}");
         // The same hole twice takes nothing more.
-        let twice = holes_volume(&ring(4.0, 8.0, 10.0), &[hole.clone(), hole]);
+        let twice = holes_volume(&ring(4.0, 8.0, 10.0), &[hole.clone(), hole], 4.0);
         assert!((twice - v).abs() < 1e-9, "{twice} vs {v}");
+    }
+
+    #[test]
+    fn a_thin_wall_between_two_steps_is_not_missed() {
+        // A tube of 1 mm walls, 200 across, a radius-4 cross hole through both walls: about
+        // 2 x 16π mm³, though the walls are far thinner than length / 128.
+        let hole = LatheHole { origin: [-100.5, 0.0, 5.0], dir: [1.0, 0.0, 0.0], radius: 4.0, length: 201.0 };
+        let v = holes_volume(&ring(99.0, 100.0, 10.0), &[hole], 1.0);
+        let approx = 2.0 * PI * 16.0;
+        assert!((v - approx).abs() < 0.03 * approx, "{v} vs {approx}");
+    }
+
+    #[test]
+    fn the_run_on_stops_short_of_other_material() {
+        // Two flanges, z 0..2 and 2.1..4, joined by a thin hub: a radius-1 axial hole through the
+        // lower one runs on below freely, above by no more than the 0.1 mm gap.
+        let poly = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [3.0, 2.0], [3.0, 2.1], [10.0, 2.1], [10.0, 4.0], [0.0, 4.0]];
+        let mut holes = [LatheHole { origin: [6.0, 0.0, 0.0], dir: [0.0, 0.0, 1.0], radius: 1.0, length: 2.0 }];
+        add_margins(&mut holes, &poly);
+        let (lo, hi) = (holes[0].origin[2], holes[0].origin[2] + holes[0].length);
+        assert!((lo + 0.25).abs() < 1e-9, "{lo}");
+        assert!(hi > 2.0 && hi <= 2.1, "{hi}");
     }
 
     #[test]
