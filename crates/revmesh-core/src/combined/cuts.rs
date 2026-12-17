@@ -344,8 +344,8 @@ fn slit_sheet(facets: &[&Facet], tol: f64) -> Option<f64> {
 /// exporter's fan can fold back over it in slivers facing the other way, lying in the face's
 /// plane and covered by it. A plane's facets facing one way are folds when they hold at most
 /// [`FOLD_SHARE`] of the area facing the other way and each is a sliver at most
-/// [`NOISE_WIDTH`] tolerances high: they hold no area of the face's own, while read as ends they
-/// would put a ceiling into a floor.
+/// [`NOISE_WIDTH`] tolerances high with its centroid on a facet facing the other way: they hold
+/// no area of the face's own, while read as ends they would put a ceiling into a floor.
 fn drop_folds(facets: Vec<&Facet>, tol: f64) -> (Vec<&Facet>, Vec<&Facet>) {
     // The planes: a normal, an offset along it, the area facing it and against it.
     let mut planes: Vec<(Vec3, f64, f64, f64)> = Vec::new();
@@ -381,10 +381,21 @@ fn drop_folds(facets: Vec<&Facet>, tol: f64) -> (Vec<&Facet>, Vec<&Facet>) {
         let longest = (0..3).map(|k| length(sub(t[(k + 1) % 3], t[k]))).fold(0.0, f64::max);
         longest > 0.0 && length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / longest <= NOISE_WIDTH * tol
     };
-    // A plane's folds go only when every one of them is a sliver.
+    // Whether the facet's centroid lies on a facet of the same plane facing the other way: a fold
+    // lies over the face it folds back on, a ledge beside it does not.
+    let covered = |t: &[Vec3; 3], i: usize, along: bool| {
+        let c = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        facets.iter().zip(&of).any(|((u, n), &(j, other))| {
+            j == i && other != along && {
+                // Each edge's side of the centroid against the facet's own normal.
+                (0..3).all(|k| dot(cross(sub(u[(k + 1) % 3], u[k]), sub(c, u[k])), *n) >= 0.0)
+            }
+        })
+    };
+    // A plane's folds go only when every one of them is a sliver lying over the face.
     let mut clean = vec![true; planes.len()];
     for ((t, _), &(i, along)) in facets.iter().zip(&of) {
-        if folds[i] == Some(along) && !sliver(t) {
+        if folds[i] == Some(along) && !(sliver(t) && covered(t, i, along)) {
             clean[i] = false;
         }
     }
@@ -2235,6 +2246,10 @@ mod tests {
         let mut wide = up(7.0);
         wide.push(ceiling);
         assert_eq!(drop_folds(wide.iter().collect(), TOL).1.len(), 0);
+        // A sliver of a ledge beside the floor, not over it, is no fold either.
+        let mut beside = up(7.0);
+        beside.push(([[2.0, 14.0, 7.0], [6.0, 14.0, 7.0], [4.0, 14.02, 7.0]], [0.0, 0.0, -1.0]));
+        assert_eq!(drop_folds(beside.iter().collect(), TOL).1.len(), 0);
         let mut apart = up(7.0);
         apart.push(([[2.0, 14.0, 5.0], [4.0, 13.98, 5.0], [6.0, 14.0, 5.0]], [0.0, 0.0, -1.0]));
         assert_eq!(drop_folds(apart.iter().collect(), TOL).1.len(), 0);
