@@ -189,8 +189,8 @@
     "ethernet-port-dust-capcover-no-supports.stl": {
       "result": "mesh",
       "reason": "reason.mesh.not_manifold",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 0.0
     },

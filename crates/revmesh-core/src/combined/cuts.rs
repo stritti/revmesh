@@ -14,7 +14,7 @@
 use super::silhouette::{self, P2, area2, segment_distance};
 use super::{PARALLEL, SIDE_COS, inside_ring};
 
-use crate::mesh::{Vec3, snap_mm};
+use crate::mesh::{Vec3, cross, dot, length, snap_mm, sub};
 use crate::reason::Reason;
 use crate::recognize::{Axis, Cut};
 
@@ -163,7 +163,7 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
             curved.extend(found_curved);
             continue;
         }
-        let Some(volume) = needle_box(&facets, tol) else {
+        let Some(volume) = needle_box(&facets, tol).or_else(|| slit_sheet(&facets, tol)) else {
             return Err(super::INSIDE);
         };
         held += volume;
@@ -313,6 +313,29 @@ fn needle_box(facets: &[&Facet], tol: f64) -> Option<f64> {
     extent.sort_by(f64::total_cmp);
     ((extent[0] * extent[1]).sqrt() <= NOISE_WIDTH * tol && extent[1] <= NOISE_SPREAD * NOISE_WIDTH * tol)
         .then(|| extent[0] * extent[1] * extent[2])
+}
+
+/// Whether the piece is a slit of no width: facets all across one direction, lying within `tol`
+/// of one plane, as much area facing one way as the other (two faces back to back, where an
+/// exporter left two touching bodies unmerged). It holds no material to cut; its volume is at
+/// most half its area times its thickness.
+fn slit_sheet(facets: &[&Facet], tol: f64) -> Option<f64> {
+    let (_, d) = facets.first()?;
+    let (mut lo, mut hi, mut up, mut down) = (f64::INFINITY, f64::NEG_INFINITY, 0.0, 0.0);
+    for (t, n) in facets {
+        let c = dot(*n, *d);
+        if c.abs() < 1.0 - 1e-6 {
+            return None;
+        }
+        for p in t {
+            lo = lo.min(dot(*p, *d));
+            hi = hi.max(dot(*p, *d));
+        }
+        let area = length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
+        if c > 0.0 { up += area } else { down += area }
+    }
+    let total = up + down;
+    (hi - lo <= tol && up > 0.0 && down > 0.0 && (up - down).abs() <= 0.01 * total).then(|| total / 2.0 * (hi - lo))
 }
 
 /// How much of the cut `b`'s removal area (outline less islands) lies outside `a`'s, in mm².
@@ -2101,6 +2124,35 @@ mod tests {
         let wide = wall([5.0, 5.0], [7.0, 5.0], 0.0, 1.0, [0.0, -1.0, 0.0]);
         let refs: Vec<&Facet> = wide.iter().collect();
         assert_eq!(needle_box(&refs, TOL), None);
+    }
+
+    #[test]
+    fn a_slit_of_no_width_is_noise_and_a_floor_is_not() {
+        // Two faces back to back 0.0001 mm apart over 12 x 14 mm (two bodies left unmerged).
+        let up = |z: f64| -> Vec<Facet> {
+            vec![
+                ([[0.0, 0.0, z], [12.0, 0.0, z], [12.0, 14.0, z]], [0.0, 0.0, 1.0]),
+                ([[0.0, 0.0, z], [12.0, 14.0, z], [0.0, 14.0, z]], [0.0, 0.0, 1.0]),
+            ]
+        };
+        let down = |z: f64| -> Vec<Facet> {
+            vec![
+                ([[0.0, 0.0, z], [12.0, 14.0, z], [12.0, 0.0, z]], [0.0, 0.0, -1.0]),
+                ([[0.0, 0.0, z], [0.0, 14.0, z], [12.0, 14.0, z]], [0.0, 0.0, -1.0]),
+            ]
+        };
+        let slit: Vec<Facet> = up(7.0).into_iter().chain(down(6.9999)).collect();
+        let refs: Vec<&Facet> = slit.iter().collect();
+        let held = slit_sheet(&refs, TOL).expect("a slit");
+        assert!((held - 12.0 * 14.0 * 0.0001).abs() < 1e-9, "{held}");
+        // A floor alone, a slit wider than the tolerance, or a wall standing on it: no slit.
+        let floor = up(7.0);
+        assert_eq!(slit_sheet(&floor.iter().collect::<Vec<_>>(), TOL), None);
+        let wide: Vec<Facet> = up(7.0).into_iter().chain(down(6.0)).collect();
+        assert_eq!(slit_sheet(&wide.iter().collect::<Vec<_>>(), TOL), None);
+        let mut walled = slit.clone();
+        walled.extend(wall([0.0, 0.0], [12.0, 0.0], 6.9999, 8.0, [0.0, -1.0, 0.0]));
+        assert_eq!(slit_sheet(&walled.iter().collect::<Vec<_>>(), TOL), None);
     }
 
     #[test]
