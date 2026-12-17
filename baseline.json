@@ -347,12 +347,12 @@
           "stage": "silhouettes"
         },
         "playstation-ps5-dualsense-minimalist-controller-st.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved",
           "curved_pct": 43.1,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.curved",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "holes_and_arcs"
         },
         "portable-cable-organizer-winder.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -923,10 +923,10 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.curved": 1,
+        "reason.combined.curved": 2,
         "reason.combined.edge_band": 6,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 21,
+        "reason.combined.inside": 20,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_through": 4,
@@ -945,7 +945,7 @@
       "total": 108
     }
   },
-  "revision": "b8149b44caf49f233dd2f7f7044eea015fb7f414",
+  "revision": "d929c9c6c6b52b321bb5ce27db68c6aeaebc0cdf",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

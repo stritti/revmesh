@@ -156,9 +156,9 @@
     },
     "playstation-ps5-dualsense-minimalist-controller-st.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.curved",
+      "stage": "holes_and_arcs",
+      "blocker": "reason.combined.curved",
       "rebuild": null,
       "curved_pct": 43.1
     },
