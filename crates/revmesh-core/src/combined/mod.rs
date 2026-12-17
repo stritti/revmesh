@@ -119,6 +119,53 @@ pub(crate) struct Refusal {
     pub core: Option<(CombinedSpec, Vec3)>,
 }
 
+/// The tilted facets one attempt left at the faces gate.
+type Tilted = Vec<([Vec3; 3], Vec3)>;
+
+/// What [`tilted_residue`] has recorded so far.
+enum Recording {
+    /// No attempt has reached the faces gate yet.
+    Nothing,
+    /// The fewest tilted facets an attempt left.
+    Fewest(Tilted),
+}
+
+std::thread_local! {
+    /// Diagnostics (roadmap 11.5, RM-035): while [`tilted_residue`] runs, the tilted facets the
+    /// faces gate saw, in the attempt that left the fewest (`Some(vec![])` once one passed it).
+    static TILTED_RESIDUE: std::cell::RefCell<Option<Recording>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The facets the combined recogniser's faces gate refuses as tilted — after the needles are
+/// dropped, the near-axis facets turned along their axis and the bores, chamfers, tapers, curved
+/// walls and bands set aside — in the attempt that left the fewest, in the mesh's own
+/// coordinates. Empty when an attempt passed the gate. A measurement aid (roadmap 11.5): the
+/// residue a revolve or sweep writer would have to explain.
+pub(crate) fn tilted_residue(mesh: &Mesh) -> Vec<([Vec3; 3], Vec3)> {
+    TILTED_RESIDUE.with(|r| *r.borrow_mut() = Some(Recording::Nothing));
+    let _ = recognize_combined_graded(mesh);
+    match TILTED_RESIDUE.with(|r| r.borrow_mut().take()) {
+        Some(Recording::Fewest(tilted)) => tilted,
+        _ => Vec::new(),
+    }
+}
+
+/// Records the tilted facets of one attempt for [`tilted_residue`], keeping the fewest.
+fn record_tilted(facets: &[([Vec3; 3], Vec3)], origin: Vec3) {
+    TILTED_RESIDUE.with(|r| {
+        let mut r = r.borrow_mut();
+        let Some(best) = r.as_mut() else { return };
+        let tilted: Vec<_> = facets
+            .iter()
+            .filter(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL))
+            .map(|(t, n)| (t.map(|p| [p[0] + origin[0], p[1] + origin[1], p[2] + origin[2]]), *n))
+            .collect();
+        if !matches!(best, Recording::Fewest(b) if b.len() <= tilted.len()) {
+            *best = Recording::Fewest(tilted);
+        }
+    });
+}
+
 pub(crate) fn recognize_combined(mesh: &Mesh) -> Result<(CombinedSpec, Vec3), Reason> {
     recognize_combined_graded(mesh).map_err(|r| r.reason)
 }
@@ -398,6 +445,7 @@ fn recognize_core(
     tol: f64,
 ) -> Result<(CombinedSpec, Vec3), Box<Refusal>> {
     let no_core = |reason: Reason| Box::new(Refusal { reason, core: None });
+    record_tilted(facets, bounds.min);
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
         return Err(no_core(TILTED));
     }

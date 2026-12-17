@@ -3,7 +3,8 @@
 Measurement before writing revolve (agreed order 2026-12-17: measure, then decide). On main
 `1366f24`, 28 corpus parts stop at `faces` with `reason.combined.curved_surface` (12 typical,
 15 held-out, 1 Prusa) and 4 with `reason.combined.tilted`; all 32 are measured here. Nothing is
-written; the measurement is `crates/revmesh-core/examples/curved_residue.rs`:
+written; the measurement is `crates/revmesh-core/examples/curved_residue.rs` on
+`recognize::tilted_residue`:
 
 ```sh
 python3 scripts/corpus.py fetch
@@ -12,116 +13,119 @@ cargo run -q --release -p revmesh-core --example curved_residue -- target/corpus
 
 ## Method
 
-- **Tilted facets** are the ones the combined recogniser refuses (normal tilted to every axis by
-  more than `1e-4`, `combined::PARALLEL`). Their share of the surface is the first column.
-- They are split into smooth patches (edge-connected, normals within 35°; a patch no class fits
-  is split again at 11°). Each patch is classified: a slanted **plane**, else
+- **Residue** is what the combined recogniser's faces gate itself refuses
+  (`recognize::tilted_residue`): the facets still tilted to every axis after its own
+  preprocessing — near-axis facets turned along their axis (`along_axes`), tilted needles
+  dropped, bore walls, chamfers, tapers, curved walls and edge/step bands set aside — in the
+  attempt that left the fewest. "Raw tilted" is the share of the unprocessed mesh, for
+  comparison; it is what a first version of this report measured, and it overstates the residue
+  about twentyfold (median 12.9 % of the surface raw, 0.6 % residue).
+- The residue is split into smooth patches (edge-connected, normals within 35°; a patch no class
+  fits is split again at 11°). Each patch is classified: a slanted **plane**, else
   `kinematic::classify_kinematic` (PR #287: rotational, spherical, extruded, helical), else a
   `surface` primitive (cylinder, cone, torus, sphere) or `classify_revolve`.
-- **Rotational** = cone, torus, sphere, any surface of revolution, plus helical fits with zero
-  pitch (which are rotational surfaces that only passed the looser screw fit). Rotational patches
-  are grouped by axis (direction within 1.8°, lines within 20 `tol`); spheres join the group
-  whose axis passes through their centre. **Line** = slanted planes and extrusions of any
-  direction. **Screw** = helical with a real pitch — mostly faceting artefacts, real only on the
-  pill box's thread. **Free** = fits none, also after the second split (plus tiny patches).
-- **≤0.5° off an axis**: tilted area whose normal is within 0.5° of lying along an axis — export
-  noise or a draft, not a real curve.
-- **Lathe**: share of the whole surface consistent with a revolution about the largest axis
-  group (normal line meets the axis, or a cap square to it). ≥ 95 % means the whole part is one
-  revolve.
-- **Next blocker** is a proxy: the combined recogniser re-run with the tilted facets dropped
-  from the core (scratch build, not committed). It shows what else stops the part. The open
-  holes the dropped facets leave can cause a `cuts.inside` of their own, so for a part whose
-  residue is fully rotational (the lathe) it overstates; for the others it matches the blockers
-  their axis-aligned parts show elsewhere in the corpus.
+- **Rotational** = cone, torus, sphere, any surface of revolution, and helical fits with zero
+  pitch (rotational surfaces that only passed the looser screw fit; their axis is recovered by
+  least squares and they join the axis groups). Rotational patches are grouped by axis
+  (direction within 1.8°, lines within 20 `tol`); spheres join the group whose axis passes
+  through their centre. **Line** = slanted planes and extrusions of any direction. **Screw** =
+  helical with a real pitch — mostly faceting artefacts, a real thread only on the pill box.
+  **Free** = fits none, also after the second split (plus tiny patches).
+- **≤0.5° off an axis**: residue area whose normal is within 0.5° of lying along an axis — export
+  noise or a draft that `along_axes` did not turn because the facet is too large for its
+  tolerance.
+- **Lathe**: share of the whole surface consistent with one revolution about the largest axis
+  group of the *raw* tilted facets (the residue no longer holds the bores and cones a lathe is
+  made of): a cap square to the axis, or a facet spanning at most ~31° about the axis whose
+  normal line meets it within half the facet's extent around it. The span limit keeps a coarse
+  prism (a square bar's sides span 90°) from passing. ≥ 95 % means the whole part is one revolve;
+  flat plates score high from their caps alone, so lower values say little.
+- **Next blocker** is a proxy: the combined recogniser re-run with the residue dropped at the
+  gate (scratch build, not committed). It shows what else stops the part. The open holes the
+  dropped facets leave can cause a `cuts.inside` of their own, so it is an upper bound on how far
+  the part gets.
 
 ## Result per part
 
-| Part | Set | Blocker | Tilted % of surface | Rotational | Line | Screw | Free | ≤0.5° off an axis | Largest axis group | Axes | Class | Next blocker with the tilted facets set aside |
-|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|---|---|
-| arduino-uno-mounting-plate | typical | `curved_surface` | 2.3 | 16 | 46 | 2 | 35 | 73 | oblique, 12 % | 3 | mixed | planes `too_many_planes` |
-| bambu-lab-x1-spacer-for-spoolholder | typical | `curved_surface` | 22.7 | 17 | 32 | 0 | 50 | 79 | Z, 9 % | 2 | free form | cuts `inside` |
-| bike-wall-mount-clip | typical | `curved_surface` | 15.1 | 0 | 7 | 0 | 93 | 47 | – | 0 | free form | holes_and_arcs `curved` |
-| cardboard-spool-adapter | typical | `curved_surface` | 7.8 | 0 | 26 | 7 | 67 | 24 | oblique, 0 % | 1 | free form | cuts `inside` |
-| chip-clip-9000-standard-and-easy-open-versions | typical | `curved_surface` | 15.8 | 32 | 59 | 5 | 3 | 25 | Z, 27 % | 15 | line | silhouettes `silhouette_self_touching` |
-| creality-ender-extruder-knob | typical | `tilted` | 35.8 | 3 | 34 | 7 | 57 | 13 | – | 0 | free form | cuts `inside` |
-| filament-clip-v8 | typical | `curved_surface` | 9.1 | 19 | 81 | 0 | 0 | 5 | – | 0 | line | silhouettes `silhouette_self_touching` |
-| lboxx-mounting-plate | typical | `curved_surface` | 10.9 | 19 | 43 | 2 | 36 | 54 | oblique, 3 % | 7 | mixed | silhouettes `silhouette_self_touching` |
-| milwaukee-packout-wall-mount | typical | `curved_surface` | 3.1 | 58 | 15 | 0 | 27 | 39 | Z, 10 % | 6 | mixed | cuts `inside` |
-| print-in-place-simple-hinge-no-supports-needed | typical | `curved_surface` | 3.7 | 100 | 0 | 0 | 0 | 0 | Y, 75 % | 2 | rotational | cuts `inside` |
-| remix-bambu-lab-spool-adapter-for-overture-cardb | typical | `curved_surface` | 18.1 | 0 | 81 | 12 | 8 | 80 | – | 0 | line, near-axis | cuts `inside` |
-| super-simple-universal-controller-wall-mount-ps4 | typical | `curved_surface` | 10.4 | 4 | 61 | 0 | 35 | 87 | Y, 2 % | 2 | line, near-axis | silhouettes `silhouette_self_touching` |
-| unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li | typical | `curved_surface` | 2.6 | 48 | 46 | 0 | 5 | 40 | Z, 11 % | 36 | rotational + line | silhouettes `silhouette_self_touching` |
-| beer-crate-battery-holder-aa-aaa-boxes | holdout | `curved_surface` | 2.2 | 23 | 58 | 19 | 0 | 58 | oblique, 2 % | 16 | line, near-axis | cuts `inside` |
-| bongo-cat-monitor-mount-cute-webcam-kitty-buddy | holdout | `curved_surface` | 72.1 | 0 | 10 | 0 | 90 | 2 | Z, 0 % | 2 | free form | cuts `inside` |
-| car-12v-plug-cover | holdout | `curved_surface` | 33.9 | 42 | 40 | 13 | 6 | 41 | Z, 23 % | 4 | rotational + line | cuts `inside` |
-| cat-key-hook | holdout | `curved_surface` | 6.6 | 25 | 59 | 13 | 3 | 90 | oblique, 2 % | 6 | line, near-axis | cuts `inside` |
-| compact-weekly-pill-box | holdout | `curved_surface` | 0.9 | 43 | 13 | 44 | 0 | 43 | oblique, 5 % | 16 | mixed | cuts `too_many_inside` |
-| desk-clamp-with-hook-topology-optimized | holdout | `curved_surface` | 16.4 | 4 | 46 | 40 | 11 | 48 | Y, 4 % | 15 | mixed | cuts `inside` |
-| eibos-filament-dryer-plug | holdout | `tilted` | 53.0 | 99 | 0 | 0 | 1 | 41 | Z, 52 % | 1 | lathe (whole part) | cuts `inside` |
-| ender-3-v3-seke-bed-handle | holdout | `curved_surface` | 21.0 | 38 | 40 | 8 | 14 | 4 | Z, 8 % | 15 | mixed | cuts `inside` |
-| fillopening-with-plug-for-use-in-your-own-design | holdout | `curved_surface` | 43.6 | 29 | 19 | 3 | 49 | 20 | Z, 11 % | 6 | mixed | silhouettes `silhouette_not_one` |
-| gunrifle-wall-mount | holdout | `curved_surface` | 14.9 | 14 | 3 | 0 | 82 | 29 | Z, 8 % | 5 | free form | silhouettes `silhouette_self_touching` |
-| meta-quest-3-lens-cover | holdout | `curved_surface` | 21.6 | 0 | 1 | 0 | 99 | 57 | – | 0 | free form | cuts `inside` |
-| phone-holder-phone-stand-smartphone-holder-smartph | holdout | `curved_surface` | 3.8 | 0 | 66 | 34 | 0 | 83 | – | 0 | line, near-axis | holes_and_arcs `curved` |
-| portable-cable-organizer-winder | holdout | `curved_surface` | 35.1 | 17 | 38 | 10 | 35 | 29 | Z, 10 % | 8 | mixed | silhouettes `silhouette_self_touching` |
-| simple-yet-elegant-organic-catchall-tray-set | holdout | `tilted` | 31.8 | 0 | 2 | 0 | 98 | 6 | – | 0 | free form | silhouettes `silhouette_self_touching` |
-| ski-and-pole-carrier-handle | holdout | `curved_surface` | 1.6 | 0 | 99 | 0 | 1 | 100 | – | 0 | line, near-axis | silhouettes `silhouette_self_touching` |
-| stackable-tray | holdout | `curved_surface` | 0.5 | 33 | 35 | 20 | 12 | 23 | X, 14 % | 2 | mixed | cuts `inside` |
-| wall-mount-solution-for-mmu2s | holdout | `tilted` | 2.8 | 0 | 12 | 8 | 79 | 91 | – | 0 | free form | holes_and_arcs `curved` |
-| xbox-controller-stand | holdout | `curved_surface` | 0.0 | 0 | 100 | 0 | 0 | 100 | – | 0 | line, near-axis | cuts `inside` |
-| y-rod-holder | prusa-mk3s | `curved_surface` | 19.7 | 28 | 68 | 4 | 0 | 77 | Y, 12 % | 8 | line, near-axis | cuts `inside` |
+| Part | Set | Blocker | Raw tilted % | Residue % | Residue facets | Rotational | Line | Screw | Free | ≤0.5° off an axis | Largest axis group | Axes | Class | Lathe % | Next blocker with the residue set aside |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---|---:|---|
+| arduino-uno-mounting-plate | typical | `curved_surface` | 2.3 | 0.6 | 279 | 97 | 0 | 0 | 3 | 7 | oblique, 49 % | 2 | rotational | 2 | planes `too_many_planes` |
+| bambu-lab-x1-spacer-for-spoolholder | typical | `curved_surface` | 22.7 | 2.7 | 3031 | 0 | 3 | 0 | 97 | 12 | – | 0 | free form | 38 | cuts `inside` |
+| bike-wall-mount-clip | typical | `curved_surface` | 15.1 | 0.0 | 12 | 0 | 100 | 0 | 0 | 0 | – | 0 | a few stray facets | 0 | holes_and_arcs `curved` |
+| cardboard-spool-adapter | typical | `curved_surface` | 7.8 | 0.2 | 15 | 0 | 100 | 0 | 0 | 100 | – | 0 | a few stray facets | 18 | cuts `inside` |
+| chip-clip-9000-standard-and-easy-open-versions | typical | `curved_surface` | 15.8 | 10.3 | 5721 | 40 | 54 | 2 | 4 | 4 | Z, 35 % | 11 | line | 38 | silhouettes `silhouette_self_touching` |
+| creality-ender-extruder-knob | typical | `tilted` | 35.8 | 14.2 | 1906 | 2 | 16 | 9 | 73 | 3 | oblique, 0 % | 6 | free form | 50 | cuts `inside` |
+| filament-clip-v8 | typical | `curved_surface` | 9.1 | 8.8 | 56957 | 18 | 82 | 0 | 0 | 2 | Y, 9 % | 2 | line | 44 | silhouettes `silhouette_self_touching` |
+| lboxx-mounting-plate | typical | `curved_surface` | 10.9 | 0.0 | 3500 | 100 | 0 | 0 | 0 | 0 | Z, 25 % | 4 | rotational | 3 | silhouettes `silhouette_self_touching` |
+| milwaukee-packout-wall-mount | typical | `curved_surface` | 3.1 | 0.5 | 21 | 0 | 100 | 0 | 0 | 94 | – | 0 | a few stray facets | 59 | cuts `inside` |
+| print-in-place-simple-hinge-no-supports-needed | typical | `curved_surface` | 3.7 | 1.9 | 252 | 100 | 0 | 0 | 0 | 0 | Y, 63 % | 2 | rotational | 17 | cuts `inside` |
+| remix-bambu-lab-spool-adapter-for-overture-cardb | typical | `curved_surface` | 18.1 | 0.0 | 4 | 0 | 100 | 0 | 0 | 100 | – | 0 | a few stray facets | 0 | cuts `inside` |
+| super-simple-universal-controller-wall-mount-ps4 | typical | `curved_surface` | 10.4 | 1.6 | 200 | 0 | 93 | 0 | 7 | 100 | – | 0 | line, near-axis | 56 | silhouettes `silhouette_self_touching` |
+| unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li | typical | `curved_surface` | 2.6 | 0.0 | 501 | 5 | 63 | 20 | 12 | 0 | oblique, 3 % | 3 | line | 87 | silhouettes `silhouette_self_touching` |
+| beer-crate-battery-holder-aa-aaa-boxes | holdout | `curved_surface` | 2.2 | 0.7 | 348 | 50 | 50 | 0 | 0 | 0 | oblique, 4 % | 12 | line | 3 | cuts `inside` |
+| bongo-cat-monitor-mount-cute-webcam-kitty-buddy | holdout | `curved_surface` | 72.1 | 39.1 | 7656 | 0 | 14 | 0 | 86 | 3 | Z, 0 % | 3 | free form | 15 | cuts `inside` |
+| car-12v-plug-cover | holdout | `curved_surface` | 33.9 | 0.0 | 4 | 0 | 100 | 0 | 0 | 0 | – | 0 | a few stray facets | 69 | cuts `inside` |
+| cat-key-hook | holdout | `curved_surface` | 6.6 | 0.3 | 372 | 84 | 0 | 16 | 0 | 0 | oblique, 42 % | 2 | rotational + line | 3 | cuts `inside` |
+| compact-weekly-pill-box | holdout | `curved_surface` | 0.9 | 0.4 | 1746 | 47 | 10 | 43 | 0 | 19 | oblique, 4 % | 12 | mixed | 4 | cuts `too_many_inside` |
+| desk-clamp-with-hook-topology-optimized | holdout | `curved_surface` | 16.4 | 4.3 | 9709 | 8 | 4 | 66 | 22 | 6 | oblique, 8 % | 1 | mixed | 25 | cuts `inside` |
+| eibos-filament-dryer-plug | holdout | `tilted` | 53.0 | 7.3 | 80 | 0 | 100 | 0 | 0 | 100 | – | 0 | line, near-axis | 98 | cuts `inside` |
+| ender-3-v3-seke-bed-handle | holdout | `curved_surface` | 21.0 | 10.3 | 774 | 40 | 41 | 4 | 14 | 0 | Z, 8 % | 9 | rotational + line | 29 | cuts `inside` |
+| fillopening-with-plug-for-use-in-your-own-design | holdout | `curved_surface` | 43.6 | 15.8 | 1406 | 23 | 8 | 29 | 40 | 2 | Z, 11 % | 6 | mixed | 65 | silhouettes `silhouette_not_one` |
+| gunrifle-wall-mount | holdout | `curved_surface` | 14.9 | 2.7 | 7828 | 29 | 3 | 0 | 67 | 5 | oblique, 29 % | 1 | free form | 35 | silhouettes `silhouette_self_touching` |
+| meta-quest-3-lens-cover | holdout | `curved_surface` | 21.6 | 0.0 | 11 | 0 | 100 | 0 | 0 | 0 | – | 0 | a few stray facets | 0 | cuts `inside` |
+| phone-holder-phone-stand-smartphone-holder-smartph | holdout | `curved_surface` | 3.8 | 0.6 | 144 | 0 | 100 | 0 | 0 | 0 | – | 0 | line | 0 | holes_and_arcs `curved` |
+| portable-cable-organizer-winder | holdout | `curved_surface` | 35.1 | 11.9 | 12319 | 13 | 40 | 3 | 43 | 12 | Z, 8 % | 7 | mixed | 57 | silhouettes `silhouette_self_touching` |
+| simple-yet-elegant-organic-catchall-tray-set | holdout | `tilted` | 31.8 | 0.0 | 1 | 0 | 100 | 0 | 0 | 100 | – | 0 | a few stray facets | 0 | silhouettes `silhouette_self_touching` |
+| ski-and-pole-carrier-handle | holdout | `curved_surface` | 1.6 | 0.2 | 25 | 0 | 97 | 0 | 3 | 100 | – | 0 | a few stray facets | 0 | silhouettes `silhouette_self_touching` |
+| stackable-tray | holdout | `curved_surface` | 0.5 | 0.2 | 7104 | 71 | 4 | 22 | 3 | 0 | X, 20 % | 7 | mixed | 26 | cuts `inside` |
+| wall-mount-solution-for-mmu2s | holdout | `tilted` | 2.8 | 0.0 | 2 | 0 | 100 | 0 | 0 | 0 | – | 0 | a few stray facets | 2 | holes_and_arcs `curved` |
+| xbox-controller-stand | holdout | `curved_surface` | 0.0 | 0.0 | 1 | 0 | 100 | 0 | 0 | 100 | – | 0 | a few stray facets | 0 | cuts `inside` |
+| y-rod-holder | prusa-mk3s | `curved_surface` | 19.7 | 1.8 | 730 | 100 | 0 | 0 | 0 | 0 | oblique, 60 % | 2 | rotational | 40 | cuts `inside` |
 
-Rotational, line, screw and free are percentages of the tilted area; "largest axis group" is the
-share of the tilted area one axis explains and whether that axis lies along X, Y or Z.
+Rotational, line, screw and free are percentages of the residue area; "largest axis group" is the
+share of the residue one axis explains and whether that axis lies along X, Y or Z.
 
 ## Summary
 
-| Class | Parts | Which |
+| Class of the residue | Parts | Next blocker with it set aside |
 |---|---:|---|
-| Lathe: whole part one revolve | 1 | eibos dryer plug |
-| Rotational residue (≥ 90 %), not a lathe | 1 | print-in-place hinge (knuckle about Y + countersinks) |
-| Rotational + line (≥ 80 %) | 2 | car 12 V plug cover (revolved body + cut fingers), UniFi plate |
-| Line, mostly ≤ 0.5° off an axis | 8 | xbox stand and ski handle 100 % noise/draft, y-rod holder, cat hook, … |
-| Line (real slanted planes/extrusions) | 2 | chip clip, filament clip |
-| Mixed (no class ≥ 50 %) | 9 | milwaukee, lboxx, arduino, pill box, stackable tray, … |
-| Free form (≥ 50 % fits nothing) | 9 | organic tray, bongo cat, lens cover, knurled knob, bike clip, … |
+| A few stray facets (≤ 25, ≤ 0.5 % of the surface) | 10 | cuts 6, holes_and_arcs 2, silhouettes 2 |
+| Rotational (≥ 90 %) | 4 | cuts 2, planes 1, silhouettes 1 |
+| Rotational + line (≥ 80 %) | 2 | cuts 2 |
+| Line (slanted planes, extrusions) | 5 | silhouettes 3, cuts 1, holes_and_arcs 1 |
+| Line, mostly ≤ 0.5° off an axis | 2 | silhouettes 1, cuts 1 |
+| Mixed (no class ≥ 50 %) | 5 | cuts 3, silhouettes 2 |
+| Free form (≥ 50 % fits nothing) | 4 | cuts 3, silhouettes 1 |
 
-- **One axis rarely explains the residue.** The median part has 2 rotational axis groups, several
-  have 15–36; only 4 parts have one group covering more than 20 % of their tilted area (eibos
-  52 % + 47 % zero-pitch = 99 %, hinge 75 %, car plug 23 %, chip clip 27 %). Where rotational
-  surface occurs it is mostly small features about a Z or Y axis: countersinks, cone tips,
-  torus transitions at boss feet, beads and grooves.
-- **A third of the residue is not curved at all.** In 13 of 32 parts at least half the tilted
-  area is within 0.5° of axis-parallel (export noise, slight drafts); for two (xbox stand, ski
-  handle) it is all of it.
-- **The next blocker is elsewhere for every part.** With the tilted facets set aside, 17 parts
-  stop at `cuts.inside` (+1 `too_many_inside`), 9 at `silhouette_self_touching`, 3 at
+- **The residue is small.** Median 0.6 % of the surface; in 10 parts it is 1–25 stray facets
+  (`along_axes` leaves a facet whose tilt over its extent exceeds the tolerance). The refusal
+  `curved_surface` still names a cylinder or sphere because `into_tilted_detail` classifies the
+  whole mesh's tilted facets, not the residue — the report misleads about what blocks the part.
+- **Rotational residue is real but local.** In 6 parts (hinge knuckles about Y, countersinks
+  and cone tips on plates, the y-rod holder's oblique bores) most of the residue is rotational,
+  but spread over 2–9 axes and at most 63 % on one; nowhere is the residue one revolve.
+- **The next blocker is elsewhere for every part.** With the residue set aside, 17 parts stop at
+  `cuts.inside` (+1 `too_many_inside`), 9 at `silhouette_self_touching`, 3 at
   `holes_and_arcs.curved`, 1 each at `silhouette_not_one` and `too_many_planes`. No part reaches
-  the volume checks, so even a perfect reading of all curved residue as features would not flip
-  a part on its own today, except a whole-part lathe.
-- **Lathes outside this list.** Over all 108 parts, three have ≥ 90 % of their surface consistent
-  with one revolve: eibos plug (95.8 %, blocked at `faces`), plant-pot saucer (98.4 %, blocked
-  at `silhouettes.too_many_edges`) and the IKEA Skådis spacer (91.4 %: revolved body plus two
-  pins and a square pocket on its top, `too_many_edges`).
+  the volume checks, so reading the residue as features — revolve or otherwise — would not flip
+  a part on its own today.
+- **Lathes.** Over all 108 parts, two have ≥ 95 % of their surface consistent with one revolve:
+  the eibos dryer plug (98 %, stopped at `faces` by 80 near-axis facets of its turned wall) and
+  the plant-pot saucer (95 %, `silhouettes.too_many_edges`). The IKEA Skådis spacer (88 %) is a
+  revolved body with two pins and a square pocket on its top. These are parts the combined
+  recogniser cannot reach anyway; a whole-part revolve would bypass it.
 
 ## Recommendation
 
-Writing revolve is worth it in one form now and one later:
-
-1. **Now: a whole-part lathe recogniser** (profile from a meridian section, revolved about the
-   axis the kinematic fit finds, X/Y/Z first). General, exact-or-nothing, small: it takes turned
-   parts as one sketch + one revolve. Corpus effect +2 directly (eibos plug, plant-pot saucer),
-   probably +1 more once the combined features on its cap are read on top of it (Skådis spacer), and it is the base
-   body the car plug cover needs. This is the part of 11.5 with a measurable rate gain.
-2. **Later: revolve as a feature inside the combined recogniser** (revolved boss/cut about an
-   axis-aligned axis: countersinks, beads, grooves, torus feet). It explains real residue in
-   ~10 parts, but each of them stops at `cuts.inside` or `silhouette_self_touching` next, so it
-   pays only after 11.3's next blockers and 11.2. Keep it behind them.
-3. **Not revolve, but cheaper and more general:** treat facets within about 0.5° of an axis (or
-   whose deviation over the facet stays inside `tol`) as along that axis before the `faces`
-   gate. It clears the residue of 2 parts outright and most of it in 11 more; on its own it flips
-   nothing either (their next blockers are `cuts.inside`/`self_touching`), so it belongs with the
-   11.3 work rather than 11.5.
-4. Free-form residue (9 parts: organic trays, knurls, figurines) stays a mesh; no revolve or
-   sweep explains it.
+1. **Revolve now only as a whole-part lathe recogniser** (meridian profile revolved about the
+   axis the kinematic fit finds, X/Y/Z first): general, exact-or-nothing, small; +2 parts
+   directly (eibos plug, plant-pot saucer), probably +1 more once the combined features on its
+   cap are read on top of it (Skådis spacer). This is the only form of revolve with a measurable
+   rate gain now.
+2. **Revolve as a feature inside the combined recogniser waits** until 11.3/11.2's blockers are
+   cleared: the rotational residue it would explain is local (countersinks, knuckles, oblique
+   bores) and every such part stops at `cuts.inside` or a silhouette next.
+3. **Report fix, cheap and general:** let `into_tilted_detail` classify the gate's residue
+   (`tilted_residue`) rather than the whole mesh, and say when it is only a few stray facets, so
+   the compatibility page and the refusal name the real blocker. It flips no part.
+4. Free-form residue (4 parts: knurls, figurines, organic shapes) stays a mesh.
