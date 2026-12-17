@@ -259,6 +259,10 @@ fn band_entry(p: [f64; 2], q: [f64; 2], v: [f64; 2], w: f64, tol: f64) -> Option
     (s0.max(s1) > tol).then(|| s0.min(s1).max(tol * (1.0 + 1e-9)))
 }
 
+/// Where the material across a cut can change: the rings along its axis, and the lines (profile
+/// coordinate, value) through the corners of the rings across it.
+type MaterialBreaks = (Vec<Vec<[f64; 2]>>, Vec<(usize, f64)>);
+
 /// An extrusion's axis, its outline and its openings, their arc sides traced.
 type TracedRings = (Axis, Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>);
 
@@ -274,6 +278,11 @@ fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     }
     inside
 }
+
+/// How near a cut's original corner two of its written sides may cross (see [`simple_ring`]), in
+/// mm: the pushed corners are snapped to the micrometre, and a neighbouring corner moved on along
+/// its side tilts a side through the pinch by a few hundredths.
+const PINCH: f64 = CUT_TAB / 10.0;
 
 /// How far a cut's side that runs along its outline's boundary is pushed out (see [`tabbed`]), in mm.
 const CUT_TAB: f64 = 1.0;
@@ -329,17 +338,22 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
     pushed_off_arcs(out, e, &ring, tol)
 }
 
-/// The cut's outline `cut` with every corner on the box's side `side` (a rectangle, in the same
-/// coordinates) whose two sides both run on out of the box beyond it pushed out along them by
-/// [`CUT_TAB`]: the corner `v` between `a` and `b` becomes `v' → v''` on the sides' lines
-/// extended. The wedge added lies outside the box, where nothing is left to cut; SolidCraft's
-/// boolean cannot imprint a cut's corner that lies on the part's own edge or face.
+/// The cut's outline `cut` with every corner on the part's boundary whose two sides both run on
+/// out of the part beyond it pushed out along them by [`CUT_TAB`]: the corner `v` between `a`
+/// and `b` becomes `v' → v''` on the sides' lines extended. `on` tells whether a corner lies on
+/// the part's boundary, `empty` whether a point (profile coordinates) holds no material all
+/// through the cut's depth: the box's side, or a wall of another outline where the material ends
+/// within the cut's depth (a recess through a tab whose tip touches the tab's side). The wedge
+/// added lies where nothing is left to cut; SolidCraft's boolean cannot imprint a cut's corner
+/// that lies on the part's own edge or face.
 #[allow(clippy::many_single_char_names)] // a, b, v as in the geometry
-fn pushed_off_box(cut: &[[f64; 2]], side: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
-    let lo = [side.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min), side.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min)];
-    let hi = [side.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max), side.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max)];
-    let out_of = |p: [f64; 2]| (0..2).any(|k| p[k] < lo[k] - tol || p[k] > hi[k] + tol);
-    let on = |p: [f64; 2]| !out_of(p) && (0..2).any(|k| (p[k] - lo[k]).abs() <= tol || (p[k] - hi[k]).abs() <= tol);
+fn pushed_off_corners(
+    cut: &[[f64; 2]],
+    on: impl Fn([f64; 2]) -> bool,
+    empty: impl Fn([f64; 2]) -> bool,
+    region: impl Fn(&[[f64; 2]]) -> bool,
+    tol: f64,
+) -> Vec<[f64; 2]> {
     let m = cut.len();
     let mut out = Vec::with_capacity(m + 4);
     for i in 0..m {
@@ -347,25 +361,242 @@ fn pushed_off_box(cut: &[[f64; 2]], side: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]
         let away = |from: [f64; 2]| {
             let d = [v[0] - from[0], v[1] - from[1]];
             let len = d[0].hypot(d[1]);
-            (len > tol).then(|| [v[0] + d[0] / len * CUT_TAB, v[1] + d[1] / len * CUT_TAB].map(snap_mm))
+            (len > tol).then(|| [v[0] + d[0] / len * CUT_TAB, v[1] + d[1] / len * CUT_TAB])
         };
-        match (on(v), away(a), away(b)) {
-            // Two pushed corners closer than the tolerance (an acute tip) would be one point: the
-            // corner stays where it is (Codex review of #275).
-            (true, Some(p), Some(q))
-                if (p[0] - q[0]).hypot(p[1] - q[1]) > tol
-                    && (0..=4).all(|k| {
-                        let t = f64::from(k) / 4.0;
-                        out_of([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
-                    }) =>
-            {
-                out.push(p);
-                out.push(q);
+        // Whether the triangle `v, x, y` holds no material: sampled on a grid of quarters, short
+        // of `v` itself and of whichever of `v → x` and `v → y` are the cut's own sides.
+        let clear_both = |x: [f64; 2], y: [f64; 2], own_x: bool, own_y: bool| {
+            (0..=4).all(|i| {
+                (0..=4 - i).all(|j| {
+                    let (s, t) = (f64::from(i) / 4.0, f64::from(j) / 4.0);
+                    (i == 0 && (j == 0 || own_y))
+                        || (j == 0 && own_x)
+                        || empty([v[0] + (x[0] - v[0]) * s + (y[0] - v[0]) * t, v[1] + (x[1] - v[1]) * s + (y[1] - v[1]) * t])
+                })
+            }) && region(&[v, x, y])
+        };
+        let clear = |x: [f64; 2], y: [f64; 2], own_side: bool| clear_both(x, y, false, own_side);
+        // The moved corner `x`, on the side from `from` run on past `v`, snapped to the grid.
+        // Snapping takes it off that side's line, which would then pass `v`, on the part's edge,
+        // a hair's breadth away, which SolidCraft 0.66's boolean cannot close (the nylock spacer
+        // tool): `v` stays then as a corner bending the side by that hair.
+        let onto_grid = |x: [f64; 2], from: [f64; 2]| {
+            let y = x.map(snap_mm);
+            let off =
+                ((v[0] - from[0]) * (y[1] - from[1]) - (v[1] - from[1]) * (y[0] - from[0])).abs() / (y[0] - from[0]).hypot(y[1] - from[1]);
+            if off > 1e-9 { vec![v, y] } else { vec![y] }
+        };
+        // A corner the sides run straight through is none.
+        let (va, vb) = ([v[0] - a[0], v[1] - a[1]], [b[0] - v[0], b[1] - v[1]]);
+        let straight = (va[0] * vb[1] - va[1] * vb[0]).abs() <= 1e-9 * va[0].hypot(va[1]) * vb[0].hypot(vb[1]);
+        if straight || !on(v) {
+            out.push(v);
+            continue;
+        }
+        match (away(a), away(b)) {
+            // Both sides run on out of the part: the wedge `v, p, q`. Two pushed corners closer
+            // than the tolerance (an acute tip) would be one point: the corner stays where it is
+            // (Codex review of #275).
+            (Some(p), Some(q)) if (p[0] - q[0]).hypot(p[1] - q[1]) > tol && clear(p, q, false) => {
+                out.push(p.map(snap_mm));
+                out.push(q.map(snap_mm));
             }
+            // Only the side from `b` runs on out of the part (the other one runs back into
+            // it): `v` moves on along it, and `a` reaches it across the triangle `v, q, a`.
+            (_, Some(q)) if clear(q, a, true) => out.extend(onto_grid(q, b).into_iter().rev()),
+            // The same with the sides swapped.
+            (Some(p), _) if clear(p, b, true) => out.extend(onto_grid(p, a)),
+            // A corner turning back into the cut (its sides running on along the part's faces,
+            // as round a tab's corner): the notch `a, v, b` holds nothing, so the cut takes it
+            // and the corner goes.
+            _ if va[0] * vb[1] - va[1] * vb[0] < 0.0 && clear_both(a, b, true, true) => {}
             _ => out.push(v),
         }
     }
     out
+}
+
+/// Whether `poly` holds nothing (`empty`) about the `lines` where the material across the cut
+/// may change, `(coordinate, value)`: probed just either side of each line where it runs inside,
+/// and inside every cell of the lines' grid that `poly` overlaps.
+fn lines_clear(poly: &[[f64; 2]], lines: &[(usize, f64)], tol: f64, empty: &dyn Fn([f64; 2]) -> bool) -> bool {
+    let (lo, hi) = (0..2).fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(mut lo, mut hi), i| {
+        for p in poly {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+        (lo, hi)
+    });
+    // Probed along the stretches where each line runs inside the region, so a short
+    // stretch near a tip is probed too (Codex review of #300).
+    lines.iter().all(|&(i, c)| {
+        if c <= lo[i] + tol || c >= hi[i] - tol {
+            return true;
+        }
+        [c - tol / 2.0, c + tol / 2.0].iter().all(|&w| {
+            line_spans(poly, i, w).iter().all(|&(s0, s1)| {
+                (1..16).all(|j| {
+                    let mut p = [0.0; 2];
+                    p[i] = w;
+                    p[1 - i] = s0 + (s1 - s0) * f64::from(j) / 16.0;
+                    empty(p)
+                })
+            })
+        })
+    }) && {
+        // Seen along the cut's axis the outlines across it hold material in rectangles
+        // between these lines (where two thin bands cross, no probe along either line
+        // need meet it, Codex review of #300): every cell of the lines' grid that the
+        // region overlaps is probed inside the overlap.
+        let grid = |i: usize| {
+            let mut at: Vec<f64> = lines.iter().filter(|l| l.0 == i && l.1 > lo[i] && l.1 < hi[i]).map(|l| l.1).collect();
+            at.extend([lo[i], hi[i]]);
+            at.sort_by(f64::total_cmp);
+            at.dedup_by(|b, a| *b - *a <= tol / 4.0);
+            at
+        };
+        let (xs, ys) = (grid(0), grid(1));
+        xs.windows(2).all(|x| {
+            ys.windows(2).all(|y| {
+                let piece = clip_to_rect(poly, [x[0], y[0]], [x[1], y[1]]);
+                if piece.len() < 3 {
+                    return true;
+                }
+                let k = piece.len() as f64;
+                let mid = piece.iter().fold([0.0; 2], |m, q| [m[0] + q[0] / k, m[1] + q[1] / k]);
+                empty(mid) && piece.iter().all(|q| empty([f64::midpoint(mid[0], q[0]), f64::midpoint(mid[1], q[1])]))
+            })
+        })
+    }
+}
+
+/// `poly` clipped to the rectangle `lo`..`hi` (Sutherland–Hodgman): the corners of the part of
+/// it inside, empty or degenerate when they hardly overlap.
+fn clip_to_rect(poly: &[[f64; 2]], lo: [f64; 2], hi: [f64; 2]) -> Vec<[f64; 2]> {
+    let mut out = poly.to_vec();
+    for (axis, bound, keep_below) in [(0, lo[0], false), (0, hi[0], true), (1, lo[1], false), (1, hi[1], true)] {
+        let kept = |p: [f64; 2]| if keep_below { p[axis] <= bound } else { p[axis] >= bound };
+        let input = std::mem::take(&mut out);
+        let n = input.len();
+        for j in 0..n {
+            let (from, to) = (input[j], input[(j + 1) % n]);
+            if kept(from) != kept(to) {
+                let t = (bound - from[axis]) / (to[axis] - from[axis]);
+                out.push([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+            }
+            if kept(to) {
+                out.push(to);
+            }
+        }
+    }
+    let area: f64 = (0..out.len())
+        .map(|j| {
+            let (a, b) = (out[j], out[(j + 1) % out.len()]);
+            a[0] * b[1] - a[1] * b[0]
+        })
+        .sum::<f64>()
+        / 2.0;
+    if area.abs() <= 1e-12 { Vec::new() } else { out }
+}
+
+/// The stretches where the line `p[i] = w` runs inside `poly`, as ranges of the other coordinate.
+#[allow(clippy::many_single_char_names)] // a, b, i, k, n, o, w as in the geometry
+fn line_spans(poly: &[[f64; 2]], i: usize, w: f64) -> Vec<(f64, f64)> {
+    let o = 1 - i;
+    let n = poly.len();
+    let mut at: Vec<f64> = (0..n)
+        .filter_map(|k| {
+            let (a, b) = (poly[k], poly[(k + 1) % n]);
+            ((a[i] > w) != (b[i] > w)).then(|| a[o] + (w - a[i]) * (b[o] - a[o]) / (b[i] - a[i]))
+        })
+        .collect();
+    at.sort_by(f64::total_cmp);
+    at.as_chunks::<2>().0.iter().map(|&[s0, s1]| (s0, s1)).collect()
+}
+
+/// Whether the segment `p`–`q` runs through the inside of `poly`, off its boundary (farther than
+/// `tol` from every side): split where it meets the boundary, some piece's midpoint lies inside.
+#[allow(clippy::many_single_char_names)] // p, q, d, e, t, u as in the geometry
+fn enters_region(p: [f64; 2], q: [f64; 2], poly: &[[f64; 2]], tol: f64) -> bool {
+    let n = poly.len();
+    let d = [q[0] - p[0], q[1] - p[1]];
+    let mut ts = vec![0.0, 1.0];
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let e = [b[0] - a[0], b[1] - a[1]];
+        let den = d[0] * e[1] - d[1] * e[0];
+        if den.abs() <= f64::EPSILON * (d[0].hypot(d[1]) * e[0].hypot(e[1])).max(1.0) {
+            continue;
+        }
+        let w = [a[0] - p[0], a[1] - p[1]];
+        let t = (w[0] * e[1] - w[1] * e[0]) / den;
+        let u = (w[0] * d[1] - w[1] * d[0]) / den;
+        if (0.0..=1.0).contains(&t) && (-1e-9..=1.0 + 1e-9).contains(&u) {
+            ts.push(t);
+        }
+    }
+    ts.sort_by(f64::total_cmp);
+    ts.windows(2).any(|w| {
+        let t = f64::midpoint(w[0], w[1]);
+        let x = [p[0] + d[0] * t, p[1] + d[1] * t];
+        inside(poly, x) && (0..n).all(|i| crate::combined::silhouette::segment_distance(x, poly[i], poly[(i + 1) % n]) > tol)
+    })
+}
+
+/// [`simple_ring`] for the combined recogniser's tests.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn simple_ring_for_test(ring: &[[f64; 2]], pinches: &[[f64; 2]]) -> bool {
+    simple_ring(ring, pinches, 1e-6)
+}
+
+/// Whether the ring is simple but for `pinches`: no two of its sides meet anywhere but at their
+/// shared corner, except where two cross within `tol` of one of the `pinches`. A corner pushed
+/// out along both its sides (see [`pushed_off_corners`]) leaves the sides crossing at the corner
+/// itself, a wedge pinched on at its tip, which SolidCraft builds; anything else crossing is a
+/// broken profile.
+#[allow(clippy::many_single_char_names)] // a, b, c, d, p, q as in the geometry
+fn simple_ring(ring: &[[f64; 2]], pinches: &[[f64; 2]], tol: f64) -> bool {
+    let n = ring.len();
+    if n < 3 {
+        return false;
+    }
+    let at_pinch = |p: [f64; 2]| pinches.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) <= tol);
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    // Where the sides `a → b` and `c → d` meet, if they do (a touch counts, at the touching end).
+    let meet = |a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]| -> Option<[f64; 2]> {
+        let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+        let within = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+            r[0] >= p[0].min(q[0]) && r[0] <= p[0].max(q[0]) && r[1] >= p[1].min(q[1]) && r[1] <= p[1].max(q[1])
+        };
+        if (d1 > 0.0) != (d2 > 0.0) && (d3 > 0.0) != (d4 > 0.0) && d1 != 0.0 && d2 != 0.0 && d3 != 0.0 && d4 != 0.0 {
+            let t = d1 / (d1 - d2);
+            return Some([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+        [(d1, c, d, a), (d2, c, d, b), (d3, a, b, c), (d4, a, b, d)]
+            .into_iter()
+            .find(|&(x, p, q, r)| x == 0.0 && within(p, q, r))
+            .map(|x| x.3)
+    };
+    let folds = |a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2], e: [f64; 2]| {
+        // The sides `a → b` and `c → d` share a corner; `e` the far end of the second: whether
+        // the second runs back along the first.
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [d[0] - c[0], d[1] - c[1]]);
+        cross(a, b, e).abs() <= 1e-12 * (u[0].hypot(u[1]) * v[0].hypot(v[1])).max(1e-300) && u[0] * v[0] + u[1] * v[1] < 0.0
+    };
+    (0..n).all(|i| {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        (i + 1..n).all(|j| {
+            let (c, d) = (ring[j], ring[(j + 1) % n]);
+            if j == i + 1 {
+                return !folds(a, b, c, d, d);
+            }
+            if (j + 1) % n == i {
+                return !folds(c, d, a, b, b);
+            }
+            meet(a, b, c, d).is_none_or(at_pinch)
+        })
+    })
 }
 
 /// The cut's outline `cut` with every run of two or more corners on one convex arc side of the
@@ -1083,6 +1314,7 @@ impl CombinedSpec {
     /// translation, so the cut sits at its place in the file).
     fn cut_features(&self, b: &mut DesignBuilder) {
         let anchors = self.anchors();
+        let traced = self.traced();
         for (k, c) in self.cuts.iter().enumerate() {
             let (n, i) = (k + 1, c.axis.index());
             // Where the cut starts along its axis, anchored on the part's base where it opens on
@@ -1105,7 +1337,7 @@ impl CombinedSpec {
                 .iter()
                 .find(|e| e.axis == c.axis)
                 .map_or_else(|| tabbed(&c.outline, &side(), self.tol()), |e| tabbed(&c.outline, e, self.tol()));
-            let outline = pushed_off_box(&outline, &self.box_side(c.axis), self.tol());
+            let outline = self.pushed_off_part(k, &outline, &traced);
             let polygons = [vec![outline.clone()], c.islands.clone()].concat();
             let (mut lens, mut angles) = (Vec::new(), Vec::new());
             for (k, poly) in polygons.iter().enumerate() {
@@ -1230,18 +1462,261 @@ impl CombinedSpec {
         }
     }
 
+    /// Every extrusion's outline and openings with their arc sides traced (see [`Self::material_at`]).
+    fn traced(&self) -> Vec<TracedRings> {
+        self.extrusions
+            .iter()
+            .map(|e| (e.axis, e.traced_outline(), (0..e.cutouts.len()).map(|k| e.traced_cutout(k)).collect::<Vec<_>>()))
+            .collect()
+    }
+
+    /// The `k`-th cut's outline `cut` (profile coordinates, after [`tabbed`]) with its corners
+    /// on the part's boundary pushed out where nothing is left to cut (see [`pushed_off_corners`]):
+    /// a corner on the box's side, or one where the other cuts aside, the part's material in the
+    /// cut's depth ends (some of the points round it hold material, some none). A point counts
+    /// as empty when no depth through the cut, just inside its ends, holds material, and it lies
+    /// out of the cut itself.
+    #[allow(clippy::many_single_char_names)] // a, b, c, d, k, m, u, v as in the geometry
+    fn pushed_off_part(&self, k: usize, cut: &[[f64; 2]], traced: &[TracedRings]) -> Vec<[f64; 2]> {
+        let c = &self.cuts[k];
+        let tol = self.tol();
+        let side = self.box_side(c.axis);
+        let lo = [side.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min), side.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min)];
+        let hi = [side.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max), side.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max)];
+        let out_of = |p: [f64; 2]| (0..2).any(|i| p[i] < lo[i] - tol || p[i] > hi[i] + tol);
+        let on_box = |p: [f64; 2]| !out_of(p) && (0..2).any(|i| (p[i] - lo[i]).abs() <= tol || (p[i] - hi[i]).abs() <= tol);
+        let depths = self.cut_depths(k);
+        let held = |p: [f64; 2]| depths.iter().any(|&w| self.material_but(traced, c.axis.unrotate([p[0], p[1], w]), k));
+        // Whether a point may hold material at any depth through the cut, as an upper bound
+        // that no sampling can miss: inside every outline along the cut's axis and out of its
+        // openings, and, for each outline across it, within what that outline holds anywhere
+        // through the cut's depth seen along the cut's axis (Codex review of #300: a thin
+        // slanted rib passes between any depth samples). The other cuts are left out, so the
+        // bound only ever says held where the part may be empty.
+        let bands = self.across_bands(k);
+        let may_hold = |p: [f64; 2]| {
+            traced
+                .iter()
+                .filter(|(axis, ..)| *axis == c.axis)
+                .all(|(_, outline, cutouts)| inside(outline, p) && !cutouts.iter().any(|r| inside(r, p)))
+                && bands.iter().all(|(free, spans)| spans.iter().any(|&(lo, hi)| p[*free] >= lo - tol && p[*free] <= hi + tol))
+        };
+        // On the box's side a point counts as held, as the box alone treated it before.
+        let empty = |p: [f64; 2]| out_of(p) || (!on_box(p) && !inside(&c.outline, p) && !held(p) && !may_hold(p));
+        // Eight points two tolerances round the corner: some held, some empty.
+        let on_wall = |v: [f64; 2]| {
+            let round: Vec<bool> = (0..8)
+                .map(|i| {
+                    let t = std::f64::consts::FRAC_PI_4 * f64::from(i);
+                    held([v[0] + 2.0 * tol * t.cos(), v[1] + 2.0 * tol * t.sin()])
+                })
+                .collect();
+            round.iter().any(|&h| h) && !round.iter().all(|&h| h)
+        };
+        // Sampling a region added to the cut can step over a narrow piece of material (a spike
+        // of an outline between two samples): a region counts as clear only when, beyond the
+        // samples, no corner of a ring along the cut's axis lies inside it, and on both sides of
+        // every line where a ring across the axis turns (a corner of another outline seen along
+        // the cut's axis) it holds nothing either (Codex review of #300).
+        let (rings, mut lines) = self.material_breaks(k);
+        // The ends of what each outline across the cut holds through its depth are lines too: a
+        // band narrower than the samples' spacing lies between two of them (Codex review of #300).
+        lines.extend(bands.iter().flat_map(|(free, spans)| spans.iter().flat_map(move |&(lo, hi)| [(*free, lo), (*free, hi)])));
+        let corners: Vec<[f64; 2]> = rings.iter().flatten().copied().collect();
+        let region = |poly: &[[f64; 2]]| {
+            let n = poly.len();
+            let near_side =
+                |p: [f64; 2]| (0..n).any(|i| crate::combined::silhouette::segment_distance(p, poly[i], poly[(i + 1) % n]) <= tol);
+            if corners.iter().any(|&p| inside(poly, p) && !near_side(p)) {
+                return false;
+            }
+            // A ring's side running through the region (a spike whose corners lie outside it or
+            // on its boundary, Codex review of #300): split each side where it meets the region's
+            // boundary, and no piece's midpoint may lie inside, off the boundary.
+            if rings.iter().any(|ring| {
+                let m = ring.len();
+                (0..m).any(|j| enters_region(ring[j], ring[(j + 1) % m], poly, tol))
+            }) {
+                return false;
+            }
+            lines_clear(poly, &lines, tol, &empty)
+        };
+        // A side whose wall would lie in a face of the part's (the material ends right at it, as
+        // where a recess's side runs along a tab's edge that another outline cuts off) gets a
+        // tab outside, as [`tabbed`] gives one along the cut's own outline: just inside it the
+        // part holds material, just outside it nothing, and the whole tab is empty.
+        let m = cut.len();
+        let mut sides = Vec::with_capacity(m);
+        for i in 0..m {
+            let (a, b) = (cut[i], cut[(i + 1) % m]);
+            sides.push(a);
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let len = d[0].hypot(d[1]);
+            if len <= 4.0 * tol {
+                continue;
+            }
+            let u = [d[1] / len, -d[0] / len];
+            let at = |s: f64, off: f64| [a[0] + d[0] * s + u[0] * off, a[1] + d[1] * s + u[1] * off];
+            let lies_in_face = (1..8).all(|j| {
+                let s = f64::from(j) / 8.0;
+                held(at(s, -2.0 * tol)) && empty(at(s, 2.0 * tol))
+            });
+            let clear = (0..=8).all(|j| (1..=4).all(|k| empty(at(f64::from(j) / 8.0, CUT_TAB * f64::from(k) / 4.0))));
+            if lies_in_face && clear && region(&[a, b, at(1.0, CUT_TAB), at(0.0, CUT_TAB)]) {
+                sides.push(at(0.0, CUT_TAB).map(snap_mm));
+                sides.push(at(1.0, CUT_TAB).map(snap_mm));
+            }
+        }
+        let out = pushed_off_corners(&sides, |v| on_box(v) || on_wall(v), empty, region, tol);
+        // Each corner and side is moved on its own: where two moves meet (a short side between
+        // two pushed corners) the ring may cross itself, and then the cut stays as it came
+        // (Codex review of #300).
+        if simple_ring(&out, cut, PINCH) { out } else { cut.to_vec() }
+    }
+
+    /// For each outline across the `k`-th cut, the profile coordinate of the cut's that it does
+    /// not run along and the spans of it the outline holds at some depth through the cut (just
+    /// inside its ends), seen along the cut's axis: the outline clipped to the cut's depth, each
+    /// piece's extent. Openings are left out (an upper bound).
+    fn across_bands(&self, k: usize) -> Vec<(usize, Vec<(f64, f64)>)> {
+        use i_overlay::core::fill_rule::FillRule;
+        use i_overlay::core::overlay_rule::OverlayRule;
+        use i_overlay::float::single::SingleFloatOverlay;
+        let c = &self.cuts[k];
+        let tol = self.tol();
+        let b = c.axis.index();
+        let (w0, w1) = if c.to - c.from > tol { (c.from + tol / 2.0, c.to - tol / 2.0) } else { (c.from, c.to) };
+        let mut out = Vec::new();
+        for e in self.extrusions.iter().filter(|e| e.axis != c.axis) {
+            let along = c.axis.rotate(e.axis.unrotate([0.0, 0.0, 1.0]));
+            let Some(free) = (0..2).find(|&i| along[i].abs() < 0.5) else { continue };
+            // The outline in (the cut's free coordinate, depth).
+            let ring: Vec<[f64; 2]> = e
+                .traced_outline()
+                .iter()
+                .map(|p| {
+                    let world = e.axis.unrotate([p[0], p[1], 0.0]);
+                    [c.axis.rotate(world)[free], world[b]]
+                })
+                .collect();
+            let (lo, hi) = ring.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
+            let strip = vec![vec![[lo - 1.0, w0], [hi + 1.0, w0], [hi + 1.0, w1], [lo - 1.0, w1]]];
+            let pieces: Vec<Vec<Vec<[f64; 2]>>> = vec![ring].overlay(&strip, OverlayRule::Intersect, FillRule::EvenOdd);
+            let spans: Vec<(f64, f64)> = pieces
+                .iter()
+                .filter_map(|shape| shape.first())
+                .map(|r| r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0]))))
+                .collect();
+            out.push((free, spans));
+        }
+        out
+    }
+
+    /// Where the material across the `k`-th cut can change, in its profile coordinates: the
+    /// rings along its axis (the outlines' and openings' along it, the other cuts'
+    /// along it with their islands), and, as `(coordinate, value)`, the lines through the corners
+    /// of the rings across it (another outline's corner seen along the cut's axis is a line).
+    fn material_breaks(&self, k: usize) -> MaterialBreaks {
+        let c = &self.cuts[k];
+        let mut corners: Vec<Vec<[f64; 2]>> = Vec::new();
+        let mut lines: Vec<(usize, f64)> = Vec::new();
+        let mut across = |axis: Axis, ring: &[[f64; 2]]| {
+            // The profile coordinate (of the cut's) that runs along `axis` carries no line.
+            let along = c.axis.rotate(axis.unrotate([0.0, 0.0, 1.0]));
+            let Some(free) = (0..2).find(|&i| along[i].abs() < 0.5) else { return };
+            for p in ring {
+                let q = c.axis.rotate(axis.unrotate([p[0], p[1], 0.0]));
+                lines.push((free, q[free]));
+            }
+        };
+        for e in &self.extrusions {
+            let rings: Vec<Vec<[f64; 2]>> =
+                std::iter::once(e.traced_outline()).chain((0..e.cutouts.len()).map(|i| e.traced_cutout(i))).collect();
+            for ring in &rings {
+                if e.axis == c.axis {
+                    corners.push(ring.clone());
+                } else {
+                    across(e.axis, ring);
+                }
+            }
+        }
+        for (_, o) in self.cuts.iter().enumerate().filter(|(i, _)| *i != k) {
+            for ring in std::iter::once(&o.outline).chain(&o.islands) {
+                if o.axis == c.axis {
+                    corners.push(ring.clone());
+                } else {
+                    across(o.axis, ring);
+                }
+            }
+        }
+        lines.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+        lines.dedup_by(|x, y| x.0 == y.0 && (x.1 - y.1).abs() <= 1e-9);
+        (corners, lines)
+    }
+
+    /// The depths through the `k`-th cut at which [`Self::pushed_off_part`] asks whether the part
+    /// holds material: just inside each end of every stretch between the levels where the
+    /// material across the cut can change (the cut's ends, the box's faces, the other outlines'
+    /// and openings' corners, the other cuts' ends and corners, along the cut's axis), and eight
+    /// more across each stretch for sides slanting through it (Codex review of #300).
+    fn cut_depths(&self, k: usize) -> Vec<f64> {
+        let c = &self.cuts[k];
+        let tol = self.tol();
+        let b = c.axis.index();
+        let (from, to) = (c.from, c.to);
+        if to - from <= tol {
+            return vec![f64::midpoint(from, to)];
+        }
+        let mut levels = vec![from, to, 0.0, self.size[b]];
+        for e in self.extrusions.iter().filter(|e| e.axis != c.axis) {
+            let rings = std::iter::once(e.traced_outline()).chain((0..e.cutouts.len()).map(|i| e.traced_cutout(i)));
+            for ring in rings {
+                levels.extend(ring.iter().map(|p| e.axis.unrotate([p[0], p[1], 0.0])[b]));
+            }
+        }
+        for (_, o) in self.cuts.iter().enumerate().filter(|(i, _)| *i != k) {
+            if o.axis == c.axis {
+                levels.extend([o.from, o.to]);
+            } else {
+                levels.extend(o.outline.iter().chain(o.islands.iter().flatten()).map(|p| o.axis.unrotate([p[0], p[1], 0.0])[b]));
+            }
+        }
+        levels.retain(|&l| l >= from && l <= to);
+        levels.sort_by(f64::total_cmp);
+        levels.dedup_by(|x, y| *x - *y <= tol);
+        let mut depths = Vec::new();
+        for w in levels.windows(2) {
+            let (lo, hi) = (w[0] + tol / 2.0, w[1] - tol / 2.0);
+            if hi <= lo {
+                depths.push(f64::midpoint(w[0], w[1]));
+                continue;
+            }
+            depths.extend((0..=9).map(|j| lo + (hi - lo) * f64::from(j) / 9.0));
+        }
+        depths
+    }
+
     /// Whether the point `p` (the part's frame) lies in the part's material as the spec
     /// describes it: inside every extrusion's outline and out of its openings (`traced`: each
     /// extrusion's outline and openings with their arc sides traced), and in no cut.
     fn material_at(&self, traced: &[TracedRings], p: Vec3) -> bool {
+        self.material_but(traced, p, usize::MAX)
+    }
+
+    /// [`Self::material_at`] with the cut numbered `skip` (from 0) left out.
+    fn material_but(&self, traced: &[TracedRings], p: Vec3, skip: usize) -> bool {
         (0..3).all(|i| p[i] > 0.0 && p[i] < self.size[i])
             && traced.iter().all(|(axis, outline, cutouts)| {
                 let q = axis.rotate(p);
                 inside(outline, [q[0], q[1]]) && !cutouts.iter().any(|c| inside(c, [q[0], q[1]]))
             })
-            && !self.cuts.iter().any(|c| {
+            && !self.cuts.iter().enumerate().any(|(k, c)| {
                 let q = c.axis.rotate(p);
-                q[2] >= c.from && q[2] <= c.to && inside(&c.outline, [q[0], q[1]]) && !c.islands.iter().any(|i| inside(i, [q[0], q[1]]))
+                k != skip
+                    && q[2] >= c.from
+                    && q[2] <= c.to
+                    && inside(&c.outline, [q[0], q[1]])
+                    && !c.islands.iter().any(|i| inside(i, [q[0], q[1]]))
             })
     }
 

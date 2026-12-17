@@ -3465,6 +3465,296 @@ fn a_cuts_corner_on_the_box_is_pushed_out_along_its_sides() {
     assert_eq!(spec.cuts[0].outline.len(), 3);
 }
 
+/// A recess through a tab that another outline cuts off (a tab standing proud of the front only
+/// over part of the height, as on a printer enclosure's panel): the cut's corner on the tab's side
+/// and its sides along the tab's side and top lie in the part's own faces, which SolidCraft's
+/// boolean cannot imprint. They are pushed out where the tab holds nothing, so no corner of the
+/// written cut lies on the tab's boundary, and the spec keeps the cut as recognised.
+#[test]
+fn a_cut_on_a_tabs_edge_is_pushed_off_the_tab() {
+    let spec = CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![
+            // Seen along Z: the body from y = 2 and the tab x 5..15 in front of it.
+            crate::recognize::Extrusion {
+                axis: Axis::Z,
+                outline: vec![[0.0, 2.0], [5.0, 2.0], [5.0, 0.0], [15.0, 0.0], [15.0, 2.0], [20.0, 2.0], [20.0, 20.0], [0.0, 20.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+            // Seen along X (y, z): the tab only from z = 3 to 7.
+            crate::recognize::Extrusion {
+                axis: Axis::X,
+                outline: vec![[2.0, 0.0], [20.0, 0.0], [20.0, 10.0], [2.0, 10.0], [2.0, 7.0], [0.0, 7.0], [0.0, 3.0], [2.0, 3.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+        ],
+        curved_cuts: Vec::new(),
+        // Along Y in (x, −z), through the tab: a corner of it off, one side on its side x = 5,
+        // one on its top z = 7.
+        cuts: vec![crate::recognize::Cut {
+            axis: Axis::Y,
+            outline: vec![[5.0, -4.0], [5.0, -7.0], [8.0, -7.0]],
+            from: 0.0,
+            to: 2.0,
+            islands: vec![],
+        }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    };
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    let corners: Vec<[f64; 2]> = sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .filter(|p| p[0].abs() < 50.0)
+        .collect();
+    // On the tab's boundary: its side x = 5 or its top z = 7 (v = −7), within its extent.
+    let on_tab = |p: &[f64; 2]| {
+        ((p[0] - 5.0).abs() < 1e-6 && (-7.0..=-3.0).contains(&p[1])) || ((p[1] + 7.0).abs() < 1e-6 && (5.0..=15.0).contains(&p[0]))
+    };
+    assert!(!corners.iter().any(on_tab), "{corners:?}");
+    assert_eq!(spec.cuts[0].outline.len(), 3);
+}
+
+/// The written outline of the first cut, its free corners in order.
+fn written_cut(spec: &CombinedSpec) -> Vec<[f64; 2]> {
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
+    let sketch =
+        json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the cut's sketch").clone();
+    sketch["sketch"]["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .filter(|p| p["fixed"] != true)
+        .map(|p| [p["pos"][0].as_f64().expect("x"), p["pos"][1].as_f64().expect("y")])
+        .collect()
+}
+
+/// A part of a Z box and a Y outline holding material from x = 5 on (`notch`: from x = 4 over
+/// z 1..2), with one Z cut through it.
+fn beside_a_wall(cut: Vec<[f64; 2]>, notch: bool) -> CombinedSpec {
+    // In (x, −z), counter-clockwise.
+    let mut y_outline = vec![[5.0, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0]];
+    if notch {
+        y_outline = vec![[5.0, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0], [5.0, -1.0], [4.0, -1.0], [4.0, -2.0], [5.0, -2.0]];
+    }
+    CombinedSpec {
+        size: [20.0, 20.0, 10.0],
+        extrusions: vec![
+            crate::recognize::Extrusion {
+                axis: Axis::Z,
+                outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]],
+                cutouts: vec![],
+                arcs: vec![],
+                cutout_arcs: Vec::new(),
+            },
+            crate::recognize::Extrusion { axis: Axis::Y, outline: y_outline, cutouts: vec![], arcs: vec![], cutout_arcs: Vec::new() },
+        ],
+        curved_cuts: Vec::new(),
+        cuts: vec![crate::recognize::Cut { axis: Axis::Z, outline: cut, from: 0.0, to: 10.0, islands: vec![] }],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+    }
+}
+
+/// Corners and sides pushed off the part each on their own must not leave the written cut a
+/// ring that crosses itself (Codex review of #300): then the cut stays as recognised.
+#[test]
+fn a_cut_pushed_off_the_part_stays_a_simple_ring() {
+    let spec = beside_a_wall(vec![[7.0, 6.0], [7.0, 8.0], [5.0, 7.0], [5.0, 6.0], [6.0, 5.0]], false);
+    let ring = written_cut(&spec);
+    assert!(crate::recognize::combined_simple_ring_for_test(&ring, &spec.cuts[0].outline), "{ring:?}");
+}
+
+/// Material that another outline holds over only part of a cut's depth (a wall stepping out over
+/// z 1..2) keeps the cut from growing into it (Codex review of #300).
+#[test]
+fn a_cut_does_not_grow_into_material_over_part_of_its_depth() {
+    let spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], true);
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    assert!(!inside([4.5, 5.5]), "{ring:?}");
+}
+
+/// A narrow spike of material between the samples of a region added to the cut (the outline
+/// reaching out to x = 4.5 over y 5.55..5.65 beside the cut's side on x = 5) keeps the cut from
+/// growing over it (Codex review of #300).
+#[test]
+fn a_cut_does_not_grow_over_a_narrow_spike_of_material() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.extrusions = vec![crate::recognize::Extrusion {
+        axis: Axis::Z,
+        outline: vec![[5.0, 0.0], [20.0, 0.0], [20.0, 20.0], [5.0, 20.0], [5.0, 5.65], [4.5, 5.65], [4.5, 5.55], [5.0, 5.55]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    }];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    assert!(!inside([4.75, 5.6]), "{ring:?}");
+}
+
+/// A spike reaching exactly to the added region's far side has its corners on the region's
+/// boundary and its sides crossing it only at those corners (Codex review of #300): the cut
+/// must still not grow over it.
+#[test]
+fn a_cut_does_not_grow_over_a_spike_ending_on_the_regions_side() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.extrusions = vec![crate::recognize::Extrusion {
+        axis: Axis::Z,
+        outline: vec![[5.0, 0.0], [20.0, 0.0], [20.0, 20.0], [5.0, 20.0], [5.0, 5.65], [4.0, 5.65], [4.0, 5.55], [5.0, 5.55]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    }];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    assert!(!inside([4.75, 5.6]), "{ring:?}");
+}
+
+/// A thin band of another outline crossing only the tip of the region a corner push adds falls
+/// between probes spread over the whole region's extent (Codex review of #300): the cut must not
+/// grow over it.
+#[test]
+fn a_cut_does_not_grow_over_a_band_crossing_the_added_tip() {
+    let mut spec = beside_a_wall(vec![[5.0, 5.6], [8.0, 4.0], [5.3, 15.0]], false);
+    spec.extrusions[1].outline =
+        vec![[4.125, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0], [5.0, -9.0], [4.15, -9.0], [4.15, 0.0], [4.125, 0.0]];
+    spec.cuts[0].to = 8.0;
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.14, 6.04) at z = 4 is the band's.
+    assert!(!inside([4.14, 6.04]), "{ring:?}");
+}
+
+/// Two thin bands of outlines across the cut, one along each profile coordinate, hold material
+/// only where they cross, a small square no probe along either band's lines need meet (Codex
+/// review of #300): the cut must not grow over it.
+#[test]
+fn a_cut_does_not_grow_over_where_two_thin_bands_cross() {
+    let mut spec = beside_a_wall(vec![[5.0, 5.6], [8.0, 4.0], [5.3, 15.0]], false);
+    spec.extrusions[1].outline =
+        vec![[4.296, -10.0], [20.0, -10.0], [20.0, 0.0], [5.0, 0.0], [5.0, -9.0], [4.306, -9.0], [4.306, 0.0], [4.296, 0.0]];
+    spec.extrusions.push(crate::recognize::Extrusion {
+        axis: Axis::X,
+        outline: vec![[0.0, 0.0], [5.61, 0.0], [5.61, 9.0], [5.762, 9.0], [5.762, 0.0], [5.772, 0.0], [5.772, 10.0], [0.0, 10.0]],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    });
+    spec.cuts[0].to = 8.0;
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.301, 5.767) at z = 4 is where the bands cross.
+    assert!(!inside([4.301, 5.767]), "{ring:?}");
+}
+
+/// A thin slanted rib of another outline passes between any depth samples (Codex review of
+/// #300): the cut must not grow over what that outline holds anywhere through its depth.
+#[test]
+fn a_cut_does_not_grow_over_a_slanted_rib() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.extrusions[1].outline =
+        vec![[0.0, -20.0], [20.0, -20.0], [20.0, 0.0], [5.0, 0.0], [5.0, -19.99], [3.405, 0.0], [3.4, 0.0], [4.92, -19.0], [0.0, -19.0]];
+    spec.size = [20.0, 20.0, 20.0];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.1, 5.6) at z = 8.75 is the rib's.
+    assert!(!inside([4.1, 5.6]), "{ring:?}");
+}
+
+/// A slanted rib whose band through a shallow cut's depth lies between the samples and away
+/// from the outline's corners (Codex review of #300): the band's ends bound the added region too.
+#[test]
+fn a_cut_does_not_grow_over_a_rib_band_between_samples() {
+    let mut spec = beside_a_wall(vec![[5.0, 4.0], [8.0, 4.0], [5.0, 7.0]], false);
+    spec.size = [20.0, 20.0, 200.0];
+    spec.extrusions[0].outline = vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
+    spec.extrusions[1].outline =
+        vec![[5.0, -200.0], [20.0, -200.0], [20.0, 0.0], [5.0, 0.0], [5.0, -97.8], [0.11, 0.0], [0.10, 0.0], [5.0, -98.0]];
+    spec.cuts[0].from = 80.0;
+    spec.cuts[0].to = 81.0;
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (4.13, 5.6) at z = 80.5 is the rib's.
+    assert!(!inside([4.13, 5.6]), "{ring:?}");
+}
+
 /// Along an axis without an outline the box's side is the part's boundary: a cut's side along
 /// it is pushed out as a tab, as one along an outline is.
 #[test]

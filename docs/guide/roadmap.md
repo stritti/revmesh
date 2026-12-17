@@ -152,9 +152,11 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    silhouettes (3 too many edges, 1 self-touching) and 1 at a single extrusion.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
-   counts (`rebuild` in `corpus/results.json`); 17 of 58 recognised, 16 of them rebuilt in the
-   pinned SolidCraft 0.66.0 (the Flashforge AD5X enclosure is recognised but its design fails the
-   rebuild, so it counts as not converted; the nylock spacer tool after cut sides in the part's own wall are pushed out and round
+   counts (`rebuild` in `corpus/results.json`); 17 of 58 recognised, all 17 rebuilt in the
+   pinned SolidCraft 0.66.0 (the Flashforge AD5X enclosure since a cut's corners and sides lying
+   in another outline's face are pushed out where the part holds nothing, and a cut read from a
+   floor that leaves part of that floor over material uncut is read in slabs instead, unreleased;
+   the nylock spacer tool after cut sides in the part's own wall are pushed out and round
    ends written as arcs; the shelf bracket since a combined part's windows keep rounded corners as
    arc sides, a top or bottom chamfer runs round a window's rim too, carried sides may mitre at a
    sharp corner, and a bore through an inner wall runs from one opening into another; the servo
