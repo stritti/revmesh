@@ -10,8 +10,8 @@
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
   },
   "host": {
-    "solidcraft_version": "0.66.0",
-    "vendored_wit_sha256": "74834d25a03174ad89f4d1df4aa49cb4014f37e14c1a7eb9b0f61eaa4333f011"
+    "solidcraft_version": "0.67.0",
+    "vendored_wit_sha256": "ec29758f2b24ca2e0f6d22eef54902abffe4a64c82a485ad0f23f500d0a186c7"
   },
   "results": {
     "parts": {
@@ -163,12 +163,12 @@
           "stage": "silhouettes"
         },
         "eibos-filament-dryer-plug.stl": {
-          "blocker": null,
+          "blocker": "reason.combined.tilted",
           "curved_pct": 38.6,
-          "reason": null,
-          "rebuild": "ok",
-          "result": "lathe",
-          "stage": "recognised"
+          "reason": "reason.plate.top_edge_unsupported",
+          "rebuild": null,
+          "result": "mesh",
+          "stage": "faces"
         },
         "ender-3-v3-seke-bed-handle.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -235,12 +235,12 @@
           "stage": "recognised"
         },
         "hexagon-a4-paper-tray-modular-design.stl": {
-          "blocker": "reason.combined.volume",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
-          "reason": "reason.combined.volume",
+          "reason": "reason.combined.edge_band",
           "rebuild": null,
           "result": "mesh",
-          "stage": "volume"
+          "stage": "edge_bands"
         },
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "blocker": "reason.combined.inside",
@@ -347,12 +347,12 @@
           "stage": "silhouettes"
         },
         "playstation-ps5-dualsense-minimalist-controller-st.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved",
           "curved_pct": 43.1,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.curved",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "holes_and_arcs"
         },
         "portable-cable-organizer-winder.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -459,7 +459,7 @@
           "stage": "faces"
         },
         "watch-stand-no-support.stl": {
-          "blocker": "reason.combined.silhouette_self_touching",
+          "blocker": "reason.combined.too_many_edges",
           "curved_pct": 3.6,
           "reason": "reason.plate.not_closed",
           "rebuild": null,
@@ -467,12 +467,12 @@
           "stage": "silhouettes"
         },
         "xbox-controller-stand.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 0.0,
-          "reason": "reason.combined.inside",
+          "reason": "reason.face.no_top_outline",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "faces"
         }
       },
       "printables-typical": {
@@ -891,8 +891,7 @@
     "summary": {
       "by_result": {
         "combined": 8,
-        "lathe": 1,
-        "mesh": 86,
+        "mesh": 87,
         "partial": 1,
         "plate": 4,
         "profile": 7,
@@ -906,8 +905,7 @@
         },
         "printables-holdout": {
           "combined": 1,
-          "lathe": 1,
-          "mesh": 45,
+          "mesh": 46,
           "partial": 1,
           "profile": 1,
           "stack": 1
@@ -925,30 +923,29 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.curved": 1,
-        "reason.combined.edge_band": 5,
+        "reason.combined.curved": 2,
+        "reason.combined.edge_band": 6,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 22,
+        "reason.combined.inside": 20,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
-        "reason.combined.volume": 1,
         "reason.cutout.not_through": 4,
-        "reason.face.no_top_outline": 5,
+        "reason.face.no_top_outline": 6,
         "reason.face.several_outlines": 7,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 6,
         "reason.plate.not_closed": 14,
         "reason.plate.not_flat": 1,
-        "reason.plate.top_edge_unsupported": 2
+        "reason.plate.top_edge_unsupported": 3
       },
       "solidcraft_rebuild": {
-        "ok": 22
+        "ok": 21
       },
       "total": 108
     }
   },
-  "revision": "22da6e4eed1a69f57dcbd7d50616758d4e714d79",
+  "revision": "b4f190c556e1c7a817955aac4487370dcf834009",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
