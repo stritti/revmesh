@@ -656,7 +656,18 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        Measured on the corpus: 0 flips, no blocker changes against main. Against main
        `2b13e40`: 2 typical and 1 held-out part get past `cuts`, none stops earlier or changes
        its result, none flips yet; the next blocker there is `cuts_overlap` (slabs beside cuts
-       along other axes) and pieces whose walls are not all parallel to one axis
+       along other axes) and pieces whose walls are not all parallel to one axis; third step (unreleased): cuts along one axis that the pieces read twice or nested (a
+       slot's two walls, a deeper pocket inside a wider one from the same face) are joined — the
+       narrower dropped or trimmed to the part beyond the wider — and cuts along the three axes
+       may all cross in one place (the volume takes the shared part back by inclusion-exclusion);
+       a slab whose section changes along another outline's slanted or curved face is read as
+       the union of its sections through it, and runs of such slabs as one cut, wherever the mesh
+       holds no material inside the union. Against main `b1d9a59`: `cuts_overlap` 2 → 0 typical
+       and 1 → 0 held-out, 2 held-out parts get further (to `holes_and_arcs` and `edge_bands`),
+       1 held-out part stops earlier (two coincident cuts it was read with contradicted its own
+       end faces), none changes its result; most pieces left in `cuts.inside` have walls all
+       parallel to one axis, so the next blockers are the check after the cuts and bosses
+       standing inside a pocket
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against

@@ -160,19 +160,20 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         }
         noise.extend(facets.iter().map(|(t, _)| *t));
     }
+    merge_same_axis(&mut cuts, tol);
     cuts.sort_by(|a, b| {
         a.axis.index().cmp(&b.axis.index()).then(a.from.total_cmp(&b.from)).then(corner(&a.outline).total_cmp(&corner(&b.outline)))
     });
-    // Cuts along one axis must not overlap where their outlines do; cuts along two axes may (a
-    // window through the part along X crossing one along Y), as long as no three do, so the
-    // volume takes each crossing back once.
+    // Cuts along one axis must not overlap where their outlines do; cuts along two or three axes
+    // may (a window through the part along X crossing one along Y): the volume takes each
+    // crossing back by inclusion-exclusion (`CombinedSpec::volume`).
     let boxes: Vec<(Vec3, Vec3)> = cuts.iter().map(world_box).collect();
     let meet = |i: usize, j: usize| (0..3).all(|k| boxes[i].1[k].min(boxes[j].1[k]) - boxes[i].0[k].max(boxes[j].0[k]) > tol);
     for (i, a) in cuts.iter().enumerate() {
         for (j, b) in cuts.iter().enumerate().skip(i + 1) {
             // Boxes on one axis can overlap where the outlines do not (pockets round a hub).
             let apart = a.axis == b.axis && !outlines_overlap(a, b, tol);
-            let crossing = a.axis != b.axis && !(0..cuts.len()).any(|k| k != i && k != j && meet(i, k) && meet(j, k));
+            let crossing = a.axis != b.axis;
             if !apart && !crossing && meet(i, j) {
                 return Err(Reason::new("reason.combined.cuts_overlap"));
             }
@@ -300,6 +301,82 @@ fn needle_box(facets: &[&Facet], tol: f64) -> Option<f64> {
     extent.sort_by(f64::total_cmp);
     ((extent[0] * extent[1]).sqrt() <= NOISE_WIDTH * tol && extent[1] <= NOISE_SPREAD * NOISE_WIDTH * tol)
         .then(|| extent[0] * extent[1] * extent[2])
+}
+
+/// How much of the cut `b`'s removal area (outline less islands) lies outside `a`'s, in mm².
+fn area_outside(b: &Cut, a: &Cut) -> f64 {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let rings = |c: &Cut| -> Vec<Vec<P2>> { std::iter::once(c.outline.clone()).chain(c.islands.iter().cloned()).collect() };
+    let left: Vec<Vec<Vec<P2>>> = rings(b).overlay(&rings(a), OverlayRule::Difference, FillRule::EvenOdd);
+    left.iter()
+        .map(|shape| shape.iter().enumerate().map(|(k, r)| if k == 0 { area2(r).abs() } else { -area2(r).abs() }).sum::<f64>() / 2.0)
+        .sum()
+}
+
+/// Whether the cut `b`'s removal area lies within `a`'s (up to a skin of `tol` round `b`), and
+/// is more than that skin itself (a sliver lies within anything).
+fn within_cut(b: &Cut, a: &Cut, tol: f64) -> bool {
+    let perimeter: f64 = (0..b.outline.len())
+        .map(|i| {
+            let (p, q) = (b.outline[i], b.outline[(i + 1) % b.outline.len()]);
+            (q[0] - p[0]).hypot(q[1] - p[1])
+        })
+        .sum();
+    let area = area2(&b.outline).abs() / 2.0 - b.islands.iter().map(|r| area2(r).abs() / 2.0).sum::<f64>();
+    let skin = 2.0 * tol * perimeter;
+    area > 2.0 * skin && area_outside(b, a) <= skin
+}
+
+/// Cuts along one axis that the pieces read twice or nested (roadmap 11.3): two pieces of one
+/// removal volume read as one cut each (a slot's two walls), or a deeper pocket inside a wider
+/// one from the same face. Where one cut's area lies within the other's, the union of the two
+/// prisms is the wider cut over its span plus the narrower one over the rest of its own: the
+/// narrower is dropped when its span lies within the wider's, else trimmed to the part beyond
+/// it; two cuts with the same area are one over both spans.
+fn merge_same_axis(cuts: &mut Vec<Cut>, tol: f64) {
+    let mut changed = true;
+    let mut rounds = 0;
+    while changed && rounds < 64 {
+        changed = false;
+        rounds += 1;
+        'pairs: for i in 0..cuts.len() {
+            for j in 0..cuts.len() {
+                if i == j || cuts[i].axis != cuts[j].axis {
+                    continue;
+                }
+                let (a, b) = (&cuts[i], &cuts[j]);
+                // Spans that overlap, `b`'s area within `a`'s.
+                if a.to.min(b.to) - a.from.max(b.from) <= tol || !within_cut(b, a, tol) {
+                    continue;
+                }
+                let same = within_cut(a, b, tol);
+                if !same && !outlines_overlap(a, b, tol) {
+                    continue;
+                }
+                if same {
+                    let (from, to) = (a.from.min(b.from), a.to.max(b.to));
+                    cuts[i].from = from;
+                    cuts[i].to = to;
+                    cuts.remove(j);
+                    changed = true;
+                    break 'pairs;
+                }
+                if b.from >= a.from - tol && b.to <= a.to + tol {
+                    cuts.remove(j);
+                } else if b.from >= a.from - tol {
+                    cuts[j].from = a.to;
+                } else if b.to <= a.to + tol {
+                    cuts[j].to = a.from;
+                } else {
+                    continue;
+                }
+                changed = true;
+                break 'pairs;
+            }
+        }
+    }
 }
 
 /// Whether two cuts' outlines share more than their sides: a corner of one lies inside the other
@@ -863,6 +940,26 @@ fn cut_span(ends: &[&Facet], walls: &[&Facet], axis: Axis, from: f64, to: f64, t
 /// Inner rings are islands it leaves standing; adjacent slabs with the same outlines are one
 /// cut. `None` unless the slabs bound every facet of the piece.
 fn slabs(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, known: &[Cut]) -> Option<Vec<Cut>> {
+    // Each slab read at its middle first; where that does not bound the piece (the removal
+    // volume's section changes within a slab, along a slanted or curved face of another
+    // outline), each slab as the union of its sections through it, then runs of slabs as one.
+    [SlabRead::Middle, SlabRead::Swept, SlabRead::Merged].into_iter().find_map(|read| slabs_read(facets, axis, size, tol, cx, known, read))
+}
+
+/// How [`slabs`] reads each slab's removal volume.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SlabRead {
+    /// Its section half way between its levels.
+    Middle,
+    /// The union of its sections at [`SWEEP_SAMPLES`] heights through it, where the mesh holds
+    /// no material inside that union at any of them (see [`swept_section`]).
+    Swept,
+    /// As `Swept`, and adjacent slabs joined into one cut while their union still holds none.
+    Merged,
+}
+
+#[allow(clippy::too_many_arguments)] // one piece's inputs and how to read it
+fn slabs_read(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, known: &[Cut], read: SlabRead) -> Option<Vec<Cut>> {
     let b = axis.index();
     let (ends, walls): (Vec<&Facet>, Vec<&Facet>) = facets.iter().copied().partition(|(_, n)| n[b].abs() >= 1.0 - PARALLEL);
     if walls.is_empty() || walls.iter().any(|(_, n)| n[b].abs() > PARALLEL) {
@@ -895,10 +992,37 @@ fn slabs(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, know
     let mut cuts: Vec<Cut> = Vec::new();
     // The cuts of the slab below, to extend where a slab repeats them.
     let mut below: Vec<usize> = Vec::new();
+    // The heights the run of slabs joined so far was checked at (`SlabRead::Merged`).
+    let mut run: Vec<f64> = Vec::new();
     for w in levels.windows(2) {
         let (from, to) = (snap_mm(w[0]), snap_mm(w[1]));
         let h = f64::midpoint(w[0], w[1]);
-        let section = slab_rings(&rotated, h, axis, size, tol, cx, known, (lo, hi))?;
+        let section = if read == SlabRead::Middle {
+            slab_rings(&rotated, h, axis, size, tol, cx, known, (lo, hi))
+        } else {
+            let heights: Vec<f64> = (0..SWEEP_SAMPLES).map(|k| w[0] + (w[1] - w[0]) * (k as f64 + 0.5) / SWEEP_SAMPLES as f64).collect();
+            let section = swept_section(&rotated, &heights, axis, size, tol, cx, known, (lo, hi), &[]);
+            // Joined with the slab below when their union still holds no material at either's
+            // heights: one cut over both.
+            if read == SlabRead::Merged && below.len() == 1 && section.as_ref().is_some_and(|s| s.len() <= 1) {
+                let i = below[0];
+                let prior = [(cuts[i].outline.clone(), cuts[i].islands.clone())];
+                let all: Vec<f64> = run.iter().chain(&heights).copied().collect();
+                if let Some(joined) = swept_section(&rotated, &heights, axis, size, tol, cx, known, (lo, hi), &prior)
+                    .filter(|j| j.len() == 1 && holds_none(&j[0], &all, axis, cx, tol))
+                {
+                    let (outline, islands) = joined.into_iter().next()?;
+                    cuts[i].outline = outline;
+                    cuts[i].islands = islands;
+                    cuts[i].to = to;
+                    run.extend(heights);
+                    continue;
+                }
+            }
+            run = heights;
+            section
+        };
+        let section = section?;
         if section.is_empty() {
             below.clear();
             continue;
@@ -925,6 +1049,92 @@ fn slabs(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, know
     // the section explained something else.
     let all: Vec<&Cut> = cuts.iter().chain(known).collect();
     (!cuts.is_empty() && bounds(facets, &all, size, tol, cx.material)).then_some(cuts)
+}
+
+/// Heights through a slab its swept section is read at (see [`SlabRead::Swept`]).
+const SWEEP_SAMPLES: usize = 5;
+
+/// A section's rings for `i_overlay`: its outline and its islands, each counter-clockwise (read
+/// even-odd).
+fn section_rings(section: &Section) -> Vec<Vec<P2>> {
+    std::iter::once(section.0.clone()).chain(section.1.iter().cloned()).collect()
+}
+
+/// The union of the removal volume's sections at `heights` (and of the `prior` sections), when
+/// the mesh holds no material inside it at any of those heights: a slab whose section changes
+/// along another outline's slanted face is cut as the union, which takes nothing more there.
+/// `None` when a section does not close or the union holds material.
+#[allow(clippy::too_many_arguments)] // one slab's inputs
+fn swept_section(
+    walls: &[([Vec3; 3], P2)],
+    heights: &[f64],
+    axis: Axis,
+    size: Vec3,
+    tol: f64,
+    cx: &Context,
+    known: &[Cut],
+    extent: ([f64; 2], [f64; 2]),
+    prior: &[Section],
+) -> Option<Vec<Section>> {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let mut union: Vec<Vec<Vec<P2>>> = prior.iter().map(section_rings).collect();
+    for &h in heights {
+        for section in slab_rings(walls, h, axis, size, tol, cx, known, extent)? {
+            let shape = section_rings(&section);
+            union = if union.is_empty() { vec![shape] } else { union.overlay(&shape, OverlayRule::Union, FillRule::EvenOdd) };
+        }
+    }
+    let thick = |r: &[P2]| {
+        let perimeter: f64 = (0..r.len()).map(|i| (r[(i + 1) % r.len()][0] - r[i][0]).hypot(r[(i + 1) % r.len()][1] - r[i][1])).sum();
+        r.len() >= 3 && area2(r).abs() > 10.0 * tol * perimeter
+    };
+    let ccw = |r: Vec<P2>| -> Vec<P2> {
+        let mut r: Vec<P2> = silhouette::drop_collinear(r, tol).into_iter().map(|p| p.map(snap_mm)).collect();
+        if area2(&r) < 0.0 {
+            r.reverse();
+        }
+        r
+    };
+    let mut out: Vec<Section> = union
+        .into_iter()
+        .filter_map(|shape| {
+            let mut rings = shape.into_iter();
+            let outline = ccw(rings.next()?);
+            if !thick(&outline) {
+                return None;
+            }
+            Some((outline, rings.filter(|r| thick(r)).map(ccw).filter(|r| r.len() >= 3).collect()))
+        })
+        .collect();
+    if !out.iter().all(|s| holds_none(s, heights, axis, cx, tol)) {
+        return None;
+    }
+    out.sort_by(|x, y| corner(&x.0).total_cmp(&corner(&y.0)));
+    Some(out)
+}
+
+/// Whether the mesh holds no material inside the section at any of the `heights` along `axis`
+/// (their overlap no more than a skin of the tolerance round the section).
+fn holds_none(section: &Section, heights: &[f64], axis: Axis, cx: &Context, tol: f64) -> bool {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let rings = section_rings(section);
+    let perimeter: f64 = rings
+        .iter()
+        .map(|r| (0..r.len()).map(|i| (r[(i + 1) % r.len()][0] - r[i][0]).hypot(r[(i + 1) % r.len()][1] - r[i][1])).sum::<f64>())
+        .sum();
+    heights.iter().all(|&h| {
+        let Some(mesh) = mesh_section(cx.triangles, cx.corner, axis, h) else { return false };
+        let both: Vec<Vec<Vec<P2>>> = rings.overlay(&mesh, OverlayRule::Intersect, FillRule::EvenOdd);
+        let area: f64 = both
+            .iter()
+            .map(|shape| shape.iter().enumerate().map(|(k, r)| if k == 0 { area2(r).abs() } else { -area2(r).abs() }).sum::<f64>() / 2.0)
+            .sum();
+        area <= 2.0 * tol * perimeter
+    })
 }
 
 /// Whether every facet lies on the boundary of one of the cuts, on the box's face or on an
@@ -1732,5 +1942,94 @@ mod tests {
         assert!(!outlines_overlap(&ring, &spline, TOL) && !outlines_overlap(&spline, &ring, TOL));
         let inside = z_cut(vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]], vec![]);
         assert!(outlines_overlap(&ring, &inside, TOL));
+    }
+
+    /// A cut along Z over `from..to` whose outline is the square `lo..hi` on both sides.
+    fn square_cut(lo: f64, hi: f64, from: f64, to: f64) -> Cut {
+        Cut { axis: Axis::Z, outline: vec![[lo, lo], [hi, lo], [hi, hi], [lo, hi]], from, to, islands: vec![] }
+    }
+
+    #[test]
+    fn one_removal_volume_read_twice_is_one_cut() {
+        // A slot's two walls read as one cut each, from either end: one cut over both spans.
+        let mut cuts = vec![square_cut(2.0, 8.0, 0.0, 6.0), square_cut(2.0, 8.0, 4.0, 10.0)];
+        merge_same_axis(&mut cuts, TOL);
+        let [cut] = cuts.as_slice() else { panic!("{cuts:?}") };
+        assert_eq!((cut.from, cut.to), (0.0, 10.0));
+    }
+
+    #[test]
+    fn a_deeper_pocket_inside_a_wider_one_keeps_only_its_own_depth() {
+        // A wide shallow pocket and a narrower deeper one inside it from the same face: the
+        // narrower is cut only below the wider's floor; one wholly within it is dropped.
+        let mut cuts = vec![square_cut(0.0, 10.0, 0.0, 2.0), square_cut(3.0, 7.0, 0.0, 3.0), square_cut(4.0, 6.0, 0.5, 1.5)];
+        merge_same_axis(&mut cuts, TOL);
+        assert_eq!(cuts.len(), 2, "{cuts:?}");
+        assert_eq!((cuts[0].from, cuts[0].to), (0.0, 2.0));
+        assert_eq!((cuts[1].from, cuts[1].to), (2.0, 3.0));
+        // Cuts that only overlap (neither within the other) stay as they are.
+        let mut apart = vec![square_cut(0.0, 5.0, 0.0, 2.0), square_cut(3.0, 8.0, 0.0, 2.0)];
+        merge_same_axis(&mut apart, TOL);
+        assert_eq!(apart.len(), 2);
+    }
+
+    /// A closed mesh: the prism over the plan `poly` (counter-clockwise) from z 0 up to the plane
+    /// `z = top(y)`.
+    fn under_slope(poly: &[P2], top: impl Fn(f64) -> f64) -> Vec<[Vec3; 3]> {
+        let mut out = Vec::new();
+        let n = poly.len();
+        for k in 1..n - 1 {
+            let (a, b, c) = (poly[0], poly[k], poly[k + 1]);
+            out.push([[a[0], a[1], 0.0], [c[0], c[1], 0.0], [b[0], b[1], 0.0]]);
+            out.push([[a[0], a[1], top(a[1])], [b[0], b[1], top(b[1])], [c[0], c[1], top(c[1])]]);
+        }
+        for i in 0..n {
+            let (p, q) = (poly[i], poly[(i + 1) % n]);
+            let (p0, q0, q1, p1) = ([p[0], p[1], 0.0], [q[0], q[1], 0.0], [q[0], q[1], top(q[1])], [p[0], p[1], top(p[1])]);
+            out.push([p0, q0, q1]);
+            out.push([p0, q1, p1]);
+        }
+        out
+    }
+
+    #[test]
+    fn a_wall_whose_top_follows_a_slope_is_one_cut() {
+        // A 20 x 20 ramp (an X outline falling from z 10 at y 0 to z 5 at y 20) with a notch
+        // through it along Z: the triangle (20, 0), (20, 20), (10, 20), whose one wall runs up to
+        // the slope. Its corners make two slabs, 0..5 and 5..10; read at their middles, the upper
+        // one stops where the slope falls below it, a second cut. Joined, the notch is one cut over
+        // the whole height, which takes nothing more above the slope.
+        let top = |y: f64| 10.0 - y / 4.0;
+        let triangles = under_slope(&[[0.0, 0.0], [20.0, 0.0], [10.0, 20.0], [0.0, 20.0]], top);
+        let len = 5f64.sqrt();
+        let n = [2.0 / len, 1.0 / len, 0.0];
+        let wall: Vec<Facet> =
+            [[[20.0, 0.0, 0.0], [10.0, 20.0, 0.0], [10.0, 20.0, 5.0]], [[20.0, 0.0, 0.0], [10.0, 20.0, 5.0], [20.0, 0.0, 10.0]]]
+                .into_iter()
+                .map(|t| (t, n))
+                .collect();
+        let refs: Vec<&Facet> = wall.iter().collect();
+        let rings = [(Axis::X, vec![vec![[0.0, 0.0], [20.0, 0.0], [20.0, 5.0], [0.0, 10.0]]])];
+        let cx = Context {
+            material: &|_| true,
+            round: &|_, _, _, _| false,
+            rings: &rings,
+            triangles: &triangles,
+            corner: [0.0; 3],
+            volume: 3000.0,
+        };
+        let size = [20.0, 20.0, 10.0];
+        let middle = slabs_read(&refs, Axis::Z, size, TOL, &cx, &[], SlabRead::Middle).expect("slabs");
+        assert_eq!(middle.len(), 2, "{middle:?}");
+        let cuts = slabs_read(&refs, Axis::Z, size, TOL, &cx, &[], SlabRead::Merged).expect("joined");
+        let [cut] = cuts.as_slice() else { panic!("{cuts:?}") };
+        assert_eq!((cut.from, cut.to), (0.0, 10.0));
+        assert!((area2(&cut.outline) / 2.0 - 100.0).abs() < 0.5, "{:?}", cut.outline);
+        // The join holds only where the mesh holds no material inside the union: over the whole
+        // square (no notch) it holds some at every height.
+        let notch: Section = (vec![[20.0, 0.0], [20.0, 20.0], [10.0, 20.0]], vec![]);
+        assert!(holds_none(&notch, &[2.5, 7.5], Axis::Z, &cx, TOL));
+        let solid = under_slope(&[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]], top);
+        assert!(!holds_none(&notch, &[7.5], Axis::Z, &Context { triangles: &solid, ..cx }, TOL));
     }
 }

@@ -107,12 +107,12 @@
           "stage": "faces"
         },
         "car-seat-headrest-hook.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.curved",
           "curved_pct": 23.4,
-          "reason": "reason.combined.inside",
+          "reason": "reason.combined.curved",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "holes_and_arcs"
         },
         "cat-key-hook.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -283,12 +283,12 @@
           "stage": "edge_bands"
         },
         "kitchen-packet-organizer.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.1,
           "reason": "reason.cutout.not_through",
           "rebuild": "ok",
           "result": "partial",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "magnetic-miniature-painting-handle-holder-system.stl": {
           "blocker": null,
@@ -371,12 +371,12 @@
           "stage": "cuts"
         },
         "prusa-steel-sheet-holder.stl": {
-          "blocker": "reason.combined.edge_band",
+          "blocker": "reason.combined.inside",
           "curved_pct": 0.0,
           "reason": "reason.face.touches",
           "rebuild": null,
           "result": "mesh",
-          "stage": "edge_bands"
+          "stage": "cuts"
         },
         "puzzle-box-easy-to-print-hard-to-solve.stl": {
           "blocker": null,
@@ -797,9 +797,9 @@
           "stage": "recognised"
         },
         "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
-          "blocker": "reason.combined.cuts_overlap",
+          "blocker": "reason.combined.inside",
           "curved_pct": 1.2,
-          "reason": "reason.combined.cuts_overlap",
+          "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
           "stage": "cuts"
@@ -923,7 +923,7 @@
       },
       "refusal_reasons": {
         "reason.boss.unknown": 12,
-        "reason.combined.cuts_overlap": 1,
+        "reason.combined.curved": 1,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
         "reason.combined.inside": 22,
@@ -945,7 +945,7 @@
       "total": 108
     }
   },
-  "revision": "cbc2a4802d67b5dadd07c5dbab679d72c3a7f336",
+  "revision": "a475178f7c9a56b4f7bdbe69b48094967ae553bb",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

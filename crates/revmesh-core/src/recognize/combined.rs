@@ -116,6 +116,45 @@ impl Cut {
     }
 }
 
+/// What the cuts' crossings give back by inclusion-exclusion: what each pair along two axes takes
+/// out together, less what each triple along the three axes whose boxes meet does. Cuts along
+/// one axis never share material (see `find_cuts`), so no other pair or triple holds any.
+fn crossings(all: &[&Cut], size: [f64; 3], taken: &dyn Fn(&[&Cut]) -> f64) -> f64 {
+    let pairs: f64 = all
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &a)| all[i + 1..].iter().filter(move |b| b.axis != a.axis).map(move |&b| taken(&[a, b])))
+        .sum();
+    let boxes: Vec<([f64; 3], [f64; 3])> = all.iter().map(|c| cut_box(c, size)).collect();
+    let meet = |i: usize, j: usize| (0..3).all(|k| boxes[i].1[k].min(boxes[j].1[k]) > boxes[i].0[k].max(boxes[j].0[k]));
+    let mut sum = 0.0;
+    for i in 0..all.len() {
+        for j in i + 1..all.len() {
+            if all[j].axis == all[i].axis || !meet(i, j) {
+                continue;
+            }
+            for k in j + 1..all.len() {
+                if all[k].axis != all[i].axis && all[k].axis != all[j].axis && meet(i, k) && meet(j, k) {
+                    sum += taken(&[all[i], all[j], all[k]]);
+                }
+            }
+        }
+    }
+    pairs - sum
+}
+
+/// The cut's box in the part's frame: its outline's extent across its axis, its span along it.
+fn cut_box(c: &Cut, size: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let (mut lo, mut hi) = ([0.0; 3], size);
+    for (k, &world) in c.axis.profile_axes().iter().enumerate() {
+        let values = c.outline.iter().map(|p| c.axis.profile_sign(k) * p[k]);
+        lo[world] = values.clone().fold(f64::INFINITY, f64::min);
+        hi[world] = values.fold(f64::NEG_INFINITY, f64::max);
+    }
+    (lo[c.axis.index()], hi[c.axis.index()]) = (c.from, c.to);
+    (lo, hi)
+}
+
 /// A round hole along `axis`: a circle of diameter `d` round `centre` (in the axis's profile
 /// coordinates, as an [`Extrusion`]'s outline), from `from` to `to` along the axis. A through hole
 /// runs from 0 to the box's size; a blind one opens on one of the box's faces.
@@ -880,15 +919,12 @@ impl CombinedSpec {
             crate::combined::volume::intersection_volume_in(lo, hi, z.as_deref(), x.as_deref(), y.as_deref())
         };
         let cuts: f64 = self.cuts.iter().chain(&blind).map(|c| taken(&[c])).sum();
-        // Cuts along two axes may cross (no three do): the crossing was taken out twice.
+        // Cuts along two axes may cross: the crossing was taken out twice; three along the three
+        // axes meeting in one place were given back once too often (inclusion-exclusion).
         // Blind holes count: a round blind cut becomes one after the cuts are read (Codex review
         // of #275).
         let all: Vec<&Cut> = self.cuts.iter().chain(&blind).collect();
-        let crossings: f64 = all
-            .iter()
-            .enumerate()
-            .flat_map(|(i, &a)| all[i + 1..].iter().filter(move |b| b.axis != a.axis).map(move |&b| taken(&[a, b])))
-            .sum();
+        let crossings = crossings(&all, self.size, &taken);
         let chamfers: f64 = self.holes.iter().flat_map(|h| h.chamfer.map(|c| chamfer_volume(h.d / 2.0, c))).sum();
         let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();
         // Rounds or 45° chamfers on some top or bottom edges (roadmap 8.4) remove their strips and
