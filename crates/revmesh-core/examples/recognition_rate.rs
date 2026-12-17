@@ -146,12 +146,8 @@ fn main() -> ExitCode {
         }
     }
     let total = rows.len();
-    let parametric = counts.get("plate").copied().unwrap_or(0)
-        + counts.get("profile").copied().unwrap_or(0)
-        + counts.get("combined").copied().unwrap_or(0)
-        + counts.get("stack").copied().unwrap_or(0)
-        + counts.get("lathe").copied().unwrap_or(0)
-        + counts.get("partial").copied().unwrap_or(0);
+    let parametric: usize =
+        ["plate", "profile", "combined", "stack", "lathe", "partial"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum();
     let full = parametric - counts.get("partial").copied().unwrap_or(0);
     println!();
     println!(
