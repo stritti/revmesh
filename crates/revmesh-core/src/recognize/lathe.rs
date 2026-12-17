@@ -172,6 +172,23 @@ impl LatheSpec {
             let lens = side_len_params(&mut b, "profile", &corners, &[], &[], &dim);
             polygon_sketch_dimensioned(&corners, &lens, None)
         };
+        // The profile is held on the axis, so an edit of its dimensions cannot move it off or
+        // across: a solid profile's corner on the axis at its low end is pinned to the sketch
+        // origin (its side along the axis stays straight up the axis), a bored profile's low
+        // inner corner is dimensioned from the axis by `revolve_r` (the bore's radius).
+        let mut sketch = sketch;
+        if let Some(i) = corners.iter().position(|p| p[0].abs() <= 1e-9 && p[1].abs() <= 1e-9) {
+            sketch.pin_to_origin(i + 1);
+        } else if let Some(i) = (0..self.corners.len())
+            .filter(|&i| self.corners[i][1].abs() <= 1e-9)
+            .min_by(|&i, &j| self.corners[i][0].total_cmp(&self.corners[j][0]))
+        {
+            let r = snap_dim(self.corners[i][0]);
+            b.param(Param::user("revolve_r", r));
+            let model = b.next_model_param_name();
+            b.param(Param::model(&model, "revolve_r"));
+            sketch.dimension_from_origin(i + 1, self.axis == Axis::X, r, model);
+        }
         let sketch = b.feature("Sketch1", vec![], FeatureKind::Sketch { plane: Plane::Origin { name: self.plane() }, sketch });
         let axis = match self.axis {
             Axis::X => "X",
@@ -1085,6 +1102,47 @@ mod tests {
             }
         }
         assert!(recognize_lathe(&mesh, 1e-3).is_none());
+    }
+
+    #[test]
+    fn the_profile_is_held_on_the_axis() {
+        let solid = [[0.0, 0.0], [9.0, 0.0], [9.0, 4.0], [5.0, 10.0], [5.0, 12.0], [0.0, 12.0]];
+        let bored = [[2.0, 0.0], [9.0, 0.0], [9.0, 4.0], [5.0, 10.0], [5.0, 12.0], [2.0, 12.0]];
+        for (prof, pinned) in [(solid, true), (bored, false)] {
+            let mesh = turned(&prof, 72, [0.0; 3], false);
+            let Some((spec, at)) = recognize_lathe(&mesh, 1e-3) else { panic!("a lathe") };
+            let design = spec.to_design_at("Part", at);
+            let json = serde_json::to_value(&design).expect("json");
+            let constraints = json.pointer("/features/0/sketch/constraints").and_then(serde_json::Value::as_array).expect("constraints");
+            let to_origin = constraints.iter().any(|c| c["type"] == "coincident" && c["p"] == 0);
+            assert_eq!(to_origin, pinned, "{prof:?}");
+            // A bored profile is held at its bore's radius instead.
+            let bore = constraints.iter().find(|c| c["type"] == "distance_x" && c["p"] == 0);
+            assert_eq!(bore.is_some(), !pinned, "{prof:?}");
+            if let Some(bore) = bore {
+                assert!((bore["value"].as_f64().expect("value") - 2.0).abs() < 1e-9, "{bore}");
+                assert!(design.params.iter().any(|p| p.name == "revolve_r"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_conversion_renumbers_the_revolve_sketch() {
+        let prof = [[2.0, 0.0], [9.0, 0.0], [9.0, 4.0], [5.0, 10.0], [5.0, 12.0], [2.0, 12.0]];
+        let mesh = turned(&prof, 72, [0.0; 3], false);
+        let design = crate::import::import_mesh(&mesh, "plug.stl", &crate::import::ImportOptions::default()).design;
+        let doc = crate::convert::ExistingDoc {
+            max_feature_id: 10,
+            param_names: Vec::new(),
+            body: "Plug".into(),
+            import_feature: 3,
+            import_feature_shared: false,
+        };
+        let plan = crate::convert::plan_convert(&design, &doc).expect("a plan");
+        let id_of = |kind: &str| plan.steps.iter().find(|s| s.feature["type"] == kind).map(|s| s.feature.clone()).expect(kind);
+        let (sketch, revolve) = (id_of("sketch"), id_of("revolve"));
+        assert!(sketch["id"].as_u64().expect("id") > 10);
+        assert_eq!(revolve["sketch"], sketch["id"]);
     }
 
     #[test]
