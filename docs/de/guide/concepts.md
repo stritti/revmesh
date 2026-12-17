@@ -227,6 +227,31 @@ GPU und Python. Wie bei den Verfahren unter [Vergleichbare Werkzeuge](/de/guide/
 ihre Ausgabedarstellung übertragbar; sie können optionale externe Vorschlaggeber für typisierte
 Pläne sein (Roadmap 10.8, RM-031/032), nie Teil des Plugins.
 
+### I. Ergänzungen aus einer externen Analyse (2026-12-17)
+
+Eine externe Forschungsanalyse schlug sieben Richtungen vor; gegen revmeshs eigene Messungen
+geprüft ([Research-Notiz](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md)),
+ist das meiste schon da: globales Multi-Primitiv-Fitting ist E (Graph-Cut RANSAC, Barath & Matas,
+ist das Geschwister von Progressive-X mit lokaler Optimierung), Feature-Unterdrückung ist B
+(FR-CSG, Chen et al. 2025, wendet sie auf B-Rep-Eingaben an, nicht auf Meshes), der Constraint-Graph
+ist F (mit Mu et al. 2024 als weiterem Regelmäßigkeitsverfahren), und direktes Fitten von
+Skizzenprimitiven ist D's Linien-/Bogen-Segmentierung (Point2Primitive, Ma et al. 2025, ist gelernt).
+Neu sind zwei Dinge:
+
+- **Residuengetriebene Stückverteilung** (PS-CAD, Yang et al. 2024, als Steuerschleife ohne sein
+  Netz): die Abtragsstücke aus A werden jedem vorhandenen Leser angeboten — Drehteil,
+  Ring-Übergänge, Platte, kinematische Klassen —, nicht nur den Schnitt-Lesern, und das Residuum wird
+  nach jedem übernommenen Stück neu berechnet. Eine Fortsetzung von A (RM-041, Roadmap 11.9), die
+  vor dem Bau gemessen wird.
+- **Parametrischer Flächenanteil und Ablation** (RM-042, Roadmap 11.10): der Anteil der Oberfläche
+  eines Teils, der parametrisch geschrieben wird, neben der Rate, und jeder Mechanismus einzeln
+  gemessen — so wird Arbeit an Teilen sichtbar, die noch nicht kippen, und ein Mechanismus, der nur
+  Zeit kostet, fällt auf.
+
+Defektanalyse mit Persistent Homology (Chen & Lin 2025, RM-043) und differenzierbare CSG (Liu et al.
+2024, RM-044) bleiben P2-Forschung: kein Korpusteil scheitert an einem Mesh-Defekt, und die Sandbox
+hat keinen Gradienten-Optimierer.
+
 ## Zuordnung zu Blockern, Host-Features und Roadmap
 
 | Konzept | Hauptblocker | SolidCraft-Features, die es schreibt | Neues / erweitertes Paket | Roadmap |
@@ -240,6 +265,9 @@ Pläne sein (Roadmap 10.8, RM-031/032), nie Teil des Plugins.
 | G begrenzte CSG-Suche | Reihenfolge der Versuche | — | RM-039 (erweitert RM-020) | 11.8 |
 | Host-Feature-Proben | Voraussetzung für B, C, F | Revolve, Draft, Mirror, Sphere, Torus, Shell, platzierte Ebenen | RM-040 (erweitert RM-007) | 11.1 |
 | H gelernte Vorschlaggeber | — | — | RM-031/032 | 10.8 |
+| I residuengetriebene Stückverteilung | `cuts.inside`-Stücke, die kein Schnitt-Leser nimmt | jedes geschriebene Feature | RM-041 (erweitert RM-033) | 11.9 |
+| I Flächenanteil, Ablation | Messung | — | RM-042 | 11.10 |
+| I Persistent Homology, differenzierbare CSG | Scans (keine im Korpus) | — | RM-043, RM-044 | P2 |
 
 Empfohlene Reihenfolge: zuerst die Proben (11.1), weil sie billig sind und entscheiden, was C und F
 schreiben dürfen; dann D (11.2), die kleinste in sich geschlossene Änderung gegen einen gemessenen
@@ -289,3 +317,16 @@ Titel im Original.
 | Khan et al.: CAD-SIGNet — CAD language inference from point clouds | CVPR 2024 | [arXiv](https://arxiv.org/abs/2402.17678) |
 | cadrille: multimodal CAD reconstruction with reinforcement learning | arXiv 2025 | [arXiv](https://arxiv.org/abs/2505.22914) |
 | FilletRec: a lightweight graph neural network for automated fillet recognition | arXiv 2025 | [arXiv](https://arxiv.org/abs/2511.05561) |
+| Barath, Matas: Graph-Cut RANSAC (CVPR 2018; TPAMI 2021 as "local optimization on spatially coherent structures") | CVPR 2018 / IEEE TPAMI 2021 | [arXiv](https://arxiv.org/abs/1706.00984) |
+| Wekel, Hellwich: Semantic segmentation and model fitting for triangulated surfaces using random jumps and graph cuts | VISAPP 2015 | [DOI](https://doi.org/10.5220/0005265102410250) |
+| Chen et al.: FR-CSG — fast and reliable modeling for constructive solid geometry | IEEE TVCG 2025 | [DOI](https://doi.org/10.1109/TVCG.2024.3481278) |
+| Yang, Jiang, Pan, Wonka: PS-CAD — local geometry guidance via prompting and selection for CAD reconstruction | arXiv 2024 | [arXiv](https://arxiv.org/abs/2405.15188) |
+| Mu, Liu, Duan, Tan: Structural regularity detection and enhancement for surface mesh reconstruction in reverse engineering | Computer-Aided Design 2024 | [DOI](https://doi.org/10.1016/j.cad.2024.103780) |
+| Chen, Lin: Robust model reconstruction based on the topological understanding of point clouds using persistent homology | arXiv 2025 | [arXiv](https://arxiv.org/abs/2508.00251) |
+| Noeckel, Jones, Schulz, Curless: View2CAD — reconstructing view-centric CAD models from single RGB-D scans | arXiv 2025 | [arXiv](https://arxiv.org/abs/2504.04000) |
+| Ma et al.: Point2Primitive — CAD reconstruction from point cloud by direct primitive prediction | arXiv 2025 | [arXiv](https://arxiv.org/abs/2505.02043) |
+| Zhao: A novel computational paradigm for reconstructing solid CAD features from a segmented manifold triangular mesh | Applied Sciences 14(14), 2024 | [DOI](https://doi.org/10.3390/app14146183) |
+| Ali, Khan, Stricker: BRep boundary and junction detection for CAD reverse engineering | arXiv 2024 | [arXiv](https://arxiv.org/abs/2409.14087) |
+| Liu, Agrawala, Yuksel, Omernick: A unified differentiable Boolean operator with fuzzy logic | SIGGRAPH 2024 | [arXiv](https://arxiv.org/abs/2407.10954) |
+| Lévy: Exact predicates, exact constructions and combinatorics for mesh CSG | arXiv 2024 | [arXiv](https://arxiv.org/abs/2405.12949) |
+| Zhang et al.: Interactive reverse engineering of CAD models | Computer Aided Geometric Design 2024 | [DOI](https://doi.org/10.1016/j.cagd.2024.102339) |
