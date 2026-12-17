@@ -23,6 +23,7 @@
 mod axis;
 mod combined;
 mod lathe;
+mod lathe_holes;
 mod spec;
 mod stack;
 #[cfg(test)]
@@ -35,6 +36,7 @@ pub(crate) use combined::simple_ring_for_test as combined_simple_ring_for_test;
 pub use combined::{CombinedHole, CombinedSpec, CurvedCut, Cut, Extrusion, StepEdge, TopEdge};
 pub(crate) use combined::{chamfer_volume, taper_volume};
 pub use lathe::LatheSpec;
+pub use lathe_holes::LatheHole;
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,

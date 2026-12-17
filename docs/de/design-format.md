@@ -407,7 +407,10 @@ importiert auf das Volumen, das SolidCraft für das exportierte Teil gemessen ha
 alle senkrechten Kanten scharf) und `boss-rounds.stl` (eine 30 x 20 x 4-Platte mit 1 mm gerundeten
 Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) baut SolidCraft 0.67.0 aus
 `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds}-source.json` mit
-`solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität).
+`solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität). `lathe-holes.stl` (ein Ø30 x 3-Flansch,
+eine Ø16-Nabe, 9 hoch, mit Ø9-Bohrung und 0,8 mm Fase, vier Ø3,4-Bohrungen auf einem 23-mm-Lochkreis
+und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.67.0 ebenso aus
+`crates/revmesh-core/tests/data/lathe-holes-source.json`.
 
 ## Kantennamen: nötig für robuste Verrundungen
 
