@@ -768,10 +768,10 @@ fn refine(corners: &mut [P2], arcs: &mut [Option<ArcSide>], dense: &[P2], ftol: 
     }
 }
 
-/// Joins straight sides that run on along one line: an arc that bulges no more than `ftol` is
-/// straight, and a corner between two straight sides within `ftol` of the line through its
+/// Joins straight sides that run on along one line: an arc that bulges no more than `ftol`, or
+/// whose mesh vertices `rh` lie closer to its chord than to it, is straight, and a corner between two straight sides within `ftol` of the line through its
 /// neighbours is dropped (resampled noise along a long wall). Spline sides stay.
-fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, splines: &mut Vec<Option<SplineSide>>, ftol: f64) {
+fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, splines: &mut Vec<Option<SplineSide>>, rh: &[P2], ftol: f64) {
     if arcs.len() != corners.len() {
         *arcs = vec![None; corners.len()];
     }
@@ -785,7 +785,10 @@ fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, spline
         if let Some(arc) = arcs[i] {
             let half = crate::geom2d::distance(corners[i], corners[(i + 1) % n]) / 2.0;
             // Measured on the short way round: a huge circle's sweep direction is noise too.
-            if arc.r >= 2.0 * half && arc.r - (arc.r * arc.r - half * half).sqrt() <= ftol {
+            let sagitta = arc.r - (arc.r * arc.r - half * half).max(0.0).sqrt();
+            if arc.r >= 2.0 * half
+                && (sagitta <= ftol || chord_fits_better(arc, corners[i], corners[(i + 1) % n], rh, sagitta + 2.0 * ftol))
+            {
                 arcs[i] = None;
             }
         }
@@ -862,6 +865,28 @@ fn meet(a: Side, b: Side, near: P2, ftol: f64) -> Option<P2> {
 }
 
 /// The distance from `p` to the segment `a`–`b`.
+/// Whether the points in `dense` along the side from `a` to `b` (within `near` of its chord,
+/// between its ends) lie at least as close to the chord as to `arc`: a nearly straight side whose
+/// circle fit bulged the wrong way.
+fn chord_fits_better(arc: ArcSide, a: P2, b: P2, dense: &[P2], near: f64) -> bool {
+    let ab = crate::geom2d::sub(b, a);
+    let len2 = crate::geom2d::dot(ab, ab);
+    if len2 <= 0.0 {
+        return false;
+    }
+    let (mut line, mut circle, mut count) = (0.0_f64, 0.0_f64, 0);
+    for &p in dense {
+        let t = crate::geom2d::dot(crate::geom2d::sub(p, a), ab) / len2;
+        let off = segment_distance(p, a, b);
+        if (0.0..=1.0).contains(&t) && off <= near {
+            line = line.max(off);
+            circle = circle.max((crate::geom2d::distance(p, arc.centre) - arc.r).abs());
+            count += 1;
+        }
+    }
+    count > 0 && line <= circle
+}
+
 fn segment_distance(p: P2, a: P2, b: P2) -> f64 {
     let (ab, ap) = (crate::geom2d::sub(b, a), crate::geom2d::sub(p, a));
     let len2 = crate::geom2d::dot(ab, ab);
@@ -937,11 +962,6 @@ fn lathe_about(
         return None;
     }
     let (mut corners, mut arcs, mut splines) = (shape.corners, shape.arcs, shape.splines);
-    merge_straight(&mut corners, &mut arcs, &mut splines, ftol);
-    if splines.iter().all(Option::is_none) {
-        refine(&mut corners, &mut arcs, &dense, ftol, scale / RESAMPLE_STEPS);
-    }
-    let spec = LatheSpec { axis, corners, arcs, splines };
     // 5. Every vertex lies on the sides (within the fit's tolerance twice: once for the sides'
     // fit, once for a gentle curve read as a line), and 6. the turned volume is the mesh's.
     // The edges' midpoints in the meridian too: a prism's side edge joins two corners on the
@@ -955,12 +975,20 @@ fn lathe_about(
             }
         }
     }
-    if !all_on(&rh, &spec.polygon(), 2.0 * ftol) {
-        return None;
+    merge_straight(&mut corners, &mut arcs, &mut splines, &rh, ftol);
+    let rough = LatheSpec { axis, corners, arcs, splines };
+    // The refitted sides first; where a refit side runs off the mesh (a short side's circle fit
+    // through near-collinear samples), the resampled sides as they are.
+    let mut refined = rough.clone();
+    if refined.splines.iter().all(Option::is_none) {
+        refine(&mut refined.corners, &mut refined.arcs, &dense, ftol, scale / RESAMPLE_STEPS);
     }
-    if spec.corners.iter().any(|p| p[0] < -vtol) || !crate::check::volume_matches(spec.volume(), measured) {
-        return None;
-    }
+    let fits = |spec: &LatheSpec| {
+        all_on(&rh, &spec.polygon(), 2.0 * ftol)
+            && spec.corners.iter().all(|p| p[0] >= -vtol)
+            && crate::check::volume_matches(spec.volume(), measured)
+    };
+    let spec = [refined, rough].into_iter().find(|spec| fits(spec))?;
     let mut at = [0.0; 3];
     at[frame.a] = h0;
     at[frame.u] = frame.c[0];
