@@ -92,7 +92,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    geschlossener Ring, der nur an die Fläche und den Zylinder grenzt, jede abgebildete Facette
    zeigt wie ihre Fläche, und die Pappus-Volumina passen auf 1 % zum Mesh. Das neue Fixture
    `ring-blends.stl` (ein L-Winkel mit einer gerundeten und einer gefasten Bohrung und einer an
-   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.66.0 exakt nach, auch mit geänderten
+   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.67.0 exakt nach, auch mit geänderten
    Radien. Im Korpus findet es Ringübergänge in 15 von 45 typischen und 9 von 50 Holdout-Teilen,
    jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
    3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
@@ -107,7 +107,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Zapfen, dessen gerundeten Fuß oder Kopf ein Übergangsschritt abgenommen hat, wird gelesen, obwohl
    seine Wand gröber vernetzt ist als die Rundung (Wandkanten wölben sich um ihre eigene Sehne
    ein, der Deckel bleibt um seine eigene hinter dem Kreis zurück). Neue Fixtures
-   `pinched-notches.stl` und `boss-rounds.stl` (SolidCraft 0.66.0). Auf blinden, in SolidCraft
+   `pinched-notches.stl` und `boss-rounds.stl` (SolidCraft 0.67.0). Auf blinden, in SolidCraft
    gebauten Testteilen (Quader mit zufälligen Kantenrundungen und Bohrungen, nie darauf
    abgestimmt) steigen die nachgebauten Teile von 35 auf 43 von 50 und in einer zweiten Serie von
    30 auf 35 von 40, keins verloren; der Korpus bleibt unverändert (21/108), seine blockierten
@@ -207,7 +207,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
    `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, alle
-   17 im gepinnten SolidCraft 0.66.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
+   17 im gepinnten SolidCraft 0.67.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
    -Seiten in der Fläche eines anderen Umrisses dorthin nach außen geschoben werden, wo das Teil
    nichts hält, und ein aus einem Boden gelesener Cut, der einen Teil dieses Bodens über Material
    ungeschnitten lässt, stattdessen in Scheiben gelesen wird, unveröffentlicht; das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
@@ -704,7 +704,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     Holdout gekrümmte Fläche 15, zu viele Silhouettenkanten 9, Flächen im Inneren 8, offene
     Silhouette 6, Kantenband 3, geneigt 3. Stand auf main `eb0c2c0` (2026-12-17, unveröffentlicht):
     21 von 108 werden konvertiert (typisch 8/45, seit das AD5X-Gehäuse wieder nachgebaut wird,
-    Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7), jedes erkannte Teil in SolidCraft 0.66.0
+    Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7), jedes erkannte Teil in SolidCraft 0.67.0
     nachgebaut; Blocker typisch Flächen im Inneren 14, gekrümmte Fläche 12, Kantenband 3, zu viele
     Silhouettenkanten 3; Holdout gekrümmte Fläche 15, Flächen im Inneren 12, zu viele
     Silhouettenkanten 5, selbstberührende Silhouette 3, geneigt 3, Kantenband 3:
@@ -777,7 +777,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        hinauslaufende Wände gehören zu einem anderen Schnitt). Gegen main `f7d4ac4` mit #301:
        1 typisches und 1 Holdout-Teil kommen weiter (bis `edge_bands` und `holes_and_arcs`),
        keins scheitert früher oder ändert sein Ergebnis; von 300 zufälligen Voxelteilen werden
-       34 mehr als Kombination erkannt, alle in SolidCraft 0.66.0 nachgebaut
+       34 mehr als Kombination erkannt, alle in SolidCraft 0.67.0 nachgebaut
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,

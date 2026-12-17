@@ -107,8 +107,11 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     let mut cuts = Vec::new();
     let mut curved: Vec<crate::recognize::CurvedCut> = Vec::new();
     let mut rest: Vec<Vec<&Facet>> = Vec::new();
+    // Export noise left out of the cuts: folds in flat faces, slits, needles.
+    let mut noise: Vec<[Vec3; 3]> = Vec::new();
     for piece in pieces(inside, tol) {
-        let facets: Vec<&Facet> = piece.iter().map(|&i| &inside[i]).collect();
+        let (facets, folds) = drop_folds(piece.iter().map(|&i| &inside[i]).collect(), tol);
+        noise.extend(folds.iter().map(|(t, _)| *t));
         // The longest of the axes the piece is a cut along, the first on a tie.
         // Only cuts spanning the whole piece along their axis: a wall running on past the cut's
         // span (out through a face the outlines bound) is some other cut's.
@@ -134,7 +137,6 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     // A piece no cut explains that is a needle of export noise (see [`needle_box`]) is left out,
     // as long as all of them together hold under [`NOISE_SHARE`] of the part's volume: cutting or
     // leaving them changes the volume far below the gate, while reading them would refuse it.
-    let mut noise: Vec<[Vec3; 3]> = Vec::new();
     let mut held = 0.0;
     for facets in rest {
         let best = [Axis::X, Axis::Y, Axis::Z]
@@ -337,6 +339,75 @@ fn slit_sheet(facets: &[&Facet], tol: f64) -> Option<f64> {
     let total = up + down;
     (hi - lo <= tol && up > 0.0 && down > 0.0 && (up - down).abs() <= 0.01 * total).then(|| total / 2.0 * (hi - lo))
 }
+
+/// The piece less the folds in its flat faces, and the folds: where a face's boundary runs along a curve, an
+/// exporter's fan can fold back over it in slivers facing the other way, lying in the face's
+/// plane and covered by it. A plane's facets facing one way are folds when they hold at most
+/// [`FOLD_SHARE`] of the area facing the other way and each is a sliver at most
+/// [`NOISE_WIDTH`] tolerances high with its centroid on a facet facing the other way: they hold
+/// no area of the face's own, while read as ends they would put a ceiling into a floor.
+fn drop_folds(facets: Vec<&Facet>, tol: f64) -> (Vec<&Facet>, Vec<&Facet>) {
+    // The planes: a normal, an offset along it, the area facing it and against it.
+    let mut planes: Vec<(Vec3, f64, f64, f64)> = Vec::new();
+    let mut of: Vec<(usize, bool)> = Vec::with_capacity(facets.len());
+    for (t, n) in &facets {
+        let area = length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
+        let found =
+            planes.iter().position(|(m, d, _, _)| dot(*n, *m).abs() >= 1.0 - 1e-6 && t.iter().all(|p| (dot(*p, *m) - d).abs() <= tol));
+        let i = found.unwrap_or_else(|| {
+            planes.push((*n, dot(t[0], *n), 0.0, 0.0));
+            planes.len() - 1
+        });
+        let along = dot(*n, planes[i].0) > 0.0;
+        if along {
+            planes[i].2 += area;
+        } else {
+            planes[i].3 += area;
+        }
+        of.push((i, along));
+    }
+    let folds: Vec<Option<bool>> = planes
+        .iter()
+        .map(|&(_, _, along, against)| {
+            if against > 0.0 && against <= FOLD_SHARE * along {
+                Some(false)
+            } else if along > 0.0 && along <= FOLD_SHARE * against {
+                Some(true)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let sliver = |t: &[Vec3; 3]| {
+        let longest = (0..3).map(|k| length(sub(t[(k + 1) % 3], t[k]))).fold(0.0, f64::max);
+        longest > 0.0 && length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / longest <= NOISE_WIDTH * tol
+    };
+    // Whether the facet's centroid lies on a facet of the same plane facing the other way: a fold
+    // lies over the face it folds back on, a ledge beside it does not.
+    let covered = |t: &[Vec3; 3], i: usize, along: bool| {
+        let c = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        facets.iter().zip(&of).any(|((u, n), &(j, other))| {
+            j == i && other != along && {
+                // Each edge's side of the centroid against the facet's own normal.
+                (0..3).all(|k| dot(cross(sub(u[(k + 1) % 3], u[k]), sub(c, u[k])), *n) >= 0.0)
+            }
+        })
+    };
+    // A plane's folds go only when every one of them is a sliver lying over the face.
+    let mut clean = vec![true; planes.len()];
+    for ((t, _), &(i, along)) in facets.iter().zip(&of) {
+        if folds[i] == Some(along) && !(sliver(t) && covered(t, i, along)) {
+            clean[i] = false;
+        }
+    }
+    let (kept, dropped): (Vec<_>, Vec<_>) =
+        facets.into_iter().zip(of).partition(|(_, (i, along))| !(clean[*i] && folds[*i] == Some(*along)));
+    (kept.into_iter().map(|(f, _)| f).collect(), dropped.into_iter().map(|(f, _)| f).collect())
+}
+
+/// The share of a plane's area facing one way its folds facing the other may hold (see
+/// [`drop_folds`]).
+const FOLD_SHARE: f64 = 0.01;
 
 /// How much of the cut `b`'s removal area (outline less islands) lies outside `a`'s, in mm².
 fn area_outside(b: &Cut, a: &Cut) -> f64 {
@@ -2153,6 +2224,40 @@ mod tests {
         let mut walled = slit.clone();
         walled.extend(wall([0.0, 0.0], [12.0, 0.0], 6.9999, 8.0, [0.0, -1.0, 0.0]));
         assert_eq!(slit_sheet(&walled.iter().collect::<Vec<_>>(), TOL), None);
+    }
+
+    #[test]
+    fn folds_in_a_floor_are_left_out_and_a_ceiling_is_not() {
+        // A 12 x 14 floor at z 7 with a sliver folded back over its edge (0.02 mm high).
+        let up = |z: f64| -> Vec<Facet> {
+            vec![
+                ([[0.0, 0.0, z], [12.0, 0.0, z], [12.0, 14.0, z]], [0.0, 0.0, 1.0]),
+                ([[0.0, 0.0, z], [12.0, 14.0, z], [0.0, 14.0, z]], [0.0, 0.0, 1.0]),
+            ]
+        };
+        let fold: Facet = ([[2.0, 14.0, 7.0], [4.0, 13.98, 7.0], [6.0, 14.0, 7.0]], [0.0, 0.0, -1.0]);
+        let mut piece = up(7.0);
+        piece.push(fold);
+        let (kept, folds) = drop_folds(piece.iter().collect(), TOL);
+        assert_eq!((kept.len(), folds.len()), (2, 1));
+        assert_eq!(folds[0].0, fold.0);
+        // A ceiling of its own area in the same plane is no fold, nor is a wide facet facing
+        // down, nor a fold in another plane.
+        let ceiling: Facet = ([[2.0, 14.0, 7.0], [4.0, 11.0, 7.0], [6.0, 14.0, 7.0]], [0.0, 0.0, -1.0]);
+        let mut wide = up(7.0);
+        wide.push(ceiling);
+        assert_eq!(drop_folds(wide.iter().collect(), TOL).1.len(), 0);
+        // A sliver of a ledge beside the floor, not over it, is no fold either.
+        let mut beside = up(7.0);
+        beside.push(([[2.0, 14.0, 7.0], [6.0, 14.0, 7.0], [4.0, 14.02, 7.0]], [0.0, 0.0, -1.0]));
+        assert_eq!(drop_folds(beside.iter().collect(), TOL).1.len(), 0);
+        // Nor is a long sliver tilted out of the floor's plane (its far corner 0.1 mm above).
+        let mut tilted = up(7.0);
+        tilted.push(([[0.0, 7.0, 7.0], [12.0, 7.0, 7.1], [6.0, 6.98, 7.05]], [0.0, 0.0, -1.0]));
+        assert_eq!(drop_folds(tilted.iter().collect(), TOL).1.len(), 0);
+        let mut apart = up(7.0);
+        apart.push(([[2.0, 14.0, 5.0], [4.0, 13.98, 5.0], [6.0, 14.0, 5.0]], [0.0, 0.0, -1.0]));
+        assert_eq!(drop_folds(apart.iter().collect(), TOL).1.len(), 0);
     }
 
     #[test]
