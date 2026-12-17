@@ -767,7 +767,8 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        network) — against `cuts.inside` (RM-041) — planned: first a measurement of how many pieces
        and parts an existing reader would take, the loop only if parts would flip
     10. parametric surface share and ablation: the share of each part's surface written
-        parametrically, reported next to the rate, and every mechanism measured alone
+        parametrically, reported next to the rate (per part, and over each set as a mean of
+        the parts and area-weighted; never at the cost of fidelity), and every mechanism measured alone
         (leave-one-out on all corpus sets and the blind generators: rate, stage, surface share,
         fidelity, parameter edits, time, peak memory) — measurement for all of item 11 (RM-042) —
         planned

@@ -834,7 +834,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        geplant: zuerst eine Messung, wie viele Stücke und Teile ein vorhandener Leser nähme, die
        Schleife nur, wenn Teile kippen würden
     10. parametrischer Flächenanteil und Ablation: der Anteil der Oberfläche jedes Teils, der
-        parametrisch geschrieben wird, neben der Rate berichtet, und jeder Mechanismus einzeln
+        parametrisch geschrieben wird, neben der Rate berichtet (pro Teil, und je Set als
+        Mittel der Teile und flächengewichtet; nie auf Kosten der Treue), und jeder Mechanismus einzeln
         gemessen (Leave-one-out auf allen Korpus-Sets und den Blind-Generatoren: Rate, Stufe,
         Flächenanteil, Treue, Parameteränderungen, Zeit, Spitzenspeicher) — Messung für ganz
         Punkt 11 (RM-042) — geplant

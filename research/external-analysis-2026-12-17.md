@@ -64,6 +64,9 @@ ring blends, lathe, volume decomposition steps, piece dispatch, …):
   parametric surface share (RM-042), volume error and both surface distances (`check_rebuild`),
   parameter-edit rebuilds (RM-024) on the parts that convert, time and peak memory per part
   (the plugin has 128 MiB and 120 s).
+- **Surface share** (Stephan, 2026-12-17): per part, and over each corpus set both as the mean
+  of the per-part shares and area-weighted, so a few large parts cannot dominate the total. A
+  higher share counts only if geometric fidelity (volume error, both surface distances) holds.
 - **Decision rule.** A mechanism counts when switching it off loses parts or stages on the
   held-out set or the blind generators; one that only costs time is dropped or simplified. Results
   go into the PR and `corpus/results.json` as today, with the revision.
