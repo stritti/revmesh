@@ -179,12 +179,12 @@
           "stage": "faces"
         },
         "ethernet-port-dust-capcover-no-supports.stl": {
-          "blocker": "reason.combined.inside",
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
           "reason": "reason.mesh.not_manifold",
           "rebuild": null,
           "result": "mesh",
-          "stage": "cuts"
+          "stage": "edge_bands"
         },
         "fillopening-with-plug-for-use-in-your-own-design.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -945,7 +945,7 @@
       "total": 108
     }
   },
-  "revision": "157106321d87a58f0d4fdade88498fa6044029e1",
+  "revision": "b8149b44caf49f233dd2f7f7044eea015fb7f414",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
