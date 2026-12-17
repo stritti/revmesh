@@ -210,6 +210,28 @@ methods already listed on [Comparable tools](/guide/comparison), only their outp
 portable; they can serve as optional external proposers of typed plans (roadmap 10.8, RM-031/032),
 never as part of the plugin.
 
+### I. Additions from an external analysis (2026-12-17)
+
+An external research analysis proposed seven directions; checked against revmesh's own
+measurements ([research note](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md)),
+most are already here: global multi-primitive fitting is E (Graph-Cut RANSAC, Barath & Matas, is
+the local-optimisation sibling of Progressive-X), feature suppression is B (FR-CSG, Chen et al.
+2025, applies it to B-rep input, not meshes), the constraint graph is F (with Mu et al. 2024 as a
+further regularity method), and direct sketch-primitive fitting is D's line/arc segmentation
+(Point2Primitive, Ma et al. 2025, is learned). Two things are new:
+
+- **Residual-driven piece dispatch** (PS-CAD, Yang et al. 2024, as a control loop without its
+  network): A's removal pieces are offered to every existing reader — lathe, ring blends, plate,
+  kinematic classes — not only to the cut readers, and the residual is recomputed after each piece
+  taken. A continuation of A (RM-041, roadmap 11.9), measured before it is built.
+- **Parametric surface share and ablation** (RM-042, roadmap 11.10): the share of a part's surface
+  written parametrically, next to the rate, and every mechanism measured alone — so work on parts
+  that do not flip yet is visible, and a mechanism that only costs time is found.
+
+Persistent-homology defect analysis (Chen & Lin 2025, RM-043) and differentiable CSG (Liu et al.
+2024, RM-044) stay P2 research: no corpus part stops at a mesh defect, and the sandbox has no
+gradient optimiser.
+
 ## Mapping to blockers, host features and roadmap
 
 | Concept | Main blocker | SolidCraft features it writes | New / extended package | Roadmap |
@@ -223,6 +245,9 @@ never as part of the plugin.
 | G bounded CSG search | ordering of attempts | — | RM-039 (extends RM-020) | 11.8 |
 | host feature probes | prerequisite for B, C, F | revolve, draft, mirror, sphere, torus, shell, placed planes | RM-040 (extends RM-007) | 11.1 |
 | H learned proposers | — | — | RM-031/032 | 10.8 |
+| I residual-driven piece dispatch | `cuts.inside` pieces no cut reader takes | any written feature | RM-041 (extends RM-033) | 11.9 |
+| I surface share, ablation | measurement | — | RM-042 | 11.10 |
+| I persistent homology, differentiable CSG | scans (none in the corpus) | — | RM-043, RM-044 | P2 |
 
 Recommended order: the probes (11.1) first because they are cheap and decide what C and F may
 write; then D (11.2), the smallest self-contained change against a measured blocker; then A (11.3)
@@ -270,3 +295,16 @@ special-casing, and the held-out counts as the measure of success.
 | Khan et al.: CAD-SIGNet — CAD language inference from point clouds | CVPR 2024 | [arXiv](https://arxiv.org/abs/2402.17678) |
 | cadrille: multimodal CAD reconstruction with reinforcement learning | arXiv 2025 | [arXiv](https://arxiv.org/abs/2505.22914) |
 | FilletRec: a lightweight graph neural network for automated fillet recognition | arXiv 2025 | [arXiv](https://arxiv.org/abs/2511.05561) |
+| Barath, Matas: Graph-Cut RANSAC (CVPR 2018; TPAMI 2021 as "local optimization on spatially coherent structures") | CVPR 2018 / IEEE TPAMI 2021 | [arXiv](https://arxiv.org/abs/1706.00984) |
+| Wekel, Hellwich: Semantic segmentation and model fitting for triangulated surfaces using random jumps and graph cuts | VISAPP 2015 | [DOI](https://doi.org/10.5220/0005265102410250) |
+| Chen et al.: FR-CSG — fast and reliable modeling for constructive solid geometry | IEEE TVCG 2025 | [DOI](https://doi.org/10.1109/TVCG.2024.3481278) |
+| Yang, Jiang, Pan, Wonka: PS-CAD — local geometry guidance via prompting and selection for CAD reconstruction | arXiv 2024 | [arXiv](https://arxiv.org/abs/2405.15188) |
+| Mu, Liu, Duan, Tan: Structural regularity detection and enhancement for surface mesh reconstruction in reverse engineering | Computer-Aided Design 2024 | [DOI](https://doi.org/10.1016/j.cad.2024.103780) |
+| Chen, Lin: Robust model reconstruction based on the topological understanding of point clouds using persistent homology | arXiv 2025 | [arXiv](https://arxiv.org/abs/2508.00251) |
+| Noeckel, Jones, Schulz, Curless: View2CAD — reconstructing view-centric CAD models from single RGB-D scans | arXiv 2025 | [arXiv](https://arxiv.org/abs/2504.04000) |
+| Ma et al.: Point2Primitive — CAD reconstruction from point cloud by direct primitive prediction | arXiv 2025 | [arXiv](https://arxiv.org/abs/2505.02043) |
+| Zhao: A novel computational paradigm for reconstructing solid CAD features from a segmented manifold triangular mesh | Applied Sciences 14(14), 2024 | [DOI](https://doi.org/10.3390/app14146183) |
+| Ali, Khan, Stricker: BRep boundary and junction detection for CAD reverse engineering | arXiv 2024 | [arXiv](https://arxiv.org/abs/2409.14087) |
+| Liu, Agrawala, Yuksel, Omernick: A unified differentiable Boolean operator with fuzzy logic | SIGGRAPH 2024 | [arXiv](https://arxiv.org/abs/2407.10954) |
+| Lévy: Exact predicates, exact constructions and combinatorics for mesh CSG | arXiv 2024 | [arXiv](https://arxiv.org/abs/2405.12949) |
+| Zhang et al.: Interactive reverse engineering of CAD models | Computer Aided Geometric Design 2024 | [DOI](https://doi.org/10.1016/j.cagd.2024.102339) |

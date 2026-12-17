@@ -361,6 +361,7 @@ pub(crate) fn recognised_design(found: &Recognition, locale: Locale) -> (Design,
         Recognition::Profile { profile, offset, axis } => (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), volume),
         Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
         Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
+        Recognition::Lathe { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
         Recognition::Blended { inner, rounds, rings, .. } => {
             let (mut design, summary, _) = recognised_design(inner, locale);
             crate::sharp_core::push_rounds(&mut design, rounds, rings);

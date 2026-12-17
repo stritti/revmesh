@@ -120,7 +120,18 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
-   Refusal-Detail nennt sie. In Arbeit: an der Volumenzerlegung
+   Refusal-Detail nennt sie. Ganze Drehteile erledigt (unreleased): ein Teil, das ein einziges um
+   eine Weltachse gedrehtes Profil ist, wird als Skizze seines Meridians und ein `revolve`
+   geschrieben (`recognize::lathe`); das Profil wird über die eigenen Vertices des Meshs entlang
+   eines Ebenenschnitts durch die Achse gelesen, nachgefittet (Linien achsparallel, Rundungen
+   tangential) und gegen jeden Vertex, jede Kante und das Volumen geprüft. Blinde, in SolidCraft
+   gebaute Drehteile (zufällige Stufenprofile, Bohrungen, Fasen, Rundungen, jede Weltachse, nie
+   darauf abgestimmt): 129 von 130 rebuilt in vier
+   Serien, eine frische letzte Serie 40 von 40 (main: 18 der ersten 50, als extrudierte Kreise); zehn Fast-Drehteile
+   (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
+   Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
+   Abflachung am Rand und bleibt ein Mesh. Facetten innerhalb 0,5° einer Achse zählen jetzt als
+   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. In Arbeit: an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
    Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (v0.11.0, siehe Punkt 11).
@@ -144,10 +155,19 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Silhouetten gestoppten Teilen wird keins erkannt, auch wenn sich berührende Umrisse durchgelassen
    werden: 9 stoppen danach bei `cuts` (11.3), 3 bei `holes_and_arcs` (eins ein abgesetztes
    Drehteil, 11.5), 2 bleiben `silhouette_not_one`. 11.2 geht weiter, sobald 11.3 die Schnitte
-   dieser Teile nimmt.
+   dieser Teile nimmt. Eine externe Forschungsanalyse (2026-12-17, gegen diese Messungen geprüft in
+   [externe Analyse](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md))
+   ändert keinen Rang: ihre P0-Feature-Unterdrückung ist 11.4 (gebaut, 0 Korpus-Kipper, weil die Teile
+   früher stoppen), ihre P0-globale Primitiv-Optimierung und der Constraint-Graph sind 11.6/11.7 (kein
+   erkanntes Teil scheitert an widersprüchlichen Flächen; jedes wird nachgebaut). Sie ergänzt (e) 11.9,
+   residuengetriebene Stückverteilung (RM-041) — die Abtragsstücke aus 11.3 jedem vorhandenen Leser
+   angeboten, vor dem Bau gemessen — direkt nach (a), und (f) 11.10, den parametrischen
+   Flächenanteil neben der Rate mit einem Ablationslauf je Mechanismus (RM-042), an dem alle anderen
+   Punkte gemessen werden. Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
+   P2-Forschung und warten auf einen Scan-Korpus oder einen gemessenen Bedarf.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).
+8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.0 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern, eine Flächenanteil-Kennzahl neben der Quote, und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen.
 9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (v0.11.0, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
 10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
 
@@ -310,7 +330,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     Übergängen erkennen, gekrümmte Bereiche nach ihrer Achse einordnen, Silhouetten aus
     Konturkanten bauen — nicht von noch einem Leser. SolidCraft 0.62.0 hat schon Revolve, Draft,
     Mirror, Sphere, Torus und platzierte Skizzenebenen; das Vokabular ist für diese Teile nicht mehr
-    die Grenze, Freiform-Übergänge bleiben eine.
+    die Grenze, Freiform-Übergänge bleiben eine. Eine externe Analyse (2026-12-17) empfahl
+    dieselbe Richtung — erkannte Stücke zu gültigen, bearbeitbaren Konstruktionen zusammensetzen
+    statt Leser hinzuzufügen; ihre neuen Teile sind 11.9 und 11.10 (siehe Umsetzungsreihenfolge
+    Punkt 5).
 
 ## Punkte (stabile Nummerierung — referenziert als `roadmap X.Y`)
 
@@ -693,7 +716,9 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 11. **Allgemeine Erkennungsmechanismen (Literaturrecherche, 2026-12-11)** — aus
     [Allgemeine Konvertierungskonzepte](/de/guide/concepts); jedes Paket im
     [Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
-    (RM-033–RM-040). In Arbeit seit 2026-12-11. Erfolg wird am Holdout-Korpus
+    (RM-033–RM-040; RM-041–RM-044 aus der externen Analyse vom 2026-12-17,
+    [Research](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md)).
+    In Arbeit seit 2026-12-11. Erfolg wird am Holdout-Korpus
     (`corpus/printables-holdout.json`) mit den bestehenden Exakt-oder-nichts-, Volumen- und
     Rebuild-Gates gemessen. Stand auf main `ab10a87` (2026-12-11): 20 von 108 Korpusteilen werden
     konvertiert (typisch 7/45, Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7). Gemergte
@@ -795,7 +820,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile
        und `tilted` (RM-035) — Klassifikation erledigt (v0.11.0, #287), genutzt für Kugel-Cuts
-       (11.3); Revolve, gedrehte Moves oder platzierte Skizzen daraus zu schreiben ist offen
+       (11.3); ganze Drehteile als ein Revolve erledigt (unreleased); Revolve als Feature innerhalb
+       eines Teils, gedrehte Moves und platzierte Skizzen bleiben offen
     6. eine gemeinsame Segmentierung für alle Leser: hybride Variational Shape Approximation und
        Multi-Modell-Fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) mit MDL-Score,
        das Surface-IR Stück für Stück erweitert (RM-037)
@@ -804,6 +830,18 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Mirror, Pattern und gemeinsame Parameter (RM-038)
     8. begrenzte Suche über Boolesche Kombinationen erkannter Halbräume (Shapiro & Vossler,
        Buchele & Crawford, InverseCSG, Szalinski) für die Kandidatenauswahl (RM-039)
+    9. residuengetriebene Stückverteilung: jedes Stück, das `cuts.inside` übrig lässt, wird jedem
+       vorhandenen Leser angeboten (Drehteil, Ring-Übergänge, Platte/Prisma, kinematische Klassen),
+       das Residuum nach jedem übernommenen Stück neu berechnet, jeder Schritt am ganzen Modell
+       geprüft (die Steuerschleife von PS-CAD, ohne sein Netz) — gegen `cuts.inside` (RM-041) —
+       geplant: zuerst eine Messung, wie viele Stücke und Teile ein vorhandener Leser nähme, die
+       Schleife nur, wenn Teile kippen würden
+    10. parametrischer Flächenanteil und Ablation: der Anteil der Oberfläche jedes Teils, der
+        parametrisch geschrieben wird, neben der Rate berichtet (pro Teil, und je Set als
+        Mittel der Teile und flächengewichtet; nie auf Kosten der Treue), und jeder Mechanismus einzeln
+        gemessen (Leave-one-out auf allen Korpus-Sets und den Blind-Generatoren: Rate, Stufe,
+        Flächenanteil, Treue, Parameteränderungen, Zeit, Spitzenspeicher) — Messung für ganz
+        Punkt 11 (RM-042) — geplant
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt

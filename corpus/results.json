@@ -142,7 +142,7 @@
       "result": "mesh",
       "reason": "reason.plate.not_closed",
       "stage": "silhouettes",
-      "blocker": "reason.combined.too_many_edges",
+      "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
       "curved_pct": 3.6
     },
@@ -164,9 +164,9 @@
     },
     "xbox-controller-stand.stl": {
       "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
+      "reason": "reason.combined.inside",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -332,9 +332,9 @@
     },
     "hexagon-a4-paper-tray-modular-design.stl": {
       "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
+      "reason": "reason.combined.volume",
+      "stage": "volume",
+      "blocker": "reason.combined.volume",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -379,11 +379,11 @@
       "curved_pct": 0.1
     },
     "eibos-filament-dryer-plug.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.top_edge_unsupported",
-      "stage": "faces",
-      "blocker": "reason.combined.tilted",
-      "rebuild": null,
+      "result": "lathe",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
       "curved_pct": 38.6
     },
     "onewheel-pint-charger-port-plug.stl": {

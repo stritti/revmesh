@@ -41,6 +41,10 @@ const MIN_TOLERANCE: f64 = 1e-3;
 /// A facet is parallel to an axis when its unit normal's component along it is at most this.
 const PARALLEL: f64 = 1e-4;
 
+/// The cosine of half a degree: a facet normal this close to an axis faces along it
+/// (`along_axes`).
+const NEAR_AXIS_COS: f64 = 0.999_961_923_064_171_4;
+
 /// At most this many planes, counted roughly (a plane split by rounding may count twice).
 const MAX_PLANES: usize = 4096;
 
@@ -905,6 +909,16 @@ fn along_axes(t: &[Vec3; 3], mut n: Vec3, tol: f64) -> Vec3 {
     for k in 0..3 {
         let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[k]), hi.max(p[k])));
         if n[k].abs() > 0.5 && hi - lo <= tol {
+            let mut e = [0.0; 3];
+            e[k] = n[k].signum();
+            return e;
+        }
+    }
+    // A facet whose normal lies within half a degree of an axis faces along it, however large
+    // it is (roadmap 11.5: export noise and the slight draft of a turned or moulded wall, which
+    // the extent rule below leaves tilted on a large facet).
+    for k in 0..3 {
+        if n[k].abs() >= NEAR_AXIS_COS {
             let mut e = [0.0; 3];
             e[k] = n[k].signum();
             return e;

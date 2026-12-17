@@ -60,6 +60,27 @@ pub struct PointExprs {
     pub y: String,
 }
 
+impl Sketch {
+    /// Pins point `p` to the fixed origin (point 0) with a `coincident` constraint, so an edit
+    /// of the sketch's dimensions keeps it there.
+    pub fn pin_to_origin(&mut self, p: usize) {
+        self.counters.k += 1;
+        self.constraints.push(Constraint::Coincident { id: format!("k{}", self.counters.k), p: 0, q: p });
+    }
+
+    /// Dimensions point `p`'s distance from the fixed origin along sketch X (`along_y` false) or
+    /// Y, driven by the model parameter `param`: unsigned, `p` stays on the side it is drawn on.
+    pub fn dimension_from_origin(&mut self, p: usize, along_y: bool, value: f64, param: impl Into<String>) {
+        self.counters.k += 1;
+        let (id, param) = (format!("k{}", self.counters.k), param.into());
+        self.constraints.push(if along_y {
+            Constraint::DistanceY { id, p: 0, q: p, value, param }
+        } else {
+            Constraint::DistanceX { id, p: 0, q: p, value, param }
+        });
+    }
+}
+
 impl SketchPoint {
     fn new(id: impl Into<String>, pos: [f64; 2], fixed: bool) -> Self {
         Self { id: id.into(), pos, fixed, link: None, exprs: None }

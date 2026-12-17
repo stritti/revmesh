@@ -22,6 +22,7 @@
 
 mod axis;
 mod combined;
+mod lathe;
 mod spec;
 mod stack;
 #[cfg(test)]
@@ -33,6 +34,7 @@ pub use axis::{Axis, Frame};
 pub(crate) use combined::simple_ring_for_test as combined_simple_ring_for_test;
 pub use combined::{CombinedHole, CombinedSpec, CurvedCut, Cut, Extrusion, StepEdge, TopEdge};
 pub(crate) use combined::{chamfer_volume, taper_volume};
+pub use lathe::LatheSpec;
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
@@ -64,7 +66,7 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
             deviations(&rotated, &Recognition::Combined { spec: (**spec).clone(), offset: [0.0; 3] })
         }
         // The rounds' surfaces are no walls of the sharp core; its deviations are not the mesh's.
-        Recognition::Blended { .. } | Recognition::Unrecognized { .. } => Vec::new(),
+        Recognition::Blended { .. } | Recognition::Lathe { .. } | Recognition::Unrecognized { .. } => Vec::new(),
     }
 }
 
@@ -289,6 +291,13 @@ pub enum Recognition {
         rings: Vec<crate::ring_core::RingBlend>,
         /// The part's volume with the rounds.
         volume: f64,
+    },
+    /// A whole part turned about a world axis (roadmap 11.5): its meridian profile, revolved.
+    Lathe {
+        /// The profile and the axis.
+        spec: LatheSpec,
+        /// The point on the axis level with the part's low end, where the design puts it.
+        offset: Vec3,
     },
     /// Nothing the recognisers know; the mesh is kept as it is.
     Unrecognized {
@@ -605,13 +614,14 @@ impl Recognition {
             Self::Slanted { prism, .. } => prism.volume(),
             Self::SlantedCombined { spec, .. } => spec.volume(),
             Self::Blended { volume, .. } => *volume,
+            Self::Lathe { spec, .. } => spec.volume(),
             Self::Unrecognized { .. } => 0.0,
         }
     }
 }
 
 /// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
-/// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"partial"` (recognised once its unknown
+/// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"lathe"`, `"partial"` (recognised once its unknown
 /// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
 /// and the refusal code when the mesh is kept. The importer's own policies apply first, so the
 /// report measures actual import outcomes, exactly as `import_mesh_owned` applies them: above
@@ -657,6 +667,7 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
         Recognition::Profile { .. } => ("profile", None),
         Recognition::Combined { .. } => ("combined", None),
         Recognition::Stack { .. } => ("stack", None),
+        Recognition::Lathe { .. } => ("lathe", None),
         Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } => ("slanted", None),
         Recognition::Blended { inner, .. } => match *inner {
             Recognition::Plate { .. } => ("plate", None),
@@ -946,6 +957,16 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         && let Some(found) = recognize_blended(mesh, max_rotated_triangles, budget, tolerance(scale))
     {
         return found;
+    }
+    // Roadmap 11.5: a whole part turned about a world axis, tried last so a part another
+    // recogniser takes keeps its result.
+    if best.is_none() && blends {
+        if !budget.spend(1) {
+            return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+        }
+        if let Some((spec, offset)) = lathe::recognize_lathe(mesh, tolerance(scale)) {
+            return Recognition::Lathe { spec, offset: offset.map(crate::mesh::snap_mm) };
+        }
     }
     best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
 }
