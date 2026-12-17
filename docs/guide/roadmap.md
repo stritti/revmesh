@@ -119,9 +119,9 @@ general mechanisms count: no rule that fits a single part.
    in four batches, a fresh last batch 40 of 40 (main: 18 of the first 50, as extruded circles); ten near-lathes (cross hole, flat, pin, slot, 12- to 48-gon
    prisms) are not taken for lathes. Corpus 21 → 22/108 (the eibos plug), none lost; the plant-pot
    saucer has a flat on its rim and stays a mesh. Facets within 0.5° of an axis now count as facing
-   along it (`along_axes`): no flips, two held-out parts get further. In progress: contour silhouettes (11.2,
-   RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
-   2026-12-12; the low-curvature groundwork before them is merged (v0.11.0, see item 11).
+   along it (`along_axes`): no flips, two held-out parts get further. In progress: volume decomposition (11.3, RM-033) since
+   2026-12-12; contour silhouettes (11.2, RM-036), worked on since 2026-12-11, are parked behind
+   it (see (d) below); the low-curvature groundwork before them is merged (v0.11.0, see item 11).
    Runs next to 8.4. Order within item 11 (agreed 2026-12-17, by blocked parts on main
    `eb0c2c0`): (a) 11.3's next blockers — the check after the cuts and bosses standing inside a
    pocket — since `cuts.inside` stops 14 typical and 12 held-out parts and also the ring-blend cores
@@ -132,7 +132,15 @@ general mechanisms count: no rule that fits a single part.
    surface, in 10 parts a few stray facets), nowhere one revolve, and every part's next blocker
    is `cuts.inside` or a silhouette; a whole-part lathe takes 2 parts directly (eibos plug,
    plant-pot saucer), revolve as a feature inside the combined recogniser waits until those
-   blockers are cleared; (d) 11.2's line/arc segmentation (`too_many_edges`: 3 typical, 5 held-out).
+   blockers are cleared; (d) 11.2's line/arc segmentation, parked behind 11.3 (measured
+   2026-12-17 on `a902249`): the `too_many_edges` silhouettes (3 typical, 5 held-out) are
+   long loops of real jagged geometry (knurls, zigzag contour generators on remeshed curved
+   surfaces), not dense tessellation — thinning them within 0.25–4 tolerances removes about 5 %
+   of their edges; with every silhouette limit lifted they pass at up to 50 s and 1 GB per part
+   (the plugin has 128 MiB), and of all 14 parts stopped at the silhouettes none is recognised
+   even with self-touching outlines let through: 9 stop next at `cuts` (11.3), 3 at
+   `holes_and_arcs` (one a stepped lathe, 11.5), 2 stay `silhouette_not_one`. 11.2 resumes once
+   11.3 takes those parts' cuts.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (v0.10.0, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).

@@ -131,9 +131,9 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
    Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
    Abflachung am Rand und bleibt ein Mesh. Facetten innerhalb 0,5° einer Achse zählen jetzt als
-   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. In Arbeit: an den
-   Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
-   (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
+   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. In Arbeit: an der Volumenzerlegung
+   (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
+   Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (v0.11.0, siehe Punkt 11).
    Läuft neben 8.4. Reihenfolge innerhalb von Punkt 11 (vereinbart 2026-12-17, nach blockierten
    Teilen auf main `eb0c2c0`): (a) die nächsten Blocker von 11.3 — die Prüfung nach den Schnitten
@@ -146,8 +146,16 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Oberfläche, bei 10 Teilen nur einzelne Splitter-Facetten), nirgends ein einziger Revolve, und
    bei jedem Teil folgt `cuts.inside` oder eine Silhouette; die Drehteil-Erkennung nimmt 2 Teile
    direkt (Eibos-Stopfen, Pflanzen-Untersetzer), Revolve als Feature im kombinierten Erkenner
-   wartet, bis diese Blocker gelöst sind; (d) die Linien-/Bogensegmentierung von 11.2 (`too_many_edges`:
-   3 typisch, 5 Holdout).
+   wartet, bis diese Blocker gelöst sind; (d) die Linien-/Bogensegmentierung von 11.2, hinter 11.3
+   geparkt (gemessen 2026-12-17 auf `a902249`): die `too_many_edges`-Silhouetten (3 typisch,
+   5 Holdout) sind lange Schleifen echter zackiger Geometrie (Rändelungen, Zickzack-Konturgeneratoren
+   auf neu vernetzten Freiformflächen), keine dichte Tessellierung — Ausdünnen innerhalb von
+   0,25–4 Toleranzen entfernt etwa 5 % ihrer Kanten; ohne alle Silhouetten-Limits kommen sie durch,
+   aber mit bis zu 50 s und 1 GB pro Teil (das Plugin hat 128 MiB), und von allen 14 bei den
+   Silhouetten gestoppten Teilen wird keins erkannt, auch wenn sich berührende Umrisse durchgelassen
+   werden: 9 stoppen danach bei `cuts` (11.3), 3 bei `holes_and_arcs` (eins ein abgesetztes
+   Drehteil, 11.5), 2 bleiben `silhouette_not_one`. 11.2 geht weiter, sobald 11.3 die Schnitte
+   dieser Teile nimmt.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
 8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).
