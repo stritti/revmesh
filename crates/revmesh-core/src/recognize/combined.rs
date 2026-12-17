@@ -1218,9 +1218,9 @@ impl CombinedSpec {
         self.cut_features(&mut b);
         self.curved_cut_features(&mut b);
         self.hole_features(&mut b, at);
-        self.edge_feature(&mut b, at, z_extrude_id, true);
-        self.edge_feature(&mut b, at, z_extrude_id, false);
-        self.step_feature(&mut b, at, &extrude_ids);
+        self.edge_feature(&mut b, z_extrude_id, true);
+        self.edge_feature(&mut b, z_extrude_id, false);
+        self.step_feature(&mut b, &extrude_ids);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
@@ -1229,7 +1229,7 @@ impl CombinedSpec {
     /// A round or 45° chamfer on a mid-height step edge (roadmap 8.4) as a fillet or chamfer of
     /// that edge, after the top/bottom edge treatments: the edge is where the wall's side face
     /// meets the step floor's side face, named `F<wall>:side:l<i>|F<floor>:side:l<j>`.
-    fn step_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude_ids: &[u32]) {
+    fn step_feature(&self, b: &mut DesignBuilder, extrude_ids: &[u32]) {
         for (n, s) in self.step_edges.iter().enumerate() {
             let (wall_ext, wall_side) = s.wall;
             let (floor_ext, floor_side) = s.floor;
@@ -1245,7 +1245,8 @@ impl CombinedSpec {
                 side_curve(&floor_e.arcs, floor_side)
             );
             let mid = f64::midpoint(s.from, s.to);
-            let p = if s.axis == Axis::X { [mid + at[0], s.at + at[1], s.z + at[2]] } else { [s.at + at[0], mid + at[1], s.z + at[2]] };
+            // Before `Move1`, in the part's own frame.
+            let p = if s.axis == Axis::X { [mid, s.at, s.z] } else { [s.at, mid, s.z] };
             let (param, feature) = if s.chamfer {
                 (format!("step_{}_chamfer", n + 1), format!("Chamfer{}", n + 1))
             } else {
@@ -1269,7 +1270,7 @@ impl CombinedSpec {
     /// sketch meets its top cap (`…|F<id>:top`) or its start cap (`…|F<id>:start`), as for a
     /// plate's (`PlateSpec`'s `top_edge_fillet`). One parameter drives every carried edge.
     #[allow(clippy::many_single_char_names)] // t, b, n, i as in the geometry
-    fn edge_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude: u32, at_top: bool) {
+    fn edge_feature(&self, b: &mut DesignBuilder, extrude: u32, at_top: bool) {
         let t = if at_top { &self.top_edge } else { &self.bottom_edge };
         let Some(t) = t else { return };
         let Some(z_ext) = self.extrusions.iter().find(|e| e.axis == Axis::Z) else { return };
@@ -1287,7 +1288,8 @@ impl CombinedSpec {
         if let Some((lp, deg)) = &leg_param {
             b.param(Param::user(lp, crate::mesh::snap_mm(t.r / deg.to_radians().tan())));
         }
-        let edge_z = if at_top { at[2] + self.size[2] } else { at[2] };
+        // The treatments come before `Move1`, so their pick points are in the part's own frame.
+        let edge_z = if at_top { self.size[2] } else { 0.0 };
         let cap = if at_top { "top" } else { "start" };
         let n = z_ext.outline.len();
         // In an outline sketched with arc sides the curves are numbered per kind: straight lines
@@ -1301,7 +1303,7 @@ impl CombinedSpec {
             }
             let (a, c) = (z_ext.outline[i], z_ext.outline[(i + 1) % n]);
             edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", side_curve(i)));
-            edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+            edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
         }
         // The openings' rims the band runs round (a chamfered window): their sides follow the
         // outline's in the sketch, numbered on per kind.
@@ -1312,7 +1314,7 @@ impl CombinedSpec {
             for (i, _) in carried.iter().enumerate().filter(|(_, c)| **c) {
                 let (a, c) = (ring[i], ring[(i + 1) % m]);
                 edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", ids[k + 1][i]));
-                edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+                edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
             }
         }
         // The pockets' rims and their islands' edges the band runs round: these edges are the
@@ -1325,7 +1327,7 @@ impl CombinedSpec {
             let m = ring.len();
             for (i, _) in carried.iter().enumerate().filter(|(_, c)| **c) {
                 let (a, c) = (ring[i], ring[(i + 1) % m]);
-                pocket_edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+                pocket_edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
             }
         }
         // SolidCraft measures a chamfer's `distance` along the face facing up most: at a top edge

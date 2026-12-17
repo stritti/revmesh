@@ -395,7 +395,10 @@ sich ein `chamfer` (`BlendChamfer1` mit `blend_chamfer` oder `BlendChamfer<g>` m
 `blend_chamfer_<g>`, und `blend_chamfer_<g>_2` als `distance2`, wenn die beiden Abstände
 verschieden sind — nur entlang Z, der erste entlang der am meisten nach oben zeigenden Fläche).
 Die Writer des Kerns benennen keine Übergangskanten, daher wird jede Kante über einen Punkt
-gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Eine Fase an einem konkaven
+gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Im Plugin benennt der Importer diese Punkte
+über `model.edges` des Hosts, für den Lauf von Verrundungen und Fasen ab der ersten unbenannten;
+das schließt die Taschenrand-Behandlungen eines kombinierten Teils (`ChamferTopPockets`,
+`FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Eine Fase an einem konkaven
 Kreis (eine Verjüngung unter dem Boden einer Sacklochbohrung, ein Zapfenfuß) fügt Material
 hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
 `crates/revmesh-core/tests/data/ring-blends-source.json` mit `--chord 0.02` gebaut: eine

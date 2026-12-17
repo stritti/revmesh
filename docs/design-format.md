@@ -405,7 +405,10 @@ the first blend, lists the body's edges with `model.edges` (the host's own `<fac
 names) and gives each point the name of the one edge it lies on within 0.01 mm
 (`revmesh_core::edge_names`). A blend whose points do not each lie on exactly one listed edge
 keeps its points alone, and a design whose named blends fail the sandbox check is checked again
-without the names. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
+without the names. Only the run of fillets and chamfers from the first unnamed one is named; a
+later one after another feature keeps its points. So a combined part's pocket-rim treatments
+(`ChamferTopPockets`, `FilletStartPockets`, picked in the part's own frame before the `move`) are
+named too. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
 rounds with names; with points alone four were lost ("10 edge reference(s) re-found on the
 nearest edge"). A chamfer on a concave circle (a taper under a blind hole's floor, a boss's foot) adds
 material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.65.0 from
