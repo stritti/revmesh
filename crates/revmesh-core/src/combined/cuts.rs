@@ -352,7 +352,8 @@ fn drop_folds(facets: Vec<&Facet>, tol: f64) -> (Vec<&Facet>, Vec<&Facet>) {
     let mut of: Vec<(usize, bool)> = Vec::with_capacity(facets.len());
     for (t, n) in &facets {
         let area = length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
-        let found = planes.iter().position(|(m, d, _, _)| dot(*n, *m).abs() >= 1.0 - 1e-6 && (dot(t[0], *m) - d).abs() <= tol);
+        let found =
+            planes.iter().position(|(m, d, _, _)| dot(*n, *m).abs() >= 1.0 - 1e-6 && t.iter().all(|p| (dot(*p, *m) - d).abs() <= tol));
         let i = found.unwrap_or_else(|| {
             planes.push((*n, dot(t[0], *n), 0.0, 0.0));
             planes.len() - 1
@@ -2250,6 +2251,10 @@ mod tests {
         let mut beside = up(7.0);
         beside.push(([[2.0, 14.0, 7.0], [6.0, 14.0, 7.0], [4.0, 14.02, 7.0]], [0.0, 0.0, -1.0]));
         assert_eq!(drop_folds(beside.iter().collect(), TOL).1.len(), 0);
+        // Nor is a long sliver tilted out of the floor's plane (its far corner 0.1 mm above).
+        let mut tilted = up(7.0);
+        tilted.push(([[0.0, 7.0, 7.0], [12.0, 7.0, 7.1], [6.0, 6.98, 7.05]], [0.0, 0.0, -1.0]));
+        assert_eq!(drop_folds(tilted.iter().collect(), TOL).1.len(), 0);
         let mut apart = up(7.0);
         apart.push(([[2.0, 14.0, 5.0], [4.0, 13.98, 5.0], [6.0, 14.0, 5.0]], [0.0, 0.0, -1.0]));
         assert_eq!(drop_folds(apart.iter().collect(), TOL).1.len(), 0);
