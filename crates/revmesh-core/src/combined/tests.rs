@@ -3706,6 +3706,47 @@ fn a_cut_does_not_grow_over_where_two_thin_bands_cross() {
     assert!(!inside([4.301, 5.767]), "{ring:?}");
 }
 
+/// Two adjacent corners each pushed on their own can together take in material neither of their
+/// own regions holds (a post between them, where the side's tab is rightly refused, Codex
+/// review of #300): the whole area the pushes add must be clear.
+#[test]
+fn a_cut_does_not_grow_over_material_between_two_pushed_corners() {
+    let mut spec = beside_a_wall(vec![[5.0, 5.0], [8.0, 5.0], [8.0, 8.0], [5.0, 8.0]], false);
+    spec.extrusions = vec![crate::recognize::Extrusion {
+        axis: Axis::Z,
+        outline: vec![
+            [0.0, 2.0],
+            [7.0, 2.0],
+            [7.0, 3.0],
+            [6.6, 3.0],
+            [6.6, 4.15],
+            [6.4, 4.15],
+            [6.4, 3.0],
+            [1.0, 3.0],
+            [1.0, 5.0],
+            [20.0, 5.0],
+            [20.0, 20.0],
+            [0.0, 20.0],
+        ],
+        cutouts: vec![],
+        arcs: vec![],
+        cutout_arcs: Vec::new(),
+    }];
+    let ring = written_cut(&spec);
+    let inside = |p: [f64; 2]| {
+        let mut c = false;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
+                c = !c;
+            }
+        }
+        c
+    };
+    // (6.5, 4.1) is the post's.
+    assert!(!inside([6.5, 4.1]), "{ring:?}");
+}
+
 /// A thin slanted rib of another outline passes between any depth samples (Codex review of
 /// #300): the cut must not grow over what that outline holds anywhere through its depth.
 #[test]
