@@ -141,7 +141,8 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    single gap (v0.6.0). A third set, 45 typical printed parts chosen by search on
    Printables (CC0 / CC BY, downloaded by `scripts/corpus.py`, see
    `research/printables-corpus.md`), gives the order of the recogniser work below: 7 of 45
-   convert in v0.11.0 (the modular enclosure's bar since a box rounded all over is written along
+   convert in v0.11.0, 8 of 45 on main `eb0c2c0` since the Flashforge AD5X enclosure rebuilds
+   again (unreleased; the modular enclosure's bar since a box rounded all over is written along
    X or Y too, v0.9.0). The corpus records per part how far the combined recogniser gets
    (`stage` and `blocker` in `corpus/results.json`, the furthest of its attempts, and every PR's
    corpus comment lists the parts that got further): of the 41 kept as meshes in v0.11.0
@@ -149,7 +150,11 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    (14 `reason.combined.inside`, 2 overlapping cuts, 1 too many inside pieces), 14 at faces tilted
    to every axis (13 named as a cylinder of any axis, sphere, cone or torus via
    `reason.combined.curved_surface`, RM-017, 1 tilted), 5 at the edge-band check, 4 at
-   silhouettes (3 too many edges, 1 self-touching) and 1 at a single extrusion.
+   silhouettes (3 too many edges, 1 self-touching) and 1 at a single extrusion. On main
+   `eb0c2c0` (2026-12-17, unreleased) 41 of 58 are still meshes: 17 stop at cuts inside the
+   outlines (16 `reason.combined.inside`, 1 too many inside pieces, no overlapping cuts any more),
+   14 at tilted faces (13 curved surface, 1 tilted), 5 at the edge-band check, 4 at silhouettes
+   and 1 at a single extrusion.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
    counts (`rebuild` in `corpus/results.json`); 17 of 58 recognised, all 17 rebuilt in the
@@ -236,8 +241,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 
 15. **General recognition mechanisms instead of per-part rules** (roadmap 11, literature survey
     2026-12-11, [General conversion concepts](/guide/concepts)): the held-out set converts 3 of 50
-    and its blockers are the typical set's (curved surface 17, too many silhouette edges 10, faces
-    inside 10), so the next gains come from mechanisms that decompose any part — explain it by
+    plus 1 partial and its blockers are the typical set's (on main `eb0c2c0`: curved surface 15,
+    faces inside 12, too many silhouette edges 5, silhouette self-touching 3, tilted 3, edge band 3),
+    so the next gains come from mechanisms that decompose any part — explain it by
     subtraction, recognise the sharp core under its blends, classify curved regions by their axis,
     build silhouettes from contour edges — not from one more reader. SolidCraft 0.62.0 already has
     revolve, draft, mirror, sphere, torus and placed sketch planes, so the vocabulary is no longer
@@ -613,10 +619,14 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     earlier, so noise is not the blocker there. Remaining blockers at that revision: typical
     curved surface 12, faces inside 8, too many silhouette edges 8, silhouette open 3; held-out
     curved surface 15, too many silhouette edges 9, faces inside 8, silhouette open 6, edge band 3,
-    tilted 3:
+    tilted 3. Status at main `eb0c2c0` (2026-12-17, unreleased): 21 of 108 convert (typical 8/45
+    since the AD5X enclosure rebuilds again, held-out 3/50 plus 1 partial, Prusa 2/6, checked 7/7),
+    every recognised part rebuilt in SolidCraft 0.66.0; blockers typical faces inside 14, curved
+    surface 12, edge band 3, too many silhouette edges 3; held-out curved surface 15, faces inside
+    12, too many silhouette edges 5, silhouette self-touching 3, tilted 3, edge band 3:
     1. host feature probes beyond RM-007/008: revolve, extrude taper, draft, mirror, sphere, torus,
        shell and sketches on placed planes, each staged through `evaluate` and recorded as
-       supported/unsupported (RM-040)
+       supported/unsupported (RM-040) — done (v0.11.0, #285)
     2. silhouettes from the mesh's contour edges with a robust 2D Boolean (Martínez–Rueda–Feito,
        e.g. `i_overlay`) and line/arc segmentation (Rosin & West) before the edge limit — against
        `too_many_edges` and `silhouette_open` (RM-036) — in progress since 2026-12-11. First step
@@ -671,11 +681,16 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against
-       `curved_surface` where the residue is a blend, and `edge_bands` (RM-034)
+       `curved_surface` where the residue is a blend, and `edge_bands` (RM-034) — detection,
+       plane–plane sharp core and fillet write-back done (v0.11.0); axisymmetric ring blends and
+       stable edge names for the written blends done (unreleased, #296, #298); 0 corpus flips so
+       far; open: rings ending on other blends, slanted axes, the pinched-notch case (see
+       execution order point 5)
     5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and
-       `tilted` (RM-035)
+       `tilted` (RM-035) — classification done (v0.11.0, #287), used for spherical cuts (11.3);
+       writing revolve, turned moves or placed sketches from it is open
     6. one shared segmentation for all readers: hybrid variational shape approximation and
        multi-model fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) with an MDL
        score, growing the surface IR slice by slice (RM-037)

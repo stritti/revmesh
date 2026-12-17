@@ -152,7 +152,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    nur einer Lücke (v0.6.0). Ein dritter Satz, 45 typische Druckteile, per Suche
    auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/corpus.py`,
    siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
-   7 von 45 werden in v0.11.0 konvertiert (der Riegel des Modular-Enclosure, seit eine rundum
+   7 von 45 werden in v0.11.0 konvertiert, 8 von 45 auf main `eb0c2c0`, seit das
+   Flashforge-AD5X-Gehäuse wieder nachgebaut wird (unveröffentlicht; der Riegel des Modular-Enclosure, seit eine rundum
    verrundete Box auch entlang X oder Y geschrieben wird, v0.9.0). Der Korpus hält pro Teil fest, wie
    weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
    seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
@@ -161,7 +162,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Innenstücke), 14 an zu jeder Achse geneigten Flächen (13 als Zylinder beliebiger Achse, Kugel,
    Kegel oder Torus über `reason.combined.curved_surface` benannt, RM-017, 1 geneigt), 5 an der
    Kantenband-Prüfung, 4 an Silhouetten (3 zu viele Kanten, 1 selbstberührend) und 1 an nur einer
-   Extrusion.
+   Extrusion. Auf main `eb0c2c0` (2026-12-17, unveröffentlicht) sind 41 von 58 noch Meshes: 17
+   stoppen an Cuts innerhalb der Umrisse (16 `reason.combined.inside`, 1 zu viele Innenstücke,
+   keine überlappenden Cuts mehr), 14 an geneigten Flächen (13 gekrümmte Fläche, 1 geneigt), 5 an
+   der Kantenband-Prüfung, 4 an Silhouetten und 1 an nur einer Extrusion.
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
    `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, alle
@@ -258,8 +262,9 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
 
 15. **Allgemeine Erkennungsmechanismen statt Regeln pro Teil** (Roadmap 11, Literaturrecherche
     2026-12-11, [Allgemeine Konvertierungskonzepte](/de/guide/concepts)): das Holdout-Set
-    konvertiert 3 von 50, und seine Blocker sind die des typischen Sets (gekrümmte Fläche 17, zu
-    viele Silhouettenkanten 10, Flächen innen 10); die nächsten Gewinne kommen also von
+    konvertiert 3 von 50 plus 1 teilweise, und seine Blocker sind die des typischen Sets (auf main
+    `eb0c2c0`: gekrümmte Fläche 15, Flächen innen 12, zu viele Silhouettenkanten 5, selbstberührende
+    Silhouette 3, geneigt 3, Kantenband 3); die nächsten Gewinne kommen also von
     Mechanismen, die jedes Teil zerlegen — durch Abziehen erklären, den scharfen Kern unter den
     Übergängen erkennen, gekrümmte Bereiche nach ihrer Achse einordnen, Silhouetten aus
     Konturkanten bauen — nicht von noch einem Leser. SolidCraft 0.62.0 hat schon Revolve, Draft,
@@ -659,10 +664,15 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     Rauschen ist dort also nicht der Blocker. Verbleibende Blocker auf diesem Stand: typisch
     gekrümmte Fläche 12, Flächen im Inneren 8, zu viele Silhouettenkanten 8, offene Silhouette 3;
     Holdout gekrümmte Fläche 15, zu viele Silhouettenkanten 9, Flächen im Inneren 8, offene
-    Silhouette 6, Kantenband 3, geneigt 3:
+    Silhouette 6, Kantenband 3, geneigt 3. Stand auf main `eb0c2c0` (2026-12-17, unveröffentlicht):
+    21 von 108 werden konvertiert (typisch 8/45, seit das AD5X-Gehäuse wieder nachgebaut wird,
+    Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7), jedes erkannte Teil in SolidCraft 0.66.0
+    nachgebaut; Blocker typisch Flächen im Inneren 14, gekrümmte Fläche 12, Kantenband 3, zu viele
+    Silhouettenkanten 3; Holdout gekrümmte Fläche 15, Flächen im Inneren 12, zu viele
+    Silhouettenkanten 5, selbstberührende Silhouette 3, geneigt 3, Kantenband 3:
     1. Host-Feature-Proben über RM-007/008 hinaus: Revolve, Extrude-Taper, Draft, Mirror, Sphere,
        Torus, Shell und Skizzen auf platzierten Ebenen, jede über `evaluate` gestagt und als
-       supported/unsupported festgehalten (RM-040)
+       supported/unsupported festgehalten (RM-040) — erledigt (v0.11.0, #285)
     2. Silhouetten aus den Konturkanten des Meshs mit robuster 2D-Boolescher Operation
        (Martínez–Rueda–Feito, z. B. `i_overlay`) und Linien-/Bogen-Segmentierung (Rosin & West) vor
        der Kantengrenze — gegen `too_many_edges` und `silhouette_open` (RM-036) — in Arbeit seit
@@ -725,11 +735,16 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,
        Kós–Martin–Várady) — gegen `curved_surface`, wo der Rest ein Übergang ist, und `edge_bands`
-       (RM-034)
+       (RM-034) — Erkennung, scharfer Kern für Ebene–Ebene-Übergänge und Fillet-Rückschreiben
+       erledigt (v0.11.0); rotationssymmetrische Ring-Übergänge und stabile Kantennamen für die
+       geschriebenen Übergänge erledigt (unveröffentlicht, #296, #298); bisher 0 gekippte
+       Korpusteile; offen: Ringe, die an anderen Übergängen enden, schräge Achsen, die
+       eingeklemmte Kerbe (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile
-       und `tilted` (RM-035)
+       und `tilted` (RM-035) — Klassifikation erledigt (v0.11.0, #287), genutzt für Kugel-Cuts
+       (11.3); Revolve, gedrehte Moves oder platzierte Skizzen daraus zu schreiben ist offen
     6. eine gemeinsame Segmentierung für alle Leser: hybride Variational Shape Approximation und
        Multi-Modell-Fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) mit MDL-Score,
        das Surface-IR Stück für Stück erweitert (RM-037)
