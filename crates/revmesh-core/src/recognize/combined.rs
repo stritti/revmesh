@@ -1487,7 +1487,7 @@ impl CombinedSpec {
         // band narrower than the samples' spacing lies between two of them (Codex review of #300).
         lines.extend(bands.iter().flat_map(|(free, spans)| spans.iter().flat_map(move |&(lo, hi)| [(*free, lo), (*free, hi)])));
         let corners: Vec<[f64; 2]> = rings.iter().flatten().copied().collect();
-        let region = |poly: &[[f64; 2]]| {
+        let region_of = |poly: &[[f64; 2]]| {
             let n = poly.len();
             let near_side =
                 |p: [f64; 2]| (0..n).any(|i| crate::combined::silhouette::segment_distance(p, poly[i], poly[(i + 1) % n]) <= tol);
@@ -1504,6 +1504,16 @@ impl CombinedSpec {
                 return false;
             }
             lines_clear(poly, &lines, tol, &empty)
+        };
+        // Every region found clear, so that what the moves together add beyond them is checked
+        // too (Codex review of #300).
+        let passed = std::cell::RefCell::new(Vec::<Vec<[f64; 2]>>::new());
+        let region = |poly: &[[f64; 2]]| {
+            let ok = region_of(poly);
+            if ok {
+                passed.borrow_mut().push(poly.to_vec());
+            }
+            ok
         };
         // A side whose wall would lie in a face of the part's (the material ends right at it, as
         // where a recess's side runs along a tab's edge that another outline cuts off) gets a
@@ -1533,9 +1543,24 @@ impl CombinedSpec {
         }
         let out = pushed_off_corners(&sides, |v| on_box(v) || on_wall(v), empty, region, tol);
         // Each corner and side is moved on its own: where two moves meet (a short side between
-        // two pushed corners) the ring may cross itself, and then the cut stays as it came
-        // (Codex review of #300).
-        if simple_ring(&out, cut, PINCH) { out } else { cut.to_vec() }
+        // two pushed corners) the ring may cross itself, or the moves together take in what no
+        // region found clear held (Codex review of #300). Then the cut stays as it came. Slivers
+        // narrower than the tolerance (snapping to the grid) are no added area.
+        let rest = {
+            use i_overlay::core::fill_rule::FillRule;
+            use i_overlay::core::overlay_rule::OverlayRule;
+            use i_overlay::float::single::SingleFloatOverlay;
+            let mut covered = vec![cut.to_vec()];
+            covered.extend(passed.borrow().iter().cloned());
+            vec![out.clone()].overlay(&covered, OverlayRule::Difference, FillRule::NonZero)
+        };
+        let clear = rest.iter().flatten().all(|piece| {
+            let n = piece.len();
+            let area = (0..n).map(|j| piece[j][0] * piece[(j + 1) % n][1] - piece[(j + 1) % n][0] * piece[j][1]).sum::<f64>().abs() / 2.0;
+            let length = (0..n).map(|j| (piece[(j + 1) % n][0] - piece[j][0]).hypot(piece[(j + 1) % n][1] - piece[j][1])).sum::<f64>();
+            area <= tol * length || region_of(piece)
+        });
+        if clear && simple_ring(&out, cut, PINCH) { out } else { cut.to_vec() }
     }
 
     /// For each outline across the `k`-th cut, the profile coordinate of the cut's that it does
