@@ -110,7 +110,16 @@ general mechanisms count: no rule that fits a single part.
    surface classification (11.5, RM-035) first slice done (v0.11.0):
    `kinematic::classify_kinematic` gives the tilted
    residue's class — rotational, extruded, spherical or helical — with axis and residual,
-   vertex-refit before acceptance, and the refusal detail names it. In progress: volume decomposition (11.3, RM-033) since
+   vertex-refit before acceptance, and the refusal detail names it. Whole-part lathes done
+   (unreleased): a part that is one profile turned about a world axis is written as a sketch of its
+   meridian and one `revolve` (`recognize::lathe`); the profile is read through the mesh's own
+   vertices along a plane cut through the axis, refitted (lines square to the axes, rounds tangent),
+   and checked against every vertex and edge and the volume. Blind SolidCraft-built lathes (random
+   stepped profiles, bores, chamfers, rounds, any world axis, never tuned on): 129 of 130 rebuilt
+   in four batches, a fresh last batch 40 of 40 (main: 18 of the first 50, as extruded circles); ten near-lathes (cross hole, flat, pin, slot, 12- to 48-gon
+   prisms) are not taken for lathes. Corpus 21 → 22/108 (the eibos plug), none lost; the plant-pot
+   saucer has a flat on its rim and stays a mesh. Facets within 0.5° of an axis now count as facing
+   along it (`along_axes`): no flips, two held-out parts get further. In progress: volume decomposition (11.3, RM-033) since
    2026-12-12; contour silhouettes (11.2, RM-036), worked on since 2026-12-11, are parked behind
    it (see (d) below); the low-curvature groundwork before them is merged (v0.11.0, see item 11).
    Runs next to 8.4. Order within item 11 (agreed 2026-12-17, by blocked parts on main
@@ -730,7 +739,8 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and
        `tilted` (RM-035) — classification done (v0.11.0, #287), used for spherical cuts (11.3);
-       writing revolve, turned moves or placed sketches from it is open
+       whole-part lathes written as one revolve done (unreleased); revolve as a feature inside a
+       part, turned moves and placed sketches stay open
     6. one shared segmentation for all readers: hybrid variational shape approximation and
        multi-model fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) with an MDL
        score, growing the surface IR slice by slice (RM-037)

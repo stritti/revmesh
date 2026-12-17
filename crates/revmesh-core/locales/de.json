@@ -69,6 +69,7 @@
   "convert.selection.none": "Wählen Sie zuerst einen Mesh-Body aus, im Panel Mesh-Bodies oder im Modell",
   "summary.plate": "Eine {x} x {y} x {z} mm Platte",
   "summary.stack": "Ein {x} x {y} x {z} mm Teil aus {n} gestapelten Konturen entlang {axis}",
+  "summary.lathe": "Ein Ø {d} x {h} mm Drehteil um {axis}",
   "summary.chamfer": "einer {w} x {h} mm Fase oben",
   "summary.combined": "Ein {x} x {y} x {z} mm Teil aus Konturen, extrudiert entlang {axes}",
   "summary.with": "{plate} mit {parts}",

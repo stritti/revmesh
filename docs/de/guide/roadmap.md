@@ -120,7 +120,18 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
-   Refusal-Detail nennt sie. In Arbeit: an der Volumenzerlegung
+   Refusal-Detail nennt sie. Ganze Drehteile erledigt (unreleased): ein Teil, das ein einziges um
+   eine Weltachse gedrehtes Profil ist, wird als Skizze seines Meridians und ein `revolve`
+   geschrieben (`recognize::lathe`); das Profil wird über die eigenen Vertices des Meshs entlang
+   eines Ebenenschnitts durch die Achse gelesen, nachgefittet (Linien achsparallel, Rundungen
+   tangential) und gegen jeden Vertex, jede Kante und das Volumen geprüft. Blinde, in SolidCraft
+   gebaute Drehteile (zufällige Stufenprofile, Bohrungen, Fasen, Rundungen, jede Weltachse, nie
+   darauf abgestimmt): 129 von 130 rebuilt in vier
+   Serien, eine frische letzte Serie 40 von 40 (main: 18 der ersten 50, als extrudierte Kreise); zehn Fast-Drehteile
+   (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
+   Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
+   Abflachung am Rand und bleibt ein Mesh. Facetten innerhalb 0,5° einer Achse zählen jetzt als
+   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. In Arbeit: an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
    Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (v0.11.0, siehe Punkt 11).
@@ -792,7 +803,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile
        und `tilted` (RM-035) — Klassifikation erledigt (v0.11.0, #287), genutzt für Kugel-Cuts
-       (11.3); Revolve, gedrehte Moves oder platzierte Skizzen daraus zu schreiben ist offen
+       (11.3); ganze Drehteile als ein Revolve erledigt (unreleased); Revolve als Feature innerhalb
+       eines Teils, gedrehte Moves und platzierte Skizzen bleiben offen
     6. eine gemeinsame Segmentierung für alle Leser: hybride Variational Shape Approximation und
        Multi-Modell-Fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) mit MDL-Score,
        das Surface-IR Stück für Stück erweitert (RM-037)

@@ -214,7 +214,7 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         if feature.kind.modifies_existing_solid() {
             obj.insert("participants".into(), json!([doc.body]));
         }
-        if let FeatureKind::Extrude { sketch, .. } = &feature.kind {
+        if let FeatureKind::Extrude { sketch, .. } | FeatureKind::Revolve { sketch, .. } = &feature.kind {
             obj.insert("sketch".into(), json!(map_id(*sketch)));
         }
         if let FeatureKind::Pattern { features, .. } = &feature.kind {

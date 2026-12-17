@@ -877,7 +877,11 @@ pub(crate) fn side_len_params(
 /// `cutout_<n>_spline`), each placing the sketch point the `spline` curve passes through (see
 /// [`polygon_sketch_arcs`]). Returns the parameter names per side, `None` for a side that is no
 /// spline.
-fn spline_side_params(b: &mut DesignBuilder, prefix: &str, splines: &[Option<SplineSide>]) -> Vec<Option<Vec<(String, String)>>> {
+pub(crate) fn spline_side_params(
+    b: &mut DesignBuilder,
+    prefix: &str,
+    splines: &[Option<SplineSide>],
+) -> Vec<Option<Vec<(String, String)>>> {
     splines
         .iter()
         .enumerate()

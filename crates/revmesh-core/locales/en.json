@@ -69,6 +69,7 @@
   "convert.selection.none": "Select a mesh body first, in the Mesh bodies panel or in the model",
   "summary.plate": "A {x} x {y} x {z} mm plate",
   "summary.stack": "A {x} x {y} x {z} mm part of {n} outlines stacked along {axis}",
+  "summary.lathe": "A Ø {d} x {h} mm part turned about {axis}",
   "summary.chamfer": "a {w} x {h} mm chamfer on its top",
   "summary.combined": "A {x} x {y} x {z} mm part of outlines extruded along {axes}",
   "summary.with": "{plate} with {parts}",

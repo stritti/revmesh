@@ -54,6 +54,18 @@ type SplineRun = (usize, usize, SplineSide);
 /// round one ellipse is an elliptical outline, read as one `EllipseSpec` with no corners. See
 /// [`OutlineShape`] for what comes back.
 pub(crate) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Reason> {
+    outline_shape_with(outline, tol, false)
+}
+
+/// [`outline_shape`] with every rounded corner read as an arc side of its own (from its first to
+/// its last facet corner), as it already is next to curved sides: for a profile that is written
+/// as one sketch with no fillet feature after it (a lathe's meridian, roadmap 11.5), so `radii`
+/// comes back empty.
+pub(crate) fn outline_sides(outline: &[P2], tol: f64) -> Result<OutlineShape, Reason> {
+    outline_shape_with(outline, tol, true)
+}
+
+fn outline_shape_with(outline: &[P2], tol: f64, rounds_as_arcs: bool) -> Result<OutlineShape, Reason> {
     let mut v = merge_collinear(outline);
     let n = v.len();
     if n < 3 {
@@ -102,7 +114,7 @@ pub(crate) fn outline_shape(outline: &[P2], tol: f64) -> Result<OutlineShape, Re
         arc_sides.extend(wide);
         arc_sides.sort_by_key(|s| s.0);
     }
-    if !arcs.is_empty() && (!arc_sides.is_empty() || !spline_sides.is_empty()) {
+    if !arcs.is_empty() && (rounds_as_arcs || !arc_sides.is_empty() || !spline_sides.is_empty()) {
         // Rounded corners next to curved sides (a U-shaped clip: rounded inner corners, a
         // semicircular end): each rounded corner becomes an arc side of its own, from its first
         // to its last facet corner, as the combined recogniser reads them. The corner's radius

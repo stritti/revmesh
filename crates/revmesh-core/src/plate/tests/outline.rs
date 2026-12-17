@@ -5,7 +5,7 @@ use crate::plate::geometry::distance;
 use crate::recognize::{ArcSide, HoleSpec, PlateSpec, ProfileSpec, SplineSide, recognize};
 use crate::synth;
 
-use super::{banded, ell, found, found_profile, reason, spec};
+use super::{banded, ell, found, found_profile, spec};
 
 #[test]
 fn recognises_finely_faceted_corners() {
@@ -299,9 +299,11 @@ fn an_elliptical_outline_is_recognised() {
             assert!(profile.size()[0] <= 2.0 * e[2] + 1e-9 && profile.size()[1] <= 2.0 * e[2] + 1e-9);
         }
     }
-    // A full loop that is no ellipse (a squircle) stays a mesh.
+    // A full loop that is no ellipse (a squircle) is no plate outline. (The combined recogniser
+    // may still read its 64 corners as a polygon.)
     let squircle = super::squircle([40.0, 25.0], 30.0, 18.0, 64);
-    assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("no spline side"));
+    let refusal = crate::plate::recognize_plate(&synth::prism(&squircle, &[], 5.0, [0.0; 3]), true).expect_err("no plate");
+    assert!(refusal.to_string().contains("no spline side"), "{refusal}");
 }
 
 /// An outline that is one long curve which is neither a circular arc nor a full ellipse (a
@@ -318,9 +320,10 @@ fn long_curves_are_read_quickly() {
         let (profile, _) = found_profile(&synth::prism(&squircle, &[], 5.0, [0.0; 3]));
         assert!(profile.splines.iter().any(Option::is_some), "{corners} corners: {profile:?}");
     }
-    // A coarse squircle is one run all the way round and no ellipse: it stays a mesh.
+    // A coarse squircle is one run all the way round and no ellipse: no plate outline.
     let squircle = super::squircle([40.0, 25.0], 30.0, 18.0, 64);
-    assert!(reason(&synth::prism(&squircle, &[], 5.0, [0.0; 3])).contains("no spline side"));
+    let refusal = crate::plate::recognize_plate(&synth::prism(&squircle, &[], 5.0, [0.0; 3]), true).expect_err("no plate");
+    assert!(refusal.to_string().contains("no spline side"), "{refusal}");
     assert!(started.elapsed().as_secs_f64() < 90.0, "took {:?}", started.elapsed());
 }
 
