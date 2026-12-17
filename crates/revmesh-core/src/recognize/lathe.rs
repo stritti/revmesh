@@ -37,7 +37,7 @@ use std::f64::consts::PI;
 
 use super::axis::Axis;
 use super::spec::{ArcSide, SplineSide};
-use super::to_design::{arc_polygon_dim, arc_side_params, polygon_dim, side_len_params, spline_side_params};
+use super::to_design::{arc_polygon_dim, arc_side_params, dimensioned_polygon_params, side_len_params, spline_side_params};
 use crate::design::{
     Design, DesignBuilder, FeatureKind, Operation, Param, Plane, Profiles, RevolveAxis, fmt_number, polygon_sketch_arcs,
     polygon_sketch_dimensioned,
@@ -168,9 +168,9 @@ impl LatheSpec {
             let spline_params = spline_side_params(&mut b, "spline", &splines);
             polygon_sketch_arcs(&corners, &arcs, &splines, &lens, &arc_params, &spline_params, &arc_equals)
         } else {
-            let dim = polygon_dim(&corners);
-            let lens = side_len_params(&mut b, "profile", &corners, &[], &[], &dim);
-            polygon_sketch_dimensioned(&corners, &lens, None)
+            // The lengths with the angle they assume: a taper keeps its slope when a length changes.
+            let (lens, angle) = dimensioned_polygon_params(&mut b, "profile", &corners);
+            polygon_sketch_dimensioned(&corners, &lens, angle.as_ref())
         };
         // The profile is held on the axis, so an edit of its dimensions cannot move it off or
         // across: a solid profile's corner on the axis at its low end is pinned to the sketch
@@ -1134,6 +1134,15 @@ mod tests {
             }
             assert!(recognize_lathe(&m, 1e-3).is_some(), "turned by step {k}");
         }
+    }
+
+    #[test]
+    fn a_taper_keeps_its_angle() {
+        let prof = [[0.0, 0.0], [9.0, 0.0], [9.0, 4.0], [5.0, 10.0], [5.0, 12.0], [0.0, 12.0]];
+        let (spec, at) = recognize_lathe(&turned(&prof, 72, [0.0; 3], false), 1e-3).expect("a lathe");
+        let json = serde_json::to_value(spec.to_design_at("Part", at)).expect("json");
+        let constraints = json.pointer("/features/0/sketch/constraints").and_then(serde_json::Value::as_array).expect("constraints");
+        assert!(constraints.iter().any(|c| c["type"] == "angle"), "{constraints:?}");
     }
 
     #[test]
