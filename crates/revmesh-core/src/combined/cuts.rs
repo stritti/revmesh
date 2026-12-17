@@ -62,6 +62,10 @@ const NOISE_SPREAD: f64 = 3.0;
 /// The share of the part's volume all noise pieces' boxes together may hold.
 const NOISE_SHARE: f64 = 1e-4;
 
+/// What bounds a slab's removal volume, in the slab's frame: the piece's walls (each with its
+/// normal across the axis) and the centres of its ends at the slab's bottom or top.
+type Bound<'a> = (&'a [([Vec3; 3], P2)], &'a [P2]);
+
 /// A cut's outline with the islands it leaves, in a slab's section.
 type Section = (Vec<P2>, Vec<Vec<P2>>);
 
@@ -106,7 +110,15 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     for piece in pieces(inside, tol) {
         let facets: Vec<&Facet> = piece.iter().map(|&i| &inside[i]).collect();
         // The longest of the axes the piece is a cut along, the first on a tie.
-        let best = [Axis::X, Axis::Y, Axis::Z].into_iter().filter_map(|axis| cut_along(&facets, axis, size, tol, cx)).fold(
+        // Only cuts spanning the whole piece along their axis: a wall running on past the cut's
+        // span (out through a face the outlines bound) is some other cut's.
+        let bounded = |found: &Vec<Cut>| {
+            let b = found[0].axis.index();
+            let from = found.iter().map(|c| c.from).fold(f64::INFINITY, f64::min);
+            let to = found.iter().map(|c| c.to).fold(f64::NEG_INFINITY, f64::max);
+            facets.iter().all(|(t, _)| t.iter().all(|p| p[b] >= from - tol && p[b] <= to + tol))
+        };
+        let best = [Axis::X, Axis::Y, Axis::Z].into_iter().filter_map(|axis| cut_along(&facets, axis, size, tol, cx).filter(bounded)).fold(
             None,
             |best: Option<Vec<Cut>>, cut| {
                 if best.as_ref().is_none_or(|b| cut[0].to - cut[0].from > b[0].to - b[0].from + tol) { Some(cut) } else { best }
@@ -946,6 +958,141 @@ fn slabs(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, know
     [SlabRead::Middle, SlabRead::Swept, SlabRead::Merged].into_iter().find_map(|read| slabs_read(facets, axis, size, tol, cx, known, read))
 }
 
+/// A piece's own levels along axis `b`: its ends' planes and its walls' corners, and the box's
+/// face (`0` or `face`) where a floor (or ceiling) has nothing of the piece beyond it.
+fn piece_levels(ends: &[&Facet], walls: &[&Facet], b: usize, face: f64, tol: f64) -> Vec<f64> {
+    let mut levels: Vec<f64> = ends.iter().map(|(t, _)| t[0][b]).chain(walls.iter().flat_map(|(t, _)| t.iter().map(|p| p[b]))).collect();
+    // A floor with nothing of the piece over it (its walls all lie on the outlines' sides) opens
+    // on to the box's face: the removal volume runs on there, as far as the outlines hold it.
+    let top = levels.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let bottom = levels.iter().copied().fold(f64::INFINITY, f64::min);
+    let facing = |level: f64, up: bool| ends.iter().any(|(t, n)| (n[b] > 0.0) == up && (t[0][b] - level).abs() <= LEVEL_GAP * tol);
+    if facing(top, true) && !facing(top, false) && walls.iter().all(|(t, _)| t.iter().all(|p| p[b] <= top + LEVEL_GAP * tol)) {
+        levels.push(face);
+    }
+    if facing(bottom, false) && !facing(bottom, true) && walls.iter().all(|(t, _)| t.iter().all(|p| p[b] >= bottom - LEVEL_GAP * tol)) {
+        levels.push(0.0);
+    }
+    levels
+}
+
+/// The piece's extent across `axis`, a little grown: its removal volume lies within it.
+fn extent(facets: &[&Facet], axis: Axis, tol: f64) -> ([f64; 2], [f64; 2]) {
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for (t, _) in facets {
+        for p in t {
+            let q = axis.rotate(*p);
+            for k in 0..2 {
+                lo[k] = lo[k].min(q[k] - ISLAND_CLEAR * tol);
+                hi[k] = hi[k].max(q[k] + ISLAND_CLEAR * tol);
+            }
+        }
+    }
+    (lo, hi)
+}
+
+/// The centres of the ends (see [`slabs_read`]'s marks) bounding the slab between the levels
+/// `w`: floors at its bottom, ceilings at its top.
+fn ends_at(marks: &[(P2, f64, bool)], w: &[f64], tol: f64) -> Vec<P2> {
+    marks
+        .iter()
+        .filter(|(_, level, up)| if *up { (level - w[0]).abs() <= LEVEL_GAP * tol } else { (level - w[1]).abs() <= LEVEL_GAP * tol })
+        .map(|(c, _, _)| *c)
+        .collect()
+}
+
+/// For each slab between the `levels`, a point inside each of its sections the removal volume
+/// of a piece of ends alone runs on through (see [`run_on`]).
+#[allow(clippy::too_many_arguments)] // one piece's inputs
+fn open_seeds(
+    levels: &[f64],
+    marks: &[(P2, f64, bool)],
+    axis: Axis,
+    size: Vec3,
+    tol: f64,
+    cx: &Context,
+    known: &[Cut],
+    extent: ([f64; 2], [f64; 2]),
+) -> Option<Vec<Vec<P2>>> {
+    let mut shapes: Vec<Vec<(Section, bool)>> = Vec::new();
+    for w in levels.windows(2) {
+        let floors = ends_at(marks, w, tol);
+        shapes.push(slab_shapes((&[], floors.as_slice()), f64::midpoint(w[0], w[1]), axis, size, tol, cx, known, extent)?);
+    }
+    run_on(&mut shapes, tol);
+    Some(shapes.iter().map(|slab| slab.iter().filter(|(_, hit)| *hit).filter_map(|(s, _)| inner_point(s, tol)).collect()).collect())
+}
+
+/// The levels a piece of ends alone adds (see [`slabs_read`]): the mesh's faces along `axis` over
+/// the piece's `extent` and the sides of the outlines across the axis lying over it, between its
+/// own lowest and highest level.
+fn open_levels(levels: &mut Vec<f64>, axis: Axis, tol: f64, cx: &Context, (lo, hi): ([f64; 2], [f64; 2])) {
+    let b = axis.index();
+    let (first, last) = levels.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, c), &l| (a.min(l), c.max(l)));
+    for t in cx.triangles {
+        let t = t.map(|p| [p[0] - cx.corner[0], p[1] - cx.corner[1], p[2] - cx.corner[2]]);
+        let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+        let len = crate::mesh::length(n);
+        if len <= 0.0 || n[b].abs() / len < 1.0 - PARALLEL || t[0][b] <= first + LEVEL_GAP * tol || t[0][b] >= last - LEVEL_GAP * tol {
+            continue;
+        }
+        let q = t.map(|p| axis.rotate(p));
+        let across = (0..2).all(|k| {
+            let (a, c) = q.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, c), p| (a.min(p[k]), c.max(p[k])));
+            a < hi[k] && c > lo[k]
+        });
+        if across {
+            levels.push(t[0][b]);
+        }
+    }
+    // And where an outline across the axis steps (a silhouette's side, no face of the mesh's
+    // over the piece itself): its sides lying across the axis over the piece's extent.
+    for (a, rings) in cx.rings.iter().filter(|(a, _)| *a != axis) {
+        let c = 3 - a.index() - b;
+        let Some(k) = axis.profile_axes().iter().position(|&i| i == c) else { continue };
+        let across = |v: f64| {
+            let mut p = [0.0; 3];
+            p[c] = v;
+            axis.rotate(p)[k]
+        };
+        for r in rings {
+            for i in 0..r.len() {
+                let (p, q) = (a.unrotate([r[i][0], r[i][1], 0.0]), a.unrotate([r[(i + 1) % r.len()][0], r[(i + 1) % r.len()][1], 0.0]));
+                let (x, y) = (across(p[c]), across(q[c]));
+                if (p[b] - q[b]).abs() <= tol
+                    && p[b] > first + LEVEL_GAP * tol
+                    && p[b] < last - LEVEL_GAP * tol
+                    && x.min(y) < hi[k]
+                    && x.max(y) > lo[k]
+                {
+                    levels.push(p[b]);
+                }
+            }
+        }
+    }
+}
+/// Marks every section of a slab that overlaps a marked section of the slab next to it, until
+/// no more are: the removal volume runs on through them.
+fn run_on(shapes: &mut [Vec<(Section, bool)>], tol: f64) {
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for i in 0..shapes.len() {
+            for j in [i.wrapping_sub(1), i + 1] {
+                if j >= shapes.len() {
+                    continue;
+                }
+                for k in 0..shapes[j].len() {
+                    if !shapes[j][k].1 && shapes[i].iter().any(|(s, hit)| *hit && sections_meet(s, &shapes[j][k].0, tol)) {
+                        shapes[j][k].1 = true;
+                        grew = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// How [`slabs`] reads each slab's removal volume.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SlabRead {
@@ -962,10 +1109,19 @@ enum SlabRead {
 fn slabs_read(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context, known: &[Cut], read: SlabRead) -> Option<Vec<Cut>> {
     let b = axis.index();
     let (ends, walls): (Vec<&Facet>, Vec<&Facet>) = facets.iter().copied().partition(|(_, n)| n[b].abs() >= 1.0 - PARALLEL);
-    if walls.is_empty() || walls.iter().any(|(_, n)| n[b].abs() > PARALLEL) {
+    if walls.iter().any(|(_, n)| n[b].abs() > PARALLEL) || (walls.is_empty() && ends.is_empty()) {
         return None;
     }
-    let mut levels: Vec<f64> = ends.iter().map(|(t, _)| t[0][b]).chain(walls.iter().flat_map(|(t, _)| t.iter().map(|p| p[b]))).collect();
+    let mut levels = piece_levels(&ends, &walls, b, size[b], tol);
+    let (lo, hi) = extent(facets, axis, tol);
+    // A piece of ends alone (its walls all lie on the outlines' sides) bounds its removal volume
+    // only there: where the volume steps on its way to the box's face, it does so at another
+    // face of the mesh's, so the mesh's faces along the axis over the piece's extent are levels
+    // too.
+    let open = walls.is_empty();
+    if open {
+        open_levels(&mut levels, axis, tol, cx, (lo, hi));
+    }
     levels.sort_by(f64::total_cmp);
     levels.dedup_by(|x, y| *x - *y <= LEVEL_GAP * tol);
     if levels.len() < 2 || levels.len() > MAX_SLABS + 1 {
@@ -978,37 +1134,44 @@ fn slabs_read(facets: &[&Facet], axis: Axis, size: Vec3, tol: f64, cx: &Context,
             (t.map(|p| axis.rotate(p)), [m[0], m[1]])
         })
         .collect();
-    // The piece's extent across the axis, a little grown: its removal volume lies within it.
-    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-    for (t, _) in facets {
-        for p in t {
-            let q = axis.rotate(*p);
-            for k in 0..2 {
-                lo[k] = lo[k].min(q[k] - ISLAND_CLEAR * tol);
-                hi[k] = hi[k].max(q[k] + ISLAND_CLEAR * tol);
-            }
-        }
-    }
+    // Each end's centre across the axis, its level, and whether it faces up the axis (a floor,
+    // with the slab above it) or down it (a ceiling, with the slab below).
+    let marks: Vec<(P2, f64, bool)> = ends
+        .iter()
+        .map(|(t, n)| {
+            let q = t.map(|p| axis.rotate(p));
+            ([0, 1].map(|k| (q[0][k] + q[1][k] + q[2][k]) / 3.0), t[0][b], n[b] > 0.0)
+        })
+        .collect();
+    // For a piece of ends alone, the removal volume runs on from the slabs its ends bound through
+    // the slabs beyond, as far as their sections overlap: a point inside each such section marks
+    // it as the piece's.
+    let seeds = if open { open_seeds(&levels, &marks, axis, size, tol, cx, known, (lo, hi))? } else { vec![Vec::new(); levels.len() - 1] };
     let mut cuts: Vec<Cut> = Vec::new();
     // The cuts of the slab below, to extend where a slab repeats them.
     let mut below: Vec<usize> = Vec::new();
     // The heights the run of slabs joined so far was checked at (`SlabRead::Merged`).
     let mut run: Vec<f64> = Vec::new();
-    for w in levels.windows(2) {
+    for (slab, w) in levels.windows(2).enumerate() {
         let (from, to) = (snap_mm(w[0]), snap_mm(w[1]));
         let h = f64::midpoint(w[0], w[1]);
+        // The ends bounding this slab (floors at its bottom, ceilings at its top) and the points
+        // the removal volume runs on through.
+        let mut floors = ends_at(&marks, w, tol);
+        floors.extend(&seeds[slab]);
+        let bound = (rotated.as_slice(), floors.as_slice());
         let section = if read == SlabRead::Middle {
-            slab_rings(&rotated, h, axis, size, tol, cx, known, (lo, hi))
+            slab_rings(bound, h, axis, size, tol, cx, known, (lo, hi))
         } else {
             let heights: Vec<f64> = (0..SWEEP_SAMPLES).map(|k| w[0] + (w[1] - w[0]) * (k as f64 + 0.5) / SWEEP_SAMPLES as f64).collect();
-            let section = swept_section(&rotated, &heights, axis, size, tol, cx, known, (lo, hi), &[]);
+            let section = swept_section(bound, &heights, axis, size, tol, cx, known, (lo, hi), &[]);
             // Joined with the slab below when their union still holds no material at either's
             // heights: one cut over both.
             if read == SlabRead::Merged && below.len() == 1 && section.as_ref().is_some_and(|s| s.len() <= 1) {
                 let i = below[0];
                 let prior = [(cuts[i].outline.clone(), cuts[i].islands.clone())];
                 let all: Vec<f64> = run.iter().chain(&heights).copied().collect();
-                if let Some(joined) = swept_section(&rotated, &heights, axis, size, tol, cx, known, (lo, hi), &prior)
+                if let Some(joined) = swept_section(bound, &heights, axis, size, tol, cx, known, (lo, hi), &prior)
                     .filter(|j| j.len() == 1 && holds_none(&j[0], &all, axis, cx, tol))
                 {
                     let (outline, islands) = joined.into_iter().next()?;
@@ -1066,7 +1229,7 @@ fn section_rings(section: &Section) -> Vec<Vec<P2>> {
 /// `None` when a section does not close or the union holds material.
 #[allow(clippy::too_many_arguments)] // one slab's inputs
 fn swept_section(
-    walls: &[([Vec3; 3], P2)],
+    walls: Bound,
     heights: &[f64],
     axis: Axis,
     size: Vec3,
@@ -1174,8 +1337,8 @@ fn same_ring(a: &[P2], b: &[P2], tol: f64) -> bool {
 /// the boundary of, each an outline with its islands (counter-clockwise), in a stable order.
 /// `None` when the mesh's section does not close (an open or non-manifold mesh there).
 #[allow(clippy::too_many_arguments)] // one section's inputs
-fn slab_rings(
-    walls: &[([Vec3; 3], P2)],
+fn slab_shapes(
+    (walls, floors): Bound,
     h: f64,
     axis: Axis,
     size: Vec3,
@@ -1183,7 +1346,7 @@ fn slab_rings(
     cx: &Context,
     known: &[Cut],
     extent: ([f64; 2], [f64; 2]),
-) -> Option<Vec<Section>> {
+) -> Option<Vec<(Section, bool)>> {
     use i_overlay::core::fill_rule::FillRule;
     use i_overlay::core::overlay_rule::OverlayRule;
     use i_overlay::float::single::SingleFloatOverlay;
@@ -1240,12 +1403,15 @@ fn slab_rings(
         }
         silhouette::drop_collinear(r, tol).into_iter().map(|p| p.map(snap_mm)).collect()
     };
-    let mut out: Vec<Section> = Vec::new();
+    let mut out: Vec<(Section, bool)> = Vec::new();
     for shape in removed {
-        let hit = marks.iter().any(|m| shape.iter().any(|r| on(r, *m)));
+        // A floor or ceiling of the slab inside the outline (out of its islands) is one of its
+        // ends: the shape is the removal volume over it.
+        let over = |p: P2| inside_ring(&shape[0], p) && !shape[1..].iter().any(|r| inside_ring(r, p));
+        let hit = marks.iter().any(|m| shape.iter().any(|r| on(r, *m))) || floors.iter().any(|&p| over(p));
         let mut rings = shape.into_iter();
         let Some(outline) = rings.next() else { continue };
-        if !hit || !thick(&outline) {
+        if !thick(&outline) {
             continue;
         }
         let mut outline = snap(outline);
@@ -1264,11 +1430,58 @@ fn slab_rings(
             .filter(|r| r.len() >= 3)
             .collect();
         if outline.len() >= 3 {
-            out.push((outline, islands));
+            out.push(((outline, islands), hit));
         }
     }
-    out.sort_by(|x, y| corner(&x.0).total_cmp(&corner(&y.0)));
+    out.sort_by(|x, y| corner(&x.0.0).total_cmp(&corner(&y.0.0)));
     Some(out)
+}
+
+/// The removal volume's section a slab's walls or ends bound (see [`slab_shapes`]).
+#[allow(clippy::too_many_arguments)] // one section's inputs
+fn slab_rings(
+    bound: Bound,
+    h: f64,
+    axis: Axis,
+    size: Vec3,
+    tol: f64,
+    cx: &Context,
+    known: &[Cut],
+    extent: ([f64; 2], [f64; 2]),
+) -> Option<Vec<Section>> {
+    Some(slab_shapes(bound, h, axis, size, tol, cx, known, extent)?.into_iter().filter(|(_, hit)| *hit).map(|(s, _)| s).collect())
+}
+
+/// A point inside the section (out of its islands): just inside one of its outline's sides.
+fn inner_point(section: &Section, tol: f64) -> Option<P2> {
+    let (outline, islands) = section;
+    let k = outline.len();
+    let mut sides: Vec<usize> = (0..k).collect();
+    let len = |i: usize| (outline[(i + 1) % k][0] - outline[i][0]).hypot(outline[(i + 1) % k][1] - outline[i][1]);
+    sides.sort_by(|&i, &j| len(j).total_cmp(&len(i)));
+    sides.into_iter().take(8).find_map(|i| {
+        let (a, c) = (outline[i], outline[(i + 1) % k]);
+        let l = len(i);
+        if l <= 4.0 * tol {
+            return None;
+        }
+        // Left of a counter-clockwise ring's side is inside.
+        let step = 2.0 * tol / l;
+        let p = [f64::midpoint(a[0], c[0]) - (c[1] - a[1]) * step, f64::midpoint(a[1], c[1]) + (c[0] - a[0]) * step];
+        (inside_ring(outline, p) && !islands.iter().any(|r| inside_ring(r, p))).then_some(p)
+    })
+}
+
+/// Whether two sections overlap in more than a skin of the tolerance.
+fn sections_meet(a: &Section, b: &Section, tol: f64) -> bool {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let both: Vec<Vec<Vec<P2>>> = section_rings(a).overlay(&section_rings(b), OverlayRule::Intersect, FillRule::EvenOdd);
+    both.iter().filter_map(|shape| shape.first()).any(|r| {
+        let perimeter: f64 = (0..r.len()).map(|i| (r[(i + 1) % r.len()][0] - r[i][0]).hypot(r[(i + 1) % r.len()][1] - r[i][1])).sum();
+        r.len() >= 3 && area2(r).abs() > 10.0 * tol * perimeter
+    })
 }
 
 /// Where the triangle `t` (in an axis's frame) crosses the plane at `h` along it: the two points

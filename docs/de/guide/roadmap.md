@@ -720,7 +720,16 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        (zwei deckungsgleiche Schnitte, mit denen es gelesen wurde, widersprachen seinen eigenen
        Endflächen), keins ändert sein Ergebnis; die meisten Stücke in `cuts.inside` haben Wände
        parallel zu einer Achse, nächste Blocker sind die Prüfung nach den Schnitten und Zapfen,
-       die in einer Tasche stehen
+       die in einer Tasche stehen; vierter Schritt (unveröffentlicht): ein Stück nur aus Böden
+       oder Decken (seine Wände liegen auf den Seiten der Umrisse) wird ebenfalls in Scheiben
+       gelesen — sein Abtragsvolumen läuft bis zur Fläche der Box weiter, stuft sich an den
+       Netzflächen und den quer liegenden Umrissseiten darüber ab und reicht durch jeden
+       Scheibenschnitt, der den von seinen Enden begrenzten überlappt — und ein Schnitt entlang
+       einer Achse erklärt nur ein Stück, das er entlang dieser Achse ganz überspannt (darüber
+       hinauslaufende Wände gehören zu einem anderen Schnitt). Gegen main `f7d4ac4` mit #301:
+       1 typisches und 1 Holdout-Teil kommen weiter (bis `edge_bands` und `holes_and_arcs`),
+       keins scheitert früher oder ändert sein Ergebnis; von 300 zufälligen Voxelteilen werden
+       34 mehr als Kombination erkannt, alle in SolidCraft 0.66.0 nachgebaut
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,

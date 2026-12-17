@@ -4131,3 +4131,24 @@ fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
     assert!((got[0].0 - 2.0).abs() < 0.2 && (got[1].0 - 5.0).abs() < 0.2, "radii {:?}", got.iter().map(|g| g.0).collect::<Vec<_>>());
     assert!((got[0].1 - want[0]).abs() < 8.0 && (got[1].1 - want[1]).abs() < 8.0, "volumes {got:?}");
 }
+
+/// Blocks with boxes taken out of them where a piece of the removal volume is no single cut
+/// (roadmap 11.3): its floors or ceilings alone are inside (their walls lie on the outlines'
+/// sides), or a cut along one axis would leave its walls running on past the cut's span. Found
+/// by random voxel parts; each is cut exactly, SolidCraft rebuilds them.
+#[test]
+fn removal_volumes_bounded_by_outline_sides_are_cut() {
+    type Removed = [([i32; 3], [i32; 3])];
+    let parts: [&Removed; 3] = [
+        &[([6, 5, 4], [12, 9, 8]), ([6, 4, 0], [7, 12, 6]), ([6, 1, 6], [10, 2, 8])],
+        &[([1, 7, 5], [12, 10, 8]), ([10, 2, 5], [12, 7, 6]), ([9, 0, 2], [11, 12, 8]), ([2, 7, 6], [7, 12, 7])],
+        &[([7, 1, 3], [12, 12, 7]), ([8, 0, 6], [11, 5, 7]), ([8, 4, 3], [10, 11, 8])],
+    ];
+    for removed in parts {
+        let mesh = voxels([12, 12, 8], &|i, j, k| {
+            !removed.iter().any(|(lo, hi)| (lo[0]..hi[0]).contains(&i) && (lo[1]..hi[1]).contains(&j) && (lo[2]..hi[2]).contains(&k))
+        });
+        let (spec, _) = recognize_combined(&mesh).unwrap_or_else(|r| panic!("{removed:?}: {r:?}"));
+        assert!((spec.volume() - mesh.volume()).abs() < 1e-6, "{removed:?}: {} vs {}", spec.volume(), mesh.volume());
+    }
+}
