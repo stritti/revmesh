@@ -273,7 +273,7 @@ optional external AI loop over SolidCraft's MCP server (reasoning and references
 Item 11 (in progress since 2026-12-11; host feature probes done, silhouettes, volume decomposition, blend suppression and kinematic classification under way) turns a literature survey of classical geometry algorithms into general
 recognition mechanisms against the measured top blockers — volume decomposition for pockets and
 steps, blend suppression to a sharp core, kinematic (revolve/extrusion axis) classification of
-curved regions, and silhouettes from contour edges — measured on a held-out corpus instead of
+curved regions (whole-part lathes are written as one revolve since 11.5), and silhouettes from contour edges — measured on a held-out corpus instead of
 per-part rules ([General conversion concepts](docs/guide/concepts.md)).
 
 The full roadmap — with the release each done item shipped in and the open points in priority

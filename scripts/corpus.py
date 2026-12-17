@@ -118,7 +118,7 @@ def measure(manifest: dict) -> dict[str, dict]:
     return results
 
 
-FULL = {"plate", "profile", "combined", "stack"}
+FULL = {"plate", "profile", "combined", "stack", "lathe"}
 LABELS = {
     "printables-checked": "Printables, checked against the source",
     "prusa-mk3s": "Prusa MK3S printed parts",

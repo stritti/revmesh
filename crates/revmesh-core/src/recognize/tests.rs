@@ -2798,7 +2798,8 @@ fn cutout_spline_fit_points_anchor_on_the_base() {
 /// Roadmap 8.3: `classify` applies the import's own acceptance, so a part whose plugged recognition
 /// succeeds but whose plugged volume misses the 1% gate counts as `mesh`, not `partial` — here a
 /// 64-facet round prism (r 10, h 4) with a tapered through-opening (r 9 at the bottom, 9.5 at the
-/// top, its middle ring 0.2 mm off the straight cone, so no countersink through — roadmap 8.4):
+/// top, its middle ring 0.2 mm off the straight cone, so no countersink through — roadmap 8.4 —
+/// and every other corner of it 0.1 mm further, so no lathe either — roadmap 11.5):
 /// plugged it recognises as a disk, but the faceting gap exceeds the gate once the opening is
 /// subtracted, so the import keeps the whole part as a mesh.
 #[test]
@@ -2814,6 +2815,15 @@ fn classify_counts_partial_only_within_the_volume_gate() {
             .collect()
     };
     let (ot, ob, ht, hb, hm) = (ring(r, h), ring(r, 0.0), ring(r1, h), ring(r0, 0.0), ring(f64::midpoint(r0, r1) + 0.2, h / 2.0));
+    // Every other corner of the middle ring 0.1 mm further out, so the part is no lathe either.
+    let hm: Vec<crate::mesh::Vec3> = hm
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let k = if i % 2 == 0 { 1.0 } else { 1.0 + 0.1 / 9.45 };
+            [p[0] * k, p[1] * k, p[2]]
+        })
+        .collect();
     let mut tris: Vec<crate::mesh::Triangle> = Vec::new();
     let quad =
         |tris: &mut Vec<crate::mesh::Triangle>, a: crate::mesh::Vec3, b: crate::mesh::Vec3, c: crate::mesh::Vec3, d: crate::mesh::Vec3| {

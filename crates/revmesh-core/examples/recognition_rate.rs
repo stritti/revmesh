@@ -150,6 +150,7 @@ fn main() -> ExitCode {
         + counts.get("profile").copied().unwrap_or(0)
         + counts.get("combined").copied().unwrap_or(0)
         + counts.get("stack").copied().unwrap_or(0)
+        + counts.get("lathe").copied().unwrap_or(0)
         + counts.get("partial").copied().unwrap_or(0);
     let full = parametric - counts.get("partial").copied().unwrap_or(0);
     println!();

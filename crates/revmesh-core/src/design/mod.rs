@@ -182,6 +182,20 @@ pub enum FeatureKind {
         /// What it does to existing bodies.
         operation: Operation,
     },
+    /// Every profile of a sketch turned a full turn about a world axis through the origin
+    /// (roadmap 11.5): a turned part.
+    Revolve {
+        /// The sketch feature's id.
+        sketch: u32,
+        /// Which profiles.
+        profiles: Profiles,
+        /// The axis it turns about.
+        axis: RevolveAxis,
+        /// How far it turns (an expression).
+        angle: String,
+        /// What it does to existing bodies.
+        operation: Operation,
+    },
     /// A hole drilled from a face.
     Hole {
         /// The entry point as numbers, a pick SolidCraft uses to find the face.
@@ -524,7 +538,8 @@ impl FeatureKind {
             | Self::Cylinder { operation, .. }
             | Self::Cone { operation, .. }
             | Self::Sphere { operation, .. }
-            | Self::Box { operation, .. } => *operation != Operation::NewBody,
+            | Self::Box { operation, .. }
+            | Self::Revolve { operation, .. } => *operation != Operation::NewBody,
             Self::Hole { .. } | Self::Pattern { .. } | Self::Combine { .. } => true,
             Self::MeshImport { .. }
             | Self::MeshConvert { .. }
@@ -534,6 +549,18 @@ impl FeatureKind {
             | Self::Fillet { .. } => false,
         }
     }
+}
+
+/// The axis a [`FeatureKind::Revolve`] turns about: a world axis through the origin, written as
+/// SolidCraft's timeline gives it back (`{"type": "world", "axis": "Z"}`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RevolveAxis {
+    /// The world axis `X`, `Y` or `Z`.
+    World {
+        /// The axis's letter.
+        axis: &'static str,
+    },
 }
 
 /// What a feature does to existing bodies.
