@@ -1811,7 +1811,7 @@ mod notch_tests {
 
     #[test]
     fn notches_pinched_at_a_sharp_corner_fill_on_their_own_faces() {
-        // A 34 x 21 x 13 block (SolidCraft 0.66.0) with two top and two bottom edges rounded and
+        // A 34 x 21 x 13 block (SolidCraft 0.67.0) with two top and two bottom edges rounded and
         // every vertical edge sharp: where the two top rounds meet in a mitre, their notches in
         // the two end faces touch at the corner, so the patch's loops pass through it twice.
         let mesh = fixture("pinched-notches");
