@@ -655,8 +655,9 @@ enum Side {
 /// the sides meet. The resampled run places each corner at its nearest sample, up to half a step
 /// off; refitted, a line keeps its direction (snapped square to the axes within
 /// [`SQUARE_SIN`]), a fillet between two lines touches both, and each corner is where its two
-/// sides meet (a tangent point where they touch). Unchanged when a side has too few points.
-fn refine(corners: &mut [P2], arcs: &mut [Option<ArcSide>], dense: &[P2], ftol: f64) {
+/// sides meet (a tangent point where they touch). Unchanged when a side has too few points, or
+/// when a corner would move by more than `step` (and eight times `ftol`).
+fn refine(corners: &mut [P2], arcs: &mut [Option<ArcSide>], dense: &[P2], ftol: f64, step: f64) {
     let n = corners.len();
     if arcs.len() != n {
         return;
@@ -755,7 +756,8 @@ fn refine(corners: &mut [P2], arcs: &mut [Option<ArcSide>], dense: &[P2], ftol: 
             moved[i] = q;
         }
     }
-    if moved.iter().zip(corners.iter()).all(|(m, c)| crate::geom2d::distance(*m, *c) <= 8.0 * ftol) {
+    // A resampled corner may lie up to half a step off its true place.
+    if moved.iter().zip(corners.iter()).all(|(m, c)| crate::geom2d::distance(*m, *c) <= (8.0 * ftol).max(step)) {
         corners.copy_from_slice(&moved);
         for (arc, side) in arcs.iter_mut().zip(&sides) {
             if let (Some(arc), Side::Circle { c, r }) = (arc, side) {
@@ -766,11 +768,15 @@ fn refine(corners: &mut [P2], arcs: &mut [Option<ArcSide>], dense: &[P2], ftol: 
     }
 }
 
-/// Joins straight sides that run on along one line: a corner between two straight sides within
-/// `ftol` of the line through its neighbours is dropped (resampled noise along a long wall).
-fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, ftol: f64) {
-    if arcs.is_empty() {
+/// Joins straight sides that run on along one line: an arc that bulges no more than `ftol` is
+/// straight, and a corner between two straight sides within `ftol` of the line through its
+/// neighbours is dropped (resampled noise along a long wall). Spline sides stay.
+fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, splines: &mut Vec<Option<SplineSide>>, ftol: f64) {
+    if arcs.len() != corners.len() {
         *arcs = vec![None; corners.len()];
+    }
+    if splines.len() != corners.len() {
+        *splines = vec![None; corners.len()];
     }
     // An arc that bulges no more than `ftol` off its chord (a wall's noise read as a huge
     // circle) is straight.
@@ -778,8 +784,8 @@ fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, ftol: 
     for i in 0..n {
         if let Some(arc) = arcs[i] {
             let half = crate::geom2d::distance(corners[i], corners[(i + 1) % n]) / 2.0;
-            let sweep = arc.sweep(corners[i], corners[(i + 1) % n]).abs();
-            if sweep < PI && arc.r - (arc.r * arc.r - half * half).max(0.0).sqrt() <= ftol {
+            // Measured on the short way round: a huge circle's sweep direction is noise too.
+            if arc.r >= 2.0 * half && arc.r - (arc.r * arc.r - half * half).sqrt() <= ftol {
                 arcs[i] = None;
             }
         }
@@ -788,9 +794,11 @@ fn merge_straight(corners: &mut Vec<P2>, arcs: &mut Vec<Option<ArcSide>>, ftol: 
     while corners.len() > 3 && i < corners.len() {
         let n = corners.len();
         let prev = (i + n - 1) % n;
-        if arcs[prev].is_none() && arcs[i].is_none() && segment_distance(corners[i], corners[prev], corners[(i + 1) % n]) <= ftol {
+        let straight = |k: usize| arcs[k].is_none() && splines[k].is_none();
+        if straight(prev) && straight(i) && segment_distance(corners[i], corners[prev], corners[(i + 1) % n]) <= ftol {
             corners.remove(i);
             arcs.remove(i);
+            splines.remove(i);
             i = i.saturating_sub(1);
         } else {
             i += 1;
@@ -928,12 +936,12 @@ fn lathe_about(
     if shape.ellipse.is_some() || shape.corners.len() < 3 {
         return None;
     }
-    let (mut corners, mut arcs) = (shape.corners, shape.arcs);
-    if shape.splines.iter().all(Option::is_none) {
-        merge_straight(&mut corners, &mut arcs, ftol);
-        refine(&mut corners, &mut arcs, &dense, ftol);
+    let (mut corners, mut arcs, mut splines) = (shape.corners, shape.arcs, shape.splines);
+    merge_straight(&mut corners, &mut arcs, &mut splines, ftol);
+    if splines.iter().all(Option::is_none) {
+        refine(&mut corners, &mut arcs, &dense, ftol, scale / RESAMPLE_STEPS);
     }
-    let spec = LatheSpec { axis, corners, arcs, splines: shape.splines };
+    let spec = LatheSpec { axis, corners, arcs, splines };
     // 5. Every vertex lies on the sides (within the fit's tolerance twice: once for the sides'
     // fit, once for a gentle curve read as a line), and 6. the turned volume is the mesh's.
     // The edges' midpoints in the meridian too: a prism's side edge joins two corners on the
