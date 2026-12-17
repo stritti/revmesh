@@ -612,10 +612,22 @@ fn recognize_core(
     if extrusions.len() < 2 && cuts.is_empty() && curved_cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
-    let spec =
+    let mut spec =
         CombinedSpec { size, extrusions, cuts, curved_cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
-    if !facets.iter().all(|(t, n)| on_boundary(&spec, t, *n, tol) || noise.contains(t)) {
+    let bounded = |spec: &CombinedSpec| facets.iter().all(|(t, n)| on_boundary(spec, t, *n, tol) || noise.contains(t));
+    if !bounded(&spec) {
         return Err(with_core(INSIDE));
+    }
+    // A pocket under a band opens on to the face the band hangs off (its rim carries the band):
+    // each cut so opened is kept only while every facet still lies on the part's boundary.
+    for (b, at_top) in [(top_band, true), (bottom_band, false)] {
+        let Some(b) = b else { continue };
+        for k in 0..spec.cuts.len() {
+            let mut opened = spec.clone();
+            if edges::open_pocket(&mut opened.cuts[k], b, size, tol, at_top) && bounded(&opened) {
+                spec = opened;
+            }
+        }
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
     let measured = mesh.volume();

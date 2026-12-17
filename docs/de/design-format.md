@@ -405,8 +405,10 @@ importiert auf das Volumen, das SolidCraft für das exportierte Teil gemessen ha
 `blend_r_1 = 0.5`, `blend_r_2 = 2` und `blend_chamfer = 1.5` baut es fehlerfrei nach.
 `pinched-notches.stl` (ein 34 x 21 x 13-Block, zwei obere und zwei untere Kanten 0,75 mm gerundet,
 alle senkrechten Kanten scharf) und `boss-rounds.stl` (eine 30 x 20 x 4-Platte mit 1 mm gerundeten
-Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) baut SolidCraft 0.67.0 aus
-`crates/revmesh-core/tests/data/{pinched-notches,boss-rounds}-source.json` mit
+Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) und `pocket-rims.stl` (ein
+40 x 40 x 10-Block mit einer 24 x 24 x 6-Tasche von oben um eine 8 x 8-Insel, Taschenrand und
+Oberkanten der Insel 1 mm gefast, geschrieben von revmeshs eigenem Design-Writer) baut SolidCraft
+0.67.0 aus `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds,pocket-rims}-source.json` mit
 `solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität).
 
 ## Kantennamen: nötig für robuste Verrundungen

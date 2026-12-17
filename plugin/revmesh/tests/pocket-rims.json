@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "pocket-rims.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 6, "loss_report": {"summary": "A 40 x 40 x 10 mm part of outlines extruded along Z with 1 pocket and a 1 mm chamfer on 8 top edges"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 12864.0}},
+    "tolerance": 1e-4
+  }
+}

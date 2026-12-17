@@ -347,11 +347,11 @@
       "curved_pct": 25.2
     },
     "socket-organizer.stl": {
-      "result": "mesh",
-      "reason": "reason.boss.unknown",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": null,
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "failed",
       "curved_pct": 0.0
     },
     "kitchen-packet-organizer.stl": {

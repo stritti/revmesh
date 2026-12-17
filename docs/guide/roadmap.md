@@ -216,7 +216,10 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    and at the bottom, with sphere octant blends at corners rounded with the same radius) is
    recognised too (v0.7.0); a round or 45° chamfer on a combined part's mid-height step
    edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
-   wall) is recognised as well and written as a fillet/chamfer of that edge (v0.9.0) —
+   wall) is recognised as well and written as a fillet/chamfer of that edge (v0.9.0); a top
+   or bottom round or chamfer also runs round the rims of pockets opening on that face and
+   the islands standing in them, written as a second fillet/chamfer of the same size whose
+   edges the host names from their pick points (unreleased) —
    roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
    bottom edges, and for combined parts' straight mid-height step edges; where such a treated
    step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
