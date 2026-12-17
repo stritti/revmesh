@@ -1052,6 +1052,27 @@ mod tests {
     }
 
     #[test]
+    fn the_import_writes_a_lathe_about_any_axis() {
+        let prof = [[2.0, 0.0], [9.0, 0.0], [9.0, 4.0], [5.0, 10.0], [5.0, 12.0], [2.0, 12.0]];
+        let mesh = turned(&prof, 72, [0.0; 3], false);
+        for axis in Axis::ALL {
+            let mesh = axis.unrotate_mesh(&mesh);
+            let found = crate::recognize::recognize(&mesh);
+            let crate::recognize::Recognition::Lathe { spec, .. } = &found else { panic!("{found:?}") };
+            assert_eq!(spec.axis, axis);
+            assert_eq!(crate::recognize::classify(&mesh).0, "lathe");
+            let (design, summary, volume) = crate::import::recognised_design(&found, Locale::En);
+            assert!(crate::check::volume_matches(volume, mesh.volume()));
+            assert_eq!(summary, format!("A Ø 18 x 12 mm part turned about {}", axis.letter()));
+            let json = design.to_json();
+            assert!(json.contains(&format!(r#""axis":{{"type":"world","axis":"{}"}}"#, axis.letter())), "{json}");
+            assert!(json.contains("profile_2_len") && json.contains("revolve_0"), "{json}");
+        }
+        let (spec, _) = recognize_lathe(&mesh, 1e-3).expect("a lathe");
+        assert!(spec.describe_in(Locale::De).starts_with("Ein Ø 18 x 12 mm Drehteil um Z"), "{}", spec.describe_in(Locale::De));
+    }
+
+    #[test]
     fn a_nearly_round_prism_is_no_lathe() {
         // A 64-corner prism whose corners wobble 0.3 mm in and out: its caps' lines hold every
         // corner, its side edges stand off the profile.
