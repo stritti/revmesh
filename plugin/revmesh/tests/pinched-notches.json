@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "pinched-notches.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 4, "loss_report": {"summary": "A 34 x 21 x 13 mm plate"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 9268.802402}},
+    "tolerance": 1e-4
+  }
+}

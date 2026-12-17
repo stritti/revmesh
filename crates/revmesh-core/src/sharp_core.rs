@@ -48,6 +48,12 @@ const SPAN_EPS: f64 = 0.02;
 /// A mitre facet's normal may lie this far outside its three faces' cone (it spans the seam).
 const MITRE_EPS: f64 = 0.15;
 
+/// A region's notches have at most this many patch edges (their loops are traced depth first).
+const MAX_NOTCH_EDGES: usize = 20_000;
+
+/// The depth-first search for one notch loop takes at most this many steps.
+const MAX_NOTCH_STEPS: usize = 200_000;
+
 /// One edge round taken out of the part: the sharp edge it rounded (from `from` to `to`, on the
 /// two faces' intersection line), its radius, and whether it is concave (a fillet into a corner)
 /// or convex (a rounded outside edge).
@@ -821,36 +827,36 @@ fn fill_notches<'a>(
         tally(t, -1);
     }
     // The patch's edges: where the new facets run a→b more often than the old ones did, the patch
-    // runs b→a.
-    let mut next: HashMap<Key, Vec<Key>> = HashMap::new();
-    let mut need: Vec<(Key, Key)> = balance.iter().filter(|(_, w)| **w > 0).map(|((a, b), _)| (*b, *a)).collect();
+    // runs b→a (as often as they do).
+    let mut need: Vec<(Key, Key, i32)> = balance.iter().filter(|(_, w)| **w > 0).map(|((a, b), w)| (*b, *a, *w)).collect();
     need.sort_unstable();
     if need.is_empty() {
         return Some(chunk);
     }
-    for (a, b) in &need {
-        if balance[&(*b, *a)] != 1 {
-            return None;
-        }
-        next.entry(*a).or_default().push(*b);
+    let mut next: HashMap<Key, Vec<Key>> = HashMap::new();
+    for &(a, b, w) in &need {
+        let list = next.entry(a).or_default();
+        list.extend(std::iter::repeat_n(b, usize::try_from(w).ok()?));
     }
-    if next.values().any(|v| v.len() != 1) {
+    if next.values().map(Vec::len).sum::<usize>() > MAX_NOTCH_EDGES {
         return None;
     }
-    let mut seen: HashSet<Key> = HashSet::new();
-    for (start, _) in &need {
-        if seen.contains(start) {
-            continue;
-        }
-        let mut ring: Vec<Key> = Vec::new();
-        let mut k = *start;
-        while seen.insert(k) {
-            ring.push(k);
-            k = *next.get(&k)?.first()?;
-        }
-        if k != *start || ring.len() < 3 {
-            return None;
-        }
+    // The faces a notch can lie on: those beside its corners.
+    let mut near_all: Vec<usize> = need.iter().flat_map(|(a, b, _)| [faces_at(*a), faces_at(*b)]).flatten().collect();
+    near_all.sort_unstable();
+    near_all.dedup();
+    let on_faces = |p: Vec3| -> Vec<usize> {
+        near_all.iter().copied().filter(|&f| (dot(planes[f].normal, p) - planes[f].offset).abs() <= tol).collect()
+    };
+    let mut rings: Vec<Vec<Key>> = Vec::new();
+    while let Some(start) = next.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| *k).min() {
+        // Where notches meet in a corner (two notches in two faces pinched at a point of their
+        // sharp edge), the loops pass through it twice: each loop is traced on one face, so at
+        // such a corner it takes the way on along the faces it has run on so far.
+        let ring = trace_notch(start, &mut next, &at, &on_faces)?;
+        rings.push(ring);
+    }
+    for ring in rings {
         let pts: Vec<Vec3> = ring.iter().map(|k| at[k]).collect();
         // A ring of no width along a sharp edge (points two pieces mapped a rounding apart, or a
         // split point next to a corner it nearly hits): closed with facets of no area.
@@ -897,6 +903,86 @@ fn fill_notches<'a>(
         }
     }
     Some(chunk)
+}
+
+/// One notch loop from `start` along the patch edges `next` (used up as it goes): where a corner
+/// has more than one way on (notches in two faces pinched there), a way that keeps every corner
+/// so far on one face, closing the loop as soon as it can (searched depth first, undone where it
+/// leads nowhere); a corner with one way on goes on whatever the faces (a loop of no width is
+/// closed later). `None` when no way closes within [`MAX_NOTCH_STEPS`].
+fn trace_notch(
+    start: Key,
+    next: &mut HashMap<Key, Vec<Key>>,
+    at: &HashMap<Key, Vec3>,
+    on_faces: &dyn Fn(Vec3) -> Vec<usize>,
+) -> Option<Vec<Key>> {
+    // Per corner of the path: the ways on still to try (each with the faces the path keeps).
+    let mut path: Vec<Key> = vec![start];
+    let mut faces: Vec<Vec<usize>> = vec![at.get(&start).map(|p| on_faces(*p)).unwrap_or_default()];
+    let mut taken: Vec<Option<Key>> = vec![None];
+    let mut todo: Vec<Vec<(Key, Vec<usize>)>> = Vec::new();
+    let options = |k: Key, fs: &[usize], next: &HashMap<Key, Vec<Key>>| -> Vec<(Key, Vec<usize>)> {
+        let mut outs: Vec<Key> = next.get(&k).cloned().unwrap_or_default();
+        outs.sort_unstable();
+        outs.dedup();
+        let many = outs.len() > 1;
+        let mut tries: Vec<(Key, Vec<usize>)> = outs
+            .into_iter()
+            .map(|q| {
+                let here = at.get(&q).map(|p| on_faces(*p)).unwrap_or_default();
+                (q, fs.iter().copied().filter(|f| here.contains(f)).collect::<Vec<usize>>())
+            })
+            .filter(|(_, f)| !many || !f.is_empty())
+            .collect();
+        // Closing first, then the others in key order; tried from the back.
+        tries.sort_by_key(|(q, _)| (*q != start, *q));
+        tries.reverse();
+        tries
+    };
+    todo.push(options(start, &faces[0], next));
+    let mut steps = 0usize;
+    let unuse = |next: &mut HashMap<Key, Vec<Key>>, from: Key, to: Key| next.entry(from).or_default().push(to);
+    loop {
+        steps += 1;
+        if steps > MAX_NOTCH_STEPS {
+            return None;
+        }
+        let depth = todo.len() - 1;
+        let k = path[depth];
+        // Give back the edge the last try at this corner took.
+        if let Some(q) = taken[depth].take() {
+            unuse(next, k, q);
+        }
+        let Some((q, f)) = todo[depth].pop() else {
+            // Nothing left here: step back.
+            todo.pop();
+            path.pop();
+            faces.pop();
+            taken.pop();
+            if todo.is_empty() {
+                return None;
+            }
+            continue;
+        };
+        let list = next.get_mut(&k)?;
+        let i = list.iter().position(|x| *x == q)?;
+        list.swap_remove(i);
+        taken[depth] = Some(q);
+        if q == start {
+            if path.len() >= 3 {
+                return Some(path);
+            }
+            continue;
+        }
+        if path.contains(&q) {
+            continue;
+        }
+        let tries = options(q, &f, next);
+        path.push(q);
+        faces.push(f);
+        taken.push(None);
+        todo.push(tries);
+    }
 }
 
 /// Triangulates a counter-clockwise ring that may run straight through some of its corners (a
@@ -1406,7 +1492,110 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
     triples.sort();
     triples.dedup();
     let corners = triples.len();
+    let out = split_slivers(out, 1e-3 * tol + 1e-9 * size);
     Some(SharpCore { mesh: Mesh::new(out), rounds, corners })
+}
+
+/// `tris` without facets of no area: one with two corners the same goes (its two other edges run
+/// both ways and cancel), and one whose corners lie on a line (within `height`; zero-width notches
+/// close with them) goes into the facet across its longest edge, split at its middle corner.
+/// What is left closes up exactly as `tris` did, without the slivers recognisers stumble on
+/// (a sliver's normal is noise). A sliver with no facet across its longest edge stays.
+pub(crate) fn split_slivers(mut tris: Vec<[Vec3; 3]>, height: f64) -> Vec<[Vec3; 3]> {
+    let key3 = |t: &[Vec3; 3]| t.map(corner_key);
+    tris.retain(|t| {
+        let k = key3(t);
+        k[0] != k[1] && k[1] != k[2] && k[0] != k[2]
+    });
+    // A facet and its reverse cancel (two zero-width notches closed over one another).
+    let canon = |k: [Key; 3]| {
+        let i = (0..3).min_by_key(|&i| k[i]).unwrap_or(0);
+        [k[i], k[(i + 1) % 3], k[(i + 2) % 3]]
+    };
+    let mut count: HashMap<[Key; 3], Vec<usize>> = HashMap::new();
+    for (f, t) in tris.iter().enumerate() {
+        count.entry(canon(key3(t))).or_default().push(f);
+    }
+    let mut gone = vec![false; tris.len()];
+    let mut ids: Vec<&[Key; 3]> = count.keys().collect();
+    ids.sort_unstable();
+    for c in ids {
+        let rev = canon([c[0], c[2], c[1]]);
+        if let (Some(a), Some(b)) = (count.get(c), count.get(&rev)) {
+            for (&x, &y) in a.iter().zip(b) {
+                gone[x] = true;
+                gone[y] = true;
+            }
+        }
+    }
+    if gone.iter().any(|g| *g) {
+        tris = tris.into_iter().zip(gone).filter(|(_, g)| !*g).map(|(t, _)| t).collect();
+    }
+    // The sliver's longest edge, as its two corners in the facet's order, and its middle corner.
+    // Only a middle corner clear of both ends: a corner next to one is a short edge, not a
+    // T-junction, and splitting there would only make more slivers.
+    let sliver = |t: &[Vec3; 3]| -> Option<(usize, usize)> {
+        let (i, len) = (0..3).map(|i| (i, length(sub(t[(i + 1) % 3], t[i])))).max_by(|a, b| a.1.total_cmp(&b.1))?;
+        let (p, q, m) = (t[i], t[(i + 1) % 3], t[(i + 2) % 3]);
+        let h = length(cross(sub(q, p), sub(m, p))) / len.max(1e-300);
+        (h <= height && length(sub(m, p)) > 2.0 * height && length(sub(m, q)) > 2.0 * height).then_some((i, (i + 2) % 3))
+    };
+    let mut alive = vec![true; tris.len()];
+    let mut by_edge: HashMap<(Key, Key), Vec<usize>> = HashMap::new();
+    for (f, t) in tris.iter().enumerate() {
+        let k = key3(t);
+        for e in 0..3 {
+            by_edge.entry((k[e], k[(e + 1) % 3])).or_default().push(f);
+        }
+    }
+    let mut queue: Vec<usize> = (0..tris.len()).filter(|&f| sliver(&tris[f]).is_some()).collect();
+    let limit = 4 * tris.len() + 16;
+    let mut steps = 0usize;
+    // A sliver whose neighbour is not there yet (another sliver's split makes it) is tried again
+    // in the next pass, as long as a pass takes some sliver out.
+    let mut left = usize::MAX;
+    loop {
+        let Some(d) = queue.pop() else {
+            let again: Vec<usize> = (0..tris.len()).filter(|&f| alive[f] && sliver(&tris[f]).is_some()).collect();
+            if again.is_empty() || again.len() >= left {
+                break;
+            }
+            left = again.len();
+            queue = again;
+            continue;
+        };
+        steps += 1;
+        if steps > limit {
+            break;
+        }
+        if !alive[d] {
+            continue;
+        }
+        let t = tris[d];
+        let Some((i, m)) = sliver(&t) else { continue };
+        let (p, q, mid) = (t[i], t[(i + 1) % 3], t[m]);
+        let (kp, kq) = (corner_key(p), corner_key(q));
+        // The facet across p→q runs q→p; a sliver there waits (split, it would only make more).
+        let Some(&n) = by_edge.get(&(kq, kp)).and_then(|l| l.iter().find(|&&f| alive[f] && f != d && sliver(&tris[f]).is_none())) else {
+            continue;
+        };
+        let nt = tris[n];
+        let nk = key3(&nt);
+        let Some(j) = (0..3).find(|&j| nk[j] == kq && nk[(j + 1) % 3] == kp) else { continue };
+        let r = nt[(j + 2) % 3];
+        alive[d] = false;
+        alive[n] = false;
+        for part in [[nt[j], mid, r], [mid, nt[(j + 1) % 3], r]] {
+            let f = tris.len();
+            tris.push(part);
+            alive.push(true);
+            let k = key3(&part);
+            for e in 0..3 {
+                by_edge.entry((k[e], k[(e + 1) % 3])).or_default().push(f);
+            }
+        }
+    }
+    tris.into_iter().zip(alive).filter(|(_, a)| *a).map(|(t, _)| t).collect()
 }
 
 /// Whether the intervals cover `lo ..= hi` with no gap wider than `gap`, leaving at most `slack`
@@ -1594,6 +1783,136 @@ mod tests {
         let (design, _, _) = crate::import::recognised_design(&found, crate::i18n::Locale::En);
         let json = design.to_json_pretty();
         assert!(json.contains("\"Blend1\"") && json.contains("blend_r"), "{json}");
+    }
+}
+
+#[cfg(test)]
+mod notch_tests {
+    use super::*;
+
+    fn fixture(name: &str) -> Mesh {
+        let path = format!("{}/../../plugin/revmesh/tests/{name}.stl", env!("CARGO_MANIFEST_DIR"));
+        crate::stl::parse(&std::fs::read(path).expect("fixture")).expect("STL")
+    }
+
+    fn open_edges(tris: &[[Vec3; 3]]) -> usize {
+        let mut balance: HashMap<(Key, Key), i32> = HashMap::new();
+        for t in tris {
+            let k = t.map(corner_key);
+            for e in 0..3 {
+                let (a, b) = (k[e], k[(e + 1) % 3]);
+                if a != b {
+                    *balance.entry(ekey(a, b)).or_default() += if a < b { 1 } else { -1 };
+                }
+            }
+        }
+        balance.values().filter(|v| **v != 0).count()
+    }
+
+    #[test]
+    fn notches_pinched_at_a_sharp_corner_fill_on_their_own_faces() {
+        // A 34 x 21 x 13 block (SolidCraft 0.66.0) with two top and two bottom edges rounded and
+        // every vertical edge sharp: where the two top rounds meet in a mitre, their notches in
+        // the two end faces touch at the corner, so the patch's loops pass through it twice.
+        let mesh = fixture("pinched-notches");
+        let core = sharp_core(&mesh, 1e-3, &crate::budget::Budget::unlimited()).expect("the rounds");
+        assert_eq!(core.rounds.len(), 4, "{:?}", core.rounds);
+        assert!(core.rounds.iter().all(|r| (r.radius - 0.75).abs() < 1e-3 && !r.concave), "{:?}", core.rounds);
+        assert_eq!(open_edges(&core.mesh.triangles), 0);
+        assert!((core.mesh.volume() - 34.0 * 21.0 * 13.0).abs() < 1e-3, "volume {}", core.mesh.volume());
+        // No facet of no area is left for the recognisers to stumble on.
+        let mut budget = crate::budget::Budget::unlimited();
+        let found = crate::recognize::recognize_blended(&mesh, usize::MAX, &mut budget, 1e-3).expect("blended");
+        let crate::recognize::Recognition::Blended { inner, rounds, .. } = &found else { panic!("{found:?}") };
+        assert!(matches!(**inner, crate::recognize::Recognition::Plate { .. }), "{inner:?}");
+        assert_eq!(rounds.len(), 4);
+    }
+
+    #[test]
+    fn a_pinch_with_no_way_on_one_face_finds_no_loop() {
+        // Two loops through one corner, a square in z = 0 and one in x = 0: from the shared
+        // corner each loop keeps to its own face.
+        let p = |x: f64, y: f64, z: f64| [x, y, z];
+        let pts = [
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            p(1.0, 1.0, 0.0),
+            p(0.0, 1.0, 0.0),
+            p(0.0, 0.0, 1.0),
+            p(0.0, -1.0, 1.0),
+            p(0.0, -1.0, 0.0),
+        ];
+        let at: HashMap<Key, Vec3> = pts.iter().map(|q| (corner_key(*q), *q)).collect();
+        let k = |i: usize| corner_key(pts[i]);
+        let mut next: HashMap<Key, Vec<Key>> = HashMap::new();
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0), (0, 4), (4, 5), (5, 6), (6, 0)] {
+            next.entry(k(a)).or_default().push(k(b));
+        }
+        let planes = [Face { normal: [0.0, 0.0, 1.0], offset: 0.0 }, Face { normal: [1.0, 0.0, 0.0], offset: 0.0 }];
+        let on = |q: Vec3| -> Vec<usize> { (0..2).filter(|&f| (dot(planes[f].normal, q) - planes[f].offset).abs() <= 1e-9).collect() };
+        let mut loops = Vec::new();
+        while let Some(start) = next.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| *k).min() {
+            loops.push(trace_notch(start, &mut next, &at, &on).expect("a loop"));
+        }
+        assert_eq!(loops.len(), 2);
+        for l in &loops {
+            assert_eq!(l.len(), 4);
+            let faces: Vec<usize> = (0..2).filter(|&f| l.iter().all(|q| on(at[q]).contains(&f))).collect();
+            assert_eq!(faces.len(), 1, "{l:?}");
+        }
+        // A loop leaving its face at a pinch with no way back closes nowhere.
+        let mut next: HashMap<Key, Vec<Key>> = HashMap::new();
+        for (a, b) in [(0, 1), (1, 2), (0, 4), (4, 5)] {
+            next.entry(k(a)).or_default().push(k(b));
+        }
+        assert!(trace_notch(k(0), &mut next, &at, &on).is_none());
+    }
+
+    #[test]
+    fn slivers_go_into_their_neighbours() {
+        // A unit cube whose front bottom edge carries a midpoint on one side only, closed by a
+        // facet of no area; and a sliver closed over its own reverse.
+        let c = |x: f64, y: f64, z: f64| [x, y, z];
+        let v = [
+            c(0.0, 0.0, 0.0),
+            c(1.0, 0.0, 0.0),
+            c(1.0, 1.0, 0.0),
+            c(0.0, 1.0, 0.0),
+            c(0.0, 0.0, 1.0),
+            c(1.0, 0.0, 1.0),
+            c(1.0, 1.0, 1.0),
+            c(0.0, 1.0, 1.0),
+        ];
+        let m = c(0.5, 0.0, 0.0);
+        let mut tris = vec![
+            // bottom (z = 0, facing down), still along 0→1 unsplit
+            [v[0], v[2], v[1]],
+            [v[0], v[3], v[2]],
+            // front (y = 0, facing -y), split at m
+            [v[0], m, v[4]],
+            [m, v[1], v[5]],
+            [m, v[5], v[4]],
+            [v[0], v[1], m], // the sliver closing the T-junction
+            // the rest
+            [v[1], v[2], v[6]],
+            [v[1], v[6], v[5]],
+            [v[2], v[3], v[7]],
+            [v[2], v[7], v[6]],
+            [v[3], v[0], v[4]],
+            [v[3], v[4], v[7]],
+            [v[4], v[5], v[6]],
+            [v[4], v[6], v[7]],
+        ];
+        assert_eq!(open_edges(&tris), 0);
+        let volume = |t: &[[Vec3; 3]]| Mesh::new(t.to_vec()).volume();
+        let before = volume(&tris);
+        tris.push([v[2], v[6], c(1.0, 1.0, 0.5)]);
+        tris.push([v[2], c(1.0, 1.0, 0.5), v[6]]);
+        let out = split_slivers(tris, 1e-9);
+        assert_eq!(open_edges(&out), 0);
+        assert!((volume(&out) - before).abs() < 1e-12 && (before - 1.0).abs() < 1e-12);
+        assert_eq!(out.len(), 14, "the sliver and the reversed pair go, the bottom facet splits in two");
+        assert!(out.iter().all(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) > 1e-12));
     }
 }
 
