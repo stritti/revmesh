@@ -752,6 +752,16 @@ pub fn combined_progress(mesh: &Mesh) -> CombinedProgress {
     }
 }
 
+/// The facets the combined recogniser refuses as tilted at its faces stage (roadmap 11.5,
+/// RM-035): what is left after its own preprocessing (near-axis facets turned along their axis,
+/// needles dropped, bores, chamfers, tapers, curved walls and bands set aside), in the attempt
+/// that left the fewest, each with its unit normal. Empty when the part passes the faces stage.
+/// A measurement aid for the curved residue (`examples/curved_residue.rs`), not a recogniser.
+#[must_use]
+pub fn tilted_residue(mesh: &Mesh) -> Vec<crate::surface::Facet> {
+    crate::combined::tilted_residue(mesh)
+}
+
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
 /// Whether stack candidate `cand` beats the current `best` (RM-020): the hard validity gate

@@ -4193,3 +4193,60 @@ fn removal_volumes_bounded_by_outline_sides_are_cut() {
         assert!((spec.volume() - mesh.volume()).abs() < 1e-6, "{removed:?}: {} vs {}", spec.volume(), mesh.volume());
     }
 }
+
+/// A 10 mm cube with a pyramid on a diamond base standing out of its +X side over its whole
+/// height (apex 3 mm out): four slanted faces, each tilted to every axis, that no band takes.
+fn diamond_bump_box() -> Mesh {
+    let (lo, hi) = (0.0, 10.0);
+    let mut triangles: Vec<[Vec3; 3]> = Vec::new();
+    let quad = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| [[a, b, c], [a, c, d]];
+    triangles.extend(quad([lo, lo, lo], [lo, hi, lo], [hi, hi, lo], [hi, lo, lo]));
+    triangles.extend(quad([lo, lo, hi], [hi, lo, hi], [hi, hi, hi], [lo, hi, hi]));
+    triangles.extend(quad([lo, lo, lo], [hi, lo, lo], [hi, lo, hi], [lo, lo, hi]));
+    triangles.extend(quad([lo, hi, lo], [lo, hi, hi], [hi, hi, hi], [hi, hi, lo]));
+    triangles.extend(quad([lo, lo, lo], [lo, lo, hi], [lo, hi, hi], [lo, hi, lo]));
+    // The +X side: the square around the diamond's hole, then the pyramid.
+    let on = |y: f64, z: f64| -> Vec3 { [hi, y, z] };
+    let (a, b, c, d) = (on(0.0, 0.0), on(10.0, 0.0), on(10.0, 10.0), on(0.0, 10.0));
+    let (s, e, n, w) = (on(5.0, 0.0), on(8.0, 5.0), on(5.0, 10.0), on(2.0, 5.0));
+    let apex = [13.0, 5.0, 5.0];
+    triangles.extend([[s, b, e], [b, c, e], [c, n, e], [n, d, w], [d, a, w], [a, s, w]]);
+    triangles.extend([[s, e, apex], [e, n, apex], [n, w, apex], [w, s, apex]]);
+    // Face every triangle away from the centre (the part is star-shaped about it).
+    let centre = [5.0, 5.0, 5.0];
+    for t in &mut triangles {
+        let normal = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let mid = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0];
+        if crate::mesh::dot(normal, sub(mid, centre)) < 0.0 {
+            t.swap(1, 2);
+        }
+    }
+    Mesh::new(triangles)
+}
+
+/// The faces gate's residue (roadmap 11.5, RM-035): the gate's tilted facets, in the mesh's own
+/// coordinates, from the attempt that left the fewest — so nothing when an attempt passed the
+/// gate (the bump's band attempts set its slanted faces aside), and nothing for a plain box.
+#[test]
+fn the_tilted_residue_is_what_the_faces_gate_refuses() {
+    let bump = diamond_bump_box();
+    assert!((bump.volume() - (1000.0 + 30.0 * 3.0 / 3.0)).abs() < 1e-9, "{}", bump.volume());
+    let refusal = recognize_combined(&bump).expect_err("a slanted bump is not read");
+    assert!(super::stage(&refusal) > 0, "{refusal:?}");
+    assert_eq!(super::tilted_residue(&bump), vec![]);
+    assert_eq!(super::tilted_residue(&crate::recognize::tests::block(10.0, 10.0, 10.0, [0.0; 3])), vec![]);
+    assert_eq!(crate::recognize::tilted_residue(&bump), vec![]);
+    // The recorder keeps the attempt with the fewest tilted facets, moved back by the origin.
+    let tilted = |x: f64| -> ([Vec3; 3], Vec3) { ([[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 0.0, 1.0]], [0.6, 0.64, 0.48]) };
+    let square = ([[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], [0.0, 0.0, 1.0]);
+    super::TILTED_RESIDUE.with(|r| *r.borrow_mut() = Some(super::Recording::Nothing));
+    super::record_tilted(&[tilted(1.0), tilted(2.0), square], [10.0, 0.0, 0.0]);
+    super::record_tilted(&[tilted(3.0), square], [10.0, 0.0, 0.0]);
+    super::record_tilted(&[tilted(4.0), tilted(5.0)], [10.0, 0.0, 0.0]);
+    let kept = super::TILTED_RESIDUE.with(|r| r.borrow_mut().take());
+    assert!(matches!(&kept, Some(super::Recording::Fewest(t)) if *t == vec![tilted(13.0)]), "{}", kept.is_some());
+    // Outside the measurement nothing is recorded.
+    super::record_tilted(&[tilted(1.0)], [0.0; 3]);
+    let _ = recognize_combined(&bump);
+    assert!(super::TILTED_RESIDUE.with(|r| r.borrow().is_none()));
+}

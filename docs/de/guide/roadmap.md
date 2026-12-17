@@ -129,9 +129,13 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    und Zapfen, die in einer Tasche stehen —, weil `cuts.inside` 14 typische und 12 Holdout-Teile
    aufhält und auch die Kerne der Ring-Übergänge, die in 15 typischen Teilen schon gefunden werden;
    (b) der Rest von 11.4 — Ringe, die an anderen Übergängen enden (die eingeschnürte Kerbe ist
-   erledigt); (c) 11.5 vom Klassifizieren zum Schreiben (Revolve, gedrehte Moves), nachdem
-   gemessen ist, wie viele `curved_surface`-Teile (12 typisch, 15 Holdout) wirklich
-   rotationssymmetrisch sind; (d) die Linien-/Bogensegmentierung von 11.2 (`too_many_edges`:
+   erledigt); (c) 11.5 vom Klassifizieren zum Schreiben, zuerst als
+   Drehteil-Erkennung für ganze Teile: gemessen auf `1366f24` ([gekrümmter Rest](https://github.com/stritti/revmesh/blob/main/research/curved-residue-2026-12.md))
+   ist, was das faces-Gate bei den 32 dort gestoppten Teilen ablehnt, klein (Median 0,6 % der
+   Oberfläche, bei 10 Teilen nur einzelne Splitter-Facetten), nirgends ein einziger Revolve, und
+   bei jedem Teil folgt `cuts.inside` oder eine Silhouette; die Drehteil-Erkennung nimmt 2 Teile
+   direkt (Eibos-Stopfen, Pflanzen-Untersetzer), Revolve als Feature im kombinierten Erkenner
+   wartet, bis diese Blocker gelöst sind; (d) die Linien-/Bogensegmentierung von 11.2 (`too_many_edges`:
    3 typisch, 5 Holdout).
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
