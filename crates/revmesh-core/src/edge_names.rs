@@ -25,7 +25,7 @@ pub const ON_EDGE: f64 = 0.01;
 /// The design to stage before the first fillet or chamfer that names no edges: a copy of `design`
 /// with that feature and everything after it left out, plus the names of the bodies its features
 /// create (for `model.edges`). `None` when there is no unnamed fillet or chamfer. Only the run of
-/// fillets and chamfers starting there is named ([`naming_run`]): a feature after the run (a
+/// fillets and chamfers starting there is named (`naming_run`): a feature after the run (a
 /// `Move`, a cut) could put a later edge on a face, or in a frame, the staged design does not have.
 #[must_use]
 pub fn unnamed_edge_core(design: &Design) -> Option<(Design, Vec<String>)> {
@@ -230,7 +230,7 @@ fn edge_at(edges: &[ListedEdge], p: Vec3) -> Option<String> {
 
 /// Names the edges of the design's fillets and chamfers that pick theirs only by points, from the
 /// `model.edges` replies of the staged core's bodies ([`unnamed_edge_core`]), in the run that core
-/// stages for ([`naming_run`]): each feature gets one
+/// stages for (`naming_run`): each feature gets one
 /// name per point, in the points' order, when every point lies on exactly one listed edge and the
 /// names are distinct; any other feature keeps its points alone. Returns how many features were
 /// named.
