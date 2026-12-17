@@ -12,6 +12,11 @@ Tag, sobald release-please das nächste Release schneidet. Die Tags liest man au
 Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 behält seine IDs.
 Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
 
+**Priorisierungskriterium** (Stephan, 2026-12-17): Ziel ist eine möglichst hohe Konvertierungsrate
+an echten Modellen — Teile, die konvertiert *und* im gepinnten SolidCraft nachgebaut werden. Offene
+Arbeit wird danach gereiht, wie viele Korpusteile ihr Blocker aufhält (typisch und Holdout
+zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein einzelnes Teil trifft.
+
 1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
    Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, v0.9.0).
    Die Fidelity-Gates sind gestärkt (v0.9.0, RM-003): `check_rebuild` misst und prüft die
@@ -106,7 +111,15 @@ Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als
    Kontur-Silhouetten (11.2, RM-036) wird seit 2026-12-11 gearbeitet, an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (v0.11.0, siehe Punkt 11).
-   Läuft neben 8.4.
+   Läuft neben 8.4. Reihenfolge innerhalb von Punkt 11 (vereinbart 2026-12-17, nach blockierten
+   Teilen auf main `eb0c2c0`): (a) die nächsten Blocker von 11.3 — die Prüfung nach den Schnitten
+   und Zapfen, die in einer Tasche stehen —, weil `cuts.inside` 14 typische und 12 Holdout-Teile
+   aufhält und auch die Kerne der Ring-Übergänge, die in 15 typischen Teilen schon gefunden werden;
+   (b) der Rest von 11.4 — die eingeklemmte Kerbe im Ebene–Ebene-Schritt und Ringe, die an anderen
+   Übergängen enden; (c) 11.5 vom Klassifizieren zum Schreiben (Revolve, gedrehte Moves), nachdem
+   gemessen ist, wie viele `curved_surface`-Teile (12 typisch, 15 Holdout) wirklich
+   rotationssymmetrisch sind; (d) die Linien-/Bogensegmentierung von 11.2 (`too_many_edges`:
+   3 typisch, 5 Holdout).
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
 8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung).

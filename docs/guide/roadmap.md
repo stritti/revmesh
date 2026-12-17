@@ -11,6 +11,11 @@ Tags are read from the `chore: release` commits and `CHANGELOG.md` — never inv
 The existing item 8 corpus work remains a parallel product priority; item 9 retains its stable IDs.
 The following gates precede new broad recognisers. No item below is marked shipped.
 
+**Prioritisation criterion** (Stephan, 2026-12-17): the goal is the highest possible conversion
+rate on real models — parts that convert *and* rebuild in the pinned SolidCraft. Open work is
+ranked by how many corpus parts its blocker stops (typical and held-out together), and only
+general mechanisms count: no rule that fits a single part.
+
 1. P0 — 10.1: baseline current recognition and actual host rebuilds; strengthen fidelity and
    transaction gates before expanding recognition. The baseline is pinned in `baseline.json`
    (`scripts/baseline.py`, checked in CI, v0.9.0). The fidelity gates are strengthened
@@ -98,7 +103,13 @@ The following gates precede new broad recognisers. No item below is marked shipp
    vertex-refit before acceptance, and the refusal detail names it. In progress: contour silhouettes (11.2,
    RM-036) are being worked on since 2026-12-11, volume decomposition (11.3, RM-033) since
    2026-12-12; the low-curvature groundwork before them is merged (v0.11.0, see item 11).
-   Runs next to 8.4.
+   Runs next to 8.4. Order within item 11 (agreed 2026-12-17, by blocked parts on main
+   `eb0c2c0`): (a) 11.3's next blockers — the check after the cuts and bosses standing inside a
+   pocket — since `cuts.inside` stops 14 typical and 12 held-out parts and also the ring-blend cores
+   already found in 15 typical parts; (b) 11.4's remainder — the pinched notch in the plane–plane
+   step and rings ending on other blends; (c) 11.5 from classifying to writing (revolve, turned
+   moves), after measuring how many `curved_surface` parts (12 typical, 15 held-out) are really
+   rotational; (d) 11.2's line/arc segmentation (`too_many_edges`: 3 typical, 5 held-out).
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (v0.10.0, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps).
