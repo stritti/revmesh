@@ -403,6 +403,11 @@ hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
 eine 1 mm gefaste Ø6-Bohrung, eine Ø5-Bohrung durch die Wand, an beiden Enden 1 mm gerundet)
 importiert auf das Volumen, das SolidCraft für das exportierte Teil gemessen hat; mit
 `blend_r_1 = 0.5`, `blend_r_2 = 2` und `blend_chamfer = 1.5` baut es fehlerfrei nach.
+`pinched-notches.stl` (ein 34 x 21 x 13-Block, zwei obere und zwei untere Kanten 0,75 mm gerundet,
+alle senkrechten Kanten scharf) und `boss-rounds.stl` (eine 30 x 20 x 4-Platte mit 1 mm gerundeten
+Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) baut SolidCraft 0.66.0 aus
+`crates/revmesh-core/tests/data/{pinched-notches,boss-rounds}-source.json` mit
+`solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität).
 
 ## Kantennamen: nötig für robuste Verrundungen
 

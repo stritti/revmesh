@@ -1,0 +1,90 @@
+{
+  "format": "solidcraft/93",
+  "name": "boss-rounds",
+  "units": "mm",
+  "params": [],
+  "features": [
+    {
+      "id": 1,
+      "name": "Plate",
+      "suppressed": false,
+      "type": "box",
+      "corner": [
+        "0",
+        "0",
+        "0"
+      ],
+      "length": "30",
+      "width": "20",
+      "height": "4",
+      "operation": "new_body"
+    },
+    {
+      "id": 2,
+      "name": "Boss",
+      "suppressed": false,
+      "type": "cylinder",
+      "base": [
+        "15",
+        "10",
+        "4"
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "radius": "5",
+      "height": "6",
+      "operation": "join"
+    },
+    {
+      "id": 3,
+      "name": "BossTopRound",
+      "suppressed": false,
+      "type": "fillet",
+      "edge_names": [],
+      "edges": [
+        [
+          20.0,
+          10.0,
+          10.0
+        ]
+      ],
+      "radius": "1"
+    },
+    {
+      "id": 4,
+      "name": "PlateTopRounds",
+      "suppressed": false,
+      "type": "fillet",
+      "edge_names": [],
+      "edges": [
+        [
+          15.0,
+          0.0,
+          4.0
+        ],
+        [
+          15.0,
+          20.0,
+          4.0
+        ],
+        [
+          0.0,
+          10.0,
+          4.0
+        ],
+        [
+          30.0,
+          10.0,
+          4.0
+        ]
+      ],
+      "radius": "1"
+    }
+  ],
+  "next_id": 5,
+  "reserved_body_names": [],
+  "next_component_color_index": 0
+}

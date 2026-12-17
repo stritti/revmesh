@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "boss-rounds.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 5, "loss_report": {"summary": "A 30 x 20 x 4 mm plate with 1 boss"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 2843.721466}},
+    "tolerance": 1e-4
+  }
+}
