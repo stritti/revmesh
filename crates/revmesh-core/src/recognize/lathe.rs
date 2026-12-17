@@ -32,7 +32,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, radii r, heights h, as in the geometry
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
 
 use super::axis::Axis;
@@ -298,7 +298,7 @@ fn fit_centre(points: &[Vec3], axis: Axis, start: P2, radius: f64, vtol: f64) ->
         // Groups of vertices: one height, one radius bucket. The bucket narrows as the centre
         // settles, so two close rings at one height part again.
         let rq = (ROUND_SHARE * radius / f64::from(1u32 << (2 * step).min(16))).max(vtol);
-        let mut groups: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        let mut groups: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
         for (i, p) in points.iter().enumerate() {
             let [r, h] = frame.rh(*p);
             if r <= vtol {
@@ -398,6 +398,23 @@ fn meridian_loops(points: &[Vec3], tris: &[[u32; 3]], frame: &Frame, dir: P2) ->
         if let [p, q] = ends[..] {
             next.entry(p).or_default().push(q);
             next.entry(q).or_default().push(p);
+        }
+    }
+    // A corner on the plane (a pole on the axis lies on every plane through it) ends the cut
+    // through the facets on each side of it at one point: open ends in one place are joined.
+    let mut ends: Vec<(u32, u32)> = next.iter().filter(|(_, n)| n.len() == 1).map(|(k, _)| *k).collect();
+    ends.sort_unstable();
+    let mut joined = vec![false; ends.len()];
+    for i in 0..ends.len() {
+        if joined[i] {
+            continue;
+        }
+        let near = (i + 1..ends.len()).find(|&j| !joined[j] && crate::geom2d::distance(cut[&ends[i]], cut[&ends[j]]) <= 1e-9);
+        if let Some(j) = near {
+            joined[i] = true;
+            joined[j] = true;
+            next.entry(ends[i]).or_default().push(ends[j]);
+            next.entry(ends[j]).or_default().push(ends[i]);
         }
     }
     if next.values().any(|n| n.len() != 2) {
@@ -1102,6 +1119,21 @@ mod tests {
             }
         }
         assert!(recognize_lathe(&mesh, 1e-3).is_none());
+    }
+
+    #[test]
+    fn a_solid_lathe_is_found_whichever_way_it_is_turned() {
+        // Its poles lie on every plane through the axis: the cut must join there.
+        let solid = [[0.0, 0.0], [9.0, 0.0], [9.0, 4.0], [5.0, 10.0], [5.0, 12.0], [0.0, 12.0]];
+        let mesh = turned(&solid, 72, [0.0; 3], false);
+        for k in 0..60 {
+            let (s, c) = (f64::from(k) * 0.0371).sin_cos();
+            let mut m = mesh.clone();
+            for p in m.triangles.iter_mut().flatten() {
+                *p = [c * p[0] - s * p[1], s * p[0] + c * p[1], p[2]];
+            }
+            assert!(recognize_lathe(&m, 1e-3).is_some(), "turned by step {k}");
+        }
     }
 
     #[test]
