@@ -77,8 +77,8 @@
     "prusa-steel-sheet-holder.stl": {
       "result": "mesh",
       "reason": "reason.face.touches",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
+      "stage": "cuts",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 0.0
     },
@@ -125,16 +125,16 @@
     "ikea-skadis-hook-collection-kolekce-hacku.stl": {
       "result": "mesh",
       "reason": "reason.plate.top_edge_unsupported",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "stage": "holes_and_arcs",
+      "blocker": "reason.combined.curved",
       "rebuild": null,
       "curved_pct": 13.1
     },
     "car-seat-headrest-hook.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.curved",
+      "stage": "holes_and_arcs",
+      "blocker": "reason.combined.curved",
       "rebuild": null,
       "curved_pct": 23.4
     },
@@ -357,8 +357,8 @@
     "kitchen-packet-organizer.stl": {
       "result": "partial",
       "reason": "reason.cutout.not_through",
-      "stage": "cuts",
-      "blocker": "reason.combined.cuts_overlap",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": "ok",
       "curved_pct": 0.1
     },
@@ -686,9 +686,9 @@
     },
     "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
       "result": "mesh",
-      "reason": "reason.combined.cuts_overlap",
+      "reason": "reason.combined.inside",
       "stage": "cuts",
-      "blocker": "reason.combined.cuts_overlap",
+      "blocker": "reason.combined.inside",
       "rebuild": null,
       "curved_pct": 1.2
     },
@@ -782,9 +782,9 @@
     },
     "flashforge-adventurer-5m-enclosure.stl": {
       "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "reason": "reason.combined.edge_band",
+      "stage": "edge_bands",
+      "blocker": "reason.combined.edge_band",
       "rebuild": null,
       "curved_pct": 0.1
     },
