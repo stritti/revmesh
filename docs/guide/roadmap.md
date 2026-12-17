@@ -688,7 +688,14 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        1 held-out part stops earlier (two coincident cuts it was read with contradicted its own
        end faces), none changes its result; most pieces left in `cuts.inside` have walls all
        parallel to one axis, so the next blockers are the check after the cuts and bosses
-       standing inside a pocket
+       standing inside a pocket; fourth step (unreleased): a piece of floors or ceilings alone (its
+       walls lie on the outlines' sides) is read in slabs too — its removal volume runs on to the
+       box's face, stepping at the mesh's faces and the outlines' sides across the axis over it,
+       through every slab section overlapping the one its ends bound — and a cut along one axis
+       only explains a piece it spans along that axis (walls running on past it are another cut's).
+       Against main `f7d4ac4` with #301: 1 typical and 1 held-out part get further (to `edge_bands`
+       and `holes_and_arcs`), none stops earlier or changes its result; of 300 random voxel parts
+       34 more are recognised as combined, all rebuilt in SolidCraft 0.66.0
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against
