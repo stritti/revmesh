@@ -87,7 +87,7 @@ general mechanisms count: no rule that fits a single part.
    ring bordering only the face and the cylinder, every mapped facet facing its surface, and the
    Pappus volumes within 1 % of the mesh. The new fixture `ring-blends.stl` (an L bracket with a
    rounded and a chamfered hole and a hole rounded at both ends) rebuilds exactly in SolidCraft
-   0.66.0, also with changed radii. On the corpus it finds ring blends in 15 of 45 typical and 9
+   0.67.0, also with changed radii. On the corpus it finds ring blends in 15 of 45 typical and 9
    of 50 held-out parts, every core closed and within 0.01 % of the mesh volume, but flips none
    (typical 7/45, holdout 3/50, no regressions): their cores still stop at `cuts.inside`, boss
    readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
@@ -99,7 +99,7 @@ general mechanisms count: no rule that fits a single part.
    notches go into the facet across their longest edge (no T-junction left for the readers); and a
    boss whose rounded foot or top a blend step took off reads although its wall is meshed coarser
    than the round (wall edges bow in by their own chord, the top falls short of the circle by its
-   own). New fixtures `pinched-notches.stl` and `boss-rounds.stl` (SolidCraft 0.66.0). On blind
+   own). New fixtures `pinched-notches.stl` and `boss-rounds.stl` (SolidCraft 0.67.0). On blind
    SolidCraft-built test parts (boxes with random edge rounds and holes, never tuned on) the rebuilt
    parts rise from 35 to 43 of 50 and from 30 to 35 of 40 on a second batch, none lost; the corpus is
    unchanged (21/108), its blocked parts stop before the blend step. Stable edge names for the blends
@@ -183,7 +183,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    The rate counts what the user gets: `corpus.py results` rebuilds every recognised part with
    `solidcraft-cli run` and only a design SolidCraft builds within `cargo xtask check`'s gate
    counts (`rebuild` in `corpus/results.json`); 17 of 58 recognised, all 17 rebuilt in the
-   pinned SolidCraft 0.66.0 (the Flashforge AD5X enclosure since a cut's corners and sides lying
+   pinned SolidCraft 0.67.0 (the Flashforge AD5X enclosure since a cut's corners and sides lying
    in another outline's face are pushed out where the part holds nothing, and a cut read from a
    floor that leaves part of that floor over material uncut is read in slabs instead, unreleased;
    the nylock spacer tool after cut sides in the part's own wall are pushed out and round
@@ -646,7 +646,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     curved surface 15, too many silhouette edges 9, faces inside 8, silhouette open 6, edge band 3,
     tilted 3. Status at main `eb0c2c0` (2026-12-17, unreleased): 21 of 108 convert (typical 8/45
     since the AD5X enclosure rebuilds again, held-out 3/50 plus 1 partial, Prusa 2/6, checked 7/7),
-    every recognised part rebuilt in SolidCraft 0.66.0; blockers typical faces inside 14, curved
+    every recognised part rebuilt in SolidCraft 0.67.0; blockers typical faces inside 14, curved
     surface 12, edge band 3, too many silhouette edges 3; held-out curved surface 15, faces inside
     12, too many silhouette edges 5, silhouette self-touching 3, tilted 3, edge band 3:
     1. host feature probes beyond RM-007/008: revolve, extrude taper, draft, mirror, sphere, torus,
@@ -709,7 +709,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        only explains a piece it spans along that axis (walls running on past it are another cut's).
        Against main `f7d4ac4` with #301: 1 typical and 1 held-out part get further (to `edge_bands`
        and `holes_and_arcs`), none stops earlier or changes its result; of 300 random voxel parts
-       34 more are recognised as combined, all rebuilt in SolidCraft 0.66.0
+       34 more are recognised as combined, all rebuilt in SolidCraft 0.67.0
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against
