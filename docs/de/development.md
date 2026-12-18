@@ -125,6 +125,17 @@ Job außerdem einen Kommentar, wie viele Teile erkannt werden und was sich gegen
 (`python3 scripts/corpus.py comment base.json head.json`). Er druckt außerdem jeden Satz pro Datei
 und pro Ablehnungsgrund:
 `cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`.
+Neben der Quote führen `corpus/results.json` und der Kommentar den parametrischen Flächenanteil
+jedes Teils (Roadmap 11.10): den Anteil seiner Oberfläche, den das geschriebene Design nachbildet,
+nur gezählt, wo der Nachbau das Gate besteht, je Satz als Mittel der Teile und flächengewichtet. Um
+einen Mechanismus zu bewerten, lässt `python3 scripts/ablation.py --out research/ablation/<Datum>.json`
+jeden Korpus-Satz und blind in SolidCraft gebaute Teile (`scripts/blind-parts.py`, ein frischer
+Seed je Experiment, festgehalten und für jede Konfiguration wiederverwendet) mit allem an und mit
+jedem Mechanismus einzeln abgeschaltet laufen (`recognition_rate --off <Mechanismus>`,
+`revmesh_core::ablation`; nur zum Messen, das Plugin hat keinen solchen Schalter) und berichtet Quote,
+Stufe, Flächenanteil, Treue, Parameteränderungen, Zeit und Spitzenspeicher.
+`cargo run -q --release -p revmesh-core --example piece_dispatch -- target/corpus/printables` bietet
+die Abtragsstücke, die `cuts.inside` übrig lässt, jedem vorhandenen Leser an (Roadmap 11.9, Schritt 1).
 `python3 scripts/surface-classes.py part.stl` zeigt, aus welcher Art Fläche ein Teil besteht.
 Jede STL-Datei direkt messen:
 `python3 scripts/measure-stl.py part.stl` (Dreiecke, Volumen, Oberfläche, Bounding Box; `--json` für

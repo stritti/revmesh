@@ -163,11 +163,13 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    residuengetriebene Stückverteilung (RM-041) — die Abtragsstücke aus 11.3 jedem vorhandenen Leser
    angeboten, vor dem Bau gemessen — direkt nach (a), und (f) 11.10, den parametrischen
    Flächenanteil neben der Rate mit einem Ablationslauf je Mechanismus (RM-042), an dem alle anderen
-   Punkte gemessen werden. Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
+   Punkte gemessen werden. Beide gemessen am 2026-12-18: die vorhandenen Leser nehmen 2 von 70
+   unerklärten Stücken und kippen kein Teil, also wartet die Schleife von 11.9; die Ablation von
+   11.10 steht und fand als ersten Hebel einen Rückfall ohne Ring-Übergänge. Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
    P2-Forschung und warten auf einen Scan-Korpus oder einen gemessenen Bedarf.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.1 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern, eine Flächenanteil-Kennzahl neben der Quote, und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen.
+8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.1 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen; die Flächenanteil-Kennzahl neben der Quote ist erledigt (11.10, unveröffentlicht).
 9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (v0.11.0, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
 10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
 
@@ -834,14 +836,27 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        vorhandenen Leser angeboten (Drehteil, Ring-Übergänge, Platte/Prisma, kinematische Klassen),
        das Residuum nach jedem übernommenen Stück neu berechnet, jeder Schritt am ganzen Modell
        geprüft (die Steuerschleife von PS-CAD, ohne sein Netz) — gegen `cuts.inside` (RM-041) —
-       geplant: zuerst eine Messung, wie viele Stücke und Teile ein vorhandener Leser nähme, die
-       Schleife nur, wenn Teile kippen würden
+       Schritt 1 gemessen (unveröffentlicht, 2026-12-18, [Recherche](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md),
+       `examples/piece_dispatch.rs`): von den 70 Stücken, die 25 `cuts.inside`-Teile unerklärt
+       lassen, nehmen die vorhandenen Leser 2, kein Teil würde kippen; zwei Drittel lassen sich ohne
+       3D-Boolesche Operation nicht zu einem Körper schließen (ihr Rand liegt auf gekrümmten oder
+       facettierten Rumpfflächen), und keines ist eine einzige kinematische Fläche. Die Schleife
+       (Schritt 2) wird nicht gebaut; sie wartet auf einen Leser gemischter gekrümmter Abtragsstücke
     10. parametrischer Flächenanteil und Ablation: der Anteil der Oberfläche jedes Teils, der
         parametrisch geschrieben wird, neben der Rate berichtet (pro Teil, und je Set als
         Mittel der Teile und flächengewichtet; nie auf Kosten der Treue), und jeder Mechanismus einzeln
         gemessen (Leave-one-out auf allen Korpus-Sets und den Blind-Generatoren: Rate, Stufe,
         Flächenanteil, Treue, Parameteränderungen, Zeit, Spitzenspeicher) — Messung für ganz
-        Punkt 11 (RM-042) — geplant
+        Punkt 11 (RM-042) — erledigt (unveröffentlicht): `surface_share`/`area`/`core_share` in
+        `corpus/results.json`, der Baseline und dem PR-Kommentar, Abschalter nur in den
+        Messbeispielen (`revmesh_core::ablation`), blind in SolidCraft gebaute Teile
+        (`scripts/blind-parts.py`) und der Läufer (`scripts/ablation.py`, ein frischer Seed je
+        Experiment). Erster Lauf 2026-12-18 ([Recherche](https://github.com/stritti/revmesh/blob/main/research/surface-share-ablation-2026-12.md)):
+        Anteil = Quote plus Teilerkennungen im Korpus; Drehteil, Drehteil-Bohrungen, Scheiben,
+        Ring-Übergänge, scharfer Kern und eingeschnürte Kerben verlieren je Teile, wenn abgeschaltet;
+        `curved_cuts` und `cells` zeigen keine Wirkung (noch kein Blindteil hat ihre Merkmale);
+        Ring-Übergänge verderben außerdem vier Blindteile, die ohne sie konvertieren — ein
+        Rückfall ohne sie ist der nächste Schritt
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt

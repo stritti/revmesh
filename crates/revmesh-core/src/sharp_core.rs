@@ -848,6 +848,11 @@ fn fill_notches<'a>(
     let on_faces = |p: Vec3| -> Vec<usize> {
         near_all.iter().copied().filter(|&f| (dot(planes[f].normal, p) - planes[f].offset).abs() <= tol).collect()
     };
+    // Ablation (roadmap 11.10): without the pinched-notch tracing, a loop through a corner twice
+    // is refused, as before it was built.
+    if !crate::ablation::on(crate::ablation::Mechanism::PinchedNotches) && next.values().any(|v| v.len() > 1) {
+        return None;
+    }
     let mut rings: Vec<Vec<Key>> = Vec::new();
     while let Some(start) = next.iter().filter(|(_, v)| !v.is_empty()).map(|(k, _)| *k).min() {
         // Where notches meet in a corner (two notches in two faces pinched at a point of their

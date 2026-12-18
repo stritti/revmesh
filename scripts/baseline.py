@@ -75,6 +75,7 @@ def results() -> dict:
     reasons: Counter[str] = Counter()
     rebuild: Counter[str] = Counter()
     per_set = {}
+    shares = {}
     for set_name, parts in data.items():
         set_counts: Counter[str] = Counter()
         for part, entry in parts.items():
@@ -85,6 +86,13 @@ def results() -> dict:
             if entry.get("reason"):
                 reasons[entry["reason"]] += 1
         per_set[set_name] = dict(sorted(set_counts.items()))
+        # Roadmap 11.10 (RM-042): the parametric surface share, mean of parts and area-weighted.
+        if parts and all("surface_share" in e for e in parts.values()):
+            area = sum(e["area"] for e in parts.values()) or 1.0
+            shares[set_name] = {
+                "mean": round(sum(e["surface_share"] for e in parts.values()) / len(parts), 4),
+                "area_weighted": round(sum(e["surface_share"] * e["area"] for e in parts.values()) / area, 4),
+            }
     return {
         "parts": data,
         "summary": {
@@ -93,6 +101,7 @@ def results() -> dict:
             "per_set": per_set,
             "refusal_reasons": dict(sorted(reasons.items())),
             "solidcraft_rebuild": dict(sorted(rebuild.items())),
+            "surface_share": shares,
         },
     }
 

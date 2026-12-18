@@ -147,11 +147,13 @@ general mechanisms count: no rule that fits a single part.
    part fails on inconsistent faces; every one rebuilds). It adds (e) 11.9, residual-driven piece
    dispatch (RM-041) — 11.3's removal pieces offered to every existing reader, measured before it is
    built — right after (a), and (f) 11.10, the parametric surface share next to the rate with an
-   ablation run per mechanism (RM-042), which judges all other items. Persistent homology (RM-043)
+   ablation run per mechanism (RM-042), which judges all other items. Both measured 2026-12-18:
+   11.9's existing readers take 2 of 70 unexplained pieces and flip no part, so its loop waits;
+   11.10's ablation is in place and found a ring-blend fallback as the first lever. Persistent homology (RM-043)
    and differentiable CSG (RM-044) are P2 research, waiting for a scan corpus or a measured need.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
-8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (v0.10.0, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps). Feasibility check of general partial recognition (2026-12-17, [research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): the core plus the mesh residue as converted-mesh booleans builds in SolidCraft 0.67.1 for only 9 of the 87 parts kept as meshes (38 reach a core, 27 of those cores rebuild, the rest fail in SMLib booleans on shared faces), reproduces a median 49 % of the surface and leaves holes and pockets frozen — no rate lever, not pursued. Next: rebuild-gate the approximate core, report a surface-share metric next to the rate, and measure a piece-level partial inside `cuts`.
+8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (v0.10.0, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps). Feasibility check of general partial recognition (2026-12-17, [research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): the core plus the mesh residue as converted-mesh booleans builds in SolidCraft 0.67.1 for only 9 of the 87 parts kept as meshes (38 reach a core, 27 of those cores rebuild, the rest fail in SMLib booleans on shared faces), reproduces a median 49 % of the surface and leaves holes and pockets frozen — no rate lever, not pursued. Next: rebuild-gate the approximate core and measure a piece-level partial inside `cuts`; the surface-share metric next to the rate is done (11.10, unreleased).
 9. P2 — 10.7: shell, loft, sweep, multi-body; sheet metal only after feasibility study. First slices done (v0.11.0, detection only — nothing is written to the design yet): `mesh::components` splits a mesh into its bodies and `recognize::classify_components` reports each (RM-026); `shell::classify_shell` finds a constant-thickness hollow part and its openings (RM-027); `loft::classify_loft` finds a two-section loft with ruled sides along a world axis (RM-028); `sweep::classify_sweep` finds a profile swept along a straight oblique path (RM-029). Open: wiring them into the report, writing the features, multi-section lofts and curved sweep paths.
 10. P3 — 10.8: optional external MCP candidate generator; no model training commitment.
 
@@ -767,14 +769,26 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     9. residual-driven piece dispatch: every piece `cuts.inside` leaves is offered to each existing
        reader (lathe, ring blends, plate/prism, kinematic classes), the residual recomputed after
        each piece taken, each step checked on the whole model (PS-CAD's control loop, without its
-       network) — against `cuts.inside` (RM-041) — planned: first a measurement of how many pieces
-       and parts an existing reader would take, the loop only if parts would flip
+       network) — against `cuts.inside` (RM-041) — step 1 measured (unreleased, 2026-12-18,
+       [research](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md), `examples/piece_dispatch.rs`): of the 70 pieces 25
+       `cuts.inside` parts leave unexplained, the existing readers take 2 and no part would flip;
+       two thirds cannot be closed into a solid without a 3D boolean (their rims lie on curved or
+       faceted hull faces) and none is one kinematic surface. The loop (step 2) is not built; it
+       waits for a reader of mixed curved removal pieces
     10. parametric surface share and ablation: the share of each part's surface written
         parametrically, reported next to the rate (per part, and over each set as a mean of
         the parts and area-weighted; never at the cost of fidelity), and every mechanism measured alone
         (leave-one-out on all corpus sets and the blind generators: rate, stage, surface share,
         fidelity, parameter edits, time, peak memory) — measurement for all of item 11 (RM-042) —
-        planned
+        done (unreleased): `surface_share`/`area`/`core_share` in `corpus/results.json`, the
+        baseline and the PR comment, off switches in the measurement examples only
+        (`revmesh_core::ablation`), blind SolidCraft-built parts (`scripts/blind-parts.py`) and the
+        runner (`scripts/ablation.py`, one fresh seed per experiment). First run 2026-12-18
+        ([research](https://github.com/stritti/revmesh/blob/main/research/surface-share-ablation-2026-12.md)): share = rate plus partial parts on the
+        corpus; lathe, lathe holes, slabs, ring blends, sharp core and pinched notches each lose
+        parts when off; `curved_cuts` and `cells` show no effect (no blind part has their
+        features yet); ring blends also spoil four blind parts that convert with them off — a
+        fallback without them is the next step
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

@@ -1,0 +1,4500 @@
+{
+ "revision": "10f531c",
+ "seed": 499983750,
+ "blind_count": 40,
+ "sets": {
+  "printables-checked": "plugin/revmesh/tests/printables",
+  "printables-holdout": "target/corpus/holdout",
+  "printables-typical": "target/corpus/printables",
+  "prusa-mk3s": "target/corpus/prusa",
+  "blind": "target/blind/499983750"
+ },
+ "configs": {
+  "all": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      28,
+      28
+     ],
+     "ms_total": 46,
+     "ms_median": 4.1,
+     "ms_max": 15.9,
+     "peak_mib_max": 1.1
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      20,
+      20
+     ],
+     "ms_total": 142717,
+     "ms_median": 1026.9,
+     "ms_max": 18375.2,
+     "peak_mib_max": 149.4
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      32,
+      32
+     ],
+     "ms_total": 135734,
+     "ms_median": 758.2,
+     "ms_max": 15943.0,
+     "peak_mib_max": 74.8
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      8,
+      8
+     ],
+     "ms_total": 5437,
+     "ms_median": 713.5,
+     "ms_max": 2630.7,
+     "peak_mib_max": 4.1
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 65,
+     "partial": 3,
+     "share_mean": 0.8676,
+     "share_area": 0.8401,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 7,
+      "edge_bands": 1,
+      "recognised": 66
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      270,
+      272
+     ],
+     "ms_total": 132284,
+     "ms_median": 711.8,
+     "ms_max": 19988.5,
+     "peak_mib_max": 56.5
+    }
+   }
+  },
+  "slabs": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 30,
+     "ms_median": 3.9,
+     "ms_max": 8.9,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 13,
+      "volume": 1,
+      "holes_and_arcs": 2,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 135834,
+     "ms_median": 898.0,
+     "ms_max": 16362.2,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {
+      "car-seat-headrest-hook.stl": [
+       "holes_and_arcs",
+       "cuts"
+      ],
+      "ikea-skadis-hook-collection-kolekce-hacku.stl": [
+       "holes_and_arcs",
+       "cuts"
+      ]
+     },
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 0.1556,
+     "share_area": 0.0682,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 15,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 102084,
+     "ms_median": 883.9,
+     "ms_max": 14316.3,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [
+      "new-enclosure-of-flashforge-ad5x.stl"
+     ],
+     "gained": [],
+     "stage_moved": {
+      "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": [
+       "edge_bands",
+       "cuts"
+      ]
+     },
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 4056,
+     "ms_median": 649.0,
+     "ms_max": 1427.4,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 65,
+     "partial": 3,
+     "share_mean": 0.8676,
+     "share_area": 0.8401,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 7,
+      "edge_bands": 1,
+      "recognised": 66
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 112738,
+     "ms_median": 593.5,
+     "ms_max": 14159.4,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "curved_cuts": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 44,
+     "ms_median": 5.7,
+     "ms_max": 13.9,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 131284,
+     "ms_median": 945.8,
+     "ms_max": 15892.0,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 126829,
+     "ms_median": 807.2,
+     "ms_max": 15103.3,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 5154,
+     "ms_median": 719.7,
+     "ms_max": 2399.9,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 65,
+     "partial": 3,
+     "share_mean": 0.8676,
+     "share_area": 0.8401,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 7,
+      "edge_bands": 1,
+      "recognised": 66
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 118140,
+     "ms_median": 682.4,
+     "ms_max": 13748.4,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "cells": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 32,
+     "ms_median": 4.0,
+     "ms_max": 9.4,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 130359,
+     "ms_median": 1004.6,
+     "ms_max": 17099.5,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 127108,
+     "ms_median": 719.6,
+     "ms_max": 16377.9,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 4506,
+     "ms_median": 639.4,
+     "ms_max": 1765.3,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 65,
+     "partial": 3,
+     "share_mean": 0.8676,
+     "share_area": 0.8401,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 7,
+      "edge_bands": 1,
+      "recognised": 66
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 117650,
+     "ms_median": 648.0,
+     "ms_max": 14126.2,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "ring_blends": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 31,
+     "ms_median": 3.7,
+     "ms_max": 9.1,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 128175,
+     "ms_median": 1166.6,
+     "ms_max": 18247.4,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 107065,
+     "ms_median": 661.9,
+     "ms_max": 17517.9,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 5164,
+     "ms_median": 753.2,
+     "ms_max": 1825.8,
+     "peak_mib_max": 3.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 65,
+     "partial": 4,
+     "share_mean": 0.8821,
+     "share_area": 0.8521,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 8,
+      "edge_bands": 1,
+      "recognised": 65
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 103641,
+     "ms_median": 453.9,
+     "ms_max": 13692.1,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [
+      "box-019.stl",
+      "box-027.stl",
+      "box-030.stl",
+      "box-034.stl"
+     ],
+     "gained": [
+      "box-026.stl",
+      "box-029.stl",
+      "box-036.stl",
+      "lathe-014.stl"
+     ],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "sharp_core": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 32,
+     "ms_median": 3.6,
+     "ms_max": 12.3,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 97078,
+     "ms_median": 751.6,
+     "ms_max": 11208.0,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 104994,
+     "ms_median": 623.3,
+     "ms_max": 12108.0,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 5215,
+     "ms_median": 784.0,
+     "ms_max": 2707.5,
+     "peak_mib_max": 3.5
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 64,
+     "partial": 0,
+     "share_mean": 0.8205,
+     "share_area": 0.7712,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 9,
+      "recognised": 65
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 99527,
+     "ms_median": 604.0,
+     "ms_max": 9982.4,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [
+      "box-028.stl",
+      "box-039.stl"
+     ],
+     "gained": [
+      "box-036.stl"
+     ],
+     "stage_moved": {},
+     "share_changed": {
+      "box-026.stl": [
+       0.864,
+       0.0
+      ],
+      "box-029.stl": [
+       0.898,
+       0.0
+      ]
+     }
+    }
+   }
+  },
+  "pinched_notches": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 36,
+     "ms_median": 4.4,
+     "ms_max": 11.4,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 128294,
+     "ms_median": 976.5,
+     "ms_max": 17188.7,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 125608,
+     "ms_median": 750.6,
+     "ms_max": 14803.1,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 4965,
+     "ms_median": 700.5,
+     "ms_max": 2127.3,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 62,
+     "partial": 4,
+     "share_mean": 0.8414,
+     "share_area": 0.8055,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 9,
+      "edge_bands": 2,
+      "recognised": 63
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 124558,
+     "ms_median": 732.5,
+     "ms_max": 13186.4,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [
+      "box-028.stl",
+      "box-034.stl",
+      "box-039.stl"
+     ],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "lathe": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 50,
+     "ms_median": 3.7,
+     "ms_max": 20.6,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 3,
+     "partial": 1,
+     "share_mean": 0.0671,
+     "share_area": 0.0418,
+     "stages": {
+      "faces": 17,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 4
+     },
+     "worst_volume_error_pct": 0.0137,
+     "worst_distance_over_limit": 0.04502707324023939,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 128795,
+     "ms_median": 1054.8,
+     "ms_max": 15458.3,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [
+      "eibos-filament-dryer-plug.stl"
+     ],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 128572,
+     "ms_median": 674.2,
+     "ms_max": 16590.1,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 5336,
+     "ms_median": 788.6,
+     "ms_max": 2354.3,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 38,
+     "partial": 3,
+     "share_mean": 0.5214,
+     "share_area": 0.5641,
+     "stages": {
+      "faces": 12,
+      "silhouettes": 11,
+      "cuts": 1,
+      "extrusions": 3,
+      "holes_and_arcs": 11,
+      "edge_bands": 1,
+      "recognised": 39
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 132695,
+     "ms_median": 733.7,
+     "ms_max": 14951.4,
+     "peak_mib_max": 58.5
+    },
+    "diff": {
+     "lost": [
+      "lathe-000.stl",
+      "lathe-002.stl",
+      "lathe-003.stl",
+      "lathe-005.stl",
+      "lathe-006.stl",
+      "lathe-008.stl",
+      "lathe-010.stl",
+      "lathe-011.stl",
+      "lathe-012.stl",
+      "lathe-013.stl",
+      "lathe-015.stl",
+      "lathe-019.stl",
+      "lathe-020.stl",
+      "lathe-021.stl",
+      "lathe-022.stl",
+      "lathe-025.stl",
+      "lathe-027.stl",
+      "lathe-028.stl",
+      "lathe-029.stl",
+      "lathe-030.stl",
+      "lathe-031.stl",
+      "lathe-032.stl",
+      "lathe-033.stl",
+      "lathe-034.stl",
+      "lathe-035.stl",
+      "lathe-036.stl",
+      "lathe-039.stl"
+     ],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "lathe_holes": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 32,
+     "ms_median": 4.3,
+     "ms_max": 11.7,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 1,
+     "share_mean": 0.0871,
+     "share_area": 0.042,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 128484,
+     "ms_median": 1084.3,
+     "ms_max": 16470.3,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 128644,
+     "ms_median": 697.0,
+     "ms_max": 19283.8,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 5434,
+     "ms_median": 888.1,
+     "ms_max": 2166.4,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 54,
+     "partial": 3,
+     "share_mean": 0.7266,
+     "share_area": 0.7496,
+     "stages": {
+      "faces": 3,
+      "silhouettes": 8,
+      "extrusions": 2,
+      "holes_and_arcs": 9,
+      "edge_bands": 1,
+      "recognised": 55
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 122284,
+     "ms_median": 679.5,
+     "ms_max": 14586.4,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [
+      "lathe-002.stl",
+      "lathe-008.stl",
+      "lathe-010.stl",
+      "lathe-011.stl",
+      "lathe-012.stl",
+      "lathe-013.stl",
+      "lathe-015.stl",
+      "lathe-019.stl",
+      "lathe-029.stl",
+      "lathe-030.stl",
+      "lathe-035.stl"
+     ],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   }
+  },
+  "plugs": {
+   "printables-checked": {
+    "summary": {
+     "parts": 7,
+     "converted": 7,
+     "partial": 0,
+     "share_mean": 1.0,
+     "share_area": 1.0,
+     "stages": {
+      "recognised": 7
+     },
+     "worst_volume_error_pct": 0.0289,
+     "worst_distance_over_limit": 0.20833333333333334,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 31,
+     "ms_median": 3.7,
+     "ms_max": 11.4,
+     "peak_mib_max": 1.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "printables-holdout": {
+    "summary": {
+     "parts": 50,
+     "converted": 4,
+     "partial": 0,
+     "share_mean": 0.08,
+     "share_area": 0.0248,
+     "stages": {
+      "faces": 16,
+      "silhouettes": 10,
+      "cuts": 11,
+      "volume": 1,
+      "holes_and_arcs": 4,
+      "edge_bands": 3,
+      "recognised": 5
+     },
+     "worst_volume_error_pct": 0.5566,
+     "worst_distance_over_limit": 0.301,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 93244,
+     "ms_median": 1095.8,
+     "ms_max": 9177.4,
+     "peak_mib_max": 149.4
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {
+      "kitchen-packet-organizer.stl": [
+       0.355,
+       0.0
+      ]
+     }
+    }
+   },
+   "printables-typical": {
+    "summary": {
+     "parts": 45,
+     "converted": 8,
+     "partial": 0,
+     "share_mean": 0.1778,
+     "share_area": 0.1381,
+     "stages": {
+      "faces": 13,
+      "silhouettes": 4,
+      "cuts": 14,
+      "extrusions": 1,
+      "edge_bands": 5,
+      "recognised": 8
+     },
+     "worst_volume_error_pct": 0.082,
+     "worst_distance_over_limit": 0.1700854700854701,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 100178,
+     "ms_median": 647.3,
+     "ms_max": 12214.7,
+     "peak_mib_max": 74.8
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "prusa-mk3s": {
+    "summary": {
+     "parts": 6,
+     "converted": 2,
+     "partial": 0,
+     "share_mean": 0.3333,
+     "share_area": 0.3343,
+     "stages": {
+      "faces": 1,
+      "cuts": 2,
+      "edge_bands": 1,
+      "recognised": 2
+     },
+     "worst_volume_error_pct": 0.0005,
+     "worst_distance_over_limit": 0.03433922996878252,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 5282,
+     "ms_median": 742.2,
+     "ms_max": 2325.7,
+     "peak_mib_max": 4.1
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {}
+    }
+   },
+   "blind": {
+    "summary": {
+     "parts": 78,
+     "converted": 65,
+     "partial": 0,
+     "share_mean": 0.8333,
+     "share_area": 0.7821,
+     "stages": {
+      "faces": 2,
+      "extrusions": 2,
+      "holes_and_arcs": 7,
+      "edge_bands": 1,
+      "recognised": 66
+     },
+     "worst_volume_error_pct": 0.0648,
+     "worst_distance_over_limit": 0.1310990635781173,
+     "param_edits": [
+      0,
+      0
+     ],
+     "ms_total": 91938,
+     "ms_median": 716.5,
+     "ms_max": 7087.8,
+     "peak_mib_max": 56.5
+    },
+    "diff": {
+     "lost": [],
+     "gained": [],
+     "stage_moved": {},
+     "share_changed": {
+      "box-026.stl": [
+       0.864,
+       0.0
+      ],
+      "box-029.stl": [
+       0.898,
+       0.0
+      ],
+      "box-036.stl": [
+       0.911,
+       0.0
+      ]
+     }
+    }
+   }
+  }
+ },
+ "parts": {
+  "printables-checked": {
+   "angle-bracket.stl": {
+    "area": 5474.6,
+    "blocker": null,
+    "limit": 0.2561,
+    "ms": 15.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0086,
+    "result": "combined",
+    "source_to_rebuilt": 0.0078,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0003
+   },
+   "calibration-cube.stl": {
+    "area": 1778.4,
+    "blocker": null,
+    "limit": 0.12,
+    "ms": 1.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.025,
+    "result": "plate",
+    "source_to_rebuilt": 0.0246,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0289
+   },
+   "flat-mending-plate-4x20x60.stl": {
+    "area": 2956.9,
+    "blocker": null,
+    "limit": 0.2535,
+    "ms": 4.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0128,
+    "result": "plate",
+    "source_to_rebuilt": 0.0125,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0037
+   },
+   "mending-plate.stl": {
+    "area": 3489.6,
+    "blocker": null,
+    "limit": 0.3658,
+    "ms": 5.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0131,
+    "result": "plate",
+    "source_to_rebuilt": 0.0126,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.01
+   },
+   "nema17-extrusion-plate.stl": {
+    "area": 7082.0,
+    "blocker": null,
+    "limit": 0.3618,
+    "ms": 2.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0217,
+    "result": "profile",
+    "source_to_rebuilt": 0.022,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0224
+   },
+   "nema17-spacer-plate.stl": {
+    "area": 2864.3,
+    "blocker": null,
+    "limit": 0.2394,
+    "ms": 14.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0083,
+    "result": "profile",
+    "source_to_rebuilt": 0.0086,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0227
+   },
+   "tiny-calibration-block.stl": {
+    "area": 2620.0,
+    "blocker": null,
+    "limit": 0.1497,
+    "ms": 0.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "plate",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   }
+  },
+  "printables-holdout": {
+   "anycubic-v-slot-dust-cover-kit-for-kobra-2-max-kob.stl": {
+    "area": 17749.9,
+    "blocker": "reason.combined.silhouette_not_one",
+    "ms": 30.6,
+    "peak_mib": 0.4,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "beer-crate-battery-holder-aa-aaa-boxes.stl": {
+    "area": 39403.5,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 383.8,
+    "peak_mib": 2.6,
+    "reason": "reason.cutout.not_through",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "bongo-cat-monitor-mount-cute-webcam-kitty-buddy.stl": {
+    "area": 16381.1,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 871.5,
+    "peak_mib": 15.3,
+    "reason": "reason.face.no_top_outline",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "car-12v-plug-cover.stl": {
+    "area": 4375.7,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 86.6,
+    "peak_mib": 2.8,
+    "reason": "reason.mesh.not_manifold",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "car-seat-headrest-hook.stl": {
+    "area": 12764.4,
+    "blocker": "reason.combined.curved",
+    "core_share": 0.392,
+    "ms": 1603.7,
+    "peak_mib": 8.3,
+    "reason": "reason.combined.curved",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "cat-key-hook.stl": {
+    "area": 9172.8,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 53.3,
+    "peak_mib": 1.0,
+    "reason": "reason.mesh.not_manifold",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "compact-weekly-pill-box.stl": {
+    "area": 51338.2,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 16288.5,
+    "peak_mib": 44.7,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "desk-bag-hook.stl": {
+    "area": 48921.6,
+    "blocker": "reason.combined.silhouette_self_touching",
+    "ms": 2327.3,
+    "peak_mib": 15.2,
+    "reason": "reason.cutout.not_through",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "desk-clamp-with-hook-topology-optimized.stl": {
+    "area": 24539.9,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 11361.3,
+    "peak_mib": 39.2,
+    "reason": "reason.cutout.not_through",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "desk-organizer.stl": {
+    "area": 130912.9,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.442,
+    "ms": 5105.2,
+    "peak_mib": 8.2,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "eibos-cyclopes-vent-plug.stl": {
+    "area": 5058.4,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 2427.0,
+    "peak_mib": 149.4,
+    "reason": "reason.mesh.not_manifold",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "eibos-filament-dryer-plug.stl": {
+    "area": 291.3,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 86.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0299,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0301,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.5566
+   },
+   "ender-3-v3-seke-bed-handle.stl": {
+    "area": 9282.8,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 580.5,
+    "peak_mib": 1.7,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "ethernet-port-dust-capcover-no-supports.stl": {
+    "area": 1265.2,
+    "blocker": "reason.combined.edge_band",
+    "ms": 9.2,
+    "peak_mib": 0.1,
+    "reason": "reason.mesh.not_manifold",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "fillopening-with-plug-for-use-in-your-own-design.stl": {
+    "area": 11598.0,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 669.6,
+    "peak_mib": 6.9,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "gridfinity-box-quick-print-lite-version-less-filam.stl": {
+    "area": 61646.5,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.865,
+    "ms": 839.8,
+    "peak_mib": 1.8,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "gridfinity-tool-holder-collection.stl": {
+    "area": 46666.1,
+    "blocker": "reason.combined.too_many_inside",
+    "core_share": 0.685,
+    "ms": 7462.5,
+    "peak_mib": 46.1,
+    "reason": "reason.combined.too_many_inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "grocery-bag-carrier-handle.stl": {
+    "area": 19271.8,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 18375.2,
+    "peak_mib": 95.8,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "gunrifle-wall-mount.stl": {
+    "area": 8940.0,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 1120.8,
+    "peak_mib": 12.5,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "handle-extruder-ender-3-v3-ke.stl": {
+    "area": 1728.3,
+    "blocker": null,
+    "limit": 0.1281,
+    "ms": 22.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0045,
+    "result": "combined",
+    "source_to_rebuilt": 0.0046,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0012
+   },
+   "hexagon-a4-paper-tray-modular-design.stl": {
+    "area": 20860.3,
+    "blocker": "reason.combined.volume",
+    "ms": 115.9,
+    "peak_mib": 0.7,
+    "reason": "reason.combined.volume",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "volume",
+    "surface_share": 0.0
+   },
+   "ikea-365-lid-holder-kitchen-organizer.stl": {
+    "area": 103801.0,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.696,
+    "ms": 1698.6,
+    "peak_mib": 6.8,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "ikea-skadis-hook-collection-kolekce-hacku.stl": {
+    "area": 2083.3,
+    "blocker": "reason.combined.curved",
+    "core_share": 0.559,
+    "ms": 854.1,
+    "peak_mib": 11.7,
+    "reason": "reason.plate.top_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "improved-bambu-lab-reusable-spool-holder.stl": {
+    "area": 86514.8,
+    "blocker": "reason.combined.silhouette_self_touching",
+    "ms": 6253.0,
+    "peak_mib": 48.4,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "ipad-halter-ipad-mount.stl": {
+    "area": 35155.9,
+    "blocker": "reason.combined.hole",
+    "ms": 176.6,
+    "peak_mib": 2.7,
+    "reason": "reason.combined.hole",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "kitchen-foil-tray-holder.stl": {
+    "area": 146706.7,
+    "blocker": "reason.combined.edge_band",
+    "core_share": 1.0,
+    "ms": 2009.5,
+    "peak_mib": 4.7,
+    "reason": "reason.combined.edge_band",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "kitchen-packet-organizer.stl": {
+    "area": 86265.1,
+    "blocker": "reason.combined.edge_band",
+    "limit": 0.5725,
+    "ms": 4553.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 10.5,
+    "reason": "reason.cutout.not_through",
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0118,
+    "result": "partial",
+    "source_to_rebuilt": 0.0094,
+    "stage": "edge_bands",
+    "surface_share": 0.355,
+    "volume_error_pct": 0.0027
+   },
+   "magnetic-miniature-painting-handle-holder-system.stl": {
+    "area": 2596.2,
+    "blocker": null,
+    "limit": 0.3509,
+    "ms": 2.3,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0156,
+    "result": "profile",
+    "source_to_rebuilt": 0.0158,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0137
+   },
+   "meta-quest-3-lens-cover.stl": {
+    "area": 23149.5,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 403.2,
+    "peak_mib": 7.8,
+    "reason": "reason.face.no_top_outline",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "mk3s-y-axis-motor-mount-ultra.stl": {
+    "area": 8685.2,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 6654.6,
+    "peak_mib": 19.5,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "onewheel-pint-charger-port-plug.stl": {
+    "area": 1181.5,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.196,
+    "ms": 3165.8,
+    "peak_mib": 27.2,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "parametric-rugged-box.stl": {
+    "area": 19687.9,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.272,
+    "ms": 1253.0,
+    "peak_mib": 1.7,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "phone-holder-phone-stand-smartphone-holder-smartph.stl": {
+    "area": 26298.2,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 920.0,
+    "peak_mib": 4.9,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "plant-pot-traysaucer.stl": {
+    "area": 12590.1,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 1375.7,
+    "peak_mib": 7.3,
+    "reason": "reason.face.no_top_outline",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "playstation-ps5-dualsense-minimalist-controller-st.stl": {
+    "area": 50572.6,
+    "blocker": "reason.combined.curved",
+    "core_share": 0.277,
+    "ms": 10607.7,
+    "peak_mib": 100.4,
+    "reason": "reason.combined.curved",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "portable-cable-organizer-winder.stl": {
+    "area": 30015.9,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 2889.3,
+    "peak_mib": 18.4,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "prusa-mini-lcd-back-cover-upgrade.stl": {
+    "area": 16470.4,
+    "blocker": "reason.combined.inside",
+    "ms": 3247.7,
+    "peak_mib": 14.7,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "prusa-steel-sheet-holder.stl": {
+    "area": 36334.2,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.83,
+    "ms": 933.0,
+    "peak_mib": 0.9,
+    "reason": "reason.face.touches",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "puzzle-box-easy-to-print-hard-to-solve.stl": {
+    "area": 39549.2,
+    "blocker": null,
+    "limit": 0.5557,
+    "ms": 35.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0003,
+    "result": "stack",
+    "source_to_rebuilt": 0.0003,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0002
+   },
+   "simple-yet-elegant-organic-catchall-tray-set.stl": {
+    "area": 52543.6,
+    "blocker": "reason.combined.tilted",
+    "ms": 2415.3,
+    "peak_mib": 33.0,
+    "reason": "reason.face.no_top_outline",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "ski-and-pole-carrier-handle.stl": {
+    "area": 29635.6,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 1381.1,
+    "peak_mib": 6.6,
+    "reason": "reason.mesh.not_manifold",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "socket-organizer.stl": {
+    "area": 33015.3,
+    "blocker": null,
+    "ms": 168.4,
+    "peak_mib": 0.8,
+    "reason": null,
+    "rebuild": "failed",
+    "result": "combined",
+    "stage": "recognised",
+    "surface_share": 0.0
+   },
+   "stackable-tray.stl": {
+    "area": 203268.8,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 13839.7,
+    "peak_mib": 48.9,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "switch-dock-cover-zelda-tears-of-the-kingdom.stl": {
+    "area": 41250.5,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.503,
+    "ms": 158.3,
+    "peak_mib": 1.4,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "tablet-stand.stl": {
+    "area": 39565.3,
+    "blocker": "reason.combined.silhouette_self_touching",
+    "ms": 2246.6,
+    "peak_mib": 99.8,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "trashistand-mechanical-keyboard-stand.stl": {
+    "area": 31749.6,
+    "blocker": "reason.combined.silhouette_not_one",
+    "ms": 140.8,
+    "peak_mib": 1.5,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "ultimate-card-box-v4.stl": {
+    "area": 38468.1,
+    "blocker": "reason.combined.inside",
+    "ms": 47.4,
+    "peak_mib": 0.3,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "wall-mount-solution-for-mmu2s.stl": {
+    "area": 10804.8,
+    "blocker": "reason.combined.tilted",
+    "ms": 38.7,
+    "peak_mib": 0.3,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "watch-stand-no-support.stl": {
+    "area": 13848.0,
+    "blocker": "reason.combined.silhouette_self_touching",
+    "ms": 723.9,
+    "peak_mib": 5.5,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "xbox-controller-stand.stl": {
+    "area": 17833.3,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.975,
+    "ms": 4703.4,
+    "peak_mib": 3.5,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   }
+  },
+  "printables-typical": {
+   "223022422260-to-2280-m2-adapter-ssd.stl": {
+    "area": 3417.4,
+    "blocker": "reason.combined.inside",
+    "ms": 31.5,
+    "peak_mib": 0.8,
+    "reason": "reason.mesh.not_manifold",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
+    "area": 14147.3,
+    "blocker": "reason.combined.top_edge_unsupported",
+    "ms": 3703.5,
+    "peak_mib": 8.9,
+    "reason": "reason.combined.top_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "arduino-uno-mounting-plate.stl": {
+    "area": 10930.2,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 9889.7,
+    "peak_mib": 42.8,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "bambu-lab-p1p-ptfe-tube-bracket.stl": {
+    "area": 1333.0,
+    "blocker": "reason.combined.silhouette_self_touching",
+    "ms": 484.2,
+    "peak_mib": 7.6,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "bambu-lab-x1-spacer-for-spoolholder.stl": {
+    "area": 4008.5,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 1288.3,
+    "peak_mib": 5.3,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "bike-wall-mount-clip.stl": {
+    "area": 14345.9,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 681.4,
+    "peak_mib": 3.1,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "blum-clip-mounting-plate-jig.stl": {
+    "area": 10968.1,
+    "blocker": "reason.combined.inside",
+    "ms": 12578.2,
+    "peak_mib": 7.3,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "cable-organizer-clip-easy-to-open-print-in-place.stl": {
+    "area": 4104.3,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.851,
+    "ms": 7125.4,
+    "peak_mib": 74.8,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "cardboard-spool-adapter.stl": {
+    "area": 10119.2,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 407.9,
+    "peak_mib": 1.1,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "chip-clip-9000-standard-and-easy-open-versions.stl": {
+    "area": 13552.2,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 6013.5,
+    "peak_mib": 16.6,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "corner-bracket-collection.stl": {
+    "area": 11324.7,
+    "blocker": "reason.combined.edge_band",
+    "ms": 572.2,
+    "peak_mib": 0.9,
+    "reason": "reason.combined.edge_band",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "creality-ender-extruder-knob.stl": {
+    "area": 4196.4,
+    "blocker": "reason.combined.tilted",
+    "ms": 321.1,
+    "peak_mib": 3.0,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "creality-space-pi-air-vent-gap-spacer.stl": {
+    "area": 765.7,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 2.7,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0168,
+    "result": "profile",
+    "source_to_rebuilt": 0.016,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0106
+   },
+   "ender-3-v3-se-25-40mm-fan-bracket-low-profile.stl": {
+    "area": 5009.5,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.423,
+    "ms": 8721.9,
+    "peak_mib": 55.6,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "filament-clip-v8.stl": {
+    "area": 2030.4,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 15943.0,
+    "peak_mib": 45.4,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "filament-clip.stl": {
+    "area": 1490.6,
+    "blocker": "reason.combined.not_two_axes",
+    "ms": 218.7,
+    "peak_mib": 1.9,
+    "reason": "reason.plate.not_flat",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "extrusions",
+    "surface_share": 0.0
+   },
+   "flashforge-adventurer-5m-enclosure.stl": {
+    "area": 22493.9,
+    "blocker": "reason.combined.edge_band",
+    "core_share": 0.895,
+    "ms": 44.9,
+    "peak_mib": 1.6,
+    "reason": "reason.combined.edge_band",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "framework-laptop-16-trackpad-spacer.stl": {
+    "area": 8666.5,
+    "blocker": "reason.combined.inside",
+    "ms": 276.1,
+    "peak_mib": 0.4,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "guitar-wall-mount.stl": {
+    "area": 32565.5,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 2323.1,
+    "peak_mib": 31.1,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "hidden-hinge.stl": {
+    "area": 1190.5,
+    "blocker": null,
+    "limit": 0.231,
+    "ms": 53.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0091,
+    "result": "combined",
+    "source_to_rebuilt": 0.008,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0001
+   },
+   "hinge-print-in-place-optimized-for-3d-printing.stl": {
+    "area": 6969.5,
+    "blocker": "reason.combined.inside",
+    "ms": 14955.7,
+    "peak_mib": 26.5,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "ikea-lack-enclosure.stl": {
+    "area": 90301.3,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.557,
+    "ms": 4619.8,
+    "peak_mib": 5.2,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
+    "area": 16123.7,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.567,
+    "ms": 227.6,
+    "peak_mib": 0.7,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
+    "area": 999.5,
+    "blocker": "reason.combined.edge_band",
+    "core_share": 0.785,
+    "ms": 770.7,
+    "peak_mib": 8.4,
+    "reason": "reason.combined.edge_band",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "ikea-skadis-spacer.stl": {
+    "area": 1852.2,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 1610.1,
+    "peak_mib": 13.7,
+    "reason": "reason.plate.top_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "knurled-knob.stl": {
+    "area": 1946.7,
+    "blocker": "reason.combined.too_many_edges",
+    "ms": 1074.1,
+    "peak_mib": 28.1,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "silhouettes",
+    "surface_share": 0.0
+   },
+   "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
+    "area": 1900.9,
+    "blocker": "reason.combined.edge_band",
+    "core_share": 0.121,
+    "ms": 8307.4,
+    "peak_mib": 12.9,
+    "reason": "reason.hole.no_floor",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "lboxx-mounting-plate.stl": {
+    "area": 11958.0,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 2305.7,
+    "peak_mib": 17.5,
+    "reason": "reason.plate.not_closed",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "lego-speed-champions-wall-mount.stl": {
+    "area": 5841.7,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.742,
+    "ms": 346.8,
+    "peak_mib": 1.2,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "micro-servo-sg90-round-mounting-plate.stl": {
+    "area": 917.7,
+    "blocker": null,
+    "limit": 0.117,
+    "ms": 130.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0199,
+    "result": "combined",
+    "source_to_rebuilt": 0.0195,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.082
+   },
+   "milwaukee-packout-wall-mount.stl": {
+    "area": 16703.3,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 326.3,
+    "peak_mib": 2.3,
+    "reason": "reason.face.touches",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "modular-enclosure-for-3d-printer.stl": {
+    "area": 2220.9,
+    "blocker": null,
+    "limit": 0.2108,
+    "ms": 4.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.8,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.009,
+    "result": "profile",
+    "source_to_rebuilt": 0.0079,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0093
+   },
+   "new-enclosure-of-flashforge-ad5x.stl": {
+    "area": 34641.0,
+    "blocker": null,
+    "limit": 0.7851,
+    "ms": 1109.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0812,
+    "result": "combined",
+    "source_to_rebuilt": 0.0813,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0608
+   },
+   "nylock-mod-spacer-tool.stl": {
+    "area": 1720.8,
+    "blocker": null,
+    "limit": 0.3501,
+    "ms": 41.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0136,
+    "result": "combined",
+    "source_to_rebuilt": 0.0132,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0137
+   },
+   "one-hand-multimeter-probe-tweezer-adapter.stl": {
+    "area": 4322.7,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.857,
+    "ms": 31.3,
+    "peak_mib": 0.3,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "print-in-place-simple-hinge-no-supports-needed.stl": {
+    "area": 5913.9,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 277.2,
+    "peak_mib": 4.0,
+    "reason": "reason.face.no_top_outline",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "professional-ender-3-v2-extruder-motor-knob.stl": {
+    "area": 4467.7,
+    "blocker": "reason.combined.too_many_inside",
+    "core_share": 0.355,
+    "ms": 758.2,
+    "peak_mib": 4.0,
+    "reason": "reason.combined.too_many_inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "remix-bambu-lab-spool-adapter-for-overture-cardb.stl": {
+    "area": 33912.1,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 4895.8,
+    "peak_mib": 23.0,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "reversible-hinge.stl": {
+    "area": 2346.9,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.54,
+    "ms": 12075.6,
+    "peak_mib": 12.9,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "shelf-bracket.stl": {
+    "area": 23404.9,
+    "blocker": null,
+    "limit": 0.7388,
+    "ms": 30.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.051,
+    "result": "combined",
+    "source_to_rebuilt": 0.0354,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0033
+   },
+   "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
+    "area": 17744.4,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.525,
+    "ms": 326.4,
+    "peak_mib": 2.4,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
+    "area": 2841.7,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.323,
+    "ms": 7821.5,
+    "peak_mib": 20.0,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "super-simple-universal-controller-wall-mount-ps4.stl": {
+    "area": 11533.6,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 1055.1,
+    "peak_mib": 4.5,
+    "reason": "reason.face.several_outlines",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "trash-bag-clip.stl": {
+    "area": 3535.4,
+    "blocker": null,
+    "limit": 0.2341,
+    "ms": 2.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0092,
+    "result": "profile",
+    "source_to_rebuilt": 0.0091,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0059
+   },
+   "unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li.stl": {
+    "area": 14379.6,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 1950.2,
+    "peak_mib": 7.8,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   }
+  },
+  "prusa-mk3s": {
+   "endstop-block.stl": {
+    "area": 882.9,
+    "blocker": "reason.combined.edge_band",
+    "core_share": 0.652,
+    "ms": 12.5,
+    "peak_mib": 0.2,
+    "reason": "reason.combined.edge_band",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "edge_bands",
+    "surface_share": 0.0
+   },
+   "plug-aligner.stl": {
+    "area": 565.7,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 2.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "profile",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "y-belt-holder.stl": {
+    "area": 3343.6,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.679,
+    "ms": 794.6,
+    "peak_mib": 1.3,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "y-belt-idler.stl": {
+    "area": 6442.0,
+    "blocker": null,
+    "limit": 0.1922,
+    "ms": 632.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.0,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0066,
+    "result": "combined",
+    "source_to_rebuilt": 0.0064,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0005
+   },
+   "y-motor-holder.stl": {
+    "area": 7447.9,
+    "blocker": "reason.combined.inside",
+    "core_share": 0.539,
+    "ms": 2630.7,
+    "peak_mib": 1.8,
+    "reason": "reason.combined.inside",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "cuts",
+    "surface_share": 0.0
+   },
+   "y-rod-holder.stl": {
+    "area": 2281.8,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 1364.3,
+    "peak_mib": 4.1,
+    "reason": "reason.boss.unknown",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   }
+  },
+  "blind": {
+   "box-000.stl": {
+    "area": 2700.1,
+    "blocker": null,
+    "limit": 0.1394,
+    "ms": 8.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "combined",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-001.stl": {
+    "area": 4713.0,
+    "blocker": null,
+    "limit": 0.3295,
+    "ms": 36.7,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 3.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0048,
+    "result": "plate",
+    "source_to_rebuilt": 0.0061,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-002.stl": {
+    "area": 3298.3,
+    "blocker": "reason.combined.not_two_axes",
+    "ms": 6614.2,
+    "peak_mib": 18.1,
+    "reason": "reason.plate.bottom_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "extrusions",
+    "surface_share": 0.0
+   },
+   "box-003.stl": {
+    "area": 2812.9,
+    "blocker": "reason.combined.curved",
+    "core_share": 0.951,
+    "ms": 6520.0,
+    "peak_mib": 16.5,
+    "reason": "reason.plate.top_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "box-004.stl": {
+    "area": 11186.6,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 12132.6,
+    "peak_mib": 29.6,
+    "reason": "reason.plate.bottom_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "box-005.stl": {
+    "area": 2859.1,
+    "blocker": null,
+    "limit": 0.1832,
+    "ms": 46.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0055,
+    "result": "plate",
+    "source_to_rebuilt": 0.0069,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0001
+   },
+   "box-006.stl": {
+    "area": 4568.6,
+    "blocker": null,
+    "limit": 0.2049,
+    "ms": 56.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0081,
+    "result": "plate",
+    "source_to_rebuilt": 0.0089,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-007.stl": {
+    "area": 6690.9,
+    "blocker": null,
+    "limit": 0.3016,
+    "ms": 1.3,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "profile",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-008.stl": {
+    "area": 7200.9,
+    "blocker": null,
+    "limit": 0.2708,
+    "ms": 154.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0102,
+    "result": "combined",
+    "source_to_rebuilt": 0.0083,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-009.stl": {
+    "area": 4368.1,
+    "blocker": null,
+    "limit": 0.2709,
+    "ms": 55.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0082,
+    "result": "plate",
+    "source_to_rebuilt": 0.0116,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0004
+   },
+   "box-010.stl": {
+    "area": 8171.8,
+    "blocker": "reason.combined.curved",
+    "core_share": 0.977,
+    "ms": 3867.5,
+    "peak_mib": 12.0,
+    "reason": "reason.plate.top_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "box-011.stl": {
+    "area": 8075.2,
+    "blocker": null,
+    "limit": 0.2764,
+    "ms": 58.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 6.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0041,
+    "result": "plate",
+    "source_to_rebuilt": 0.0036,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-012.stl": {
+    "area": 5284.2,
+    "blocker": "reason.combined.curved",
+    "core_share": 0.928,
+    "ms": 19988.5,
+    "peak_mib": 26.0,
+    "reason": "reason.plate.top_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "box-013.stl": {
+    "area": 7350.8,
+    "blocker": null,
+    "limit": 0.2692,
+    "ms": 156.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 3.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0087,
+    "result": "combined",
+    "source_to_rebuilt": 0.0094,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-014.stl": {
+    "area": 8145.8,
+    "blocker": null,
+    "limit": 0.2807,
+    "ms": 15.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 2.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "plate",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-015.stl": {
+    "area": 7121.4,
+    "blocker": null,
+    "limit": 0.2516,
+    "ms": 255.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 5.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0066,
+    "result": "combined",
+    "source_to_rebuilt": 0.0019,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-016.stl": {
+    "area": 9414.0,
+    "blocker": null,
+    "limit": 0.3064,
+    "ms": 8.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 2.0,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0111,
+    "result": "profile",
+    "source_to_rebuilt": 0.0113,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.001
+   },
+   "box-017.stl": {
+    "area": 9652.2,
+    "blocker": "reason.combined.not_two_axes",
+    "ms": 847.0,
+    "peak_mib": 8.8,
+    "reason": "reason.plate.bottom_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "extrusions",
+    "surface_share": 0.0
+   },
+   "box-018.stl": {
+    "area": 9075.8,
+    "blocker": null,
+    "limit": 0.2989,
+    "ms": 74.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0094,
+    "result": "plate",
+    "source_to_rebuilt": 0.0087,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-019.stl": {
+    "area": 9494.6,
+    "blocker": null,
+    "limit": 0.3221,
+    "ms": 1627.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 40.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0065,
+    "result": "plate",
+    "source_to_rebuilt": 0.0042,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-020.stl": {
+    "area": 4400.9,
+    "blocker": null,
+    "limit": 0.2272,
+    "ms": 48.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 5.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0076,
+    "result": "plate",
+    "source_to_rebuilt": 0.0075,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0001
+   },
+   "box-021.stl": {
+    "area": 4271.0,
+    "blocker": null,
+    "limit": 0.2031,
+    "ms": 33.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0027,
+    "result": "plate",
+    "source_to_rebuilt": 0.0079,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-022.stl": {
+    "area": 7289.1,
+    "blocker": "reason.combined.curved_surface",
+    "ms": 14059.3,
+    "peak_mib": 31.1,
+    "reason": "reason.plate.bottom_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "faces",
+    "surface_share": 0.0
+   },
+   "box-023.stl": {
+    "area": 11438.4,
+    "blocker": null,
+    "limit": 0.3418,
+    "ms": 30.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 5.0,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "plate",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-024.stl": {
+    "area": 5129.2,
+    "blocker": "reason.combined.curved",
+    "ms": 2596.5,
+    "peak_mib": 24.2,
+    "reason": "reason.plate.bottom_edge_unsupported",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "box-025.stl": {
+    "area": 5965.6,
+    "blocker": null,
+    "limit": 0.2314,
+    "ms": 80.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0078,
+    "result": "plate",
+    "source_to_rebuilt": 0.0082,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-026.stl": {
+    "area": 10624.0,
+    "blocker": "reason.combined.curved",
+    "limit": 0.317,
+    "ms": 2978.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 54.3,
+    "reason": "reason.plate.top_edge_unsupported",
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0139,
+    "result": "partial",
+    "source_to_rebuilt": 0.0136,
+    "stage": "holes_and_arcs",
+    "surface_share": 0.864,
+    "volume_error_pct": 0.0003
+   },
+   "box-027.stl": {
+    "area": 4143.8,
+    "blocker": null,
+    "limit": 0.1976,
+    "ms": 1748.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 46.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0059,
+    "result": "combined",
+    "source_to_rebuilt": 0.0062,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-028.stl": {
+    "area": 10427.2,
+    "blocker": null,
+    "limit": 0.3319,
+    "ms": 646.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 19.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0027,
+    "result": "plate",
+    "source_to_rebuilt": 0.004,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-029.stl": {
+    "area": 6965.6,
+    "blocker": "reason.combined.curved",
+    "limit": 0.2726,
+    "ms": 2466.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 41.0,
+    "reason": "reason.combined.curved",
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0123,
+    "result": "partial",
+    "source_to_rebuilt": 0.0094,
+    "stage": "holes_and_arcs",
+    "surface_share": 0.898,
+    "volume_error_pct": 0.0001
+   },
+   "box-030.stl": {
+    "area": 6586.3,
+    "blocker": null,
+    "limit": 0.2639,
+    "ms": 1209.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 12.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0027,
+    "result": "combined",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0001
+   },
+   "box-032.stl": {
+    "area": 7221.6,
+    "blocker": "reason.combined.curved",
+    "ms": 4761.9,
+    "peak_mib": 14.1,
+    "reason": "reason.plate.not_flat",
+    "rebuild": null,
+    "result": "mesh",
+    "stage": "holes_and_arcs",
+    "surface_share": 0.0
+   },
+   "box-033.stl": {
+    "area": 5862.7,
+    "blocker": null,
+    "limit": 0.3309,
+    "ms": 93.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 2.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0069,
+    "result": "combined",
+    "source_to_rebuilt": 0.0051,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0003
+   },
+   "box-034.stl": {
+    "area": 9055.8,
+    "blocker": null,
+    "limit": 0.3172,
+    "ms": 1603.3,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 45.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0104,
+    "result": "combined",
+    "source_to_rebuilt": 0.0118,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-036.stl": {
+    "area": 9459.7,
+    "blocker": "reason.combined.edge_band",
+    "limit": 0.3474,
+    "ms": 3037.7,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 40.4,
+    "reason": "reason.combined.edge_band",
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0128,
+    "result": "partial",
+    "source_to_rebuilt": 0.0126,
+    "stage": "edge_bands",
+    "surface_share": 0.911,
+    "volume_error_pct": 0.0006
+   },
+   "box-037.stl": {
+    "area": 5260.7,
+    "blocker": null,
+    "limit": 0.2008,
+    "ms": 14.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 0.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0,
+    "result": "combined",
+    "source_to_rebuilt": 0.0,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "box-038.stl": {
+    "area": 7222.8,
+    "blocker": null,
+    "limit": 0.2788,
+    "ms": 40.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 5.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0072,
+    "result": "plate",
+    "source_to_rebuilt": 0.0115,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0001
+   },
+   "box-039.stl": {
+    "area": 3568.7,
+    "blocker": null,
+    "limit": 0.1906,
+    "ms": 1413.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 28.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0055,
+    "result": "plate",
+    "source_to_rebuilt": 0.007,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0
+   },
+   "lathe-000.stl": {
+    "area": 2056.1,
+    "blocker": null,
+    "limit": 0.1874,
+    "ms": 1492.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.007,
+    "result": "lathe",
+    "source_to_rebuilt": 0.008,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0044
+   },
+   "lathe-001.stl": {
+    "area": 2393.1,
+    "blocker": null,
+    "limit": 0.1502,
+    "ms": 40.7,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 6.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0076,
+    "result": "profile",
+    "source_to_rebuilt": 0.0076,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0648
+   },
+   "lathe-002.stl": {
+    "area": 3926.8,
+    "blocker": null,
+    "limit": 0.2185,
+    "ms": 677.8,
+    "param_edits": [
+     3,
+     4
+    ],
+    "peak_mib": 8.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0097,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0095,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0089
+   },
+   "lathe-003.stl": {
+    "area": 6857.2,
+    "blocker": null,
+    "limit": 0.2966,
+    "ms": 1616.3,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 10.8,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0135,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0133,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0052
+   },
+   "lathe-004.stl": {
+    "area": 1185.4,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 58.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 8.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0037,
+    "result": "profile",
+    "source_to_rebuilt": 0.0036,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.001
+   },
+   "lathe-005.stl": {
+    "area": 2985.2,
+    "blocker": null,
+    "limit": 0.1705,
+    "ms": 1319.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0077,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0069,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0041
+   },
+   "lathe-006.stl": {
+    "area": 4401.8,
+    "blocker": null,
+    "limit": 0.2465,
+    "ms": 1562.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 21.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0168,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0138,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0144
+   },
+   "lathe-007.stl": {
+    "area": 6870.0,
+    "blocker": null,
+    "limit": 0.2721,
+    "ms": 1470.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 18.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0325,
+    "result": "profile",
+    "source_to_rebuilt": 0.0332,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0115
+   },
+   "lathe-008.stl": {
+    "area": 6677.0,
+    "blocker": null,
+    "limit": 0.2914,
+    "ms": 891.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.0,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0136,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0128,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0042
+   },
+   "lathe-009.stl": {
+    "area": 4111.1,
+    "blocker": null,
+    "limit": 0.2316,
+    "ms": 76.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.3,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.024,
+    "result": "profile",
+    "source_to_rebuilt": 0.0245,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0132
+   },
+   "lathe-010.stl": {
+    "area": 321.7,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 992.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 12.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0023,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0024,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0093
+   },
+   "lathe-011.stl": {
+    "area": 1095.5,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 4241.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 18.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0044,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0044,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0049
+   },
+   "lathe-012.stl": {
+    "area": 2421.4,
+    "blocker": null,
+    "limit": 0.1672,
+    "ms": 3457.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 30.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0077,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0079,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0131
+   },
+   "lathe-013.stl": {
+    "area": 2730.3,
+    "blocker": null,
+    "limit": 0.1906,
+    "ms": 750.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 14.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0091,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0087,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0035
+   },
+   "lathe-014.stl": {
+    "area": 3323.8,
+    "blocker": null,
+    "ms": 435.5,
+    "peak_mib": 5.4,
+    "reason": null,
+    "rebuild": "failed",
+    "result": "profile",
+    "stage": "recognised",
+    "surface_share": 0.0
+   },
+   "lathe-015.stl": {
+    "area": 6149.2,
+    "blocker": null,
+    "limit": 0.2644,
+    "ms": 604.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.012,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0121,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0004
+   },
+   "lathe-016.stl": {
+    "area": 3285.1,
+    "blocker": null,
+    "limit": 0.2029,
+    "ms": 126.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0266,
+    "result": "profile",
+    "source_to_rebuilt": 0.0258,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0048
+   },
+   "lathe-017.stl": {
+    "area": 4214.7,
+    "blocker": null,
+    "limit": 0.2298,
+    "ms": 248.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 5.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0286,
+    "result": "profile",
+    "source_to_rebuilt": 0.0288,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0258
+   },
+   "lathe-018.stl": {
+    "area": 6220.9,
+    "blocker": null,
+    "limit": 0.2743,
+    "ms": 618.3,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0137,
+    "result": "profile",
+    "source_to_rebuilt": 0.0153,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0076
+   },
+   "lathe-019.stl": {
+    "area": 5077.8,
+    "blocker": null,
+    "limit": 0.2523,
+    "ms": 3132.2,
+    "param_edits": [
+     3,
+     4
+    ],
+    "peak_mib": 30.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0123,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0115,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0016
+   },
+   "lathe-020.stl": {
+    "area": 954.2,
+    "blocker": null,
+    "limit": 0.1109,
+    "ms": 575.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0053,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0053,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0276
+   },
+   "lathe-021.stl": {
+    "area": 6734.7,
+    "blocker": null,
+    "limit": 0.2422,
+    "ms": 880.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 6.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0109,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0105,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.013
+   },
+   "lathe-022.stl": {
+    "area": 3665.5,
+    "blocker": null,
+    "limit": 0.2272,
+    "ms": 1987.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 56.5,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0104,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0108,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0166
+   },
+   "lathe-023.stl": {
+    "area": 1713.7,
+    "blocker": null,
+    "limit": 0.2145,
+    "ms": 12.5,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 2.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0092,
+    "result": "profile",
+    "source_to_rebuilt": 0.0092,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0087
+   },
+   "lathe-024.stl": {
+    "area": 2981.9,
+    "blocker": null,
+    "limit": 0.199,
+    "ms": 12.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 2.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0102,
+    "result": "profile",
+    "source_to_rebuilt": 0.0098,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.023
+   },
+   "lathe-025.stl": {
+    "area": 7088.1,
+    "blocker": null,
+    "limit": 0.2649,
+    "ms": 796.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0102,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0113,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.006
+   },
+   "lathe-026.stl": {
+    "area": 3319.1,
+    "blocker": null,
+    "limit": 0.23,
+    "ms": 21.6,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 1.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0095,
+    "result": "profile",
+    "source_to_rebuilt": 0.0098,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0033
+   },
+   "lathe-027.stl": {
+    "area": 4618.9,
+    "blocker": null,
+    "limit": 0.2811,
+    "ms": 745.9,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 9.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0115,
+    "result": "lathe",
+    "source_to_rebuilt": 0.011,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0059
+   },
+   "lathe-028.stl": {
+    "area": 7514.8,
+    "blocker": null,
+    "limit": 0.2955,
+    "ms": 2575.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 24.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0136,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0136,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0033
+   },
+   "lathe-029.stl": {
+    "area": 818.0,
+    "blocker": null,
+    "limit": 0.1,
+    "ms": 890.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 14.7,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0039,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0039,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0031
+   },
+   "lathe-030.stl": {
+    "area": 3387.7,
+    "blocker": null,
+    "limit": 0.1971,
+    "ms": 1514.2,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 14.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0093,
+    "result": "lathe",
+    "source_to_rebuilt": 0.009,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0048
+   },
+   "lathe-031.stl": {
+    "area": 7199.7,
+    "blocker": null,
+    "limit": 0.2692,
+    "ms": 3874.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 14.9,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0128,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0124,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0076
+   },
+   "lathe-032.stl": {
+    "area": 3831.6,
+    "blocker": null,
+    "limit": 0.2171,
+    "ms": 2669.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 32.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0097,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0099,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0086
+   },
+   "lathe-033.stl": {
+    "area": 4186.2,
+    "blocker": null,
+    "limit": 0.2591,
+    "ms": 772.0,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0101,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0103,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0169
+   },
+   "lathe-034.stl": {
+    "area": 5208.5,
+    "blocker": null,
+    "limit": 0.2249,
+    "ms": 363.8,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 7.4,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0092,
+    "result": "lathe",
+    "source_to_rebuilt": 0.009,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0055
+   },
+   "lathe-035.stl": {
+    "area": 4928.6,
+    "blocker": null,
+    "limit": 0.2775,
+    "ms": 327.3,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 6.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0106,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0119,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0043
+   },
+   "lathe-036.stl": {
+    "area": 7657.2,
+    "blocker": null,
+    "limit": 0.2937,
+    "ms": 798.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 8.2,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.013,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0134,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0077
+   },
+   "lathe-037.stl": {
+    "area": 2025.4,
+    "blocker": null,
+    "limit": 0.1711,
+    "ms": 18.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.1,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0221,
+    "result": "profile",
+    "source_to_rebuilt": 0.0221,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0393
+   },
+   "lathe-038.stl": {
+    "area": 1756.8,
+    "blocker": null,
+    "limit": 0.1384,
+    "ms": 23.4,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.6,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0178,
+    "result": "profile",
+    "source_to_rebuilt": 0.0179,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0266
+   },
+   "lathe-039.stl": {
+    "area": 2013.1,
+    "blocker": null,
+    "limit": 0.2033,
+    "ms": 225.1,
+    "param_edits": [
+     4,
+     4
+    ],
+    "peak_mib": 4.0,
+    "reason": null,
+    "rebuild": "ok",
+    "rebuilt_to_source": 0.0093,
+    "result": "lathe",
+    "source_to_rebuilt": 0.0092,
+    "stage": "recognised",
+    "surface_share": 1.0,
+    "volume_error_pct": 0.0293
+   }
+  }
+ }
+}

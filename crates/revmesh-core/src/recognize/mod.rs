@@ -775,6 +775,18 @@ pub fn tilted_residue(mesh: &Mesh) -> Vec<crate::surface::Facet> {
     crate::combined::tilted_residue(mesh)
 }
 
+pub use crate::combined::dispatch::{CloseError, close_piece};
+
+/// The removal pieces the combined recogniser's cut reader leaves unexplained on `mesh` (roadmap
+/// 11.9, RM-041, step 1), each a list of facets with unit normals in the mesh's coordinates, from
+/// the attempt that left the fewest; empty when no attempt stopped at `cuts.inside` that way. A
+/// measurement aid (`examples/piece_dispatch.rs`): close each with [`close_piece`] and offer it
+/// to the readers. Not a recogniser.
+#[must_use]
+pub fn unexplained_pieces(mesh: &Mesh) -> Vec<Vec<crate::surface::Facet>> {
+    crate::combined::dispatch::unexplained_pieces(mesh)
+}
+
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
 /// Whether stack candidate `cand` beats the current `best` (RM-020): the hard validity gate
@@ -962,7 +974,7 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     }
     // Roadmap 11.5: a whole part turned about a world axis, tried last so a part another
     // recogniser takes keeps its result.
-    if best.is_none() && blends {
+    if best.is_none() && blends && crate::ablation::on(crate::ablation::Mechanism::Lathe) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
@@ -989,9 +1001,12 @@ pub(crate) fn recognize_blended(
     }
     // The rounds and chamfers round holes and bosses first (their bands are no plane–plane
     // blends), then the plane–plane blends of what is left.
-    let ring = crate::ring_core::ring_core(mesh, tol, budget);
+    let ring =
+        if crate::ablation::on(crate::ablation::Mechanism::RingBlends) { crate::ring_core::ring_core(mesh, tol, budget) } else { None };
     let base = ring.as_ref().map_or(mesh, |r| &r.mesh);
-    let (core, rounds) = match crate::sharp_core::sharp_core(base, tol, budget) {
+    let sharp =
+        if crate::ablation::on(crate::ablation::Mechanism::SharpCore) { crate::sharp_core::sharp_core(base, tol, budget) } else { None };
+    let (core, rounds) = match sharp {
         Some(core) if !core.rounds.is_empty() => (core.mesh, core.rounds),
         _ => (base.clone(), Vec::new()),
     };

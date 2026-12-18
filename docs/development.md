@@ -137,6 +137,16 @@ job also leaves a comment with how many parts are recognised and the change agai
 (`python3 scripts/corpus.py comment base.json head.json`). It also prints each
 set per file and per refusal reason:
 `cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`.
+Next to the rate, `corpus/results.json` and the comment carry each part's parametric surface share
+(roadmap 11.10): the share of its surface the written design reproduces, counted only where the
+rebuild passes the gate, per set as the mean of the parts and area-weighted. To judge a mechanism,
+`python3 scripts/ablation.py --out research/ablation/<date>.json` runs every corpus set and blind
+SolidCraft-built parts (`scripts/blind-parts.py`, one fresh seed per experiment, recorded and
+reused for every configuration) with everything on and with each mechanism switched off alone
+(`recognition_rate --off <mechanism>`, `revmesh_core::ablation`; measurement only, the plugin has no
+such switch), and reports rate, stage, surface share, fidelity, parameter edits, time and peak heap.
+`cargo run -q --release -p revmesh-core --example piece_dispatch -- target/corpus/printables`
+offers the removal pieces `cuts.inside` leaves to every existing reader (roadmap 11.9, step 1).
 `python3 scripts/surface-classes.py part.stl` shows what kind of surface a part is made of.
 Measure any STL file directly with
 `python3 scripts/measure-stl.py part.stl` (triangles, volume, surface, bounding box; `--json` for

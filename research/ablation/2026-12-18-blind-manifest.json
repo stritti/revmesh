@@ -1,0 +1,2173 @@
+{
+ "seed": 499983750,
+ "count": 40,
+ "parts": {
+  "box-000.stl": {
+   "family": "box",
+   "size": [
+    21.2,
+    20.0,
+    19.1
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     1.2,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    6.7,
+    7.3,
+    9.2,
+    8.9,
+    9.4
+   ]
+  },
+  "box-001.stl": {
+   "family": "box",
+   "size": [
+    79.8,
+    18.8,
+    8.1
+   ],
+   "treatments": [
+    [
+     "fillet",
+     0.8,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     9.7,
+     5.6,
+     1.7,
+     10.1,
+     [
+      "fillet",
+      0.7
+     ]
+    ],
+    [
+     17.6,
+     11.1,
+     1.5,
+     10.1,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-002.stl": {
+   "family": "box",
+   "size": [
+    29.6,
+    29.4,
+    14.0
+   ],
+   "treatments": [
+    [
+     "fillet",
+     0.6,
+     8
+    ],
+    [
+     "chamfer",
+     0.7,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": null
+  },
+  "box-003.stl": {
+   "family": "box",
+   "size": [
+    40.5,
+    19.0,
+    9.4
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.0,
+     4
+    ],
+    [
+     "fillet",
+     1.8,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     8.7,
+     6.1,
+     1.7,
+     11.4,
+     null
+    ],
+    [
+     20.4,
+     10.7,
+     2.2,
+     5.8,
+     null
+    ],
+    [
+     14.5,
+     9.0,
+     1.7,
+     11.4,
+     [
+      "chamfer",
+      0.8
+     ]
+    ]
+   ],
+   "pocket": null
+  },
+  "box-004.stl": {
+   "family": "box",
+   "size": [
+    60.4,
+    55.6,
+    22.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     5.5,
+     8
+    ],
+    [
+     "fillet",
+     1.1,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    24.7,
+    19.0,
+    18.4,
+    10.1,
+    3.6
+   ]
+  },
+  "box-005.stl": {
+   "family": "box",
+   "size": [
+    39.0,
+    12.8,
+    20.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.9,
+     8
+    ]
+   ],
+   "holes": [],
+   "pocket": null
+  },
+  "box-006.stl": {
+   "family": "box",
+   "size": [
+    39.6,
+    29.4,
+    13.8
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.5,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     27.7,
+     16.9,
+     1.4,
+     15.8,
+     [
+      "chamfer",
+      0.6
+     ]
+    ],
+    [
+     16.3,
+     19.5,
+     2.2,
+     15.8,
+     [
+      "fillet",
+      0.5
+     ]
+    ],
+    [
+     28.0,
+     11.1,
+     1.9,
+     15.8,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-007.stl": {
+   "family": "box",
+   "size": [
+    48.8,
+    57.3,
+    4.4
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     0.7,
+     1
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    10.6,
+    30.9,
+    26.1,
+    7.3,
+    2.5
+   ]
+  },
+  "box-008.stl": {
+   "family": "box",
+   "size": [
+    56.9,
+    30.8,
+    19.9
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     3.8,
+     2
+    ]
+   ],
+   "holes": [
+    [
+     28.2,
+     19.6,
+     3.6,
+     6.9,
+     [
+      "chamfer",
+      0.4
+     ]
+    ],
+    [
+     11.0,
+     17.2,
+     2.3,
+     21.9,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-009.stl": {
+   "family": "box",
+   "size": [
+    63.3,
+    11.6,
+    21.1
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.5,
+     8
+    ]
+   ],
+   "holes": [],
+   "pocket": null
+  },
+  "box-010.stl": {
+   "family": "box",
+   "size": [
+    76.5,
+    38.4,
+    10.4
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.9,
+     4
+    ],
+    [
+     "fillet",
+     2.4,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     67.5,
+     13.1,
+     2.1,
+     12.4,
+     null
+    ],
+    [
+     33.8,
+     18.4,
+     1.1,
+     5.3,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-011.stl": {
+   "family": "box",
+   "size": [
+    43.9,
+    50.3,
+    17.8
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.6,
+     2
+    ]
+   ],
+   "holes": [
+    [
+     14.6,
+     37.6,
+     1.9,
+     19.8,
+     null
+    ],
+    [
+     35.6,
+     8.8,
+     1.9,
+     19.8,
+     [
+      "fillet",
+      0.5
+     ]
+    ]
+   ],
+   "pocket": null
+  },
+  "box-012.stl": {
+   "family": "box",
+   "size": [
+    33.3,
+    46.6,
+    13.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.6,
+     4
+    ],
+    [
+     "fillet",
+     3.2,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     17.8,
+     38.4,
+     2.4,
+     15.3,
+     [
+      "fillet",
+      0.8
+     ]
+    ],
+    [
+     11.1,
+     31.5,
+     2.3,
+     15.3,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-013.stl": {
+   "family": "box",
+   "size": [
+    49.1,
+    41.5,
+    19.9
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     4.9,
+     8
+    ]
+   ],
+   "holes": [
+    [
+     21.6,
+     13.7,
+     2.9,
+     6.6,
+     [
+      "chamfer",
+      0.5
+     ]
+    ],
+    [
+     13.1,
+     21.8,
+     3.6,
+     21.9,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-014.stl": {
+   "family": "box",
+   "size": [
+    51.9,
+    43.6,
+    18.2
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.2,
+     2
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    8.7,
+    4.6,
+    35.3,
+    33.2,
+    1.8
+   ]
+  },
+  "box-015.stl": {
+   "family": "box",
+   "size": [
+    39.6,
+    46.1,
+    16.2
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.5,
+     2
+    ]
+   ],
+   "holes": [
+    [
+     17.6,
+     35.0,
+     2.2,
+     18.2,
+     null
+    ]
+   ],
+   "pocket": [
+    4.6,
+    6.8,
+    24.9,
+    20.4,
+    6.2
+   ]
+  },
+  "box-016.stl": {
+   "family": "box",
+   "size": [
+    60.2,
+    45.5,
+    13.1
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     1.2,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     19.8,
+     9.3,
+     4.4,
+     10.5,
+     null
+    ]
+   ],
+   "pocket": [
+    3.4,
+    24.2,
+    39.9,
+    9.5,
+    9.3
+   ]
+  },
+  "box-017.stl": {
+   "family": "box",
+   "size": [
+    77.8,
+    50.6,
+    7.4
+   ],
+   "treatments": [
+    [
+     "fillet",
+     0.7,
+     4
+    ],
+    [
+     "fillet",
+     1.0,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": null
+  },
+  "box-018.stl": {
+   "family": "box",
+   "size": [
+    45.0,
+    56.3,
+    19.7
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.1,
+     8
+    ]
+   ],
+   "holes": [
+    [
+     18.2,
+     6.9,
+     1.9,
+     21.7,
+     [
+      "chamfer",
+      0.7
+     ]
+    ],
+    [
+     34.3,
+     17.8,
+     3.3,
+     3.4,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-019.stl": {
+   "family": "box",
+   "size": [
+    56.1,
+    56.6,
+    11.5
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.7,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     37.6,
+     48.5,
+     3.3,
+     6.1,
+     [
+      "chamfer",
+      0.4
+     ]
+    ],
+    [
+     26.4,
+     38.0,
+     2.0,
+     13.5,
+     null
+    ],
+    [
+     14.1,
+     45.4,
+     2.7,
+     13.5,
+     [
+      "fillet",
+      0.5
+     ]
+    ]
+   ],
+   "pocket": [
+    14.7,
+    12.6,
+    12.7,
+    20.5,
+    5.0
+   ]
+  },
+  "box-020.stl": {
+   "family": "box",
+   "size": [
+    48.4,
+    25.2,
+    15.8
+   ],
+   "treatments": [
+    [
+     "fillet",
+     3.8,
+     8
+    ]
+   ],
+   "holes": [],
+   "pocket": null
+  },
+  "box-021.stl": {
+   "family": "box",
+   "size": [
+    19.7,
+    42.2,
+    20.2
+   ],
+   "treatments": [
+    [
+     "fillet",
+     3.9,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     9.1,
+     10.3,
+     1.5,
+     6.5,
+     null
+    ],
+    [
+     8.5,
+     15.6,
+     1.8,
+     22.2,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-022.stl": {
+   "family": "box",
+   "size": [
+    44.4,
+    39.2,
+    23.9
+   ],
+   "treatments": [
+    [
+     "fillet",
+     4.0,
+     8
+    ],
+    [
+     "fillet",
+     1.2,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     31.9,
+     14.8,
+     2.5,
+     4.0,
+     null
+    ],
+    [
+     32.9,
+     23.6,
+     2.3,
+     7.6,
+     null
+    ],
+    [
+     18.5,
+     20.1,
+     1.4,
+     25.9,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-023.stl": {
+   "family": "box",
+   "size": [
+    65.1,
+    51.5,
+    20.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     4.7,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    6.3,
+    20.1,
+    31.7,
+    16.6,
+    5.0
+   ]
+  },
+  "box-024.stl": {
+   "family": "box",
+   "size": [
+    40.0,
+    25.5,
+    22.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     3.4,
+     5
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    8.7,
+    7.1,
+    13.7,
+    13.2,
+    6.6
+   ]
+  },
+  "box-025.stl": {
+   "family": "box",
+   "size": [
+    31.3,
+    44.8,
+    19.0
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.4,
+     8
+    ]
+   ],
+   "holes": [
+    [
+     19.1,
+     10.8,
+     2.3,
+     21.0,
+     null
+    ],
+    [
+     24.4,
+     33.8,
+     1.8,
+     21.0,
+     [
+      "fillet",
+      0.7
+     ]
+    ]
+   ],
+   "pocket": [
+    23.3,
+    8.9,
+    3.9,
+    15.4,
+    2.1
+   ]
+  },
+  "box-026.stl": {
+   "family": "box",
+   "size": [
+    66.7,
+    36.4,
+    22.5
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.9,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     35.6,
+     14.7,
+     1.3,
+     24.5,
+     null
+    ],
+    [
+     19.1,
+     10.4,
+     4.3,
+     24.5,
+     null
+    ],
+    [
+     35.9,
+     22.7,
+     2.5,
+     24.5,
+     null
+    ],
+    [
+     59.7,
+     26.1,
+     2.3,
+     24.5,
+     [
+      "fillet",
+      0.6
+     ]
+    ]
+   ],
+   "pocket": null
+  },
+  "box-027.stl": {
+   "family": "box",
+   "size": [
+    40.5,
+    23.8,
+    15.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.1,
+     3
+    ]
+   ],
+   "holes": [
+    [
+     23.6,
+     11.1,
+     2.1,
+     1.5,
+     [
+      "fillet",
+      0.3
+     ]
+    ],
+    [
+     17.1,
+     13.1,
+     1.5,
+     17.3,
+     [
+      "fillet",
+      0.6
+     ]
+    ],
+    [
+     25.2,
+     5.2,
+     1.5,
+     17.3,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-028.stl": {
+   "family": "box",
+   "size": [
+    68.8,
+    41.0,
+    21.7
+   ],
+   "treatments": [
+    [
+     "fillet",
+     3.7,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     39.0,
+     14.0,
+     2.3,
+     23.7,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-029.stl": {
+   "family": "box",
+   "size": [
+    58.1,
+    32.3,
+    15.0
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.2,
+     2
+    ]
+   ],
+   "holes": [
+    [
+     50.3,
+     15.2,
+     2.7,
+     17.0,
+     [
+      "fillet",
+      0.7
+     ]
+    ],
+    [
+     16.9,
+     20.5,
+     2.6,
+     17.0,
+     [
+      "fillet",
+      0.9
+     ]
+    ],
+    [
+     31.7,
+     16.5,
+     2.4,
+     17.0,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-030.stl": {
+   "family": "box",
+   "size": [
+    31.7,
+    55.8,
+    15.3
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     1.5,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     25.1,
+     39.6,
+     2.1,
+     17.3,
+     [
+      "fillet",
+      0.4
+     ]
+    ]
+   ],
+   "pocket": [
+    10.8,
+    15.8,
+    8.9,
+    28.1,
+    3.7
+   ]
+  },
+  "box-032.stl": {
+   "family": "box",
+   "size": [
+    76.9,
+    37.2,
+    6.2
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     1.0,
+     8
+    ],
+    [
+     "fillet",
+     1.2,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    40.7,
+    4.5,
+    24.5,
+    29.4,
+    3.4
+   ]
+  },
+  "box-033.stl": {
+   "family": "box",
+   "size": [
+    78.2,
+    13.4,
+    23.4
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     3.0,
+     8
+    ]
+   ],
+   "holes": [
+    [
+     48.3,
+     6.7,
+     1.1,
+     25.4,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-034.stl": {
+   "family": "box",
+   "size": [
+    66.9,
+    39.2,
+    16.6
+   ],
+   "treatments": [
+    [
+     "fillet",
+     0.5,
+     5
+    ]
+   ],
+   "holes": [
+    [
+     30.5,
+     27.6,
+     2.9,
+     18.6,
+     null
+    ],
+    [
+     43.6,
+     26.6,
+     1.2,
+     10.6,
+     [
+      "fillet",
+      0.3
+     ]
+    ]
+   ],
+   "pocket": null
+  },
+  "box-036.stl": {
+   "family": "box",
+   "size": [
+    78.5,
+    33.4,
+    16.3
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.7,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     64.3,
+     16.1,
+     3.4,
+     18.3,
+     null
+    ],
+    [
+     11.4,
+     23.5,
+     4.0,
+     18.3,
+     [
+      "fillet",
+      0.9
+     ]
+    ],
+    [
+     15.7,
+     17.6,
+     1.2,
+     18.3,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-037.stl": {
+   "family": "box",
+   "size": [
+    32.2,
+    34.1,
+    17.9
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     1.4,
+     8
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    3.9,
+    5.3,
+    21.8,
+    13.9,
+    12.1
+   ]
+  },
+  "box-038.stl": {
+   "family": "box",
+   "size": [
+    52.0,
+    43.7,
+    15.6
+   ],
+   "treatments": [
+    [
+     "fillet",
+     2.9,
+     8
+    ]
+   ],
+   "holes": [
+    [
+     28.1,
+     36.2,
+     1.0,
+     3.4,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "box-039.stl": {
+   "family": "box",
+   "size": [
+    38.8,
+    14.3,
+    23.7
+   ],
+   "treatments": [
+    [
+     "fillet",
+     1.4,
+     6
+    ]
+   ],
+   "holes": [
+    [
+     19.7,
+     6.0,
+     1.7,
+     4.0,
+     null
+    ]
+   ],
+   "pocket": null
+  },
+  "lathe-000.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     3.6,
+     3.8
+    ],
+    [
+     16.4,
+     2.8
+    ]
+   ],
+   "bore": null,
+   "rim": null,
+   "step": 0.8,
+   "cross": null
+  },
+  "lathe-001.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     12.2,
+     14.8
+    ]
+   ],
+   "bore": {
+    "r": 9.2,
+    "through": true,
+    "depth": 16.8
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-002.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     18.9,
+     11.3
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "chamfer",
+    "size": 2.6
+   },
+   "step": null,
+   "cross": 2.4
+  },
+  "lathe-003.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     13.0,
+     5.3
+    ],
+    [
+     24.1,
+     14.4
+    ],
+    [
+     4.4,
+     9.5
+    ]
+   ],
+   "bore": {
+    "r": 2.5,
+    "through": false,
+    "depth": 21.9
+   },
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.6
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-004.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     6.3,
+     14.7
+    ]
+   ],
+   "bore": {
+    "r": 4.7,
+    "through": false,
+    "depth": 12.0
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-005.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     12.2,
+     6.9
+    ],
+    [
+     6.0,
+     9.8
+    ],
+    [
+     13.1,
+     4.4
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.9
+   },
+   "step": 1.1,
+   "cross": null
+  },
+  "lathe-006.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     21.3,
+     3.7
+    ],
+    [
+     19.3,
+     9.3
+    ]
+   ],
+   "bore": {
+    "r": 12.9,
+    "through": true,
+    "depth": 15.0
+   },
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.8
+   },
+   "step": 0.4,
+   "cross": null
+  },
+  "lathe-007.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     22.2,
+     11.2
+    ],
+    [
+     16.0,
+     15.0
+    ]
+   ],
+   "bore": {
+    "r": 6.8,
+    "through": true,
+    "depth": 28.2
+   },
+   "rim": {
+    "kind": "fillet",
+    "size": 2.8
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-008.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     15.3,
+     2.1
+    ],
+    [
+     17.5,
+     11.7
+    ],
+    [
+     24.9,
+     4.8
+    ]
+   ],
+   "bore": null,
+   "rim": null,
+   "step": null,
+   "cross": 2.7
+  },
+  "lathe-009.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     17.2,
+     10.0
+    ],
+    [
+     20.0,
+     2.4
+    ]
+   ],
+   "bore": {
+    "r": 8.2,
+    "through": true,
+    "depth": 14.4
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-010.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     4.0,
+     6.2
+    ]
+   ],
+   "bore": {
+    "r": 2.0,
+    "through": true,
+    "depth": 8.2
+   },
+   "rim": null,
+   "step": null,
+   "cross": 1.3
+  },
+  "lathe-011.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     7.2,
+     12.6
+    ]
+   ],
+   "bore": {
+    "r": 2.6,
+    "through": true,
+    "depth": 14.6
+   },
+   "rim": {
+    "kind": "fillet",
+    "size": 0.8
+   },
+   "step": null,
+   "cross": 1.2
+  },
+  "lathe-012.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     6.0,
+     13.9
+    ],
+    [
+     4.0,
+     6.1
+    ],
+    [
+     9.8,
+     11.3
+    ]
+   ],
+   "bore": {
+    "r": 1.8,
+    "through": true,
+    "depth": 33.3
+   },
+   "rim": {
+    "kind": "fillet",
+    "size": 1.9
+   },
+   "step": null,
+   "cross": 0.9
+  },
+  "lathe-013.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     16.6,
+     8.1
+    ]
+   ],
+   "bore": {
+    "r": 5.5,
+    "through": true,
+    "depth": 10.1
+   },
+   "rim": {
+    "kind": "chamfer",
+    "size": 1.0
+   },
+   "step": null,
+   "cross": 1.0
+  },
+  "lathe-014.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     3.6,
+     10.6
+    ],
+    [
+     19.7,
+     5.7
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.8
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-015.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     20.2,
+     4.8
+    ],
+    [
+     22.6,
+     12.0
+    ]
+   ],
+   "bore": {
+    "r": 11.4,
+    "through": true,
+    "depth": 18.8
+   },
+   "rim": null,
+   "step": null,
+   "cross": 2.1
+  },
+  "lathe-016.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     11.1,
+     4.7
+    ],
+    [
+     16.5,
+     8.2
+    ],
+    [
+     3.7,
+     7.0
+    ]
+   ],
+   "bore": {
+    "r": 2.1,
+    "through": true,
+    "depth": 21.9
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-017.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     8.0,
+     3.8
+    ],
+    [
+     19.3,
+     14.1
+    ]
+   ],
+   "bore": null,
+   "rim": null,
+   "step": 1.2,
+   "cross": null
+  },
+  "lathe-018.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     8.9,
+     3.4
+    ],
+    [
+     21.7,
+     14.9
+    ],
+    [
+     14.7,
+     12.3
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "fillet",
+    "size": 2.3
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-019.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     21.9,
+     11.9
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "fillet",
+    "size": 1.6
+   },
+   "step": null,
+   "cross": 2.0
+  },
+  "lathe-020.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     9.7,
+     4.0
+    ]
+   ],
+   "bore": {
+    "r": 7.5,
+    "through": false,
+    "depth": 3.0
+   },
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.6
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-021.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     20.4,
+     4.6
+    ],
+    [
+     7.7,
+     3.2
+    ],
+    [
+     19.1,
+     10.6
+    ]
+   ],
+   "bore": {
+    "r": 4.1,
+    "through": false,
+    "depth": 7.2
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-022.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     19.8,
+     9.5
+    ]
+   ],
+   "bore": {
+    "r": 4.4,
+    "through": true,
+    "depth": 11.5
+   },
+   "rim": {
+    "kind": "fillet",
+    "size": 2.2
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-023.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     18.9,
+     4.3
+    ]
+   ],
+   "bore": {
+    "r": 15.2,
+    "through": true,
+    "depth": 6.3
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-024.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     17.2,
+     10.4
+    ]
+   ],
+   "bore": null,
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-025.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     21.1,
+     12.8
+    ],
+    [
+     5.4,
+     12.3
+    ],
+    [
+     18.0,
+     3.6
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "chamfer",
+    "size": 1.2
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-026.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     15.0,
+     2.1
+    ],
+    [
+     20.2,
+     4.4
+    ]
+   ],
+   "bore": null,
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-027.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     10.0,
+     3.6
+    ],
+    [
+     24.7,
+     4.0
+    ]
+   ],
+   "bore": {
+    "r": 1.9,
+    "through": false,
+    "depth": 2.4
+   },
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.7
+   },
+   "step": 0.9,
+   "cross": null
+  },
+  "lathe-028.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     9.4,
+     3.0
+    ],
+    [
+     19.1,
+     12.4
+    ],
+    [
+     24.2,
+     12.4
+    ]
+   ],
+   "bore": {
+    "r": 7.0,
+    "through": false,
+    "depth": 12.6
+   },
+   "rim": {
+    "kind": "fillet",
+    "size": 4.0
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-029.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     5.8,
+     11.8
+    ]
+   ],
+   "bore": {
+    "r": 2.6,
+    "through": true,
+    "depth": 13.8
+   },
+   "rim": null,
+   "step": null,
+   "cross": 0.9
+  },
+  "lathe-030.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     11.1,
+     10.8
+    ],
+    [
+     16.0,
+     8.7
+    ]
+   ],
+   "bore": null,
+   "rim": {
+    "kind": "chamfer",
+    "size": 1.8
+   },
+   "step": null,
+   "cross": 2.1
+  },
+  "lathe-031.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     10.8,
+     2.6
+    ],
+    [
+     19.2,
+     11.3
+    ],
+    [
+     21.9,
+     12.4
+    ]
+   ],
+   "bore": {
+    "r": 8.8,
+    "through": true,
+    "depth": 28.3
+   },
+   "rim": null,
+   "step": 0.9,
+   "cross": null
+  },
+  "lathe-032.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     5.5,
+     6.7
+    ],
+    [
+     13.7,
+     7.1
+    ],
+    [
+     17.4,
+     9.1
+    ]
+   ],
+   "bore": {
+    "r": 1.7,
+    "through": true,
+    "depth": 24.9
+   },
+   "rim": {
+    "kind": "fillet",
+    "size": 2.4
+   },
+   "step": 0.5,
+   "cross": null
+  },
+  "lathe-033.stl": {
+   "family": "lathe",
+   "axis": "Y",
+   "sections": [
+    [
+     20.9,
+     3.3
+    ],
+    [
+     9.3,
+     13.9
+    ],
+    [
+     3.2,
+     9.3
+    ]
+   ],
+   "bore": {
+    "r": 1.4,
+    "through": false,
+    "depth": 1.9
+   },
+   "rim": {
+    "kind": "chamfer",
+    "size": 0.5
+   },
+   "step": null,
+   "cross": null
+  },
+  "lathe-034.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     17.7,
+     10.7
+    ],
+    [
+     10.1,
+     7.7
+    ],
+    [
+     15.1,
+     7.2
+    ]
+   ],
+   "bore": {
+    "r": 7.0,
+    "through": false,
+    "depth": 2.0
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-035.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     24.3,
+     3.9
+    ],
+    [
+     14.1,
+     5.5
+    ]
+   ],
+   "bore": null,
+   "rim": null,
+   "step": null,
+   "cross": 0.8
+  },
+  "lathe-036.stl": {
+   "family": "lathe",
+   "axis": "Z",
+   "sections": [
+    [
+     8.0,
+     5.9
+    ],
+    [
+     20.3,
+     10.0
+    ],
+    [
+     24.1,
+     11.4
+    ]
+   ],
+   "bore": {
+    "r": 5.1,
+    "through": true,
+    "depth": 29.3
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-037.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     14.8,
+     8.8
+    ]
+   ],
+   "bore": {
+    "r": 11.2,
+    "through": true,
+    "depth": 10.8
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-038.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     11.7,
+     10.1
+    ]
+   ],
+   "bore": {
+    "r": 6.0,
+    "through": true,
+    "depth": 12.1
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  },
+  "lathe-039.stl": {
+   "family": "lathe",
+   "axis": "X",
+   "sections": [
+    [
+     17.8,
+     6.9
+    ]
+   ],
+   "bore": {
+    "r": 14.9,
+    "through": true,
+    "depth": 8.9
+   },
+   "rim": null,
+   "step": null,
+   "cross": null
+  }
+ },
+ "dropped": [
+  {
+   "name": "box-031",
+   "error": "error: 1 timeline feature(s) failed, so nothing was written (--allow-errors writes the bodies anyway):\n  Edges2: not supported yet: the fillet is larger than the faces beside its edges allow, at the edge at (12.650, 28.800, 6.400): one blend runs inside the band another takes off a face they share; ",
+   "family": "box",
+   "size": [
+    25.3,
+    28.8,
+    6.4
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     1.4,
+     4
+    ],
+    [
+     "fillet",
+     1.1,
+     4
+    ]
+   ],
+   "holes": [
+    [
+     10.3,
+     6.9,
+     1.9,
+     8.4,
+     [
+      "chamfer",
+      0.6
+     ]
+    ]
+   ],
+   "pocket": [
+    8.2,
+    10.7,
+    6.9,
+    10.2,
+    2.3
+   ]
+  },
+  {
+   "name": "box-035",
+   "error": "error: 1 timeline feature(s) failed, so nothing was written (--allow-errors writes the bodies anyway):\n  Edges2: not supported yet: the fillet is larger than the faces beside its edges allow, at the edge at (11.300, 40.000, 0.000): one blend runs inside the band another takes off a face they share; ",
+   "family": "box",
+   "size": [
+    22.6,
+    40.0,
+    12.1
+   ],
+   "treatments": [
+    [
+     "chamfer",
+     2.7,
+     4
+    ],
+    [
+     "fillet",
+     2.4,
+     4
+    ]
+   ],
+   "holes": [],
+   "pocket": [
+    8.3,
+    9.0,
+    4.5,
+    12.6,
+    1.7
+   ]
+  }
+ ]
+}

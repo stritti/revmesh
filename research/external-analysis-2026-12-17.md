@@ -58,8 +58,10 @@ ring blends, lathe, volume decomposition steps, piece dispatch, …):
   always runs everything.
 - **Runs.** On main: all on; each *M* off alone (leave-one-out); for new work also *M* alone on
   top of main. Sets: typical, held-out, Prusa, checked (`scripts/corpus.py results`), and the
-  blind SolidCraft-built generators (random boxes with rounds and holes, random lathes) with a
-  fresh seed per run.
+  blind SolidCraft-built generators (random boxes with rounds and holes, random lathes;
+  `scripts/blind-parts.py`) with one fresh seed per experiment, recorded with the results and
+  reused for every configuration of that experiment, so all configurations are compared on the
+  same parts (`scripts/ablation.py`).
 - **Per run:** converted and rebuilt parts (the rate), stage reached and blocker per part,
   parametric surface share (RM-042), volume error and both surface distances (`check_rebuild`),
   parameter-edit rebuilds (RM-024) on the parts that convert, time and peak memory per part
