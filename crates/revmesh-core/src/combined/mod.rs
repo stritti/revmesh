@@ -620,6 +620,7 @@ fn recognize_core(
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let inside: Vec<([Vec3; 3], Vec3)> = facets.iter().filter(|(t, n)| !on_boundary(&base, t, *n, tol)).copied().collect();
     let with_core = |reason: Reason| Box::new(Refusal { reason, core: Some((base.clone(), bounds.min.map(snap_mm))) });
@@ -655,8 +656,17 @@ fn recognize_core(
     if extrusions.len() < 2 && cuts.is_empty() && curved_cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
-    let mut spec =
-        CombinedSpec { size, extrusions, cuts, curved_cuts, holes: Vec::new(), top_edge: None, bottom_edge: None, step_edges: Vec::new() };
+    let mut spec = CombinedSpec {
+        size,
+        extrusions,
+        cuts,
+        curved_cuts,
+        holes: Vec::new(),
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+        cut_edges: Vec::new(),
+    };
     let bounded = |spec: &CombinedSpec| facets.iter().all(|(t, n)| on_boundary(spec, t, *n, tol) || noise.contains(t));
     if !bounded(&spec) {
         return Err(with_core(INSIDE));
@@ -702,7 +712,9 @@ fn recognize_core(
     }
     // The mid-height step bands (roadmap 8.4) are verified against the sharp part's step edges now.
     if !step_bands.is_empty() {
-        spec.step_edges = steps::verify_step_bands(&spec, step_bands, tol).map_err(with_core)?;
+        let (step_edges, cut_edges) = steps::verify_step_bands(&spec, step_bands, tol).map_err(with_core)?;
+        spec.step_edges = step_edges;
+        spec.cut_edges = cut_edges;
     }
     // CombinedSpec::volume already takes the edge treatments out, so compare directly.
     let rounded = spec.volume();

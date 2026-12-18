@@ -56,4 +56,29 @@ and the volume it leaves matches the mesh within the existing gate.
 Measured order after that stays as the piece dispatch set it: tilted floors and rotational
 sub-pieces, each judged by the corpus and the ablation run before it counts.
 
-Re-measure with the fixtures above; they flip to `combined` when the mechanism lands.
+## Update 2026-12-19: the mechanism, first slice landed
+
+`CombinedSpec::cut_edges` (roadmap 11.3): a round or 45° chamfer along a cut's wall line at a
+level — the wall the slab reader stood at the rim it read — verified against the band with the
+step-edge machinery's gates (whole-loop coverage, one radius or one 45° leg pair, sphere-octant
+corner blends, plus the two centres a pocket's floor treatment needs: the ball past the level
+and, its radius the rim's inset, right on the corner), written as one `PocketFillet` /
+`PocketChamfer` of the rim's edges, picked by their sides' midpoints.
+
+| Fixture | Recognition | Rebuild (SolidCraft 0.67.1) |
+|---|---|---|
+| `pocket-floor-chamfer.stl` | `combined`, `cut_edges` = 1 (r = 2, chamfer) | **ok, surface share 1.0** |
+| `pocket-floor-round.stl` | `combined`, `cut_edges` = 1 (r = 2, round) | deviates: +0.64 %, 1.17 mm |
+
+The chamfer is exact end to end: the nested reading's stub corner carries the 45° plane the
+mesh's band lies on. The round is recognised (spec and volume) but its fillet belongs to the
+*virtual* edge where the wall plane and the floor plane meet — two cuts' faces, 2 mm apart, no
+edge of the design — so the host's fillet of the stub corner rebuilds off the mesh and the
+plugin's self-check falls back to the mesh body, as before (no regression, no gain either).
+The follow-up: read such a pocket as one cut (the wall's own rim), or a feature that bridges
+the two cuts' faces.
+
+Corpus: typical and held-out both byte-identical to `baseline.json` (0 diffs on result, stage
+and blocker), the ablation-friendly gates unchanged.
+
+Re-measure with the fixtures above; the round flips when its representation lands.

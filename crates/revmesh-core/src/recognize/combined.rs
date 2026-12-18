@@ -818,6 +818,8 @@ pub struct CombinedSpec {
     /// Rounds or 45° chamfers on mid-height step edges (horizontal edges of the sharp part at
     /// 0 < z < size\[2]), if any (roadmap 8.4).
     pub step_edges: Vec<StepEdge>,
+    /// Treatments on the cuts' floor (or ceiling) rims, if any (roadmap 11.3).
+    pub cut_edges: Vec<CutEdge>,
 }
 
 /// A curved removal volume: the fitted surface (spherical for now) and the piece's volume, so
@@ -860,6 +862,23 @@ pub struct StepEdge {
     /// Whether a sphere-octant corner blend continues the round past each end (the `from` end,
     /// the `to` end) where the edge turns a plan corner (roadmap 9.3); only rounds blend.
     pub blends: [bool; 2],
+}
+
+/// A round or 45° chamfer along the whole rim where a cut's floor (or its ceiling, a bridge
+/// over the cut) meets its walls (roadmap 11.3, the 8.4 remainder): carried as one fillet or
+/// chamfer of the rim's edges, picked by its sides' midpoints.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutEdge {
+    /// The cut whose wall carries the treatment.
+    pub cut: usize,
+    /// The treated edge's level along Z (its floor's rim, or a step the wall meets).
+    pub z: f64,
+    /// The radius (a round) or the leg (a 45° chamfer).
+    pub r: f64,
+    /// Whether it is a 45° chamfer (else a round).
+    pub chamfer: bool,
+    /// Whether the corner is concave: the treatment there adds material to the sharp part.
+    pub concave: bool,
 }
 
 impl CombinedSpec {
@@ -1004,7 +1023,25 @@ impl CombinedSpec {
             })
             .sum();
         let curved: f64 = self.curved_cuts.iter().map(|c| c.volume).sum();
-        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends - curved
+        // A treatment on a cut's rim runs round the whole loop: per unit of the rim's length the
+        // chamfer's triangle or the round's square-less-quarter-disc, plus per rim corner the
+        // cube-less-octant of a round that turns it (a chamfer's corner is a mitre) — signed by
+        // which side of the rim the material lies on.
+        let rims: f64 = self
+            .cut_edges
+            .iter()
+            .map(|e| {
+                let Some(cut) = self.cuts.get(e.cut) else { return 0.0 };
+                let ring = &cut.outline;
+                let len: f64 = (0..ring.len())
+                    .map(|i| (ring[i][0] - ring[(i + 1) % ring.len()][0]).hypot(ring[i][1] - ring[(i + 1) % ring.len()][1]))
+                    .sum();
+                let per_unit = if e.chamfer { e.r * e.r / 2.0 } else { e.r * e.r * (1.0 - std::f64::consts::FRAC_PI_4) };
+                let corners = if e.chamfer { 0.0 } else { ring.len() as f64 * e.r * e.r * e.r * (1.0 - std::f64::consts::FRAC_PI_6) };
+                if e.concave { per_unit * len + corners } else { -(per_unit * len + corners) }
+            })
+            .sum();
+        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends - curved + rims
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -1221,9 +1258,38 @@ impl CombinedSpec {
         self.edge_feature(&mut b, z_extrude_id, true);
         self.edge_feature(&mut b, z_extrude_id, false);
         self.step_feature(&mut b, &extrude_ids);
+        self.cut_edge_feature(&mut b);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
+    }
+
+    /// A round or 45° chamfer along a cut's floor (or ceiling) rim (roadmap 11.3), after the
+    /// step edges: one fillet or chamfer of the rim's edges, picked by the midpoints of the
+    /// rim loop's sides — the host re-finds each edge by its pick point (the blends' way, no
+    /// edge names), so the whole treated loop is selected whatever the sketch split it into.
+    fn cut_edge_feature(&self, b: &mut DesignBuilder) {
+        for (n, e) in self.cut_edges.iter().enumerate() {
+            let Some(cut) = self.cuts.get(e.cut) else { continue };
+            let ring = &cut.outline;
+            let edges: Vec<Vec3> = (0..ring.len())
+                .map(|i| {
+                    let (a, c) = (ring[i], ring[(i + 1) % ring.len()]);
+                    [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), e.z]
+                })
+                .collect();
+            let (param, feature) = if e.chamfer {
+                (format!("pocket_{}_chamfer", n + 1), format!("PocketChamfer{}", n + 1))
+            } else {
+                (format!("pocket_{}_fillet_r", n + 1), format!("PocketFillet{}", n + 1))
+            };
+            b.param(Param::user(&param, e.r));
+            if e.chamfer {
+                b.feature(feature, vec![], FeatureKind::Chamfer { edge_names: vec![], edges, distance: param.clone(), distance2: None });
+            } else {
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names: vec![], edges, radius: param.clone() });
+            }
+        }
     }
 
     /// A round or 45° chamfer on a mid-height step edge (roadmap 8.4) as a fillet or chamfer of
