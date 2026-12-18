@@ -97,9 +97,16 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
    3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
    gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
-   Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und Bohrungsränder, deren Rundung
-   ungleichmäßig vernetzt ist (SolidCraft-eigener Export: der Rundloch-Test der Platte verwirft die
-   ungleichen Schritte). Rückfall ohne Ring-Übergänge erledigt (v0.12.0): Ein Teil, dessen
+   Umrissecke mit Oberkantenrundung) und Ringe auf schrägen Achsen. Ungleichmäßig vernetzte
+   gerundete Bohrungsränder erledigt (unveröffentlicht): SolidCraft teilt den Torus eines Rands in
+   ungleiche Streifen (ein Schritt bis zum 3,6-Fachen des Medians), und der scharfe Rand übernahm
+   seine Ecken aus diesen Streifen, sodass der Rundloch-Test der Platte ihn verwarf; der Ring-Kern
+   teilt jetzt jeden Schritt auf dem scharfen Kreis, der länger als das 1,5-Fache des Medians ist,
+   in Schritte etwa der Medianlänge (auf dem Kreis, beide Facetten von ihrer dritten Ecke aus
+   aufgefächert, keine umgeklappt). Die drei Blindteile, die dafür den Rückfall brauchten (box-026,
+   -029, -036 von Seed 499983750), behalten ihre Ränder jetzt als Ring-Übergänge; Blindraten
+   unverändert (499983750: 69/78, 471616920: 64/75, frisch 902211537: 68/77), der Rückfall greift
+   bei ihnen nicht mehr. Korpus unverändert (alle 108 Zeilen gleich). Rückfall ohne Ring-Übergänge erledigt (v0.12.0): Ein Teil, dessen
    Ring-Kern die Erkenner verwerfen, wird mit den Ringen im Mesh erneut versucht (nach dem Drehteil,
    damit andere Teile nicht dafür zahlen), und das Plugin importiert ein Design mit Ring-Übergängen,
    das die App nicht nachbauen kann, ohne sie neu; Blindteile (Seed 499983750) 65 → 69 von 78, ein
@@ -820,9 +827,9 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        erledigt (v0.11.0); rotationssymmetrische Ring-Übergänge und stabile Kantennamen für die
        geschriebenen Übergänge erledigt (v0.12.0, #296, #298); eingeschnürte Kerben und
        grobe Zapfenwände erledigt (v0.12.0); Rückfall ohne Ring-Übergänge erledigt
-       (v0.12.0); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen Übergängen
-       enden, schräge Achsen, ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst
-       (siehe Ausführungsreihenfolge Punkt 5)
+       (v0.12.0); ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst erledigt
+       (unveröffentlicht); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen
+       Übergängen enden, schräge Achsen (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile

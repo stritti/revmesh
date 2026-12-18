@@ -442,6 +442,7 @@ fn map_band(t: &Tables, band: &[usize], in_cyl: &HashSet<usize>, k: usize, c: Ve
             }
         }
     }
+    let out = even_rim(out, &frame, kk);
     if !closes_like(&out, band.iter().map(|&f| &facets[f].0)) {
         return None;
     }
@@ -453,6 +454,110 @@ fn map_band(t: &Tables, band: &[usize], in_cyl: &HashSet<usize>, k: usize, c: Ve
     axis[k] = 1.0;
     let ring = RingBlend { axis, centre: centre3, edge_radius: big_r, kind, concave, outward: s_rho > 0.0, face_normal, pick };
     Some((ring, out))
+}
+
+/// A step round the sharp circle longer than this many times the median step is split.
+const RIM_SPLIT: f64 = 1.5;
+
+/// The sharp circle `kk` of a mapped band with its corners spread evenly round it. They come
+/// from the band's facets, and an exporter may space those unevenly round the axis (SolidCraft
+/// strips a torus in steps up to several times its median): a rim the recognisers would not
+/// read as round. Every step much longer than the median is split on the circle into steps
+/// about as long as the median, the two facets along it fanned out from their third corner;
+/// a split that would turn a facet over is left out.
+fn even_rim(out: Vec<[Vec3; 3]>, frame: &Frame, kk: [f64; 2]) -> Vec<[Vec3; 3]> {
+    let (u, w) = ((frame.k + 1) % 3, (frame.k + 2) % 3);
+    let near = 1e-7 * (1.0 + kk[0] + kk[1].abs());
+    let on = |v: Vec3| {
+        let m = frame.meridian(v);
+        (m[0] - kk[0]).abs() <= near && (m[1] - kk[1]).abs() <= near
+    };
+    let angle = |v: Vec3| {
+        let q = frame.radial(v);
+        q[w].atan2(q[u])
+    };
+    let wrap = |d: f64| (d + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+    // The circle's edges, each with the facets along it (facet, edge index).
+    let mut rim: HashMap<(Key, Key), Vec<(usize, usize)>> = HashMap::new();
+    for (i, t) in out.iter().enumerate() {
+        for e in 0..3 {
+            let (a, b) = (t[e], t[(e + 1) % 3]);
+            if on(a) && on(b) {
+                rim.entry(ekey(corner_key(a), corner_key(b))).or_default().push((i, e));
+            }
+        }
+    }
+    let mut edges: Vec<_> = rim.into_iter().collect();
+    edges.sort_by_key(|x| x.0);
+    let step = |along: &[(usize, usize)]| {
+        let (i, e) = along[0];
+        wrap(angle(out[i][(e + 1) % 3]) - angle(out[i][e])).abs()
+    };
+    let mut steps: Vec<f64> = edges.iter().map(|(_, along)| step(along)).collect();
+    if steps.len() < 3 {
+        return out;
+    }
+    steps.sort_by(f64::total_cmp);
+    let median = steps[steps.len() / 2];
+    if median <= 0.0 {
+        return out;
+    }
+    let point = |theta: f64| {
+        let mut p = frame.c;
+        p[u] += kk[0] * theta.cos();
+        p[w] += kk[0] * theta.sin();
+        p[frame.k] = kk[1];
+        p
+    };
+    let normal = |t: &[Vec3; 3]| unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+    let mut fans: HashMap<usize, Vec<[Vec3; 3]>> = HashMap::new();
+    for (_, along) in &edges {
+        let d = step(along);
+        if along.len() != 2 || d <= RIM_SPLIT * median || along.iter().any(|(i, _)| fans.contains_key(i)) {
+            continue;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let n = ((d / median).round() as usize).clamp(2, 64);
+        // The points from the edge's corners in key order, so both facets get the very same.
+        let (i0, e0) = along[0];
+        let (a, b) = (out[i0][e0], out[i0][(e0 + 1) % 3]);
+        let (lo, hi) = if corner_key(a) <= corner_key(b) { (a, b) } else { (b, a) };
+        let (t0, dt) = (angle(lo), wrap(angle(hi) - angle(lo)));
+        #[allow(clippy::cast_precision_loss)]
+        let pts: Vec<Vec3> = (1..n).map(|j| point(t0 + dt * j as f64 / n as f64)).collect();
+        let mut made: Vec<(usize, Vec<[Vec3; 3]>)> = Vec::new();
+        for &(i, e) in along {
+            let t = out[i];
+            let (x, y, c) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3]);
+            let mut chain = vec![x];
+            if corner_key(x) == corner_key(lo) {
+                chain.extend(pts.iter().copied());
+            } else {
+                chain.extend(pts.iter().rev().copied());
+            }
+            chain.push(y);
+            let fan: Vec<[Vec3; 3]> = chain.windows(2).map(|p| [p[0], p[1], c]).collect();
+            let Some(n0) = normal(&t) else { break };
+            if !fan.iter().all(|f| normal(f).is_some_and(|nf| dot(nf, n0) > 0.5)) {
+                break;
+            }
+            made.push((i, fan));
+        }
+        if made.len() == 2 {
+            fans.extend(made);
+        }
+    }
+    if fans.is_empty() {
+        return out;
+    }
+    let mut even = Vec::with_capacity(out.len() + fans.values().map(Vec::len).sum::<usize>());
+    for (i, t) in out.into_iter().enumerate() {
+        match fans.remove(&i) {
+            Some(fan) => even.extend(fan),
+            None => even.push(t),
+        }
+    }
+    even
 }
 
 /// The ring core of `mesh` (see the module docs), or `None` when it has no ring blend to take
@@ -767,17 +872,19 @@ mod tests {
 
     /// `rim-rounds-uneven.stl` (SolidCraft 0.67.1 from `tests/data/rim-rounds-uneven-source.json`,
     /// blind part box-029 of seed 499983750): a 58.1 x 32.3 x 15 box, two vertical edges rounded,
-    /// three through holes, two with rounded top rims. The ring core's sharp rims take their
-    /// corners from the bands' facets, which SolidCraft spaces unevenly in one sector (a step 3.6
-    /// times the median), so the plate refuses the core's holes as round; the plate reads the
-    /// rounded rims of the mesh itself, so the part falls back to them.
+    /// three through holes, two with rounded top rims. SolidCraft spaces the rims' torus strips
+    /// unevenly in one sector (a step 3.6 times the median); the ring core spreads its sharp
+    /// rims' corners evenly again, so the plate reads the core's holes as round and the rims stay
+    /// ring blends.
     #[test]
-    fn a_ring_core_the_plate_refuses_leaves_the_rims_to_the_plate() {
+    fn uneven_band_strips_leave_an_even_sharp_rim() {
         let mesh = fixture("rim-rounds-uneven");
-        assert_eq!(core_of(&mesh).rings.len(), 2);
+        let core = core_of(&mesh);
+        assert_eq!(core.rings.len(), 2);
+        assert_consistent(&mesh, &core);
         let found = crate::recognize::recognize(&mesh);
         let crate::recognize::Recognition::Blended { inner, rounds, rings, .. } = &found else { panic!("{found:?}") };
-        assert!(rings.is_empty(), "{rings:?}");
+        assert_eq!(rings.len(), 2, "{rings:?}");
         assert_eq!(rounds.len(), 2, "{rounds:?}");
         assert!(matches!(**inner, crate::recognize::Recognition::Plate { .. }), "{inner:?}");
         // SolidCraft measured 27117.988 mm³ for the part it exported.
