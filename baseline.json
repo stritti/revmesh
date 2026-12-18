@@ -1028,7 +1028,7 @@
         "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
           "area": 2841.7,
           "blocker": "reason.combined.inside",
-          "core_share": 0.323,
+          "core_share": 0.324,
           "curved_pct": 29.4,
           "reason": "reason.combined.inside",
           "rebuild": null,
@@ -1212,7 +1212,7 @@
       "total": 108
     }
   },
-  "revision": "10f531c4c04625deb235e10b8b92b11094afad65",
+  "revision": "77e82afd632b340b553e57b548d3b8a1e4ddaef5",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

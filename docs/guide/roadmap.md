@@ -775,8 +775,17 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        holes, through holes under a spherical seat, a dimple across an edge) is read for 1 of 120
        parts, and switching `curved_cuts` or `cells` off changes none of the 240 terrace and bowl
        parts: a ball's facets never reach the cuts stage — top and step bands, bores and tapers
-       take them, or the faces gate refuses them as tilted. Open: set concave spherical patches
-       aside before the bands and silhouettes, so the spherical cuts can read them
+       take them, or the faces gate refuses them as tilted; sixth step (unreleased): concave
+       spherical patches are set aside before the bands, bores and silhouettes — a patch of
+       facets facing along no axis whose corners all lie on one fitted sphere, every facet facing
+       its centre, its rim on at most one face plane per axis — and each becomes a sphere cut whose
+       removed volume follows exactly from the patch (the face planes' share of the divergence
+       integral vanishes from a point on all of them); the silhouettes still see the patch, so a
+       ball's mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 404 of
+       474, none lost, all rebuilt in SolidCraft 0.67.1: dimples 23/23, pocket-floor dimples
+       27/27, edge dimples 27/30; corpus unchanged (one held-back core's share 0.323 → 0.324).
+       Open: balls meeting a bore (ball-end holes, spherical seats), whose rim lies on a
+       cylinder
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against

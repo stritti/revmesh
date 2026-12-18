@@ -843,9 +843,19 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Kugelsitz, eine Mulde über eine Kante) wird für 1 von 120 Teilen gelesen, und `curved_cuts`
        oder `cells` auszuschalten ändert keins der 240 Terrassen- und Muldenteile: die Facetten
        einer Kugel erreichen die Schnittstufe nie — Ober- und Stufenbänder, Bohrungen und
-       Verjüngungen nehmen sie, oder die Flächenprüfung lehnt sie als geneigt ab. Offen: konkave
-       Kugelflächen vor den Bändern und Silhouetten beiseitelegen, damit die Kugelschnitte sie
-       lesen
+       Verjüngungen nehmen sie, oder die Flächenprüfung lehnt sie als geneigt ab; sechster Schritt
+       (unveröffentlicht): konkave Kugelflächen werden vor den Bändern, Bohrungen und Silhouetten
+       beiseitegelegt — ein Flecken von Facetten, die entlang keiner Achse zeigen, deren Ecken alle
+       auf einer angepassten Kugel liegen, jede Facette ihrem Mittelpunkt zugewandt, der Rand auf
+       höchstens einer Flächenebene je Achse — und jeder wird ein Kugelschnitt, dessen
+       abgetragenes Volumen exakt aus dem Flecken folgt (der Anteil der Flächenebenen am
+       Divergenzintegral verschwindet von einem Punkt aus, der auf allen liegt); die Silhouetten
+       sehen den Flecken weiterhin, so ist die Mündung einer Kugel keine Öffnung. Blinde Seeds
+       101/202/303 (alle vier Familien) gehen von 327 → 404 von 474, keins verloren, alle in
+       SolidCraft 0.67.1 nachgebaut: Mulden 23/23, Mulden im Taschenboden 27/27, Kantenmulden
+       27/30; Korpus unverändert (der Anteil eines zurückgehaltenen Kerns 0,323 → 0,324). Offen:
+       Kugeln, die auf eine Bohrung treffen (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf
+       einem Zylinder liegt
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,

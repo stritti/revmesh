@@ -419,7 +419,10 @@ und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.67.0 ebens
 blinden R5-Rundschlitz entlang X von x = 8 bis 34, der unten austritt, und einer blinden R4-Rille
 entlang Y von y = 6 bis 24, die oben austritt: Abtragsvolumen mit gekrümmter Decke oder gekrümmtem
 Boden, Roadmap 11.3) baut SolidCraft 0.67.1 ebenso aus
-`crates/revmesh-core/tests/data/round-slots-source.json`.
+`crates/revmesh-core/tests/data/round-slots-source.json`. `dimples.stl` (ein 40 x 30 x 12-Block mit einer R4-Mulde,
+2 tief, in der Oberseite, einer R3-Mulde, 1,5 tief, im Boden einer 16 x 18 x 4-Tasche und einem
+R3-Kugelschnitt mittig auf einer senkrechten Kante: Kugelschnitte, Roadmap 11.3) baut SolidCraft
+0.67.1 ebenso aus `crates/revmesh-core/tests/data/dimples-source.json`.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

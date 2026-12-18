@@ -24,6 +24,7 @@ pub(crate) mod dispatch;
 pub(crate) mod edges;
 mod holes;
 pub(crate) mod silhouette;
+mod spheres;
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -33,7 +34,7 @@ use silhouette::{P2, area2, segment_distance};
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
 use crate::reason::Reason;
-use crate::recognize::{ArcSide, Axis, CombinedHole, CombinedSpec, Extrusion};
+use crate::recognize::{ArcSide, Axis, CombinedHole, CombinedSpec, CurvedCut, Extrusion};
 
 /// The fit tolerance, as for plates: STL coordinates have about seven significant digits.
 const REL_TOLERANCE: f64 = 1e-5;
@@ -181,7 +182,7 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     let size = bounds.size().map(snap_mm);
     let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
     // The facets with their unit normals, the box's corner moved to the origin.
-    let all: Vec<([Vec3; 3], Vec3)> = mesh
+    let mut all: Vec<([Vec3; 3], Vec3)> = mesh
         .triangles
         .iter()
         .filter_map(|t| {
@@ -195,6 +196,9 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
             (len > tol * tol && !(n.iter().all(|c| c.abs() > PARALLEL) && needle(&t, tol))).then_some((t, n))
         })
         .collect();
+    // Balls cut into the part (roadmap 11.3) are set aside first: the bands, bores and the faces
+    // gate below would take their facets, and they become curved cuts of every attempt.
+    let spheres = spheres::take_spheres(&mut all, size, tol);
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
     let (mut bores, mut facets, _) = holes::find_bores(&all, tol);
     // Nothing below reads the full facet list again: free it before the next copies are made, so
@@ -234,7 +238,21 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
         let kept = |i: usize| !in_step[i] && !wall_taken_skip[i];
         let mut facets_skip: Vec<([Vec3; 3], Vec3)> = Vec::with_capacity((0..facets.len()).filter(|&i| kept(i)).count());
         facets_skip.extend(facets.iter().enumerate().filter(|(i, _)| kept(*i)).map(|(_, f)| *f));
-        match try_attempts(mesh, &facets_skip, &step_bands, false, &bores, &chamfers, &cones, &tapers, &walls_skip, bounds, size, tol) {
+        match try_attempts(
+            mesh,
+            &facets_skip,
+            &step_bands,
+            false,
+            &bores,
+            &chamfers,
+            &cones,
+            &tapers,
+            &walls_skip,
+            &spheres,
+            bounds,
+            size,
+            tol,
+        ) {
             Ok(out) => return Ok(out),
             Err(why) => step_refusal = Some(why),
         }
@@ -255,7 +273,8 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     // Drop the full-sized scratch array before enriching the refusal: holding it while
     // `into_tilted_detail` allocates another facet array can exceed the 128 MiB WASM limit.
     let plain = {
-        let result = try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, bounds, size, tol);
+        let result =
+            try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, &spheres, bounds, size, tol);
         drop(facets_full);
         result
     };
@@ -348,6 +367,7 @@ fn try_attempts(
     cones: &[(Axis, ([Vec3; 3], Vec3))],
     tapers: &[f64],
     walls: &[curves::CurvedWall],
+    spheres: &spheres::Spheres,
     bounds: crate::mesh::Aabb,
     size: [f64; 3],
     tol: f64,
@@ -406,8 +426,9 @@ fn try_attempts(
         // The step bands' facets are already out of `facets` (the step path passes the filtered
         // copy), so the silhouettes see the sharp core plus the face bands' curtains only; the
         // step bands' bounding boxes are fed in below only when the attempt asks for it.
-        match recognize_core(mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, bounds, size, tol)
-        {
+        match recognize_core(
+            mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, spheres, bounds, size, tol,
+        ) {
             Ok(out) => return Ok(out),
             Err(why) => {
                 refusal = Some(match refusal {
@@ -417,7 +438,9 @@ fn try_attempts(
             }
         }
     }
-    match recognize_core(mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, bounds, size, tol) {
+    match recognize_core(
+        mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, spheres, bounds, size, tol,
+    ) {
         Ok(out) => Ok(out),
         Err(why) => Err(match refusal {
             Some(r) => furthest_refusal(r, why),
@@ -447,6 +470,7 @@ fn recognize_core(
     cones: &[(Axis, ([Vec3; 3], Vec3))],
     tapers: &[f64],
     walls: &[curves::CurvedWall],
+    spheres: &spheres::Spheres,
     bounds: crate::mesh::Aabb,
     size: [f64; 3],
     tol: f64,
@@ -501,13 +525,15 @@ fn recognize_core(
         let across_bores = |b: &&holes::Bore| b.axis != axis;
         let across_walls = |w: &&curves::CurvedWall| w.axis != axis;
         let len = all_facets.iter().filter(|(_, n)| facing(n)).count()
+            + spheres.facets.iter().filter(|(_, n)| facing(n)).count()
             + bores.iter().filter(across_bores).flat_map(|b| b.across(axis)).count()
             + chamfer_front(axis, cones).count()
             + walls.iter().filter(across_walls).flat_map(|w| w.across(axis)).count()
             + curtains().filter(curtain).count()
             + 2 * step_bands.len();
         let mut front: Vec<[P2; 3]> = Vec::with_capacity(len);
-        front.extend(all_facets.iter().filter(|(_, n)| facing(n)).map(|(t, _)| {
+        // A ball's facets fill its mouth: the ball is a cut, not an opening of the outline.
+        front.extend(all_facets.iter().chain(&spheres.facets).filter(|(_, n)| facing(n)).map(|(t, _)| {
             t.map(|p| {
                 let q = axis.rotate(p);
                 [q[0], q[1]]
@@ -589,7 +615,7 @@ fn recognize_core(
         size,
         extrusions: extrusions.clone(),
         cuts: Vec::new(),
-        curved_cuts: Vec::new(),
+        curved_cuts: spheres.cuts.clone(),
         holes: Vec::new(),
         top_edge: None,
         bottom_edge: None,
@@ -624,7 +650,8 @@ fn recognize_core(
         corner: bounds.min,
         volume: mesh.volume(),
     };
-    let (cuts, curved_cuts, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
+    let (cuts, found_curved, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
+    let curved_cuts: Vec<CurvedCut> = spheres.cuts.iter().cloned().chain(found_curved).collect();
     if extrusions.len() < 2 && cuts.is_empty() && curved_cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }
