@@ -102,9 +102,41 @@ four cores); peak heap was the same part in every configuration.
 
 ## Next
 
-- `recognize_blended` fallback without ring blends (point 3), measured with this ablation.
+- ~~`recognize_blended` fallback without ring blends (point 3)~~ — done, see below.
 - Lathe hole parameter edits that break the rebuild (2 of 360).
 - The 149 MiB heap peak on one held-out part.
 - A blind pocket family (curved floors, steps) so `curved_cuts` and `cells` can be judged.
 - Re-run `scripts/ablation.py` (fresh seed) for every recogniser PR of item 11; the
   [piece dispatch measurement](piece-dispatch-2026-12.md) (roadmap 11.9) used the same code base.
+
+## Ring-blend fallback (2026-12-18)
+
+Cause of the four parts spoiled by ring blends:
+
+- `box-026`, `box-029`, `box-036`: through holes with a rounded top rim. `ring_core` maps the
+  rim onto its sharp circle, and the sharp rim takes its corners from where the band's facets
+  cross it. SolidCraft meshes the torus band in strips whose pattern changes in one sector, so
+  the restored rim has steps of 1.4° and, in that sector, up to 5.2° (3.6 times the median). The
+  plate's round-hole test allows 2.5 times the median (`steps_even`), refuses the rim as round,
+  reads it as a polygon pocket and stops at `cutout.not_through`. On the mesh as it is the plate
+  reads the rounded rim itself.
+- `lathe-014`: a disc with a 0.8 chamfer on its outer rim. With the chamfer as a ring blend the
+  core is read as a profile and passes the volume gate, but SolidCraft cannot chamfer the picked
+  edge 0.8 (the largest that fits there is 0.3 mm). Without the ring blend the part is a lathe.
+
+The fallback: `recognize_inner` tries the part's ring core first; when the recognisers refuse
+it, the part is tried again with the rings left in the mesh, after the lathe (with the
+plugin's 16-candidate budget, a fallback before the lathe used up the budget of 13 blind
+lathes). The import reports `ImportResult::ring_blends`; when the app's self-check fails a
+design with ring blends, the plugin imports again with `ImportOptions::leave_ring_blends` and
+keeps that design when it passes. `recognition_rate --rebuild` does the same when a rebuild
+fails.
+
+| set | before | after |
+|---|---|---|
+| blind, seed 499983750 (78 parts) | 65 | 69 (+box-026, box-029, box-036, lathe-014; none lost) |
+| blind, fresh seed 471616920 (75 parts) | 64 | 64 (ring blends gain 3 there, spoil none) |
+| corpus (108 parts) | 21 | 21 (every part's result, rebuild and stage unchanged) |
+
+Root fix still open: the ring core's restored rim could be resampled evenly (or take the
+cylinder's own corners), so the plate reads it without the fallback.

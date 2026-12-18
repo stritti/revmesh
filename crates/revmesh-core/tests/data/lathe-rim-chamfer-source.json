@@ -1,0 +1,64 @@
+{
+ "format": "solidcraft/93",
+ "name": "lathe-014",
+ "units": "mm",
+ "params": [],
+ "features": [
+  {
+   "id": 1,
+   "name": "Section1",
+   "suppressed": false,
+   "type": "cylinder",
+   "base": [
+    "0",
+    "0",
+    "0"
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "radius": "3.6",
+   "height": "10.6",
+   "operation": "new_body"
+  },
+  {
+   "id": 2,
+   "name": "Section2",
+   "suppressed": false,
+   "type": "cylinder",
+   "base": [
+    "0",
+    "10.6",
+    "0"
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "radius": "19.7",
+   "height": "5.7",
+   "operation": "join"
+  },
+  {
+   "id": 3,
+   "name": "Rim",
+   "suppressed": false,
+   "type": "chamfer",
+   "edge_names": [],
+   "edges": [
+    [
+     0.0,
+     16.3,
+     19.7
+    ]
+   ],
+   "distance": "0.8"
+  }
+ ],
+ "next_id": 4,
+ "reserved_body_names": [],
+ "next_component_color_index": 0
+}

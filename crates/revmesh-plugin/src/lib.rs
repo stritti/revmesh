@@ -96,7 +96,7 @@ impl Guest for Importer {
         // kept — when the candidate budget is spent or the host cancelled, before the hard
         // fuel/deadline limit.
         let mut budget = revmesh_core::budget::Budget::new(revmesh_core::budget::MAX_CANDIDATES, control::cancelled);
-        let import::OwnedImport { mut result, mesh: mesh_back } =
+        let import::OwnedImport { mut result, mesh: mut mesh_back } =
             import::import_mesh_owned_with_budget(mesh, &file.name, &options, &mut budget);
         // An explicit user cancellation must not continue into the self-check, the mesh
         // fallback or the design write; only internal budget exhaustion falls back to the mesh.
@@ -122,6 +122,45 @@ impl Guest for Importer {
                 result.design = unnamed;
                 (check, probed) =
                     result.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
+            }
+            // A design with ring blends the app cannot rebuild: the part again with the rounds
+            // and chamfers round its holes and bosses left in the mesh, as the recognisers read
+            // them themselves, and checked once more. The mesh goes in and comes back, so it is
+            // still held once.
+            // The mesh is taken only once the retry is due: any other failure keeps it for the
+            // mesh-body fallback below.
+            if let SelfCheck::Failed(reason) = &check
+                && result.ring_blends
+                && let Some(mesh) = mesh_back.take()
+            {
+                log::log(log::Level::Warn, &format!("the design with ring blends failed the rebuild check: {reason}"));
+                if control::cancelled() {
+                    return Err(PluginError::Cancelled);
+                }
+                let again = import::ImportOptions { leave_ring_blends: true, ..options.clone() };
+                let mut budget = revmesh_core::budget::Budget::new(revmesh_core::budget::MAX_CANDIDATES, control::cancelled);
+                let retried = import::import_mesh_owned_with_budget(mesh, &file.name, &again, &mut budget);
+                if budget.cancelled() {
+                    return Err(PluginError::Cancelled);
+                }
+                mesh_back = retried.mesh;
+                if !import::design_is_mesh_body(&retried.result.design) {
+                    let mut candidate = retried.result;
+                    let unnamed = name_picked_edges(&mut candidate.design);
+                    staged.clear();
+                    let (mut again_check, mut again_probed) =
+                        candidate.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
+                    if let (SelfCheck::Failed(_), Some(unnamed)) = (&again_check, unnamed) {
+                        staged.clear();
+                        candidate.design = unnamed;
+                        (again_check, again_probed) =
+                            candidate.design.write_json(&mut staged).ok().map_or((SelfCheck::Unavailable, None), |()| self_check(&staged));
+                    }
+                    if !matches!(again_check, SelfCheck::Failed(_)) {
+                        result = candidate;
+                        (check, probed) = (again_check, again_probed);
+                    }
+                }
             }
             probes = probed;
             // A cancellation during the self-check or the probes must not continue into the

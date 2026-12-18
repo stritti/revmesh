@@ -1,0 +1,133 @@
+{
+ "format": "solidcraft/93",
+ "name": "box-029",
+ "units": "mm",
+ "params": [],
+ "features": [
+  {
+   "id": 1,
+   "name": "Block",
+   "suppressed": false,
+   "type": "box",
+   "corner": [
+    "0",
+    "0",
+    "0"
+   ],
+   "length": "58.1",
+   "width": "32.3",
+   "height": "15",
+   "operation": "new_body"
+  },
+  {
+   "id": 2,
+   "name": "Hole1",
+   "suppressed": false,
+   "type": "cylinder",
+   "base": [
+    "50.3",
+    "15.2",
+    "-1"
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": "2.7",
+   "height": "17",
+   "operation": "cut"
+  },
+  {
+   "id": 3,
+   "name": "Hole2",
+   "suppressed": false,
+   "type": "cylinder",
+   "base": [
+    "16.9",
+    "20.5",
+    "-1"
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": "2.6",
+   "height": "17",
+   "operation": "cut"
+  },
+  {
+   "id": 4,
+   "name": "Hole3",
+   "suppressed": false,
+   "type": "cylinder",
+   "base": [
+    "31.7",
+    "16.5",
+    "-1"
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": "2.4",
+   "height": "17",
+   "operation": "cut"
+  },
+  {
+   "id": 5,
+   "name": "Edges1",
+   "suppressed": false,
+   "type": "fillet",
+   "edge_names": [],
+   "edges": [
+    [
+     58.1,
+     16.15,
+     0.0
+    ],
+    [
+     29.05,
+     0.0,
+     15.0
+    ]
+   ],
+   "radius": "2.2"
+  },
+  {
+   "id": 6,
+   "name": "Hole1Rim",
+   "suppressed": false,
+   "type": "fillet",
+   "edge_names": [],
+   "edges": [
+    [
+     53.0,
+     15.2,
+     15.0
+    ]
+   ],
+   "radius": "0.7"
+  },
+  {
+   "id": 7,
+   "name": "Hole2Rim",
+   "suppressed": false,
+   "type": "fillet",
+   "edge_names": [],
+   "edges": [
+    [
+     19.5,
+     20.5,
+     15.0
+    ]
+   ],
+   "radius": "0.9"
+  }
+ ],
+ "next_id": 8,
+ "reserved_body_names": [],
+ "next_component_color_index": 0
+}

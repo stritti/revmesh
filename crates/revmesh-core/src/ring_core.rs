@@ -764,4 +764,39 @@ mod tests {
         assert!(value("blend_chamfer_2").is_some_and(|v| v.contains("1.5")), "{:?}", design.params);
         assert!(value("blend_chamfer_2_2").is_some_and(|v| v.contains("0.5")), "{:?}", design.params);
     }
+
+    /// `rim-rounds-uneven.stl` (SolidCraft 0.67.1 from `tests/data/rim-rounds-uneven-source.json`,
+    /// blind part box-029 of seed 499983750): a 58.1 x 32.3 x 15 box, two vertical edges rounded,
+    /// three through holes, two with rounded top rims. The ring core's sharp rims take their
+    /// corners from the bands' facets, which SolidCraft spaces unevenly in one sector (a step 3.6
+    /// times the median), so the plate refuses the core's holes as round; the plate reads the
+    /// rounded rims of the mesh itself, so the part falls back to them.
+    #[test]
+    fn a_ring_core_the_plate_refuses_leaves_the_rims_to_the_plate() {
+        let mesh = fixture("rim-rounds-uneven");
+        assert_eq!(core_of(&mesh).rings.len(), 2);
+        let found = crate::recognize::recognize(&mesh);
+        let crate::recognize::Recognition::Blended { inner, rounds, rings, .. } = &found else { panic!("{found:?}") };
+        assert!(rings.is_empty(), "{rings:?}");
+        assert_eq!(rounds.len(), 2, "{rounds:?}");
+        assert!(matches!(**inner, crate::recognize::Recognition::Plate { .. }), "{inner:?}");
+        // SolidCraft measured 27117.988 mm³ for the part it exported.
+        assert!(crate::check::volume_matches(found.volume(), 27_117.988), "{}", found.volume());
+    }
+
+    /// `lathe-rim-chamfer.stl` (SolidCraft 0.67.1 from `tests/data/lathe-rim-chamfer-source.json`,
+    /// blind part lathe-014 of seed 499983750): an Ø7.2 x 10.6 pin on an Ø39.4 x 5.7 disc along Y,
+    /// the disc's outer rim chamfered 0.8. With the chamfer as a ring blend the core is read as
+    /// a profile that SolidCraft cannot chamfer 0.8 at the pick point; the import says it used
+    /// ring blends, and with them left in the mesh the part is the lathe it is.
+    #[test]
+    fn an_import_can_leave_the_ring_blends_in_the_mesh() {
+        use crate::import::{ImportOptions, import_mesh};
+        let mesh = fixture("lathe-rim-chamfer");
+        let with = import_mesh(&mesh, "lathe-rim-chamfer.stl", &ImportOptions::default());
+        assert!(with.ring_blends);
+        let without = import_mesh(&mesh, "lathe-rim-chamfer.stl", &ImportOptions { leave_ring_blends: true, ..ImportOptions::default() });
+        assert!(!without.ring_blends);
+        assert_eq!(without.report.summary, "A Ø 39.4 x 16.3 mm part turned about Y");
+    }
 }

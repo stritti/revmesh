@@ -93,6 +93,10 @@ general mechanisms count: no rule that fits a single part.
    readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
    outline corner with a top-edge round), rings on slanted axes, and hole rims whose rounded rim is
    meshed unevenly (SolidCraft's own export: the plate's round-hole test refuses the uneven steps).
+   Ring-blend fallback done (unreleased): a part whose ring core the recognisers refuse is tried
+   again with its rings left in the mesh (after the lathe, so other parts do not pay for it), and
+   the plugin re-imports a design with ring blends the app cannot rebuild without them; blind
+   parts (seed 499983750) 65 → 69 of 78, a fresh seed (471616920) and the corpus unchanged.
    Pinched notches and coarse boss walls done (unreleased): where two rounds meet in a mitre over a
    sharp edge, the notches they leave in the two end faces touch at the corner, and the plane–plane
    step now traces each notch loop on its own face there; facets of no area that closed zero-width
@@ -149,7 +153,7 @@ general mechanisms count: no rule that fits a single part.
    built — right after (a), and (f) 11.10, the parametric surface share next to the rate with an
    ablation run per mechanism (RM-042), which judges all other items. Both measured 2026-12-18:
    11.9's existing readers take 2 of 70 unexplained pieces and flip no part, so its loop waits;
-   11.10's ablation is in place and found a ring-blend fallback as the first lever. Persistent homology (RM-043)
+   11.10's ablation is in place and found a ring-blend fallback as the first lever (done, unreleased: blind 65 → 69 of 78, corpus unchanged). Persistent homology (RM-043)
    and differentiable CSG (RM-044) are P2 research, waiting for a scan corpus or a measured need.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
@@ -750,8 +754,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        `curved_surface` where the residue is a blend, and `edge_bands` (RM-034) — detection,
        plane–plane sharp core and fillet write-back done (v0.11.0); axisymmetric ring blends and
        stable edge names for the written blends done (unreleased, #296, #298); pinched notches and
-       coarse boss walls done (unreleased); 0 corpus flips so far; open: rings ending on other
-       blends, slanted axes, unevenly meshed rounded hole rims (see execution order point 5)
+       coarse boss walls done (unreleased); ring-blend fallback without the rings done
+       (unreleased); 0 corpus flips so far; open: rings ending on other blends, slanted axes,
+       unevenly meshed rounded hole rims in the ring core itself (see execution order point 5)
     5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and
@@ -788,7 +793,7 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
         corpus; lathe, lathe holes, slabs, ring blends, sharp core and pinched notches each lose
         parts when off; `curved_cuts` and `cells` show no effect (no blind part has their
         features yet); ring blends also spoil four blind parts that convert with them off — a
-        fallback without them is the next step
+        fallback without them is done (unreleased): all four convert, blind 65 → 69 of 78
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

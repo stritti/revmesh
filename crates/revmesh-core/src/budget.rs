@@ -13,25 +13,41 @@ pub struct Budget {
     work: u64,
     max_work: u64,
     is_cancelled: fn() -> bool,
+    /// Whether the rounds and chamfers round holes and bosses are taken out as ring blends
+    /// (`crate::ring_core`). Off for the rebuild fallback: a design whose ring blends the app
+    /// cannot rebuild is recognised again without them ([`Budget::leave_ring_blends`]).
+    ring_blends: bool,
 }
 
 impl Budget {
     /// A budget that never runs out and is never cancelled (tests, the corpus classifier).
     #[must_use]
     pub fn unlimited() -> Self {
-        Self { work: 0, max_work: u64::MAX, is_cancelled: || false }
+        Self { work: 0, max_work: u64::MAX, is_cancelled: || false, ring_blends: true }
     }
 
     /// A budget of `max_work` candidate units, cancelled when `is_cancelled` returns true.
     #[must_use]
     pub fn new(max_work: u64, is_cancelled: fn() -> bool) -> Self {
-        Self { work: 0, max_work, is_cancelled }
+        Self { work: 0, max_work, is_cancelled, ring_blends: true }
     }
 
     /// Whether the run was cancelled.
     #[must_use]
     pub fn cancelled(&self) -> bool {
         (self.is_cancelled)()
+    }
+
+    /// Leaves the ring blends to the recognisers as they are, for the rest of this run: the
+    /// import's rebuild fallback after a design with ring blends failed the app's check.
+    pub fn leave_ring_blends(&mut self) {
+        self.ring_blends = false;
+    }
+
+    /// Whether this run takes ring blends out (see [`Budget::leave_ring_blends`]).
+    #[must_use]
+    pub fn ring_blends(&self) -> bool {
+        self.ring_blends
     }
 
     /// Spends `n` units of work. `false` — stop with a safe fallback — when the budget is spent or
