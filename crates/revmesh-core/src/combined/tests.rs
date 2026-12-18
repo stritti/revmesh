@@ -4453,3 +4453,18 @@ fn a_cone_fan_is_no_sphere_cut() {
     }
     assert_eq!(super::spheres::take_spheres(&mut bowl, [10.0, 10.0, 10.0], 0.01).cuts.len(), 1);
 }
+
+/// Roadmap 11.3, measured 2026-12-19 (see `research/cuts-inside-2026-12-19.md`): a round or a
+/// 45° chamfer along the rim where a pocket's floor meets its walls is not carried yet — the
+/// chamfer band is set aside and refused by the band reader (`edge_band`), the round's facets
+/// are refused by the cut reader (`inside`) — so the graded fallback keeps the sharp core of
+/// the part. Both fixtures are watertight synthetic plates (60 x 60 x 20, a 40 x 40 pocket with
+/// a rounded floor rim, corner radius 4 at the mouth, 2 mm of treatment at the floor); the
+/// cut-rim treatment mechanism flips them.
+#[test]
+fn a_treatment_on_a_pocket_floor_rim_refuses_today() {
+    let chamfer = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-chamfer.stl"));
+    assert_eq!(recognize_combined(&chamfer).expect_err("the chamfer is not carried"), Reason::new("reason.combined.edge_band"));
+    let round = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-round.stl"));
+    assert_eq!(recognize_combined(&round).expect_err("the round is not carried"), Reason::new("reason.combined.inside"));
+}
