@@ -173,6 +173,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
             in_patch[i] = true;
         }
         let mut touched: Vec<u32> = Vec::new();
+        let mut face_planes: HashMap<u32, Vec<FacePlane>> = HashMap::new();
         while k < patch.len() {
             let i = patch[k];
             k += 1;
@@ -186,7 +187,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
                         && !taken[j]
                         && on_sphere(&facets[j].0)
                         && concave(&facets[j])
-                        && !on_face_plane(facets, j, &corners, on_sphere, tol)
+                        && !on_face_plane(facets, j, &corners, &mut face_planes, on_sphere, tol)
                     {
                         in_patch[j] = true;
                         patch.push(j);
@@ -280,16 +281,43 @@ fn on_sphere(t: &[Vec3; 3], centre: Vec3, radius: f64, tol: f64) -> bool {
 
 /// Whether facet `j` (facing along an axis) lies in the plane of a facet off the sphere that
 /// shares one of its corners: a face's own facet, not one of the sphere's.
-fn on_face_plane(facets: &[Facet], j: usize, corners: &Corners, on_sphere: impl Fn(&[Vec3; 3]) -> bool, tol: f64) -> bool {
+fn on_face_plane(
+    facets: &[Facet],
+    j: usize,
+    corners: &Corners,
+    planes: &mut HashMap<u32, Vec<FacePlane>>,
+    on_sphere: impl Fn(&[Vec3; 3]) -> bool,
+    tol: f64,
+) -> bool {
     let (t, n) = facets[j];
     let Some(a) = (0..3).find(|&a| n[a].abs() >= 1.0 - PARALLEL) else { return false };
     corners.of[j].iter().any(|&c| {
-        corners.round(c).any(|m| {
-            let (u, w) = facets[m];
-            m != j && w[a] * n[a] >= 1.0 - PARALLEL && u.iter().all(|p| (p[a] - t[0][a]).abs() <= tol) && !on_sphere(&u)
-        })
+        // The distinct face planes at each corner, found once per corner: a cap's pole is shared
+        // by every facet of its fan, so scanning the fan for each of them would be quadratic.
+        let at = planes.entry(c).or_insert_with(|| {
+            let mut found: Vec<FacePlane> = corners
+                .round(c)
+                .filter_map(|m| {
+                    let (u, w) = facets[m];
+                    let b = (0..3).find(|&b| w[b].abs() >= 1.0 - PARALLEL)?;
+                    if on_sphere(&u) {
+                        return None;
+                    }
+                    let lo = u.iter().map(|p| p[b]).fold(f64::INFINITY, f64::min);
+                    let hi = u.iter().map(|p| p[b]).fold(f64::NEG_INFINITY, f64::max);
+                    Some((b, w[b], lo, hi))
+                })
+                .collect();
+            found.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+            found.dedup();
+            found
+        });
+        at.iter().any(|&(b, w, lo, hi)| b == a && w * n[a] >= 1.0 - PARALLEL && (hi - t[0][a]).abs() <= tol && (lo - t[0][a]).abs() <= tol)
     })
 }
+
+/// A face's facet at a corner: its axis, normal component along it, and lowest and highest level.
+type FacePlane = (usize, f64, f64, f64);
 
 /// A face plane the rim lies on: the plane's level along its axis and the side the material lies
 /// on (+1 above the level, -1 below).
