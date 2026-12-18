@@ -10,10 +10,10 @@
 //! most one plane per world axis (the faces the ball was cut into), so the removed volume follows
 //! exactly from the patch alone. Anything else stays with the readers as before.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::kinematic::KinematicSurface;
-use crate::mesh::{Vec3, cross, dot, length, sub};
+use crate::mesh::{Vec3, dot, length, sub};
 use crate::recognize::CurvedCut;
 
 use super::PARALLEL;
@@ -22,6 +22,13 @@ type Facet = ([Vec3; 3], Vec3);
 
 /// The fewest facets a patch must have: a coarser cap is no sphere to fit.
 const MIN_FACETS: usize = 8;
+
+/// The least ratio of the smallest to the middle eigenvalue of a patch's normal spread (see
+/// [`doubly_curved`]): about 1 for a spherical cap, 0 for a cylinder.
+const MIN_BEND: f64 = 0.2;
+
+/// Simpson slices through a ball for its volume within the face planes (even).
+const SLICES: usize = 2000;
 
 /// The least the facets' normals must turn across a patch (1 − cos, about 8°).
 const MIN_SPREAD: f64 = 0.01;
@@ -38,6 +45,7 @@ pub(super) struct Spheres {
 
 /// The concave spherical patches of `facets` (corners relative to the box's lowest corner), taken
 /// out of `facets` in place, each as a curved cut.
+#[allow(clippy::too_many_lines)] // one search: components, fit, growth, checks
 pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Spheres {
     if !crate::ablation::on(crate::ablation::Mechanism::CurvedCuts) {
         return Spheres::default();
@@ -53,6 +61,10 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
     let along_axis = |n: Vec3| n.iter().any(|c| c.abs() >= 1.0 - PARALLEL);
     let mut seen = vec![false; facets.len()];
     let mut taken = vec![false; facets.len()];
+    // Each corner's facets are visited once per search (a fan of N facets round one corner would
+    // otherwise be scanned N times: quadratic).
+    let mut expanded: HashSet<[i64; 3]> = HashSet::new();
+    let mut in_patch = vec![false; facets.len()];
     let mut found = Vec::new();
     for start in 0..facets.len() {
         if seen[start] || along_axis(facets[start].1) {
@@ -66,6 +78,9 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
             let i = component[k];
             k += 1;
             for p in facets[i].0 {
+                if !expanded.insert(key(p)) {
+                    continue;
+                }
                 for &j in &by_corner[&key(p)] {
                     if !seen[j] && !along_axis(facets[j].1) {
                         seen[j] = true;
@@ -83,7 +98,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         // fitted to the corners, which pins it far closer than the normals would, and every facet
         // is checked against it below.
         let spread = piece.iter().map(|(_, n)| 1.0 - dot(*n, piece[0].1)).fold(0.0, f64::max);
-        if spread < MIN_SPREAD {
+        if spread < MIN_SPREAD || !doubly_curved(&piece) {
             continue;
         }
         let Some((centre, radius)) = fit_sphere(&piece) else { continue };
@@ -99,23 +114,28 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         if !piece.iter().all(|f| on_sphere(&f.0) && concave(f)) {
             continue;
         }
-        // Grow over the facets facing along an axis that lie on the sphere too (a cap's pole).
+        // Grow over the facets facing along an axis that lie on the sphere too (near a cap's
+        // pole), unless one lies in the plane of a face it touches: a flat face's facet spanning
+        // the mouth has its corners on the rim, where that face's own facets meet it.
         let mut patch = component;
         let mut k = 0;
-        let mut in_patch = vec![false; facets.len()];
         for &i in &patch {
             in_patch[i] = true;
         }
+        let mut grown: HashSet<[i64; 3]> = HashSet::new();
         while k < patch.len() {
             let i = patch[k];
             k += 1;
             for p in facets[i].0 {
+                if !grown.insert(key(p)) {
+                    continue;
+                }
                 for &j in &by_corner[&key(p)] {
                     if !in_patch[j]
                         && !taken[j]
                         && on_sphere(&facets[j].0)
                         && concave(&facets[j])
-                        && at_pole(&facets[j].0, facets[j].1, centre, radius, tol)
+                        && !on_face_plane(facets, j, &by_corner, key, on_sphere, tol)
                     {
                         in_patch[j] = true;
                         patch.push(j);
@@ -123,13 +143,23 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
                 }
             }
         }
-        let Some(volume) = removed_volume(facets, &patch, &by_corner, &in_patch, key, tol) else { continue };
-        if volume <= 0.0 {
+        // The ball removes all of itself: accepted only when the rest of it, beyond the patch,
+        // meets no other face of the part (else the cut would take material the mesh keeps), and
+        // with its analytic volume within the rim's face planes (so a coarse patch shows in the
+        // volume gate, not hidden by the patch's own polyhedral volume).
+        let planes = rim_planes(facets, &patch, &by_corner, &in_patch, key, tol);
+        let accepted =
+            planes.and_then(|planes| clear_of_rest(facets, &in_patch, centre, radius, tol).then(|| ball_within(centre, radius, &planes)));
+        let Some(volume) = accepted.filter(|v| *v > 0.0) else {
+            for &i in &patch {
+                in_patch[i] = false;
+            }
             continue;
-        }
+        };
         for &i in &patch {
             taken[i] = true;
             seen[i] = true;
+            in_patch[i] = false;
         }
         found.push(CurvedCut { surface: KinematicSurface::Spherical { centre, radius, residual }, volume });
     }
@@ -145,6 +175,43 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
     Spheres { cuts: found, facets: patches }
 }
 
+/// Whether the patch bends both ways, as a sphere does: its area-weighted normals spread about
+/// two directions alike (the two smaller eigenvalues of Σ a·n·nᵀ within [`MIN_BEND`] of each
+/// other). A cylinder's normals all lie square to its axis, and a coarse cylinder (corners on its
+/// two end rings only) has every corner on one sphere: this tells it apart.
+fn doubly_curved(piece: &[Facet]) -> bool {
+    let mut m = [[0.0f64; 3]; 3];
+    for (t, n) in piece {
+        let a = length(crate::mesh::cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += a * n[i] * n[j];
+            }
+        }
+    }
+    let mut e = symmetric_eigenvalues(m);
+    e.sort_by(f64::total_cmp);
+    e[1] > 0.0 && e[0] >= MIN_BEND * e[1]
+}
+
+/// The eigenvalues of a symmetric 3×3 matrix (the trigonometric closed form).
+fn symmetric_eigenvalues(m: [[f64; 3]; 3]) -> [f64; 3] {
+    let p1 = m[0][1] * m[0][1] + m[0][2] * m[0][2] + m[1][2] * m[1][2];
+    let q = (m[0][0] + m[1][1] + m[2][2]) / 3.0;
+    let p2 = (m[0][0] - q).powi(2) + (m[1][1] - q).powi(2) + (m[2][2] - q).powi(2) + 2.0 * p1;
+    let p = (p2 / 6.0).sqrt();
+    if p <= f64::EPSILON * q.abs().max(1.0) {
+        return [q; 3];
+    }
+    let b = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (m[i][j] - if i == j { q } else { 0.0 }) / p));
+    let det = b[0][0] * (b[1][1] * b[2][2] - b[1][2] * b[2][1]) - b[0][1] * (b[1][0] * b[2][2] - b[1][2] * b[2][0])
+        + b[0][2] * (b[1][0] * b[2][1] - b[1][1] * b[2][0]);
+    let phi = (det / 2.0).clamp(-1.0, 1.0).acos() / 3.0;
+    let e0 = q + 2.0 * p * phi.cos();
+    let e2 = q + 2.0 * p * (phi + 2.0 * std::f64::consts::PI / 3.0).cos();
+    [e0, 3.0 * q - e0 - e2, e2]
+}
+
 /// Whether the facet is a chord facet of the sphere: its corners on it within the tolerance and
 /// its centre inside by no more than a chord triangle's depth (h²/(2r) for its longest side h).
 fn on_sphere(t: &[Vec3; 3], centre: Vec3, radius: f64, tol: f64) -> bool {
@@ -154,30 +221,41 @@ fn on_sphere(t: &[Vec3; 3], centre: Vec3, radius: f64, tol: f64) -> bool {
     t.iter().all(|p| (length(sub(*p, centre)) - radius).abs() <= tol) && depth >= -tol && depth <= h * h / (2.0 * radius) + tol
 }
 
-/// Whether a facet facing along axis `a` is the sphere's pole facet: its level within a chord
-/// facet's depth of the pole on the side it faces (a flat face's facet whose corners all lie on
-/// the rim is not).
-fn at_pole(t: &[Vec3; 3], n: Vec3, centre: Vec3, radius: f64, tol: f64) -> bool {
-    let Some(a) = (0..3).find(|&a| n[a].abs() >= 1.0 - PARALLEL) else { return true };
-    let h = [0, 1, 2].map(|k| length(sub(t[k], t[(k + 1) % 3]))).into_iter().fold(0.0, f64::max);
-    // The solid's normal faces the centre: the pole lies the other way.
-    let pole = centre[a] - n[a].signum() * radius;
-    (t[0][a] - pole).abs() <= h * h / (2.0 * radius) + tol
+/// Whether facet `j` (facing along an axis) lies in the plane of a facet off the sphere that
+/// shares one of its corners: a face's own facet, not one of the sphere's.
+fn on_face_plane(
+    facets: &[Facet],
+    j: usize,
+    by_corner: &HashMap<[i64; 3], Vec<usize>>,
+    key: impl Fn(Vec3) -> [i64; 3],
+    on_sphere: impl Fn(&[Vec3; 3]) -> bool,
+    tol: f64,
+) -> bool {
+    let (t, n) = facets[j];
+    let Some(a) = (0..3).find(|&a| n[a].abs() >= 1.0 - PARALLEL) else { return false };
+    t.iter().any(|q| {
+        by_corner[&key(*q)].iter().any(|&m| {
+            let (u, w) = facets[m];
+            m != j && w[a] * n[a] >= 1.0 - PARALLEL && u.iter().all(|p| (p[a] - t[0][a]).abs() <= tol) && !on_sphere(&u)
+        })
+    })
 }
 
-/// The volume the ball removes, from the patch alone: the removed region is bounded by the patch
-/// and by the faces the ball was cut into, which the rim lies on. With the origin `o` on every one
-/// of those planes (at most one per world axis), their parts of the divergence integral vanish, so
-/// the volume is the patch's own cone volumes from `o`, sign flipped (the patch faces into the
-/// removed region). `None` when the rim lies on anything but such planes.
-fn removed_volume(
+/// A face plane the rim lies on: the plane's level along its axis and the side the material lies
+/// on (+1 above the level, -1 below).
+type RimPlane = Option<(f64, f64)>;
+
+/// The face planes the patch's rim lies on, at most one per world axis, each with the side the
+/// patch (the removed region) lies on: those of the non-patch facets facing along an axis at each
+/// rim corner. `None` when a rim corner lies on no such plane or an axis has two.
+fn rim_planes(
     facets: &[Facet],
     patch: &[usize],
     by_corner: &HashMap<[i64; 3], Vec<usize>>,
     in_patch: &[bool],
     key: impl Fn(Vec3) -> [i64; 3],
     tol: f64,
-) -> Option<f64> {
+) -> Option<[RimPlane; 3]> {
     // The rim: corners of patch sides that only one patch facet uses.
     let mut sides: HashMap<([i64; 3], [i64; 3]), usize> = HashMap::new();
     for &i in patch {
@@ -200,9 +278,7 @@ fn removed_volume(
     if rim.is_empty() {
         return None;
     }
-    // The planes the rim lies on: those of the non-patch facets facing along an axis at each rim
-    // corner. Every rim corner must lie on one, and each axis may have one plane only.
-    let mut plane: [Option<f64>; 3] = [None; 3];
+    let mut level: [Option<f64>; 3] = [None; 3];
     for p in &rim {
         let mut on_any = false;
         for &j in &by_corner[&key(*p)] {
@@ -211,13 +287,13 @@ fn removed_volume(
             }
             let n = facets[j].1;
             let Some(axis) = (0..3).find(|&a| n[a].abs() >= 1.0 - PARALLEL) else { continue };
-            let level = facets[j].0[0][axis];
-            if (p[axis] - level).abs() > tol {
+            let l = facets[j].0[0][axis];
+            if (p[axis] - l).abs() > tol {
                 continue;
             }
-            match plane[axis] {
-                Some(l) if (l - level).abs() > tol => return None,
-                _ => plane[axis] = Some(level),
+            match level[axis] {
+                Some(m) if (m - l).abs() > tol => return None,
+                _ => level[axis] = Some(l),
             }
             on_any = true;
         }
@@ -225,24 +301,129 @@ fn removed_volume(
             return None;
         }
     }
-    let mut o = facets[patch[0]].0[0];
-    for (axis, level) in plane.iter().enumerate() {
-        if let Some(l) = level {
-            o[axis] = *l;
+    // The removed region lies on the patch's side of each plane.
+    let n = patch.len() as f64 * 3.0;
+    let mean = patch.iter().flat_map(|&i| facets[i].0).fold([0.0; 3], |m, p| [m[0] + p[0] / n, m[1] + p[1] / n, m[2] + p[2] / n]);
+    let mut planes: [RimPlane; 3] = [None; 3];
+    for a in 0..3 {
+        if let Some(l) = level[a] {
+            if (mean[a] - l).abs() <= tol {
+                return None;
+            }
+            planes[a] = Some((l, (mean[a] - l).signum()));
         }
     }
-    let solid: f64 = patch
-        .iter()
-        .map(|&i| {
-            let t = facets[i].0;
-            let (a, b, c) = (sub(t[0], o), sub(t[1], o), sub(t[2], o));
-            // Wound as the facet's normal says (an exporter's winding may disagree with it).
-            let v = dot(a, cross(b, c)) / 6.0;
-            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-            if dot(n, facets[i].1) >= 0.0 { v } else { -v }
-        })
-        .sum();
-    Some(-solid)
+    Some(planes)
+}
+
+/// Whether the ball meets no facet but its own patch: every other facet keeps its distance from
+/// the centre at least the radius, less the tolerance and the sagitta of any side whose ends lie
+/// on the sphere (a face facet along the ball's mouth shares a chord with it).
+fn clear_of_rest(facets: &[Facet], in_patch: &[bool], centre: Vec3, radius: f64, tol: f64) -> bool {
+    facets.iter().zip(in_patch).filter(|(_, p)| !**p).all(|((t, _), _)| {
+        // Far facets first, by their bounding box.
+        if (0..3).any(|k| t.iter().all(|p| p[k] < centre[k] - radius) || t.iter().all(|p| p[k] > centre[k] + radius)) {
+            return true;
+        }
+        let on = |p: Vec3| (length(sub(p, centre)) - radius).abs() <= tol;
+        let sagitta = (0..3)
+            .filter(|&k| on(t[k]) && on(t[(k + 1) % 3]))
+            .map(|k| {
+                let l = length(sub(t[k], t[(k + 1) % 3]));
+                radius - (radius * radius - (l * l / 4.0).min(radius * radius)).sqrt()
+            })
+            .fold(0.0, f64::max);
+        length(sub(closest_on_triangle(t, centre), centre)) >= radius - tol - sagitta
+    })
+}
+
+/// The point of triangle `t` nearest `p` (Ericson, Real-Time Collision Detection, 5.1.5).
+fn closest_on_triangle(t: &[Vec3; 3], p: Vec3) -> Vec3 {
+    let (a, b, c) = (t[0], t[1], t[2]);
+    let add = |u: Vec3, v: Vec3, s: f64| [u[0] + v[0] * s, u[1] + v[1] * s, u[2] + v[2] * s];
+    let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
+    let (d1, d2) = (dot(ab, ap), dot(ac, ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return a;
+    }
+    let bp = sub(p, b);
+    let (d3, d4) = (dot(ab, bp), dot(ac, bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return b;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return add(a, ab, d1 / (d1 - d3));
+    }
+    let cp = sub(p, c);
+    let (d5, d6) = (dot(ab, cp), dot(ac, cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return c;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return add(a, ac, d2 / (d2 - d6));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        return add(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    let denom = 1.0 / (va + vb + vc);
+    add(add(a, ab, vb * denom), ac, vc * denom)
+}
+
+/// The volume of the ball within the planes' material sides: slices along the first axis with a
+/// plane (or X), each slice's disc cut by the other two axes' half-planes in closed form, summed
+/// by Simpson's rule.
+fn ball_within(centre: Vec3, radius: f64, planes: &[RimPlane; 3]) -> f64 {
+    let k = (0..3).find(|&a| planes[a].is_some()).unwrap_or(0);
+    let (u, v) = ((k + 1) % 3, (k + 2) % 3);
+    // A half-space s·(x − l) ≥ 0 about the centre: s·x' ≥ s·(l − c) for x' = x − c.
+    let bound = |a: usize| planes[a].map(|(l, s)| (s, s * (l - centre[a])));
+    let (mut lo, mut hi) = (-radius, radius);
+    if let Some((s, b)) = bound(k) {
+        if s > 0.0 { lo = lo.max(b) } else { hi = hi.min(-b) }
+    }
+    if hi <= lo {
+        return 0.0;
+    }
+    let (bu, bv) = (bound(u).map_or(f64::NEG_INFINITY, |(_, b)| b), bound(v).map_or(f64::NEG_INFINITY, |(_, b)| b));
+    let area = |t: f64| disc_quadrant((radius * radius - t * t).max(0.0).sqrt(), bu, bv);
+    let h = (hi - lo) / SLICES as f64;
+    let mut sum = area(lo) + area(hi);
+    for i in 1..SLICES {
+        sum += area(lo + i as f64 * h) * if i % 2 == 1 { 4.0 } else { 2.0 };
+    }
+    sum * h / 3.0
+}
+
+/// The area of the disc of radius `r` about the origin within u ≥ `a` and v ≥ `b` (either may be
+/// −∞), in closed form.
+fn disc_quadrant(r: f64, a: f64, b: f64) -> f64 {
+    if r <= 0.0 {
+        return 0.0;
+    }
+    // ∫ √(r² − u²) du.
+    let g = |u: f64| {
+        let u = u.clamp(-r, r);
+        f64::midpoint(u * (r * r - u * u).max(0.0).sqrt(), r * r * (u / r).asin())
+    };
+    let half = |u0: f64, u1: f64| if u1 > u0 { g(u1) - g(u0) } else { 0.0 };
+    let u0 = a.max(-r);
+    if u0 >= r || b >= r {
+        return 0.0;
+    }
+    if b <= -r {
+        return 2.0 * half(u0, r);
+    }
+    // Where |u| ≤ w the chord meets v = b; outside it the chord lies wholly above (b < 0) or below.
+    let w = (r * r - b * b).sqrt();
+    let inner = |x0: f64, x1: f64| if x1 > x0 { half(x0, x1) - b * (x1 - x0) } else { 0.0 };
+    let mut area = inner(u0.max(-w), w);
+    if b < 0.0 {
+        area += 2.0 * half(u0, -w) + 2.0 * half(u0.max(w), r);
+    }
+    area
 }
 
 /// The least-squares sphere through the facets' corners (the algebraic fit
@@ -292,4 +473,84 @@ fn fit_sphere(facets: &[Facet]) -> Option<(Vec3, f64)> {
     let centre = [mean[0] - x[0] / 2.0, mean[1] - x[1] / 2.0, mean[2] - x[2] / 2.0];
     let r2 = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]) / 4.0 - x[3];
     (r2 > 0.0).then(|| (centre, r2.sqrt()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ball_within, clear_of_rest, disc_quadrant};
+    use std::f64::consts::PI;
+
+    #[test]
+    fn disc_quadrant_in_closed_form() {
+        let r = 2.0;
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(close(disc_quadrant(r, f64::NEG_INFINITY, f64::NEG_INFINITY), PI * 4.0));
+        assert!(close(disc_quadrant(r, 0.0, f64::NEG_INFINITY), PI * 2.0));
+        assert!(close(disc_quadrant(r, 0.0, 0.0), PI));
+        assert!(close(disc_quadrant(r, f64::NEG_INFINITY, 0.0), PI * 2.0));
+        assert!(close(disc_quadrant(r, 3.0, 0.0), 0.0));
+        // A circular segment of height 1: r² acos(1/r) − √(r² − 1).
+        assert!(close(disc_quadrant(r, 1.0, f64::NEG_INFINITY), 4.0 * (0.5f64).acos() - 3f64.sqrt()));
+        assert!(close(disc_quadrant(r, f64::NEG_INFINITY, 1.0), 4.0 * (0.5f64).acos() - 3f64.sqrt()));
+        // Everything but a quarter: u ≥ −∞ and v ≥ −1 less the part with u < 0 cut the same way.
+        let below = disc_quadrant(r, f64::NEG_INFINITY, -1.0);
+        assert!(close(below, PI * 4.0 - (4.0 * (0.5f64).acos() - 3f64.sqrt())));
+        assert!(close(disc_quadrant(r, 0.0, -1.0), below / 2.0));
+    }
+
+    #[test]
+    fn ball_within_its_face_planes() {
+        let (c, r) = ([10.0, 10.0, 14.0], 4.0);
+        // A cap 2 deep below z = 12: π h² (3r − h) / 3.
+        let cap = ball_within(c, r, &[None, None, Some((12.0, -1.0))]);
+        assert!((cap - PI * 4.0 * 10.0 / 3.0).abs() < 1e-6, "{cap}");
+        // A quarter ball on an edge (x ≤ 10, y ≥ 10) and an eighth in a corner.
+        let quarter = ball_within(c, r, &[Some((10.0, -1.0)), Some((10.0, 1.0)), None]);
+        assert!((quarter - PI * 64.0 / 3.0).abs() < 1e-4, "{quarter}");
+        let eighth = ball_within(c, r, &[Some((10.0, -1.0)), Some((10.0, 1.0)), Some((14.0, -1.0))]);
+        assert!((eighth - PI * 64.0 / 6.0).abs() < 1e-4, "{eighth}");
+        // No plane: the whole ball.
+        assert!((ball_within(c, r, &[None; 3]) - PI * 256.0 / 3.0).abs() < 1e-6);
+    }
+
+    /// A coarse cylinder (its corners on its two end rings only) has every corner on one sphere,
+    /// but bends one way only: not a ball.
+    #[test]
+    fn a_coarse_cylinder_is_not_doubly_curved() {
+        let (r, h, n) = (4.0, 3.0, 16);
+        let at = |i: usize, z: f64| {
+            let a = i as f64 / n as f64 * std::f64::consts::TAU;
+            [r * a.cos(), r * a.sin(), z]
+        };
+        let mut wall = Vec::new();
+        for i in 0..n {
+            let a = (i as f64 + 0.5) / n as f64 * std::f64::consts::TAU;
+            let inward = [-a.cos(), -a.sin(), 0.0];
+            wall.push(([at(i, 0.0), at(i + 1, 0.0), at(i + 1, h)], inward));
+            wall.push(([at(i, 0.0), at(i + 1, h), at(i, h)], inward));
+        }
+        assert!(!super::doubly_curved(&wall));
+        assert!(super::fit_sphere(&wall).is_some(), "its corners do lie on a sphere");
+    }
+
+    #[test]
+    fn eigenvalues_of_a_symmetric_matrix() {
+        let mut e = super::symmetric_eigenvalues([[2.0, 1.0, 0.0], [1.0, 2.0, 0.0], [0.0, 0.0, 5.0]]);
+        e.sort_by(f64::total_cmp);
+        for (x, y) in e.iter().zip([1.0, 3.0, 5.0]) {
+            assert!((x - y).abs() < 1e-9, "{e:?}");
+        }
+    }
+
+    /// A ball whose rest reaches through a pocket's wall cuts material the mesh keeps.
+    #[test]
+    fn a_ball_through_a_wall_is_not_clear() {
+        let wall = ([[4.0, -5.0, 0.0], [4.0, 5.0, 0.0], [4.0, 0.0, 10.0]], [-1.0, 0.0, 0.0]);
+        let far = ([[9.0, -5.0, 0.0], [9.0, 5.0, 0.0], [9.0, 0.0, 10.0]], [-1.0, 0.0, 0.0]);
+        let (c, r) = ([0.0, 0.0, 5.0], 5.0);
+        assert!(!clear_of_rest(&[wall], &[false], c, r, 0.01));
+        assert!(clear_of_rest(&[far], &[false], c, r, 0.01));
+        // The patch's own facets are not checked.
+        assert!(clear_of_rest(&[wall], &[true], c, r, 0.01));
+    }
 }

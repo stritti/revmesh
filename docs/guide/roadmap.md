@@ -777,15 +777,15 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        parts: a ball's facets never reach the cuts stage — top and step bands, bores and tapers
        take them, or the faces gate refuses them as tilted; sixth step (unreleased): concave
        spherical patches are set aside before the bands, bores and silhouettes — a patch of
-       facets facing along no axis whose corners all lie on one fitted sphere, every facet facing
-       its centre, its rim on at most one face plane per axis — and each becomes a sphere cut whose
-       removed volume follows exactly from the patch (the face planes' share of the divergence
-       integral vanishes from a point on all of them); the silhouettes still see the patch, so a
-       ball's mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 398 of
-       474, none lost, all rebuilt in SolidCraft 0.67.1: dimples 25/25, pocket-floor dimples
-       25/25, edge dimples 21/21 (bowl 0 → 71 of 120); corpus unchanged (one held-back core's share 0.323 → 0.324).
-       Open: balls meeting a bore (ball-end holes, spherical seats), whose rim lies on a
-       cylinder
+       facets facing along no axis whose corners all lie on one fitted sphere, bending both ways
+       (a coarse cylinder's corners lie on a sphere too), every facet facing its centre, its rim
+       on at most one face plane per axis, and the rest of the ball meeting no other face — and
+       each becomes a sphere cut with the ball's analytic volume within those face planes (a
+       coarse patch shows in the volume gate); the silhouettes still see the patch, so a ball's
+       mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 403 of 474,
+       none lost, all rebuilt in SolidCraft 0.67.1: dimples 25/25, pocket-floor dimples 28/28,
+       edge dimples 23/26; corpus unchanged. Open: balls meeting a bore (ball-end holes,
+       spherical seats), whose rim lies on a cylinder
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against

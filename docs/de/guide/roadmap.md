@@ -846,16 +846,16 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Verjüngungen nehmen sie, oder die Flächenprüfung lehnt sie als geneigt ab; sechster Schritt
        (unveröffentlicht): konkave Kugelflächen werden vor den Bändern, Bohrungen und Silhouetten
        beiseitegelegt — ein Flecken von Facetten, die entlang keiner Achse zeigen, deren Ecken alle
-       auf einer angepassten Kugel liegen, jede Facette ihrem Mittelpunkt zugewandt, der Rand auf
-       höchstens einer Flächenebene je Achse — und jeder wird ein Kugelschnitt, dessen
-       abgetragenes Volumen exakt aus dem Flecken folgt (der Anteil der Flächenebenen am
-       Divergenzintegral verschwindet von einem Punkt aus, der auf allen liegt); die Silhouetten
-       sehen den Flecken weiterhin, so ist die Mündung einer Kugel keine Öffnung. Blinde Seeds
-       101/202/303 (alle vier Familien) gehen von 327 → 398 von 474, keins verloren, alle in
-       SolidCraft 0.67.1 nachgebaut: Mulden 25/25, Mulden im Taschenboden 25/25, Kantenmulden
-       21/21 (bowl 0 → 71 von 120); Korpus unverändert (der Anteil eines zurückgehaltenen Kerns 0,323 → 0,324). Offen:
-       Kugeln, die auf eine Bohrung treffen (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf
-       einem Zylinder liegt
+       auf einer angepassten Kugel liegen, in beide Richtungen gekrümmt (auch die Ecken eines
+       groben Zylinders liegen auf einer Kugel), jede Facette ihrem Mittelpunkt zugewandt, der
+       Rand auf höchstens einer Flächenebene je Achse, und der Rest der Kugel trifft keine andere
+       Fläche — und jeder wird ein Kugelschnitt mit dem analytischen Volumen der Kugel innerhalb
+       dieser Flächenebenen (ein grober Flecken zeigt sich in der Volumenprüfung); die
+       Silhouetten sehen den Flecken weiterhin, so ist die Mündung einer Kugel keine Öffnung.
+       Blinde Seeds 101/202/303 (alle vier Familien) gehen von 327 → 403 von 474, keins verloren,
+       alle in SolidCraft 0.67.1 nachgebaut: Mulden 25/25, Mulden im Taschenboden 28/28,
+       Kantenmulden 23/26; Korpus unverändert. Offen: Kugeln, die auf eine Bohrung treffen
+       (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf einem Zylinder liegt
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,
