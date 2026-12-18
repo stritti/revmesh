@@ -425,7 +425,11 @@ SolidCraft 0.67.1 from `crates/revmesh-core/tests/data/{pinched-notches,boss-rou
 `solidcraft-cli run --in <source> --out <stl>` (default quality). `lathe-holes.stl` (an Ø30 x 3
 flange, an Ø16 hub 9 high with an Ø9 bore and a 0.8 mm chamfer, four Ø3.4 bolt holes on a 23 mm
 circle and an Ø3 cross hole through the hub at 45°) is built the same way by SolidCraft 0.67.0
-from `crates/revmesh-core/tests/data/lathe-holes-source.json`.
+from `crates/revmesh-core/tests/data/lathe-holes-source.json`. `round-slots.stl` (a 50 x 30 x 14
+block with a blind R5 round slot along X from x = 8 to 34 breaking out of the bottom and a blind R4
+groove along Y from y = 6 to 24 breaking out of the top: removal volumes with a curved roof or
+floor, roadmap 11.3) is built the same way by SolidCraft 0.67.1 from
+`crates/revmesh-core/tests/data/round-slots-source.json`.
 
 ## Edge names: required for robust fillets
 

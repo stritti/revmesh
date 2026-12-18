@@ -15,6 +15,9 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `lathe`: one to three coaxial sections along a random world axis, an optional bore through
   or blind, an optional round in a step's inner corner, an optional cross hole square to the
   axis, and an optional round or chamfer on the last section's outer rim.
+- `terrace`: a block whose removal volume has a stepped or curved roof (roadmap 11.3): nested
+  pockets at growing depths, overlapping pockets side by side, stacked tiers on top, or a
+  horizontal round tunnel, groove or arched slot along X or Y, through or blind.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -203,7 +206,87 @@ def lathe_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, {"family": "lathe", "axis": axis, "sections": sections, "bore": bore, "rim": treatment, "step": step, "cross": cross}
 
 
-FAMILIES = {"box": box_part, "lathe": lathe_part}
+def terrace_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A block whose removal volume has a stepped or curved roof (roadmap 11.3): nested pockets
+    at growing depths (a terraced pocket), overlapping pockets side by side at different depths,
+    stacked blocks on top (a stepped roof seen from above), or a horizontal round tunnel or groove
+    along X or Y (a curved roof or floor), alone or over a rectangular slot."""
+    length, width, height = (round(rng.uniform(lo, hi), 1) for lo, hi in ((20, 80), (15, 60), (6, 25)))
+    d = Design(name)
+    d.add("box", "Block", corner=["0", "0", "0"], length=num(length), width=num(width), height=num(height), operation="new_body")
+    kind = rng.choice(["nested", "side_by_side", "stacked", "tunnel", "groove", "arched_slot"])
+    params: dict = {"family": "terrace", "kind": kind, "size": [length, width, height]}
+    if kind == "nested":
+        # Each pocket inside the one before (one side may run flush with it), each deeper.
+        x0, y0, x1, y1, depth = 2.0, 2.0, length - 2.0, width - 2.0, 0.0
+        steps = []
+        for i in range(rng.randint(2, 3)):
+            if x1 - x0 < 4 or y1 - y0 < 4 or depth > height - 2.5:
+                break
+            nx0 = x0 if rng.random() < 0.3 else round(rng.uniform(x0 + 0.5, x0 + (x1 - x0) / 3), 1)
+            ny0 = y0 if rng.random() < 0.3 else round(rng.uniform(y0 + 0.5, y0 + (y1 - y0) / 3), 1)
+            nx1 = round(rng.uniform(nx0 + (x1 - nx0) * 2 / 3, x1), 1)
+            ny1 = round(rng.uniform(ny0 + (y1 - ny0) * 2 / 3, y1), 1)
+            depth = round(rng.uniform(depth + 1, max(depth + 1.2, depth + (height - 1.5 - depth) / 2)), 1)
+            d.add("box", f"Pocket{i + 1}", corner=[num(nx0), num(ny0), num(height - depth)], length=num(nx1 - nx0), width=num(ny1 - ny0),
+                  height=num(depth + 1), operation="cut")
+            steps.append([nx0, ny0, nx1, ny1, depth])
+            x0, y0, x1, y1 = nx0, ny0, nx1, ny1
+        params["pockets"] = steps
+    elif kind == "side_by_side":
+        pockets = []
+        for i in range(rng.randint(2, 3)):
+            pl, pw = round(rng.uniform(4, length / 2), 1), round(rng.uniform(4, width - 4), 1)
+            px, py = round(rng.uniform(2, length - 2 - pl), 1), round(rng.uniform(2, width - 2 - pw), 1)
+            depth = round(rng.uniform(1, height - 1.5), 1)
+            d.add("box", f"Pocket{i + 1}", corner=[num(px), num(py), num(height - depth)], length=num(pl), width=num(pw), height=num(depth + 1),
+                  operation="cut")
+            pockets.append([px, py, pl, pw, depth])
+        params["pockets"] = pockets
+    elif kind == "stacked":
+        x0, y0, x1, y1, z = 0.0, 0.0, length, width, height
+        tiers = []
+        for i in range(rng.randint(1, 3)):
+            if x1 - x0 < 5 or y1 - y0 < 5:
+                break
+            nx0 = round(rng.uniform(x0, x0 + (x1 - x0) / 3), 1)
+            ny0 = round(rng.uniform(y0, y0 + (y1 - y0) / 3), 1)
+            nx1 = round(rng.uniform(nx0 + (x1 - nx0) / 2, x1), 1)
+            ny1 = round(rng.uniform(ny0 + (y1 - ny0) / 2, y1), 1)
+            h = round(rng.uniform(1, 8), 1)
+            d.add("box", f"Tier{i + 1}", corner=[num(nx0), num(ny0), num(z)], length=num(nx1 - nx0), width=num(ny1 - ny0), height=num(h),
+                  operation="join")
+            tiers.append([nx0, ny0, nx1, ny1, h])
+            x0, y0, x1, y1, z = nx0, ny0, nx1, ny1, z + h
+        params["tiers"] = tiers
+    else:
+        along = rng.choice(["X", "Y"])
+        span, across = (length, width) if along == "X" else (width, length)
+        r = round(rng.uniform(1.5, min(across / 2 - 1.5, height - 1.5 if kind != "groove" else height - 1)), 1)
+        c = round(rng.uniform(r + 1.5, across - r - 1.5), 1)
+        slot = 0.0
+        if kind == "tunnel":
+            zc = round(rng.uniform(0, min(r * 0.7, height - r - 1.5)), 1)
+        elif kind == "groove":
+            zc = round(rng.uniform(height - r + 0.5, height + r * 0.5), 1)
+        else:
+            slot = round(rng.uniform(1, max(1.1, height - r - 2)), 1)
+            zc = slot
+        through = rng.random() < 0.6
+        start, run = (-1.0, span + 2) if through else (round(rng.uniform(-1, span / 3), 1), 0.0)
+        if not through:
+            run = round(rng.uniform(span / 3, span - start - 1.5), 1)
+        base = [start, c, zc] if along == "X" else [c, start, zc]
+        d.add("cylinder", "Round", base=[num(v) for v in base], axis=AXES[along], radius=num(r), height=num(run), operation="cut")
+        if kind == "arched_slot":
+            corner = [start, c - r, -1.0] if along == "X" else [c - r, start, -1.0]
+            size = [run, 2 * r] if along == "X" else [2 * r, run]
+            d.add("box", "Slot", corner=[num(v) for v in corner], length=num(size[0]), width=num(size[1]), height=num(slot + 1), operation="cut")
+        params.update({"along": along, "r": r, "centre": c, "z": zc, "through": through})
+    return d, params
+
+
+FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part}
 
 
 def main() -> None:

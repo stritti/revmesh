@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "round-slots.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 7, "loss_report": {"summary": "A 50 x 30 x 14 mm part of outlines extruded along Z with 2 pockets"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 19286.879420}},
+    "tolerance": 1e-6
+  }
+}

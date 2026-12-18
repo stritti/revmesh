@@ -818,7 +818,25 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        hinauslaufende Wände gehören zu einem anderen Schnitt). Gegen main `f7d4ac4` mit #301:
        1 typisches und 1 Holdout-Teil kommen weiter (bis `edge_bands` und `holes_and_arcs`),
        keins scheitert früher oder ändert sein Ergebnis; von 300 zufälligen Voxelteilen werden
-       34 mehr als Kombination erkannt, alle in SolidCraft 0.67.1 nachgebaut
+       34 mehr als Kombination erkannt, alle in SolidCraft 0.67.1 nachgebaut; fünfter Schritt
+       (unveröffentlicht): blinde Abtragsvolumen mit gekrümmter Decke oder gekrümmtem Boden — ein
+       waagrechter Rundschlitz, der unten austritt, eine runde Rille, die oben austritt, beide
+       enden im Teil. Ihre runden Wände werden als gekrümmte Wände beiseitegelegt, also ist jede
+       ebene Endfläche ein Stück nur aus Enden, dessen Schnitt bis zur Fläche der Box weiterläuft;
+       zwei solche Läufe entlang einer Achse, die einander zugewandt sind und deren Umrisse
+       ineinander liegen, sind jetzt die beiden Enden eines Schnitts und enden aneinander (der
+       Umriss hält die Silhouetten beider Enden), und ein Reststück, das die bisher gefundenen
+       Schnitte schon begrenzen (eine vom Exporter geteilte Endfläche), braucht keinen eigenen
+       Schnitt. Gemessen an einer neuen Blindfamilie (`scripts/blind-parts.py --families
+       terrace`: verschachtelte und nebeneinander liegende Taschen, gestapelte Stufen, Tunnel,
+       Rillen, Bogenschlitze): gestufte Decken wurden schon gelesen (alle verschachtelten,
+       nebeneinander liegenden und gestapelten Teile); mit diesem Schritt gehen die Seeds
+       101/202/303 von 51 → 57, 100 → 103, 93 → 99 und der frische Seed 9090 (terrace, box,
+       lathe) von 212 → 221 von 238, keins verloren, alle 24 neuen Teile in SolidCraft 0.67.1
+       nachgebaut. Korpus unverändert: seine `cuts.inside`-Stücke sind keine gekrümmten Decken,
+       sondern Terrassen mit Exportrauschen (Böden 2 µm auseinander, doppelte Innenwände),
+       Stiftspitzen und Zapfen in Taschen; offen: blinde Bogenschlitze (runde Decke über einem
+       rechteckigen Schlitz)
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,

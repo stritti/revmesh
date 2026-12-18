@@ -109,24 +109,17 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     let mut rest: Vec<Vec<&Facet>> = Vec::new();
     // Export noise left out of the cuts: folds in flat faces, slits, needles.
     let mut noise: Vec<[Vec3; 3]> = Vec::new();
+    // Per cut of the first pass, whether its piece was ends alone facing up its axis (`Some(true)`:
+    // the cut runs on to the box's far face) or down it (`Some(false)`: to its near face).
+    let mut open_runs: Vec<(usize, Option<bool>)> = Vec::new();
     for piece in pieces(inside, tol) {
         let (facets, folds) = drop_folds(piece.iter().map(|&i| &inside[i]).collect(), tol);
         noise.extend(folds.iter().map(|(t, _)| *t));
-        // The longest of the axes the piece is a cut along, the first on a tie.
-        // Only cuts spanning the whole piece along their axis: a wall running on past the cut's
-        // span (out through a face the outlines bound) is some other cut's.
-        let bounded = |found: &Vec<Cut>| {
-            let b = found[0].axis.index();
-            let from = found.iter().map(|c| c.from).fold(f64::INFINITY, f64::min);
-            let to = found.iter().map(|c| c.to).fold(f64::NEG_INFINITY, f64::max);
-            facets.iter().all(|(t, _)| t.iter().all(|p| p[b] >= from - tol && p[b] <= to + tol))
-        };
-        let best = [Axis::X, Axis::Y, Axis::Z].into_iter().filter_map(|axis| cut_along(&facets, axis, size, tol, cx).filter(bounded)).fold(
-            None,
-            |best: Option<Vec<Cut>>, cut| {
-                if best.as_ref().is_none_or(|b| cut[0].to - cut[0].from > b[0].to - b[0].from + tol) { Some(cut) } else { best }
-            },
-        );
+        let best = best_cut(&facets, size, tol, cx);
+        if let Some(found) = &best {
+            let open = open_run(&facets, found[0].axis);
+            open_runs.extend((cuts.len()..cuts.len() + found.len()).map(|i| (i, open)));
+        }
         match best {
             Some(found) => cuts.extend(found),
             None => rest.push(facets),
@@ -137,9 +130,15 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     // A piece no cut explains that is a needle of export noise (see [`needle_box`]) is left out,
     // as long as all of them together hold under [`NOISE_SHARE`] of the part's volume: cutting or
     // leaving them changes the volume far below the gate, while reading them would refuse it.
+    meet_open_runs(&mut cuts, &open_runs, size, tol);
     let mut held = 0.0;
     let mut unexplained: Vec<Vec<Facet>> = Vec::new();
     for facets in rest {
+        // A piece every facet of which the cuts found so far bound (an end face the exporter's
+        // triangulation split into pieces of its own) needs no cut of its own.
+        if !cuts.is_empty() && bounds(&facets, &cuts.iter().collect::<Vec<_>>(), size, tol, cx.material) {
+            continue;
+        }
         let best = [Axis::X, Axis::Y, Axis::Z]
             .into_iter()
             .filter(|_| crate::ablation::on(crate::ablation::Mechanism::Slabs))
@@ -456,6 +455,91 @@ fn within_cut(b: &Cut, a: &Cut, tol: f64) -> bool {
     let area = area2(&b.outline).abs() / 2.0 - b.islands.iter().map(|r| area2(r).abs() / 2.0).sum::<f64>();
     let skin = 2.0 * tol * perimeter;
     area > 2.0 * skin && area_outside(b, a) <= skin
+}
+
+/// The cuts along the longest of the axes the piece is a cut along, the first on a tie. Only
+/// cuts spanning the whole piece along their axis: a wall running on past the cut's span (out
+/// through a face the outlines bound) is some other cut's.
+fn best_cut(facets: &[&Facet], size: Vec3, tol: f64, cx: &Context) -> Option<Vec<Cut>> {
+    let bounded = |found: &Vec<Cut>| {
+        let b = found[0].axis.index();
+        let from = found.iter().map(|c| c.from).fold(f64::INFINITY, f64::min);
+        let to = found.iter().map(|c| c.to).fold(f64::NEG_INFINITY, f64::max);
+        facets.iter().all(|(t, _)| t.iter().all(|p| p[b] >= from - tol && p[b] <= to + tol))
+    };
+    [Axis::X, Axis::Y, Axis::Z].into_iter().filter_map(|axis| cut_along(facets, axis, size, tol, cx).filter(bounded)).fold(
+        None,
+        |best: Option<Vec<Cut>>, cut| {
+            if best.as_ref().is_none_or(|b| cut[0].to - cut[0].from > b[0].to - b[0].from + tol) { Some(cut) } else { best }
+        },
+    )
+}
+
+/// Whether the piece is ends alone along `axis`, all facing up it (`Some(true)`) or down it
+/// (`Some(false)`): its cut runs on to the box's face it faces away from, as nothing of its own
+/// bounds it. Another such piece facing back may (see [`meet_open_runs`]).
+fn open_run(facets: &[&Facet], axis: Axis) -> Option<bool> {
+    let b = axis.index();
+    let up = facets.first().map(|(_, n)| n[b] > 0.0)?;
+    facets.iter().all(|(_, n)| n[b].abs() >= 1.0 - PARALLEL && (n[b] > 0.0) == up).then_some(up)
+}
+
+/// Two open runs along one axis that face each other (roadmap 11.3): a piece of ends alone facing
+/// down the axis runs on to the box's near face, one facing up it to the far face (see
+/// [`find_cuts`]). Where their outlines nest and the runs pass each other, they are the two ends
+/// of one blind removal volume whose walls another stage took (the curved roof of a horizontal
+/// round slot or groove, set aside as a curved wall): each stops at the other's end, and where
+/// both outlines are the same, the volume's outline holds both ends' silhouettes (each end is
+/// meshed on its own, its rim's corners a little apart from the other's).
+fn meet_open_runs(cuts: &mut [Cut], open: &[(usize, Option<bool>)], size: Vec3, tol: f64) {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    // `i` faces down the axis (runs to its near face, its end at `to`), `j` faces up it (runs to
+    // the far face, its end at `from`), the runs pass each other and the outlines nest.
+    let fits = |i: usize, j: usize| {
+        let (x, y) = (&cuts[i], &cuts[j]);
+        let b = x.axis.index();
+        x.axis == y.axis
+            && x.from <= tol
+            && y.to >= size[b] - tol
+            && y.from < x.to - tol
+            && (within_cut(x, y, tol) || within_cut(y, x, tol))
+    };
+    let downs: Vec<usize> = open.iter().filter(|(_, o)| *o == Some(false)).map(|&(i, _)| i).collect();
+    let ups: Vec<usize> = open.iter().filter(|(_, o)| *o == Some(true)).map(|&(j, _)| j).collect();
+    // Each end meets only the nearest end facing back (two slots on one axis, one behind the
+    // other, are two volumes, whatever order their pieces come in), and only when that end's
+    // nearest is this one's level too. Decided on the runs as read, before any is changed.
+    let nearest_up = |i: usize| ups.iter().filter(|&&j| fits(i, j)).map(|&j| cuts[j].from).fold(f64::NEG_INFINITY, f64::max);
+    let nearest_down = |j: usize| downs.iter().filter(|&&i| fits(i, j)).map(|&i| cuts[i].to).fold(f64::INFINITY, f64::min);
+    let pairs: Vec<(usize, usize)> = downs
+        .iter()
+        .flat_map(|&i| ups.iter().map(move |&j| (i, j)))
+        .filter(|&(i, j)| fits(i, j) && (cuts[j].from - nearest_up(i)).abs() <= tol && (cuts[i].to - nearest_down(j)).abs() <= tol)
+        .collect();
+    for (i, j) in pairs {
+        let (x, y) = (&cuts[i], &cuts[j]);
+        let (from, to) = (y.from, x.to);
+        // Two ends of one volume, each meshed on its own: its outline holds both silhouettes.
+        if x.islands.is_empty() && y.islands.is_empty() && within_cut(x, y, tol) && within_cut(y, x, tol) {
+            let union: Vec<Vec<Vec<P2>>> = vec![x.outline.clone()].overlay(&vec![y.outline.clone()], OverlayRule::Union, FillRule::EvenOdd);
+            if let [shape] = &union[..]
+                && let [ring] = &shape[..]
+            {
+                let mut ring: Vec<P2> = silhouette::drop_collinear(ring.clone(), tol).into_iter().map(|p| p.map(snap_mm)).collect();
+                if area2(&ring) < 0.0 {
+                    ring.reverse();
+                }
+                if ring.len() >= 3 {
+                    cuts[i].outline.clone_from(&ring);
+                    cuts[j].outline = ring;
+                }
+            }
+        }
+        cuts[i].from = from;
+        cuts[j].to = to;
+    }
 }
 
 /// Cuts along one axis that the pieces read twice or nested (roadmap 11.3): two pieces of one

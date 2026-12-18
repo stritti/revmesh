@@ -4288,3 +4288,38 @@ fn the_tilted_residue_is_what_the_faces_gate_refuses() {
     let _ = recognize_combined(&bump);
     assert!(super::TILTED_RESIDUE.with(|r| r.borrow().is_none()));
 }
+
+/// SolidCraft's export of `round-slots-source.json` (roadmap 11.3, curved roofs): a 50 x 30 x 14
+/// block with an R5 round slot along X from x = 8 to 34 breaking out of the bottom (its curved
+/// roof) and an R4 groove along Y from y = 6 to 24 breaking out of the top, both blind. The round
+/// walls are set aside as curved walls; each slot's two flat ends, each a piece of ends alone,
+/// run towards each other and meet as one blind cut.
+#[test]
+fn blind_round_slots_meet_at_their_ends() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/round-slots.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let cuts: Vec<_> = spec.cuts.iter().map(|c| (c.axis, c.from, c.to)).collect();
+    assert_eq!(cuts, [(Axis::X, 8.0, 34.0), (Axis::Y, 6.0, 24.0)]);
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+/// Two R5 round slots along X one behind the other (x = 8 to 18 and 24 to 34, both breaking out
+/// of the bottom of a 44 x 24 x 12 block, SolidCraft 0.67.1 from
+/// `tests/data/round-slots-coaxial-source.json`): each end meets only the nearest end facing
+/// back, so the bridge between them stays, in whatever order the facets come.
+#[test]
+fn coaxial_round_slots_stay_two_in_any_facet_order() {
+    let mesh = fixture(include_bytes!("../../tests/data/round-slots-coaxial.stl"));
+    let n = mesh.triangles.len();
+    for k in 0..3 {
+        let mut triangles = mesh.triangles.clone();
+        match k {
+            1 => triangles.reverse(),
+            2 => triangles.rotate_left(n / 3),
+            _ => {}
+        }
+        let (spec, _) = recognize_combined(&Mesh::new(triangles)).expect("combined");
+        let cuts: Vec<_> = spec.cuts.iter().map(|c| (c.axis, c.from, c.to)).collect();
+        assert_eq!(cuts, [(Axis::X, 8.0, 18.0), (Axis::X, 24.0, 34.0)]);
+    }
+}
