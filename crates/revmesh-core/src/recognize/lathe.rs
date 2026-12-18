@@ -1045,7 +1045,8 @@ fn lathe_about(
             (p, if len > 0.0 { n.map(|c| sign * c / len) } else { [0.0; 3] })
         })
         .collect();
-    let (mut holes, hole_facet) = match find_holes(&local_facets, tol) {
+    let found = if crate::ablation::on(crate::ablation::Mechanism::LatheHoles) { find_holes(&local_facets, tol) } else { Ok(None) };
+    let (mut holes, hole_facet) = match found {
         Ok(Some((holes, mask))) => (holes, mask),
         Ok(None) => (Vec::new(), vec![false; tris.len()]),
         Err(()) => return None,

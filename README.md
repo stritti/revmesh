@@ -277,7 +277,11 @@ curved regions (whole-part lathes are written as one revolve since 11.5), and si
 per-part rules ([General conversion concepts](docs/guide/concepts.md)); an external analysis
 (2026-12-17) adds residual-driven piece dispatch (11.9) and a parametric surface share with
 per-mechanism ablation (11.10), without changing the order
-([research/external-analysis-2026-12-17.md](research/external-analysis-2026-12-17.md)).
+([research/external-analysis-2026-12-17.md](research/external-analysis-2026-12-17.md)); both
+were measured on 2026-12-18 — the surface share and ablation runner are in place, and offering the
+leftover removal pieces to the existing readers flips no part yet
+([surface share and ablation](research/surface-share-ablation-2026-12.md),
+[piece dispatch](research/piece-dispatch-2026-12.md)).
 
 The full roadmap — with the release each done item shipped in and the open points in priority
 order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:

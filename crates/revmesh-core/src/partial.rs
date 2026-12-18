@@ -55,7 +55,7 @@ pub struct Partial {
 pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
     // Each try recognises the whole part once more; above the rotated-axis ceiling that would
     // double an import that already took long.
-    if mesh.triangles.len() > crate::recognize::MAX_ROTATED_TRIANGLES {
+    if mesh.triangles.len() > crate::recognize::MAX_ROTATED_TRIANGLES || !crate::ablation::on(crate::ablation::Mechanism::Plugs) {
         return None;
     }
     let found = openings(mesh)?;

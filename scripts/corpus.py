@@ -11,8 +11,9 @@ source, author and licence. Parts with a `download` URL and a `sha256` are not c
 or size): `fetch` downloads them into the manifest's `dir` (under target/) and checks each hash.
 
 `results` runs the `recognition_rate` example (`--json`) on every set — each part's result and
-reported reason, and how far the combined recogniser got (`stage`, with the `blocker` that
-stopped it) — and adds each part's share of doubly curved surface (scripts/surface-classes.py's `curved`), then writes
+reported reason, how far the combined recogniser got (`stage`, with the `blocker` that
+stopped it), its surface `area` and parametric `surface_share` (roadmap 11.10, with `core_share`
+where the opt-in sharp core exists) — and adds each part's share of doubly curved surface (scripts/surface-classes.py's `curved`), then writes
 `corpus/results.json`. The docs' compatibility page is generated from the manifests and that
 file, and `crates/revmesh-core/tests/printables.rs` checks the vendored set against it, so a
 recogniser change that changes a part's result updates it in the same pull request:
@@ -114,7 +115,11 @@ def measure(manifest: dict) -> dict[str, dict]:
             "blocker": rate["blocker"],
             "rebuild": rate["rebuild"],
             "curved_pct": round(shares["curved"], 1),
+            "area": rate["area"],
+            "surface_share": rate["surface_share"],
         }
+        if "core_share" in rate:
+            results[part["file"]]["core_share"] = rate["core_share"]
     return results
 
 
@@ -151,6 +156,25 @@ def kind(record: dict) -> str:
     return "full" if result in FULL else "partial" if result == "partial" else "approximate" if result == "approximate" else "mesh"
 
 
+def surface_share(records: dict) -> tuple[float, float] | None:
+    """The set's parametric surface share (roadmap 11.10, RM-042): the mean of the per-part shares and
+    the area-weighted share; None for results from before the share was measured."""
+    parts = list(records.values())
+    if not parts or any("surface_share" not in r for r in parts):
+        return None
+    area = sum(r["area"] for r in parts) or 1.0
+    return sum(r["surface_share"] for r in parts) / len(parts), sum(r["surface_share"] * r["area"] for r in parts) / area
+
+
+def show_share(now: tuple[float, float] | None, before: tuple[float, float] | None) -> str:
+    if now is None:
+        return "—"
+    text = f"{now[0]:.1%} / {now[1]:.1%}"
+    if before is not None and (abs(now[0] - before[0]) >= 5e-4 or abs(now[1] - before[1]) >= 5e-4):
+        text += f" ({(now[0] - before[0]) * 100:+.1f} / {(now[1] - before[1]) * 100:+.1f} pt)"
+    return text
+
+
 def delta(n: int) -> str:
     return f" ({n:+d})" if n else ""
 
@@ -171,7 +195,8 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
             f"| {count['full']}{delta(count['full'] - was['full'])} "
             f"| {count['partial']}{delta(count['partial'] - was['partial'])} "
             f"| {count['approximate']}{delta(count['approximate'] - was['approximate'])} "
-            f"| {count['mesh']}{delta(count['mesh'] - was['mesh'])} |"
+            f"| {count['mesh']}{delta(count['mesh'] - was['mesh'])} "
+            f"| {show_share(surface_share(now), surface_share(before))} |"
         )
         totals["parts"] += len(now)
         totals["full"] += count["full"]
@@ -207,9 +232,12 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
         f"({totals['full']} fully, {totals['partial']} partly): "
         + (f"**{dpar:+d}** against main." if dpar else "no net change against main." if changed else "no change against main."),
         "",
-        "| Set | Parts | Recognised | Partly | Approx. | Mesh |",
-        "|---|---|---|---|---|---|",
+        "| Set | Parts | Recognised | Partly | Approx. | Mesh | Surface share (mean / area-weighted) |",
+        "|---|---|---|---|---|---|---|",
         *rows,
+        "",
+        "Surface share: the share of each part's surface its written design reproduces parametrically, counted only "
+        "where SolidCraft rebuilds the design within the fidelity gate (roadmap 11.10).",
         "",
     ]
     if changed:

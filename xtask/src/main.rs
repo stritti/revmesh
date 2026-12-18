@@ -653,7 +653,7 @@ fn check(root: &Path) -> Result<(), String> {
                 continue;
             }
         };
-        let Ok(imported) = revmesh_core::import(&bytes, &name, &revmesh_core::ImportOptions::default()) else {
+        let Ok(mut imported) = revmesh_core::import(&bytes, &name, &revmesh_core::ImportOptions::default()) else {
             println!("skip {name}: the import itself fails (an error case of plugin test)");
             continue;
         };
@@ -663,10 +663,7 @@ fn check(root: &Path) -> Result<(), String> {
 
         // Rebuild in SolidCraft: eval fails (exit 1) when a timeline feature has an error.
         let eval_path = out.join(format!("{stem}-eval.json"));
-        let eval = Command::new(&cli)
-            .args(["eval", &design_path.to_string_lossy(), "--json-out", &eval_path.to_string_lossy(), "--quiet"])
-            .output()
-            .map_err(|e| format!("running {cli} eval (set SOLIDCRAFT_CLI to its path): {e}"))?;
+        let eval = eval_with_ring_fallback(&cli, &bytes, &name, &design_path, &eval_path, &mut imported)?;
         if !eval.status.success() {
             failures.push(format!("{name}: solidcraft-cli eval failed: {}", String::from_utf8_lossy(&eval.stderr).trim()));
             println!("FAIL {name}: solidcraft-cli eval exited {}", eval.status.code().unwrap_or(-1));
@@ -720,6 +717,35 @@ fn check(root: &Path) -> Result<(), String> {
     } else {
         Err(format!("{} of {checked} rebuilds failed:\n  {}", failures.len(), failures.join("\n  ")))
     }
+}
+
+/// Rebuilds `design_path` with `solidcraft-cli eval` (exit 1 when a timeline feature fails). As
+/// the plugin falls back, a design with ring blends the app cannot build is imported again with
+/// them left in the mesh, written over `design_path` and evaluated once more.
+fn eval_with_ring_fallback(
+    cli: &str,
+    bytes: &[u8],
+    name: &str,
+    design_path: &Path,
+    eval_path: &Path,
+    imported: &mut revmesh_core::ImportResult,
+) -> Result<std::process::Output, String> {
+    let run_eval = || {
+        Command::new(cli)
+            .args(["eval", &design_path.to_string_lossy(), "--json-out", &eval_path.to_string_lossy(), "--quiet"])
+            .output()
+            .map_err(|e| format!("running {cli} eval (set SOLIDCRAFT_CLI to its path): {e}"))
+    };
+    let eval = run_eval()?;
+    if eval.status.success() || !imported.ring_blends {
+        return Ok(eval);
+    }
+    let options = revmesh_core::ImportOptions { leave_ring_blends: true, ..revmesh_core::ImportOptions::default() };
+    let Ok(again) = revmesh_core::import(bytes, name, &options) else { return Ok(eval) };
+    println!("note {name}: the design with ring blends does not rebuild; checked without them, as the plugin falls back");
+    fs::write(design_path, again.design.to_json_pretty()).map_err(|e| format!("{}: {e}", design_path.display()))?;
+    *imported = again;
+    run_eval()
 }
 
 /// Prints a note when a newer revmesh release than this tree is out. The import flows this xtask

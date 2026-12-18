@@ -775,6 +775,18 @@ pub fn tilted_residue(mesh: &Mesh) -> Vec<crate::surface::Facet> {
     crate::combined::tilted_residue(mesh)
 }
 
+pub use crate::combined::dispatch::{CloseError, close_piece};
+
+/// The removal pieces the combined recogniser's cut reader leaves unexplained on `mesh` (roadmap
+/// 11.9, RM-041, step 1), each a list of facets with unit normals in the mesh's coordinates, from
+/// the attempt that left the fewest; empty when no attempt stopped at `cuts.inside` that way. A
+/// measurement aid (`examples/piece_dispatch.rs`): close each with [`close_piece`] and offer it
+/// to the readers. Not a recogniser.
+#[must_use]
+pub fn unexplained_pieces(mesh: &Mesh) -> Vec<Vec<crate::surface::Facet>> {
+    crate::combined::dispatch::unexplained_pieces(mesh)
+}
+
 /// The principal axes to try for `mesh`, Z first. X and Y only up to `max_rotated_triangles`:
 /// each needs a rotated copy of the mesh (see [`MAX_ROTATED_TRIANGLES`]).
 /// Whether stack candidate `cand` beats the current `best` (RM-020): the hard validity gate
@@ -954,21 +966,33 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             }
         }
     }
-    if best.is_none()
-        && blends
-        && let Some(found) = recognize_blended(mesh, max_rotated_triangles, budget, tolerance(scale))
-    {
-        return found;
+    // Whether ring blends were taken out and the core without them refused.
+    let mut rings_refused = false;
+    if best.is_none() && blends {
+        match blended_attempt(mesh, max_rotated_triangles, budget, tolerance(scale)) {
+            Ok(found) => return found,
+            Err(rings) => rings_refused = rings,
+        }
     }
     // Roadmap 11.5: a whole part turned about a world axis, tried last so a part another
     // recogniser takes keeps its result.
-    if best.is_none() && blends {
+    if best.is_none() && blends && crate::ablation::on(crate::ablation::Mechanism::Lathe) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
         if let Some((spec, offset)) = lathe::recognize_lathe(mesh, tolerance(scale)) {
             return Recognition::Lathe { spec, offset: offset.map(crate::mesh::snap_mm) };
         }
+    }
+    // The ring blends' fallback, after the lathe so that a part another recogniser takes does
+    // not pay for it: the part again with its rounds and chamfers round holes and bosses left in
+    // the mesh (see `recognize_blended`).
+    if best.is_none()
+        && rings_refused
+        && budget.spend(1)
+        && let Some(found) = blended_core(mesh, mesh, Vec::new(), max_rotated_triangles, budget, tolerance(scale))
+    {
+        return found;
     }
     best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
 }
@@ -978,24 +1002,62 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
 /// Tried last, so a part another recogniser takes as it is keeps that result. The core must be
 /// a whole recognition (not slanted), and the part's volume — the core's recognised volume less
 /// what the fillets take away (or plus what they fill in) — must match the mesh's within the gate.
+///
+/// The rounds and chamfers round holes and bosses ([`crate::ring_core`]) are taken out first.
+/// When the core without them is no whole recognition or misses the volume gate, the part is
+/// tried again with them left in the mesh — in `recognize_inner` only after the lathe, so a part
+/// another recogniser takes does not pay for it: the recognisers read some of those bands themselves
+/// (a hole's rounded or chamfered rim on a plate), and a ring core the recognisers refuse must
+/// not cost a part they read without it.
+#[cfg(test)]
 pub(crate) fn recognize_blended(
     mesh: &Mesh,
     max_rotated_triangles: usize,
     budget: &mut crate::budget::Budget,
     tol: f64,
 ) -> Option<Recognition> {
-    if !budget.spend(1) {
-        return None;
+    match blended_attempt(mesh, max_rotated_triangles, budget, tol) {
+        Ok(found) => Some(found),
+        Err(true) if budget.spend(1) => blended_core(mesh, mesh, Vec::new(), max_rotated_triangles, budget, tol),
+        Err(_) => None,
     }
-    // The rounds and chamfers round holes and bosses first (their bands are no plane–plane
-    // blends), then the plane–plane blends of what is left.
-    let ring = crate::ring_core::ring_core(mesh, tol, budget);
-    let base = ring.as_ref().map_or(mesh, |r| &r.mesh);
-    let (core, rounds) = match crate::sharp_core::sharp_core(base, tol, budget) {
-        Some(core) if !core.rounds.is_empty() => (core.mesh, core.rounds),
-        _ => (base.clone(), Vec::new()),
+}
+
+/// [`recognize_blended`]'s first attempt: with the ring blends taken out when there are any.
+/// `Err(true)` when there were ring blends and the part was refused with them, so the fallback
+/// without them can still take it.
+fn blended_attempt(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget, tol: f64) -> Result<Recognition, bool> {
+    if !budget.spend(1) {
+        return Err(false);
+    }
+    let ring = if budget.ring_blends() && crate::ablation::on(crate::ablation::Mechanism::RingBlends) {
+        crate::ring_core::ring_core(mesh, tol, budget)
+    } else {
+        None
     };
-    let rings = ring.map(|r| r.rings).unwrap_or_default();
+    match ring {
+        Some(ring) => blended_core(mesh, &ring.mesh, ring.rings, max_rotated_triangles, budget, tol).ok_or(true),
+        None => blended_core(mesh, mesh, Vec::new(), max_rotated_triangles, budget, tol).ok_or(false),
+    }
+}
+
+/// [`recognize_blended`] on `base` — `mesh` with the ring blends `rings` taken out, or `mesh`
+/// itself: the plane–plane blends of `base` taken out too, the core recognised and the volume
+/// of the whole checked against `mesh`'s.
+fn blended_core(
+    mesh: &Mesh,
+    base: &Mesh,
+    rings: Vec<crate::ring_core::RingBlend>,
+    max_rotated_triangles: usize,
+    budget: &mut crate::budget::Budget,
+    tol: f64,
+) -> Option<Recognition> {
+    let sharp =
+        if crate::ablation::on(crate::ablation::Mechanism::SharpCore) { crate::sharp_core::sharp_core(base, tol, budget) } else { None };
+    let (core, rounds) = match sharp {
+        Some(core) if !core.rounds.is_empty() => (Cow::Owned(core.mesh), core.rounds),
+        _ => (Cow::Borrowed(base), Vec::new()),
+    };
     if rounds.is_empty() && rings.is_empty() {
         return None;
     }

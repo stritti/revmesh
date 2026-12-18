@@ -138,9 +138,11 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     // as long as all of them together hold under [`NOISE_SHARE`] of the part's volume: cutting or
     // leaving them changes the volume far below the gate, while reading them would refuse it.
     let mut held = 0.0;
+    let mut unexplained: Vec<Vec<Facet>> = Vec::new();
     for facets in rest {
         let best = [Axis::X, Axis::Y, Axis::Z]
             .into_iter()
+            .filter(|_| crate::ablation::on(crate::ablation::Mechanism::Slabs))
             .filter_map(|axis| slabs(&facets, axis, size, tol, cx, &cuts))
             .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best });
         if let Some(found) = best {
@@ -151,7 +153,8 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         // removal volume — a spherical bowl, say. The kinematic classifier fits it; the
         // piece's volume (closed at its rim) is taken out of the spec's volume exactly.
         let piece: Vec<Facet> = facets.iter().map(|f| **f).collect();
-        if let Some(k @ crate::kinematic::KinematicSurface::Spherical { .. }) = crate::kinematic::classify_kinematic(&piece, tol)
+        if crate::ablation::on(crate::ablation::Mechanism::CurvedCuts)
+            && let Some(k @ crate::kinematic::KinematicSurface::Spherical { .. }) = crate::kinematic::classify_kinematic(&piece, tol)
             && let Some(vol) = piece_volume(&piece)
         {
             curved.push(crate::recognize::CurvedCut { surface: k, volume: vol });
@@ -160,19 +163,39 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         // RM-033 (roadmap 11.3): a mixed piece no slab or curved fit explains is split into cells
         // at its own face levels (see [`split_cells`]), and each cell is read on its own — a
         // straight cut, slabs, or a curved removal volume.
-        if let Some((found_cuts, found_curved)) = split_explain(&facets, size, tol, cx, &cuts) {
+        if crate::ablation::on(crate::ablation::Mechanism::Cells)
+            && let Some((found_cuts, found_curved)) = split_explain(&facets, size, tol, cx, &cuts)
+        {
             cuts.extend(found_cuts);
             curved.extend(found_curved);
             continue;
         }
         let Some(volume) = needle_box(&facets, tol).or_else(|| slit_sheet(&facets, tol)) else {
+            // Roadmap 11.9 (RM-041) measurement: record every piece no reader explains, not
+            // only the first, then refuse as before.
+            if super::dispatch::recording() {
+                unexplained.push(
+                    facets.iter().map(|(t, n)| (t.map(|p| [p[0] + cx.corner[0], p[1] + cx.corner[1], p[2] + cx.corner[2]]), *n)).collect(),
+                );
+                continue;
+            }
             return Err(super::INSIDE);
         };
         held += volume;
         if held > NOISE_SHARE * cx.volume.abs() {
+            if super::dispatch::recording() {
+                unexplained.push(
+                    facets.iter().map(|(t, n)| (t.map(|p| [p[0] + cx.corner[0], p[1] + cx.corner[1], p[2] + cx.corner[2]]), *n)).collect(),
+                );
+                continue;
+            }
             return Err(super::INSIDE);
         }
         noise.extend(facets.iter().map(|(t, _)| *t));
+    }
+    if !unexplained.is_empty() {
+        super::dispatch::record(unexplained);
+        return Err(super::INSIDE);
     }
     merge_same_axis(&mut cuts, tol);
     cuts.sort_by(|a, b| {
@@ -706,14 +729,16 @@ fn explain_cell(
     }
     let best_slab = [Axis::X, Axis::Y, Axis::Z]
         .into_iter()
+        .filter(|_| crate::ablation::on(crate::ablation::Mechanism::Slabs))
         .filter_map(|axis| slabs(cell, axis, size, tol, cx, known))
         .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best });
     if let Some(found) = best_slab {
         return Some((found, None));
     }
     let piece: Vec<Facet> = cell.iter().map(|f| **f).collect();
-    if let Some(k @ crate::kinematic::KinematicSurface::Spherical { centre, radius, .. }) =
-        crate::kinematic::classify_kinematic(&piece, tol)
+    if crate::ablation::on(crate::ablation::Mechanism::CurvedCuts)
+        && let Some(k @ crate::kinematic::KinematicSurface::Spherical { centre, radius, .. }) =
+            crate::kinematic::classify_kinematic(&piece, tol)
         && piece_volume(&piece).is_some()
     {
         // A sphere cut removes the whole ball, so the cell is only explained when the ball lies

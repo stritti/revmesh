@@ -310,9 +310,55 @@ pub fn check_rebuild(source: &Mesh, rebuilt: &Mesh) -> RebuildCheck {
     }
 }
 
+/// The share of `source`'s surface that `rebuilt` reproduces (roadmap 11.10, RM-042): of
+/// [`SAMPLES`] area-uniform points on `source`, the fraction within the rebuild gate's deviation
+/// limit (`max(4 * tol, 0.1)` mm, as [`check_rebuild`]) of `rebuilt`'s surface. 1 for a rebuild
+/// that passes the gate everywhere, 0 for an empty rebuild. A measurement, not a gate: a share
+/// counts only next to a fidelity check that holds.
+#[must_use]
+pub fn surface_share(source: &Mesh, rebuilt: &Mesh) -> f64 {
+    if rebuilt.triangles.is_empty() {
+        return 0.0;
+    }
+    let diagonal = source.bounds().map_or(1.0, |b| length(sub(b.max, b.min)));
+    let limit = (4.0 * TOL_SHARE * diagonal).max(MIN_DEVIATION_LIMIT);
+    let grid = TriGrid::new(rebuilt);
+    let d = sample_distances(source, rebuilt, &grid, SAMPLES);
+    if d.is_empty() {
+        return 0.0;
+    }
+    d.iter().filter(|&&x| x <= limit).count() as f64 / d.len() as f64
+}
+
+/// The area of `mesh`'s surface, in mm² (the weight of a part in an area-weighted surface share).
+#[must_use]
+pub fn surface_area(mesh: &Mesh) -> f64 {
+    mesh.triangles.iter().map(triangle_area).sum::<f64>() / 2.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn surface_share_counts_the_source_points_the_rebuild_reproduces() {
+        let cube = |s: f64, dx: f64| {
+            let mut m = crate::mesh::tests::tetrahedron(s);
+            for t in &mut m.triangles {
+                for p in t.iter_mut() {
+                    p[0] += dx;
+                }
+            }
+            m
+        };
+        let a = cube(10.0, 0.0);
+        assert!((surface_share(&a, &a) - 1.0).abs() < 1e-12, "a mesh reproduces itself whole");
+        assert!(surface_share(&a, &Mesh::new(Vec::new())).abs() < 1e-12, "an empty rebuild reproduces nothing");
+        // Moved by less than its own size, the shared region is part of the surface.
+        let half = surface_share(&a, &cube(10.0, 2.0));
+        assert!(half > 0.0 && half < 1.0, "{half}");
+        assert!((surface_area(&crate::mesh::tests::tetrahedron(1.0)) - (1.5 + 3f64.sqrt() / 2.0)).abs() < 1e-9);
+    }
 
     #[test]
     fn the_volume_gate_is_one_percent_either_way() {

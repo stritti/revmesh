@@ -6,7 +6,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 7082.0,
+      "surface_share": 1.0
     },
     "nema17-spacer-plate.stl": {
       "result": "profile",
@@ -14,7 +16,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 2864.3,
+      "surface_share": 1.0
     },
     "tiny-calibration-block.stl": {
       "result": "plate",
@@ -22,7 +26,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 2620.0,
+      "surface_share": 1.0
     },
     "calibration-cube.stl": {
       "result": "plate",
@@ -30,7 +36,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 1778.4,
+      "surface_share": 1.0
     },
     "angle-bracket.stl": {
       "result": "combined",
@@ -38,7 +46,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 5474.6,
+      "surface_share": 1.0
     },
     "mending-plate.stl": {
       "result": "plate",
@@ -46,7 +56,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 8.4
+      "curved_pct": 8.4,
+      "area": 3489.6,
+      "surface_share": 1.0
     },
     "flat-mending-plate-4x20x60.stl": {
       "result": "plate",
@@ -54,7 +66,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.8
+      "curved_pct": 0.8,
+      "area": 2956.9,
+      "surface_share": 1.0
     }
   },
   "printables-holdout": {
@@ -64,7 +78,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
-      "curved_pct": 5.9
+      "curved_pct": 5.9,
+      "area": 86514.8,
+      "surface_share": 0.0
     },
     "beer-crate-battery-holder-aa-aaa-boxes.stl": {
       "result": "mesh",
@@ -72,7 +88,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 1.2
+      "curved_pct": 1.2,
+      "area": 39403.5,
+      "surface_share": 0.0
     },
     "prusa-steel-sheet-holder.stl": {
       "result": "mesh",
@@ -80,7 +98,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 36334.2,
+      "surface_share": 0.0,
+      "core_share": 0.83
     },
     "gridfinity-tool-holder-collection.stl": {
       "result": "mesh",
@@ -88,7 +109,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.too_many_inside",
       "rebuild": null,
-      "curved_pct": 2.1
+      "curved_pct": 2.1,
+      "area": 46666.1,
+      "surface_share": 0.0,
+      "core_share": 0.685
     },
     "phone-holder-phone-stand-smartphone-holder-smartph.stl": {
       "result": "mesh",
@@ -96,7 +120,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 0.6
+      "curved_pct": 0.6,
+      "area": 26298.2,
+      "surface_share": 0.0
     },
     "desk-bag-hook.stl": {
       "result": "mesh",
@@ -104,7 +130,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
-      "curved_pct": 25.1
+      "curved_pct": 25.1,
+      "area": 48921.6,
+      "surface_share": 0.0
     },
     "cat-key-hook.stl": {
       "result": "mesh",
@@ -112,7 +140,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 0.7
+      "curved_pct": 0.7,
+      "area": 9172.8,
+      "surface_share": 0.0
     },
     "desk-clamp-with-hook-topology-optimized.stl": {
       "result": "mesh",
@@ -120,7 +150,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 12.6
+      "curved_pct": 12.6,
+      "area": 24539.9,
+      "surface_share": 0.0
     },
     "ikea-skadis-hook-collection-kolekce-hacku.stl": {
       "result": "mesh",
@@ -128,7 +160,10 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.curved",
       "rebuild": null,
-      "curved_pct": 13.1
+      "curved_pct": 13.1,
+      "area": 2083.3,
+      "surface_share": 0.0,
+      "core_share": 0.559
     },
     "car-seat-headrest-hook.stl": {
       "result": "mesh",
@@ -136,7 +171,10 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.curved",
       "rebuild": null,
-      "curved_pct": 23.4
+      "curved_pct": 23.4,
+      "area": 12764.4,
+      "surface_share": 0.0,
+      "core_share": 0.392
     },
     "watch-stand-no-support.stl": {
       "result": "mesh",
@@ -144,7 +182,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
-      "curved_pct": 3.6
+      "curved_pct": 3.6,
+      "area": 13848.0,
+      "surface_share": 0.0
     },
     "tablet-stand.stl": {
       "result": "mesh",
@@ -152,7 +192,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
-      "curved_pct": 2.8
+      "curved_pct": 2.8,
+      "area": 39565.3,
+      "surface_share": 0.0
     },
     "playstation-ps5-dualsense-minimalist-controller-st.stl": {
       "result": "mesh",
@@ -160,7 +202,10 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.curved",
       "rebuild": null,
-      "curved_pct": 43.1
+      "curved_pct": 43.1,
+      "area": 50572.6,
+      "surface_share": 0.0,
+      "core_share": 0.277
     },
     "xbox-controller-stand.stl": {
       "result": "mesh",
@@ -168,7 +213,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 17833.3,
+      "surface_share": 0.0,
+      "core_share": 0.975
     },
     "trashistand-mechanical-keyboard-stand.stl": {
       "result": "mesh",
@@ -176,7 +224,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_not_one",
       "rebuild": null,
-      "curved_pct": 0.8
+      "curved_pct": 0.8,
+      "area": 31749.6,
+      "surface_share": 0.0
     },
     "prusa-mini-lcd-back-cover-upgrade.stl": {
       "result": "mesh",
@@ -184,7 +234,9 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.9
+      "curved_pct": 0.9,
+      "area": 16470.4,
+      "surface_share": 0.0
     },
     "ethernet-port-dust-capcover-no-supports.stl": {
       "result": "mesh",
@@ -192,7 +244,9 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 1265.2,
+      "surface_share": 0.0
     },
     "switch-dock-cover-zelda-tears-of-the-kingdom.stl": {
       "result": "mesh",
@@ -200,7 +254,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 41250.5,
+      "surface_share": 0.0,
+      "core_share": 0.503
     },
     "meta-quest-3-lens-cover.stl": {
       "result": "mesh",
@@ -208,7 +265,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 10.9
+      "curved_pct": 10.9,
+      "area": 23149.5,
+      "surface_share": 0.0
     },
     "anycubic-v-slot-dust-cover-kit-for-kobra-2-max-kob.stl": {
       "result": "mesh",
@@ -216,7 +275,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_not_one",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 17749.9,
+      "surface_share": 0.0
     },
     "parametric-rugged-box.stl": {
       "result": "mesh",
@@ -224,7 +285,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 3.3
+      "curved_pct": 3.3,
+      "area": 19687.9,
+      "surface_share": 0.0,
+      "core_share": 0.272
     },
     "compact-weekly-pill-box.stl": {
       "result": "mesh",
@@ -232,7 +296,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 0.6
+      "curved_pct": 0.6,
+      "area": 51338.2,
+      "surface_share": 0.0
     },
     "gridfinity-box-quick-print-lite-version-less-filam.stl": {
       "result": "mesh",
@@ -240,7 +306,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 1.5
+      "curved_pct": 1.5,
+      "area": 61646.5,
+      "surface_share": 0.0,
+      "core_share": 0.865
     },
     "ultimate-card-box-v4.stl": {
       "result": "mesh",
@@ -248,7 +317,9 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 38468.1,
+      "surface_share": 0.0
     },
     "puzzle-box-easy-to-print-hard-to-solve.stl": {
       "result": "stack",
@@ -256,7 +327,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 39549.2,
+      "surface_share": 1.0
     },
     "magnetic-miniature-painting-handle-holder-system.stl": {
       "result": "profile",
@@ -264,7 +337,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 2596.2,
+      "surface_share": 1.0
     },
     "ender-3-v3-seke-bed-handle.stl": {
       "result": "mesh",
@@ -272,7 +347,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 12.9
+      "curved_pct": 12.9,
+      "area": 9282.8,
+      "surface_share": 0.0
     },
     "grocery-bag-carrier-handle.stl": {
       "result": "mesh",
@@ -280,7 +357,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 29.9
+      "curved_pct": 29.9,
+      "area": 19271.8,
+      "surface_share": 0.0
     },
     "ski-and-pole-carrier-handle.stl": {
       "result": "mesh",
@@ -288,7 +367,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 29635.6,
+      "surface_share": 0.0
     },
     "handle-extruder-ender-3-v3-ke.stl": {
       "result": "combined",
@@ -296,7 +377,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 1728.3,
+      "surface_share": 1.0
     },
     "simple-yet-elegant-organic-catchall-tray-set.stl": {
       "result": "mesh",
@@ -304,7 +387,9 @@
       "stage": "faces",
       "blocker": "reason.combined.tilted",
       "rebuild": null,
-      "curved_pct": 30.8
+      "curved_pct": 30.8,
+      "area": 52543.6,
+      "surface_share": 0.0
     },
     "kitchen-foil-tray-holder.stl": {
       "result": "mesh",
@@ -312,7 +397,10 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 146706.7,
+      "surface_share": 0.0,
+      "core_share": 1.0
     },
     "plant-pot-traysaucer.stl": {
       "result": "mesh",
@@ -320,7 +408,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 39.5
+      "curved_pct": 39.5,
+      "area": 12590.1,
+      "surface_share": 0.0
     },
     "stackable-tray.stl": {
       "result": "mesh",
@@ -328,7 +418,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 0.4
+      "curved_pct": 0.4,
+      "area": 203268.8,
+      "surface_share": 0.0
     },
     "hexagon-a4-paper-tray-modular-design.stl": {
       "result": "mesh",
@@ -336,7 +428,9 @@
       "stage": "volume",
       "blocker": "reason.combined.volume",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 20860.3,
+      "surface_share": 0.0
     },
     "portable-cable-organizer-winder.stl": {
       "result": "mesh",
@@ -344,7 +438,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 25.2
+      "curved_pct": 25.2,
+      "area": 30015.9,
+      "surface_share": 0.0
     },
     "socket-organizer.stl": {
       "result": "combined",
@@ -352,7 +448,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "failed",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 33015.3,
+      "surface_share": 0.0
     },
     "kitchen-packet-organizer.stl": {
       "result": "partial",
@@ -360,7 +458,9 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": "ok",
-      "curved_pct": 0.1
+      "curved_pct": 0.1,
+      "area": 86265.1,
+      "surface_share": 0.355
     },
     "ikea-365-lid-holder-kitchen-organizer.stl": {
       "result": "mesh",
@@ -368,7 +468,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 103801.0,
+      "surface_share": 0.0,
+      "core_share": 0.696
     },
     "desk-organizer.stl": {
       "result": "mesh",
@@ -376,7 +479,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.1
+      "curved_pct": 0.1,
+      "area": 130912.9,
+      "surface_share": 0.0,
+      "core_share": 0.442
     },
     "eibos-filament-dryer-plug.stl": {
       "result": "lathe",
@@ -384,7 +490,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 38.6
+      "curved_pct": 38.6,
+      "area": 291.3,
+      "surface_share": 1.0
     },
     "onewheel-pint-charger-port-plug.stl": {
       "result": "mesh",
@@ -392,7 +500,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 16.7
+      "curved_pct": 16.7,
+      "area": 1181.5,
+      "surface_share": 0.0,
+      "core_share": 0.196
     },
     "eibos-cyclopes-vent-plug.stl": {
       "result": "mesh",
@@ -400,7 +511,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 9.6
+      "curved_pct": 9.6,
+      "area": 5058.4,
+      "surface_share": 0.0
     },
     "car-12v-plug-cover.stl": {
       "result": "mesh",
@@ -408,7 +521,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 20.7
+      "curved_pct": 20.7,
+      "area": 4375.7,
+      "surface_share": 0.0
     },
     "fillopening-with-plug-for-use-in-your-own-design.stl": {
       "result": "mesh",
@@ -416,7 +531,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 37.9
+      "curved_pct": 37.9,
+      "area": 11598.0,
+      "surface_share": 0.0
     },
     "bongo-cat-monitor-mount-cute-webcam-kitty-buddy.stl": {
       "result": "mesh",
@@ -424,7 +541,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 66.0
+      "curved_pct": 66.0,
+      "area": 16381.1,
+      "surface_share": 0.0
     },
     "mk3s-y-axis-motor-mount-ultra.stl": {
       "result": "mesh",
@@ -432,7 +551,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 0.5
+      "curved_pct": 0.5,
+      "area": 8685.2,
+      "surface_share": 0.0
     },
     "gunrifle-wall-mount.stl": {
       "result": "mesh",
@@ -440,7 +561,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 10.0
+      "curved_pct": 10.0,
+      "area": 8940.0,
+      "surface_share": 0.0
     },
     "ipad-halter-ipad-mount.stl": {
       "result": "mesh",
@@ -448,7 +571,9 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.hole",
       "rebuild": null,
-      "curved_pct": 0.7
+      "curved_pct": 0.7,
+      "area": 35155.9,
+      "surface_share": 0.0
     },
     "wall-mount-solution-for-mmu2s.stl": {
       "result": "mesh",
@@ -456,7 +581,9 @@
       "stage": "faces",
       "blocker": "reason.combined.tilted",
       "rebuild": null,
-      "curved_pct": 0.3
+      "curved_pct": 0.3,
+      "area": 10804.8,
+      "surface_share": 0.0
     }
   },
   "printables-typical": {
@@ -466,7 +593,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 4.7
+      "curved_pct": 4.7,
+      "area": 5009.5,
+      "surface_share": 0.0,
+      "core_share": 0.423
     },
     "bambu-lab-p1p-ptfe-tube-bracket.stl": {
       "result": "mesh",
@@ -474,7 +604,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
-      "curved_pct": 16.2
+      "curved_pct": 16.2,
+      "area": 1333.0,
+      "surface_share": 0.0
     },
     "corner-bracket-collection.stl": {
       "result": "mesh",
@@ -482,7 +614,9 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 2.8
+      "curved_pct": 2.8,
+      "area": 11324.7,
+      "surface_share": 0.0
     },
     "shelf-bracket.stl": {
       "result": "combined",
@@ -490,7 +624,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.3
+      "curved_pct": 0.3,
+      "area": 23404.9,
+      "surface_share": 1.0
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
       "result": "mesh",
@@ -498,7 +634,9 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.top_edge_unsupported",
       "rebuild": null,
-      "curved_pct": 6.0
+      "curved_pct": 6.0,
+      "area": 14147.3,
+      "surface_share": 0.0
     },
     "arduino-uno-mounting-plate.stl": {
       "result": "mesh",
@@ -506,7 +644,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 1.4
+      "curved_pct": 1.4,
+      "area": 10930.2,
+      "surface_share": 0.0
     },
     "lboxx-mounting-plate.stl": {
       "result": "mesh",
@@ -514,7 +654,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 5.5
+      "curved_pct": 5.5,
+      "area": 11958.0,
+      "surface_share": 0.0
     },
     "unifi-ap-mounting-plate-u6-lite-u6-u7-lite-ac-li.stl": {
       "result": "mesh",
@@ -522,7 +664,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 2.5
+      "curved_pct": 2.5,
+      "area": 14379.6,
+      "surface_share": 0.0
     },
     "micro-servo-sg90-round-mounting-plate.stl": {
       "result": "combined",
@@ -530,7 +674,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 5.0
+      "curved_pct": 5.0,
+      "area": 917.7,
+      "surface_share": 1.0
     },
     "blum-clip-mounting-plate-jig.stl": {
       "result": "mesh",
@@ -538,7 +684,9 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 1.6
+      "curved_pct": 1.6,
+      "area": 10968.1,
+      "surface_share": 0.0
     },
     "creality-space-pi-air-vent-gap-spacer.stl": {
       "result": "profile",
@@ -546,7 +694,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 765.7,
+      "surface_share": 1.0
     },
     "bambu-lab-x1-spacer-for-spoolholder.stl": {
       "result": "mesh",
@@ -554,7 +704,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 4.9
+      "curved_pct": 4.9,
+      "area": 4008.5,
+      "surface_share": 0.0
     },
     "ikea-skadis-spacer.stl": {
       "result": "mesh",
@@ -562,7 +714,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 75.1
+      "curved_pct": 75.1,
+      "area": 1852.2,
+      "surface_share": 0.0
     },
     "framework-laptop-16-trackpad-spacer.stl": {
       "result": "mesh",
@@ -570,7 +724,9 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 8666.5,
+      "surface_share": 0.0
     },
     "nylock-mod-spacer-tool.stl": {
       "result": "combined",
@@ -578,7 +734,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 1720.8,
+      "surface_share": 1.0
     },
     "guitar-wall-mount.stl": {
       "result": "mesh",
@@ -586,7 +744,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 49.2
+      "curved_pct": 49.2,
+      "area": 32565.5,
+      "surface_share": 0.0
     },
     "milwaukee-packout-wall-mount.stl": {
       "result": "mesh",
@@ -594,7 +754,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 2.8
+      "curved_pct": 2.8,
+      "area": 16703.3,
+      "surface_share": 0.0
     },
     "bike-wall-mount-clip.stl": {
       "result": "mesh",
@@ -602,7 +764,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 8.2
+      "curved_pct": 8.2,
+      "area": 14345.9,
+      "surface_share": 0.0
     },
     "lego-speed-champions-wall-mount.stl": {
       "result": "mesh",
@@ -610,7 +774,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 2.4
+      "curved_pct": 2.4,
+      "area": 5841.7,
+      "surface_share": 0.0,
+      "core_share": 0.742
     },
     "super-simple-universal-controller-wall-mount-ps4.stl": {
       "result": "mesh",
@@ -618,7 +785,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 1.6
+      "curved_pct": 1.6,
+      "area": 11533.6,
+      "surface_share": 0.0
     },
     "filament-clip-v8.stl": {
       "result": "mesh",
@@ -626,7 +795,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 9.0
+      "curved_pct": 9.0,
+      "area": 2030.4,
+      "surface_share": 0.0
     },
     "chip-clip-9000-standard-and-easy-open-versions.stl": {
       "result": "mesh",
@@ -634,7 +805,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 8.4
+      "curved_pct": 8.4,
+      "area": 13552.2,
+      "surface_share": 0.0
     },
     "trash-bag-clip.stl": {
       "result": "profile",
@@ -642,7 +815,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 3535.4,
+      "surface_share": 1.0
     },
     "cable-organizer-clip-easy-to-open-print-in-place.stl": {
       "result": "mesh",
@@ -650,7 +825,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 5.4
+      "curved_pct": 5.4,
+      "area": 4104.3,
+      "surface_share": 0.0,
+      "core_share": 0.851
     },
     "filament-clip.stl": {
       "result": "mesh",
@@ -658,7 +836,9 @@
       "stage": "extrusions",
       "blocker": "reason.combined.not_two_axes",
       "rebuild": null,
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 1490.6,
+      "surface_share": 0.0
     },
     "reversible-hinge.stl": {
       "result": "mesh",
@@ -666,7 +846,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 21.7
+      "curved_pct": 21.7,
+      "area": 2346.9,
+      "surface_share": 0.0,
+      "core_share": 0.54
     },
     "hidden-hinge.stl": {
       "result": "combined",
@@ -674,7 +857,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 4.8
+      "curved_pct": 4.8,
+      "area": 1190.5,
+      "surface_share": 1.0
     },
     "hinge-print-in-place-optimized-for-3d-printing.stl": {
       "result": "mesh",
@@ -682,7 +867,9 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 7.0
+      "curved_pct": 7.0,
+      "area": 6969.5,
+      "surface_share": 0.0
     },
     "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
       "result": "mesh",
@@ -690,7 +877,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 1.2
+      "curved_pct": 1.2,
+      "area": 17744.4,
+      "surface_share": 0.0,
+      "core_share": 0.525
     },
     "print-in-place-simple-hinge-no-supports-needed.stl": {
       "result": "mesh",
@@ -698,7 +888,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 3.7
+      "curved_pct": 3.7,
+      "area": 5913.9,
+      "surface_share": 0.0
     },
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
       "result": "mesh",
@@ -706,7 +898,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 29.4
+      "curved_pct": 29.4,
+      "area": 2841.7,
+      "surface_share": 0.0,
+      "core_share": 0.323
     },
     "knurled-knob.stl": {
       "result": "mesh",
@@ -714,7 +909,9 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
-      "curved_pct": 37.1
+      "curved_pct": 37.1,
+      "area": 1946.7,
+      "surface_share": 0.0
     },
     "professional-ender-3-v2-extruder-motor-knob.stl": {
       "result": "mesh",
@@ -722,7 +919,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.too_many_inside",
       "rebuild": null,
-      "curved_pct": 16.7
+      "curved_pct": 16.7,
+      "area": 4467.7,
+      "surface_share": 0.0,
+      "core_share": 0.355
     },
     "knurled-screw-knob-nut-m3-m4-m5-m6-m8.stl": {
       "result": "mesh",
@@ -730,7 +930,10 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 65.1
+      "curved_pct": 65.1,
+      "area": 1900.9,
+      "surface_share": 0.0,
+      "core_share": 0.121
     },
     "creality-ender-extruder-knob.stl": {
       "result": "mesh",
@@ -738,7 +941,9 @@
       "stage": "faces",
       "blocker": "reason.combined.tilted",
       "rebuild": null,
-      "curved_pct": 35.3
+      "curved_pct": 35.3,
+      "area": 4196.4,
+      "surface_share": 0.0
     },
     "223022422260-to-2280-m2-adapter-ssd.stl": {
       "result": "mesh",
@@ -746,7 +951,9 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.8
+      "curved_pct": 0.8,
+      "area": 3417.4,
+      "surface_share": 0.0
     },
     "remix-bambu-lab-spool-adapter-for-overture-cardb.stl": {
       "result": "mesh",
@@ -754,7 +961,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 3.7
+      "curved_pct": 3.7,
+      "area": 33912.1,
+      "surface_share": 0.0
     },
     "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
       "result": "mesh",
@@ -762,7 +971,10 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 16.3
+      "curved_pct": 16.3,
+      "area": 999.5,
+      "surface_share": 0.0,
+      "core_share": 0.785
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
       "result": "mesh",
@@ -770,7 +982,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 2.8
+      "curved_pct": 2.8,
+      "area": 4322.7,
+      "surface_share": 0.0,
+      "core_share": 0.857
     },
     "cardboard-spool-adapter.stl": {
       "result": "mesh",
@@ -778,7 +993,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 6.7
+      "curved_pct": 6.7,
+      "area": 10119.2,
+      "surface_share": 0.0
     },
     "flashforge-adventurer-5m-enclosure.stl": {
       "result": "mesh",
@@ -786,7 +1003,10 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 0.1
+      "curved_pct": 0.1,
+      "area": 22493.9,
+      "surface_share": 0.0,
+      "core_share": 0.895
     },
     "modular-enclosure-for-3d-printer.stl": {
       "result": "profile",
@@ -794,7 +1014,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.1
+      "curved_pct": 0.1,
+      "area": 2220.9,
+      "surface_share": 1.0
     },
     "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
       "result": "mesh",
@@ -802,7 +1024,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 1.8
+      "curved_pct": 1.8,
+      "area": 16123.7,
+      "surface_share": 0.0,
+      "core_share": 0.567
     },
     "ikea-lack-enclosure.stl": {
       "result": "mesh",
@@ -810,7 +1035,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 1.6
+      "curved_pct": 1.6,
+      "area": 90301.3,
+      "surface_share": 0.0,
+      "core_share": 0.557
     },
     "new-enclosure-of-flashforge-ad5x.stl": {
       "result": "combined",
@@ -818,7 +1046,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 34641.0,
+      "surface_share": 1.0
     }
   },
   "prusa-mk3s": {
@@ -828,7 +1058,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.0
+      "curved_pct": 0.0,
+      "area": 565.7,
+      "surface_share": 1.0
     },
     "endstop-block.stl": {
       "result": "mesh",
@@ -836,7 +1068,10 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "curved_pct": 0.3
+      "curved_pct": 0.3,
+      "area": 882.9,
+      "surface_share": 0.0,
+      "core_share": 0.652
     },
     "y-belt-idler.stl": {
       "result": "combined",
@@ -844,7 +1079,9 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "curved_pct": 0.3
+      "curved_pct": 0.3,
+      "area": 6442.0,
+      "surface_share": 1.0
     },
     "y-belt-holder.stl": {
       "result": "mesh",
@@ -852,7 +1089,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.2
+      "curved_pct": 0.2,
+      "area": 3343.6,
+      "surface_share": 0.0,
+      "core_share": 0.679
     },
     "y-motor-holder.stl": {
       "result": "mesh",
@@ -860,7 +1100,10 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "curved_pct": 0.5
+      "curved_pct": 0.5,
+      "area": 7447.9,
+      "surface_share": 0.0,
+      "core_share": 0.539
     },
     "y-rod-holder.stl": {
       "result": "mesh",
@@ -868,7 +1111,9 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "curved_pct": 4.5
+      "curved_pct": 4.5,
+      "area": 2281.8,
+      "surface_share": 0.0
     }
   }
 }
