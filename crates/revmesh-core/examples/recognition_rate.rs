@@ -150,8 +150,22 @@ fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &s
 /// Imports `bytes` as the plugin does, rebuilds the design with `solidcraft-cli run` and compares
 /// the rebuild with `source`; measures the surface share (see the module docs).
 fn rebuild(cli: &str, bytes: &[u8], name: &str, source: &Mesh, verdict: &str, edits: bool) -> Rebuilt {
-    let imported = import(bytes, name, &ImportOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let Some((rebuilt, design_path)) = run_design(cli, &imported.design.to_json_pretty(), name, "") else {
+    let mut imported = import(bytes, name, &ImportOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let mut built = run_design(cli, &imported.design.to_json_pretty(), name, "");
+    // The plugin's rebuild fallback: a design with ring blends the app cannot build is imported
+    // again with them left in the mesh, and kept when that one builds.
+    if built.is_none() && imported.ring_blends {
+        let again = import(bytes, name, &ImportOptions { leave_ring_blends: true, ..ImportOptions::default() })
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        if !revmesh_core::import::design_is_mesh_body(&again.design)
+            && let Some(found) = run_design(cli, &again.design.to_json_pretty(), name, "-no-rings")
+        {
+            eprintln!("{name}: rebuilt without its ring blends");
+            imported = again;
+            built = Some(found);
+        }
+    }
+    let Some((rebuilt, design_path)) = built else {
         return Rebuilt { verdict: Some("failed"), ..Rebuilt::default() };
     };
     let c = check::check_rebuild(source, &rebuilt);

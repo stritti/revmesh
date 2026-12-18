@@ -56,6 +56,7 @@ pub enum Units {
 /// recognition ([`MAX_RECOGNITION_TRIANGLES`]) — the report says which one happened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[allow(clippy::struct_excessive_bools)] // independent switches, most of them not dialog options
 pub struct ImportOptions {
     /// The file's units.
     pub units: Units,
@@ -72,6 +73,12 @@ pub struct ImportOptions {
     /// refusal still determined it — an approximate parametric solid with the unverifiable
     /// features left out. Default off: geometry is never substituted without an explicit opt-in.
     pub approximate: bool,
+    /// Leave the rounds and chamfers round holes and bosses in the mesh instead of taking them
+    /// out as ring blends (`crate::ring_core`). Not a dialog option: the plugin sets it for its
+    /// rebuild fallback, when the app could not rebuild a design with ring blends
+    /// ([`ImportResult::ring_blends`]).
+    #[serde(skip)]
+    pub leave_ring_blends: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
     /// built for.
     #[serde(skip)]
@@ -92,6 +99,10 @@ pub struct ImportResult {
     pub design: Design,
     /// What could not be carried over.
     pub report: LossReport,
+    /// Whether the design rounds or chamfers ring blends taken out of the mesh
+    /// (`crate::ring_core`): when the app cannot rebuild it, the import is tried again with
+    /// [`ImportOptions::leave_ring_blends`].
+    pub ring_blends: bool,
 }
 
 /// Imports the mesh file `file_name` (STL, OBJ or PLY, see [`crate::format`]) whose content is
@@ -261,6 +272,9 @@ fn push_noise_note(result: &mut ImportResult, mesh: &Mesh, file_name: &str, opti
 fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, budget: &mut crate::budget::Budget) -> ImportResult {
     let body = body_name(file_name);
     let locale = options.locale;
+    if options.leave_ring_blends {
+        budget.leave_ring_blends();
+    }
     let found = recognize_with_budget(mesh, budget);
     let recognised = match &found {
         // Roadmap 6.1: a prism slanted in the file is recognised — the report can say what it
@@ -306,7 +320,11 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
         recognised => Ok(recognised_design(recognised, locale)),
     };
     match recognised {
-        Ok((design, summary, volume)) => recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale),
+        Ok((design, summary, volume)) => {
+            let mut result = recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale);
+            result.ring_blends = matches!(&found, Recognition::Blended { rings, .. } if !rings.is_empty());
+            result
+        }
         Err(reason) => {
             if !options.whole_only
                 && let Some(partial) = crate::partial::recognize_partially(mesh)
@@ -403,7 +421,7 @@ fn recognised_result(
         let faces = deviation_list(&deviations, locale);
         report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
     }
-    ImportResult { design, report }
+    ImportResult { design, report, ring_blends: false }
 }
 
 /// The faces' deviations as the report lists them: in the order found while the list stays
@@ -483,7 +501,7 @@ fn mesh_import(mesh: Mesh, file_name: &str, body: &str, locale: Locale) -> Impor
     let report = LossReport::new(locale.format("report.mesh.summary", &[("triangles", &mesh.triangles.len())]));
     let mut b = DesignBuilder::new("");
     b.feature(body, vec![body.to_owned()], FeatureKind::MeshImport { file: file_name.to_owned(), meshes: vec![MeshData::new(body, mesh)] });
-    ImportResult { design: b.build(), report }
+    ImportResult { design: b.build(), report, ring_blends: false }
 }
 
 /// What the app's sandbox self-check said about a recognised design (roadmap 7.1): the plugin

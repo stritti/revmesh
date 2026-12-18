@@ -99,7 +99,11 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
    Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und Bohrungsränder, deren Rundung
    ungleichmäßig vernetzt ist (SolidCraft-eigener Export: der Rundloch-Test der Platte verwirft die
-   ungleichen Schritte). Eingeschnürte Kerben und grobe Zapfenwände erledigt (unveröffentlicht): wo
+   ungleichen Schritte). Rückfall ohne Ring-Übergänge erledigt (unveröffentlicht): Ein Teil, dessen
+   Ring-Kern die Erkenner verwerfen, wird mit den Ringen im Mesh erneut versucht (nach dem Drehteil,
+   damit andere Teile nicht dafür zahlen), und das Plugin importiert ein Design mit Ring-Übergängen,
+   das die App nicht nachbauen kann, ohne sie neu; Blindteile (Seed 499983750) 65 → 69 von 78, ein
+   frischer Seed (471616920) und der Korpus unverändert. Eingeschnürte Kerben und grobe Zapfenwände erledigt (unveröffentlicht): wo
    zwei Rundungen sich über einer scharfen Kante in einer Gehrung treffen, berühren sich ihre Kerben
    in den beiden Stirnflächen an der Ecke, und der Ebene–Ebene-Schritt verfolgt dort jede
    Kerbenschleife auf ihrer eigenen Fläche; flächenlose Facetten, die Kerben ohne Breite schlossen,
@@ -165,7 +169,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Flächenanteil neben der Rate mit einem Ablationslauf je Mechanismus (RM-042), an dem alle anderen
    Punkte gemessen werden. Beide gemessen am 2026-12-18: die vorhandenen Leser nehmen 2 von 70
    unerklärten Stücken und kippen kein Teil, also wartet die Schleife von 11.9; die Ablation von
-   11.10 steht und fand als ersten Hebel einen Rückfall ohne Ring-Übergänge. Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
+   11.10 steht und fand als ersten Hebel einen Rückfall ohne Ring-Übergänge (erledigt, unveröffentlicht: Blindteile 65 → 69 von 78, Korpus unverändert). Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
    P2-Forschung und warten auf einen Scan-Korpus oder einen gemessenen Bedarf.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
@@ -815,9 +819,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        (RM-034) — Erkennung, scharfer Kern für Ebene–Ebene-Übergänge und Fillet-Rückschreiben
        erledigt (v0.11.0); rotationssymmetrische Ring-Übergänge und stabile Kantennamen für die
        geschriebenen Übergänge erledigt (unveröffentlicht, #296, #298); eingeschnürte Kerben und
-       grobe Zapfenwände erledigt (unveröffentlicht); bisher 0 gekippte Korpusteile; offen: Ringe,
-       die an anderen Übergängen enden, schräge Achsen, ungleichmäßig vernetzte gerundete
-       Bohrungsränder (siehe Ausführungsreihenfolge Punkt 5)
+       grobe Zapfenwände erledigt (unveröffentlicht); Rückfall ohne Ring-Übergänge erledigt
+       (unveröffentlicht); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen Übergängen
+       enden, schräge Achsen, ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst
+       (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile
@@ -856,7 +861,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
         Ring-Übergänge, scharfer Kern und eingeschnürte Kerben verlieren je Teile, wenn abgeschaltet;
         `curved_cuts` und `cells` zeigen keine Wirkung (noch kein Blindteil hat ihre Merkmale);
         Ring-Übergänge verderben außerdem vier Blindteile, die ohne sie konvertieren — ein
-        Rückfall ohne sie ist der nächste Schritt
+        Rückfall ohne sie ist erledigt (unveröffentlicht): alle vier konvertieren, Blindteile 65 → 69 von 78
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt

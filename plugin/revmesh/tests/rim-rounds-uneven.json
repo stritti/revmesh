@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "rim-rounds-uneven.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 13, "loss_report": {"summary": "A 58.1 x 32.3 x 15 mm plate"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 27118.783497}},
+    "tolerance": 1e-4
+  }
+}
