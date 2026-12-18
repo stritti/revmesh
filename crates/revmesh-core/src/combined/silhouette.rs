@@ -385,7 +385,12 @@ fn open_edges(tris: &[[P2; 3]]) -> Vec<(P2, P2)> {
         }
     }
     drop(ids);
-    order.into_iter().filter(|e| count.get(e).is_some_and(|n| *n > 0)).map(|(a, b)| (corners[a as usize], corners[b as usize])).collect()
+    // Kept in place, then sized once: collecting a filter grows by doubling.
+    order.retain(|e| count.get(e).is_some_and(|n| *n > 0));
+    drop(count);
+    let mut edges = Vec::with_capacity(order.len());
+    edges.extend(order.into_iter().map(|(a, b)| (corners[a as usize], corners[b as usize])));
+    edges
 }
 
 /// A uniform grid over convex items (segments and triangles), each entered in exactly the cells

@@ -27,8 +27,9 @@
 //! 6. **Volume.** The profile turned by Pappus' rule must match the mesh's volume within the one
 //!    volume gate.
 //!
-//! Tried after every other recogniser, so a part one of them already takes (a cylinder is an
-//! extruded circle, too) keeps its result.
+//! Tried right after the prisms, so a part they take (a cylinder is an extruded circle, too)
+//! keeps its result, and before the slower recognisers, which a turned part would otherwise pay
+//! seconds for (`recognize_inner`).
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, radii r, heights h, as in the geometry
 

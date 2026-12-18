@@ -784,19 +784,29 @@ mod tests {
         assert!(crate::check::volume_matches(found.volume(), 27_117.988), "{}", found.volume());
     }
 
-    /// `lathe-rim-chamfer.stl` (SolidCraft 0.67.1 from `tests/data/lathe-rim-chamfer-source.json`,
-    /// blind part lathe-014 of seed 499983750): an Ø7.2 x 10.6 pin on an Ø39.4 x 5.7 disc along Y,
-    /// the disc's outer rim chamfered 0.8. With the chamfer as a ring blend the core is read as
-    /// a profile that SolidCraft cannot chamfer 0.8 at the pick point; the import says it used
-    /// ring blends, and with them left in the mesh the part is the lathe it is.
+    /// `ring-blends.stl`: the import says it used ring blends, and with them left in the mesh
+    /// (the plugin's retry when the self-check refuses the design) it uses none.
     #[test]
     fn an_import_can_leave_the_ring_blends_in_the_mesh() {
         use crate::import::{ImportOptions, import_mesh};
-        let mesh = fixture("lathe-rim-chamfer");
-        let with = import_mesh(&mesh, "lathe-rim-chamfer.stl", &ImportOptions::default());
+        let mesh = fixture("ring-blends");
+        let with = import_mesh(&mesh, "ring-blends.stl", &ImportOptions::default());
         assert!(with.ring_blends);
-        let without = import_mesh(&mesh, "lathe-rim-chamfer.stl", &ImportOptions { leave_ring_blends: true, ..ImportOptions::default() });
+        let without = import_mesh(&mesh, "ring-blends.stl", &ImportOptions { leave_ring_blends: true, ..ImportOptions::default() });
         assert!(!without.ring_blends);
-        assert_eq!(without.report.summary, "A Ø 39.4 x 16.3 mm part turned about Y");
+    }
+
+    /// `lathe-rim-chamfer.stl` (SolidCraft 0.67.1 from `tests/data/lathe-rim-chamfer-source.json`,
+    /// blind part lathe-014 of seed 499983750): an Ø7.2 x 10.6 pin on an Ø39.4 x 5.7 disc along Y,
+    /// the disc's outer rim chamfered 0.8. With the chamfer as a ring blend the core was read as a
+    /// profile that SolidCraft cannot chamfer 0.8 at the pick point; the lathe, tried before the
+    /// blended core, takes the part as the turned part it is, without ring blends.
+    #[test]
+    fn a_turned_part_with_a_rim_chamfer_is_a_lathe() {
+        use crate::import::{ImportOptions, import_mesh};
+        let mesh = fixture("lathe-rim-chamfer");
+        let found = import_mesh(&mesh, "lathe-rim-chamfer.stl", &ImportOptions::default());
+        assert!(!found.ring_blends);
+        assert_eq!(found.report.summary, "A Ø 39.4 x 16.3 mm part turned about Y");
     }
 }

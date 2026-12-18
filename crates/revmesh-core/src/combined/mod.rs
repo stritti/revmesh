@@ -230,8 +230,10 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     if !step_bands.is_empty() {
         let mut wall_taken_skip = vec![false; facets.len()];
         let walls_skip = curves::find_curved_walls(&facets, size, tol, Some(&in_step), &mut wall_taken_skip);
-        let facets_skip: Vec<([Vec3; 3], Vec3)> =
-            facets.iter().enumerate().filter(|(i, _)| !in_step[*i] && !wall_taken_skip[*i]).map(|(_, f)| *f).collect();
+        // Sized up front: collecting a filter grows by doubling, up to twice the list's bytes.
+        let kept = |i: usize| !in_step[i] && !wall_taken_skip[i];
+        let mut facets_skip: Vec<([Vec3; 3], Vec3)> = Vec::with_capacity((0..facets.len()).filter(|&i| kept(i)).count());
+        facets_skip.extend(facets.iter().enumerate().filter(|(i, _)| kept(*i)).map(|(_, f)| *f));
         match try_attempts(mesh, &facets_skip, &step_bands, false, &bores, &chamfers, &cones, &tapers, &walls_skip, bounds, size, tol) {
             Ok(out) => return Ok(out),
             Err(why) => step_refusal = Some(why),
@@ -474,41 +476,50 @@ fn recognize_core(
         // Sized up front: on a dense mesh most facets face some axis, and collecting a filter
         // grows by doubling, up to twice the list's bytes.
         let facing = |n: &Vec3| axis.rotate(*n)[2] > PARALLEL;
-        let mut front: Vec<[P2; 3]> = Vec::with_capacity(all_facets.iter().filter(|(_, n)| facing(n)).count());
+        // With a band set aside, fill each silhouette out to the sharp edge at that face: the
+        // vertical curtain over every band facet's projection, lifted to the face's plane
+        // (degenerate where the band runs along the axis; dropped as slivers). The silhouette
+        // drops slivers anyway; dropping them here keeps the curtain of a dense band (along Z
+        // every one of its triangles is one) out of memory. Counted before `front` is sized, so
+        // the list is allocated once at its final length: grown by doubling, a dense band's
+        // curtain took up to twice its bytes (the import's peak on a 150k-triangle part).
+        let curtains = || {
+            [(top_band, size[2]), (bottom_band, 0.0)].into_iter().filter_map(|(b, z)| b.map(|b| (b, z))).flat_map(move |(b, face_z)| {
+                let face_r = axis.rotate([0.0, 0.0, face_z]);
+                let prof = move |p: Vec3, lift: bool| -> P2 {
+                    let r = axis.rotate(p);
+                    if lift { [r[0], if axis == Axis::Z { r[1] } else { face_r[1] }] } else { [r[0], r[1]] }
+                };
+                b.facets.iter().flat_map(move |(t, _)| {
+                    let (p0, p1, p2) = (prof(t[0], false), prof(t[1], false), prof(t[2], false));
+                    let (q0, q1, q2) = (prof(t[0], true), prof(t[1], true), prof(t[2], true));
+                    [(p0, p1, q1, q0), (p1, p2, q2, q1), (p2, p0, q0, q2)].into_iter().flat_map(|(a, b, c, d)| [[a, b, c], [a, c, d]])
+                })
+            })
+        };
+        let curtain = |t: &[P2; 3]| !silhouette::is_sliver(t, tol);
+        let across_bores = |b: &&holes::Bore| b.axis != axis;
+        let across_walls = |w: &&curves::CurvedWall| w.axis != axis;
+        let len = all_facets.iter().filter(|(_, n)| facing(n)).count()
+            + bores.iter().filter(across_bores).flat_map(|b| b.across(axis)).count()
+            + chamfer_front(axis, cones).count()
+            + walls.iter().filter(across_walls).flat_map(|w| w.across(axis)).count()
+            + curtains().filter(curtain).count()
+            + 2 * step_bands.len();
+        let mut front: Vec<[P2; 3]> = Vec::with_capacity(len);
         front.extend(all_facets.iter().filter(|(_, n)| facing(n)).map(|(t, _)| {
             t.map(|p| {
                 let q = axis.rotate(p);
                 [q[0], q[1]]
             })
         }));
-        front.extend(bores.iter().filter(|b| b.axis != axis).flat_map(|b| b.across(axis)));
+        // Each bore across the axis as the rectangle it covers (its wall's facets, nearly edge on
+        // at its sides, would fray the silhouette; along its own axis it covers nothing).
+        front.extend(bores.iter().filter(across_bores).flat_map(|b| b.across(axis)));
         front.extend(chamfer_front(axis, cones));
         // A curved wall across the axis is part of the silhouette's boundary; along it, edge on.
-        front.extend(walls.iter().filter(|w| w.axis != axis).flat_map(|w| w.across(axis)));
-        // With a band set aside, fill each silhouette out to the sharp edge at that face: the
-        // vertical curtain over every band facet's projection, lifted to the face's plane
-        // (degenerate where the band runs along the axis; dropped as slivers).
-        for (b, face_z) in [(top_band, size[2]), (bottom_band, 0.0)] {
-            let Some(b) = b else { continue };
-            let face_r = axis.rotate([0.0, 0.0, face_z]);
-            for (t, _) in &b.facets {
-                let prof = |p: Vec3, lift: bool| -> P2 {
-                    let r = axis.rotate(p);
-                    if lift { [r[0], if axis == Axis::Z { r[1] } else { face_r[1] }] } else { [r[0], r[1]] }
-                };
-                let (p0, p1, p2) = (prof(t[0], false), prof(t[1], false), prof(t[2], false));
-                let (q0, q1, q2) = (prof(t[0], true), prof(t[1], true), prof(t[2], true));
-                // The silhouette drops slivers anyway; dropping them here keeps the curtain of a
-                // dense band (along Z every one of its triangles is one) out of memory.
-                for (a, b, c, d) in [(p0, p1, q1, q0), (p1, p2, q2, q1), (p2, p0, q0, q2)] {
-                    for t in [[a, b, c], [a, c, d]] {
-                        if !silhouette::is_sliver(&t, tol) {
-                            front.push(t);
-                        }
-                    }
-                }
-            }
-        }
+        front.extend(walls.iter().filter(across_walls).flat_map(|w| w.across(axis)));
+        front.extend(curtains().filter(curtain));
         // A mid-height step band (roadmap 8.4) is not in `all_facets` (the sharp core keeps the
         // step), so feed its bounding box in every silhouette's profile: the box's extremal corner
         // is the sharp step corner, and the outline stays the full one. Only when asked: a
