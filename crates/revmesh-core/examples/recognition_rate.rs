@@ -242,14 +242,17 @@ fn measure_part(path: &std::path::Path, cli: Option<&str>, edits: bool) -> Row {
     let base = ALLOC.current_usage_as_mb();
     let started = Instant::now();
     let (verdict, reason) = recognize::classify(&mesh);
+    // Time and peak of the recognition alone, as the import runs it: the combined progress below
+    // is a report aid that runs the combined recogniser even on a part the import refuses before
+    // it (a non-manifold mesh), and its peak is no import's.
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
+    let peak_mib = f64::from(ALLOC.peak_usage_as_mb() - base);
     // A part another recogniser took is recognised, whatever the combined one makes of it.
     let progress = if reason.is_none() && verdict != "slanted" {
         recognize::CombinedProgress::recognised()
     } else {
         recognize::combined_progress(&mesh)
     };
-    let ms = started.elapsed().as_secs_f64() * 1000.0;
-    let peak_mib = f64::from(ALLOC.peak_usage_as_mb() - base);
     let rebuilt = match cli {
         Some(cli) if !matches!(verdict, "mesh" | "slanted" | "approximate") => rebuild(cli, &bytes, &name, &mesh, verdict, edits),
         Some(cli) if verdict == "mesh" && recognize::classify_with(&mesh, true).0 == "approximate" => {

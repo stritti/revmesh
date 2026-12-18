@@ -909,6 +909,22 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             }
         }
     }
+    // Roadmap 11.5: a whole part turned about a world axis. Tried right after the prisms (which
+    // keep a plain disc or ring as the extrusion it is): the lathe costs tens of milliseconds and
+    // refuses a part that is no turned part at once, while the recognisers after it (combined,
+    // stack, the slanted frames and the blended core, which runs them all again) took seconds on a
+    // dense turned part before it was reached — four of 4.4 s on the 27k-facet `lathe-holes`
+    // fixture natively, the bulk of its import in the plugin. Measured when it moved here: no part
+    // of the real corpora changed, and the few blind lathes the blended core had read as a
+    // profile became lathes that rebuild as well.
+    if blends && crate::ablation::on(crate::ablation::Mechanism::Lathe) {
+        if !budget.spend(1) {
+            return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+        }
+        if let Some((spec, offset)) = lathe::recognize_lathe(mesh, tolerance(scale)) {
+            return Recognition::Lathe { spec, offset: offset.map(crate::mesh::snap_mm) };
+        }
+    }
     // The prisms' reason stays the one reported: a part that is no intersection of extrusions
     // either is most often a prism with something the recognisers do not know yet.
     if !budget.spend(1) {
@@ -974,19 +990,10 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             Err(rings) => rings_refused = rings,
         }
     }
-    // Roadmap 11.5: a whole part turned about a world axis, tried last so a part another
-    // recogniser takes keeps its result.
-    if best.is_none() && blends && crate::ablation::on(crate::ablation::Mechanism::Lathe) {
-        if !budget.spend(1) {
-            return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
-        }
-        if let Some((spec, offset)) = lathe::recognize_lathe(mesh, tolerance(scale)) {
-            return Recognition::Lathe { spec, offset: offset.map(crate::mesh::snap_mm) };
-        }
-    }
-    // The ring blends' fallback, after the lathe so that a part another recogniser takes does
-    // not pay for it: the part again with its rounds and chamfers round holes and bosses left in
-    // the mesh (see `recognize_blended`).
+    // The ring blends' fallback, last so that a part another recogniser takes does not pay for
+    // it (and after the lathe, so a turned part does not spend the plugin's candidate budget on
+    // it): the part again with its rounds and chamfers round holes and bosses left in the mesh
+    // (see `recognize_blended`).
     if best.is_none()
         && rings_refused
         && budget.spend(1)
