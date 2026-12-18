@@ -140,7 +140,15 @@ general mechanisms count: no rule that fits a single part.
    (the plugin has 128 MiB), and of all 14 parts stopped at the silhouettes none is recognised
    even with self-touching outlines let through: 9 stop next at `cuts` (11.3), 3 at
    `holes_and_arcs` (one a stepped lathe, 11.5), 2 stay `silhouette_not_one`. 11.2 resumes once
-   11.3 takes those parts' cuts.
+   11.3 takes those parts' cuts. An external research analysis (2026-12-17, checked against these
+   measurements in [external analysis](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md))
+   changes no rank: its P0 feature suppression is 11.4 (built, 0 corpus flips because the parts stop
+   earlier) and its P0 global primitive optimisation and constraint graph are 11.6/11.7 (no recognised
+   part fails on inconsistent faces; every one rebuilds). It adds (e) 11.9, residual-driven piece
+   dispatch (RM-041) — 11.3's removal pieces offered to every existing reader, measured before it is
+   built — right after (a), and (f) 11.10, the parametric surface share next to the rate with an
+   ablation run per mechanism (RM-042), which judges all other items. Persistent homology (RM-043)
+   and differentiable CSG (RM-044) are P2 research, waiting for a scan corpus or a measured need.
 6. P1 — 10.4 / 9.1–9.3: incremental surface IR, robust fitting, alignment and trimmed intersections. First slice done (v0.10.0, RM-009): `surface::segment` groups facets into bounded plane and cylinder regions (`SurfaceIr`, each region referencing exactly its facets); built on demand, the legacy recognition path is unchanged.
 7. P1 — 10.5 / 9.4: infer plausible design intent and test parameter edits; revolve first if supported.
 8. P1 — 10.6 / 9.5: graded fallback and actionable reports for both entry points. First slice done (v0.10.0, RM-021): a combined refusal at the cuts stage or later carries the sharp core, and the import writes it as a parametric design with a `revmesh.partial` note (no mesh body, so nothing overlaps). Feasibility check of general partial recognition (2026-12-17, [research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): the core plus the mesh residue as converted-mesh booleans builds in SolidCraft 0.67.0 for only 9 of the 87 parts kept as meshes (38 reach a core, 27 of those cores rebuild, the rest fail in SMLib booleans on shared faces), reproduces a median 49 % of the surface and leaves holes and pockets frozen — no rate lever, not pursued. Next: rebuild-gate the approximate core, report a surface-share metric next to the rate, and measure a piece-level partial inside `cuts`.
@@ -225,7 +233,10 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
    and at the bottom, with sphere octant blends at corners rounded with the same radius) is
    recognised too (v0.7.0); a round or 45° chamfer on a combined part's mid-height step
    edges (a horizontal edge of the sharp part at 0 < z < size[2], where a step's floor meets a
-   wall) is recognised as well and written as a fillet/chamfer of that edge (v0.9.0) —
+   wall) is recognised as well and written as a fillet/chamfer of that edge (v0.9.0); a top
+   or bottom round or chamfer also runs round the rims of pockets opening on that face and
+   the islands standing in them, written as a second fillet/chamfer of the same size whose
+   edges the host names from their pick points (unreleased) —
    roadmap 8.4 is done for plates' and boxes' top and bottom edges, for combined parts' top and
    bottom edges, and for combined parts' straight mid-height step edges; where such a treated
    step edge ends at a vertical edge of the part, the sphere-octant corner blend is recognised
@@ -289,7 +300,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
     subtraction, recognise the sharp core under its blends, classify curved regions by their axis,
     build silhouettes from contour edges — not from one more reader. SolidCraft 0.62.0 already has
     revolve, draft, mirror, sphere, torus and placed sketch planes, so the vocabulary is no longer
-    the limit for these parts; freeform blends remain one.
+    the limit for these parts; freeform blends remain one. An external analysis (2026-12-17) asked
+    for the same direction — assemble recognised pieces into valid editable constructions instead of
+    adding readers; its new parts are 11.9 and 11.10 (see execution order point 5).
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
 
@@ -650,7 +663,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
 11. **General recognition mechanisms (literature survey, 2026-12-11)** — from
     [General conversion concepts](/guide/concepts); each package in the
     [backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
-    (RM-033–RM-040). In progress since 2026-12-11. Success is measured on the held-out corpus
+    (RM-033–RM-040; RM-041–RM-044 from the external analysis of 2026-12-17,
+    [research](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md)).
+    In progress since 2026-12-11. Success is measured on the held-out corpus
     (`corpus/printables-holdout.json`) with the existing exact-or-nothing, volume and rebuild gates.
     Status at main `ab10a87` (2026-12-11): 20 of 108 corpus parts convert (typical 7/45, held-out
     3/50 plus 1 partial, Prusa 2/6, checked 7/7). Merged groundwork (v0.11.0): bores and
@@ -749,6 +764,17 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        shared parameters (RM-038)
     8. bounded search over Boolean combinations of recognised half-spaces (Shapiro & Vossler,
        Buchele & Crawford, InverseCSG, Szalinski) for candidate selection (RM-039)
+    9. residual-driven piece dispatch: every piece `cuts.inside` leaves is offered to each existing
+       reader (lathe, ring blends, plate/prism, kinematic classes), the residual recomputed after
+       each piece taken, each step checked on the whole model (PS-CAD's control loop, without its
+       network) — against `cuts.inside` (RM-041) — planned: first a measurement of how many pieces
+       and parts an existing reader would take, the loop only if parts would flip
+    10. parametric surface share and ablation: the share of each part's surface written
+        parametrically, reported next to the rate (per part, and over each set as a mean of
+        the parts and area-weighted; never at the cost of fidelity), and every mechanism measured alone
+        (leave-one-out on all corpus sets and the blind generators: rate, stage, surface share,
+        fidelity, parameter edits, time, peak memory) — measurement for all of item 11 (RM-042) —
+        planned
 
 Converting a mesh body that is already in the open design (not just an STL file) shipped as
 roadmap 7.7, closing [issue #70](https://github.com/stritti/revmesh/issues/70); the spike's

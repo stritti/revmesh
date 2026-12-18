@@ -783,6 +783,11 @@ pub struct TopEdge {
     /// Per opening of the Z outline, per side (from its corner `i` to `i + 1`): the window's rim
     /// edges the band runs round too; empty when no opening's edge is carried.
     pub cutout_carried: Vec<Vec<bool>>,
+    /// The loops of Z cuts opening on the face the band runs round too (a chamfered pocket, the
+    /// islands standing in it): the cut's index in [`CombinedSpec::cuts`], the loop's (0 its
+    /// outline, from 1 its islands) and, per side of the loop (from corner `i` to `i + 1`),
+    /// whether it carries the band; empty when no cut's loop is carried.
+    pub cut_carried: Vec<(usize, usize, Vec<bool>)>,
     /// The length of carried edges a cut opening on the face takes away (a notch under the
     /// edge): the cut removes the strip's wedge there, so the treatment's volume leaves it out.
     pub cut_away: f64,
@@ -864,6 +869,41 @@ impl CombinedSpec {
         self.extrusions.iter().find(|e| e.axis == axis).map(|e| e.outline.as_slice())
     }
 
+    /// What a top or bottom edge treatment `t` (roadmap 8.4) takes out of the sharp part: its
+    /// strips and corner blends along the Z outline, round the windows' rims and round the
+    /// pockets' rims and islands, less the wedges the cuts already took under the edge.
+    fn edge_volume(&self, t: Option<&TopEdge>) -> f64 {
+        t.zip(self.extrusions.iter().find(|e| e.axis == Axis::Z)).map_or(0.0, |(t, z)| {
+            let rims: f64 = t
+                .cutout_carried
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.iter().any(|&c| c))
+                .map(|(k, c)| {
+                    // The rim read with the material on its left, its sides reversed.
+                    let ring = crate::combined::edges::material_ring(z, k);
+                    let m = c.len();
+                    let rev: Vec<bool> = (0..m).map(|i| c[(2 * m - 2 - i) % m]).collect();
+                    crate::combined::edges::edge_removed(t.r, t.chamfer, &ring, &rev)
+                })
+                .sum();
+            let pockets: f64 = t
+                .cut_carried
+                .iter()
+                .filter_map(|(k, l, c)| self.cuts.get(*k).map(|cut| (cut, *l, c)))
+                .map(|(cut, l, c)| {
+                    // The loop with the material on its left, a rim's sides reversed.
+                    let ring = crate::combined::edges::cut_ring(cut, l);
+                    let m = c.len();
+                    let sides: Vec<bool> = if l == 0 { (0..m).map(|i| c[(2 * m - 2 - i) % m]).collect() } else { c.clone() };
+                    crate::combined::edges::edge_removed(t.r, t.chamfer, &ring, &sides)
+                })
+                .sum();
+            crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried) + rims + pockets
+                - crate::combined::edges::strip_section(t.r, t.chamfer) * t.cut_away
+        })
+    }
+
     /// The volume of the part, in mm³: what SolidCraft measures once it has rebuilt the design.
     #[must_use]
     pub fn volume(&self) -> f64 {
@@ -929,25 +969,7 @@ impl CombinedSpec {
         let tapers: f64 = self.holes.iter().map(|h| taper_volume(h.d / 2.0, h.taper)).sum();
         // Rounds or 45° chamfers on some top or bottom edges (roadmap 8.4) remove their strips and
         // corner blends from the sharp part.
-        let edge = |t: &Option<TopEdge>| {
-            t.as_ref().zip(self.extrusions.iter().find(|e| e.axis == Axis::Z)).map_or(0.0, |(t, z)| {
-                let rims: f64 = t
-                    .cutout_carried
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, c)| c.iter().any(|&c| c))
-                    .map(|(k, c)| {
-                        // The rim read with the material on its left, its sides reversed.
-                        let ring = crate::combined::edges::material_ring(z, k);
-                        let m = c.len();
-                        let rev: Vec<bool> = (0..m).map(|i| c[(2 * m - 2 - i) % m]).collect();
-                        crate::combined::edges::edge_removed(t.r, t.chamfer, &ring, &rev)
-                    })
-                    .sum();
-                crate::combined::edges::edge_removed(t.r, t.chamfer, z, &t.carried) + rims
-                    - crate::combined::edges::strip_section(t.r, t.chamfer) * t.cut_away
-            })
-        };
+        let edge = |t: &Option<TopEdge>| self.edge_volume(t.as_ref());
         // A treatment on a mid-height step edge (roadmap 8.4) removes its strip from the sharp
         // part at a convex corner, and a round adds its fillet at a concave one. Where a round
         // turns a plan corner, the sphere-octant blend removes (convex) or adds (concave) the
@@ -1025,7 +1047,14 @@ impl CombinedSpec {
         .collect();
         for (t, face) in [(&self.top_edge, "top"), (&self.bottom_edge, "bottom")] {
             let Some(t) = t else { continue };
-            let n = t.carried.iter().filter(|&&c| c).count();
+            // Every treated edge: the outline's, the windows' rims' and the pockets' loops'.
+            let n = t
+                .carried
+                .iter()
+                .chain(t.cutout_carried.iter().flatten())
+                .chain(t.cut_carried.iter().flat_map(|(_, _, c)| c))
+                .filter(|&&c| c)
+                .count();
             let kind = if t.chamfer.is_some() { format!("{face}_chamfer") } else { format!("{face}_round") };
             let r = locale.decimal(&fmt_number(t.r));
             parts.push(if n == 1 {
@@ -1189,9 +1218,9 @@ impl CombinedSpec {
         self.cut_features(&mut b);
         self.curved_cut_features(&mut b);
         self.hole_features(&mut b, at);
-        self.edge_feature(&mut b, at, z_extrude_id, true);
-        self.edge_feature(&mut b, at, z_extrude_id, false);
-        self.step_feature(&mut b, at, &extrude_ids);
+        self.edge_feature(&mut b, z_extrude_id, true);
+        self.edge_feature(&mut b, z_extrude_id, false);
+        self.step_feature(&mut b, &extrude_ids);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         b.build()
@@ -1200,7 +1229,7 @@ impl CombinedSpec {
     /// A round or 45° chamfer on a mid-height step edge (roadmap 8.4) as a fillet or chamfer of
     /// that edge, after the top/bottom edge treatments: the edge is where the wall's side face
     /// meets the step floor's side face, named `F<wall>:side:l<i>|F<floor>:side:l<j>`.
-    fn step_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude_ids: &[u32]) {
+    fn step_feature(&self, b: &mut DesignBuilder, extrude_ids: &[u32]) {
         for (n, s) in self.step_edges.iter().enumerate() {
             let (wall_ext, wall_side) = s.wall;
             let (floor_ext, floor_side) = s.floor;
@@ -1216,7 +1245,8 @@ impl CombinedSpec {
                 side_curve(&floor_e.arcs, floor_side)
             );
             let mid = f64::midpoint(s.from, s.to);
-            let p = if s.axis == Axis::X { [mid + at[0], s.at + at[1], s.z + at[2]] } else { [s.at + at[0], mid + at[1], s.z + at[2]] };
+            // Before `Move1`, in the part's own frame.
+            let p = if s.axis == Axis::X { [mid, s.at, s.z] } else { [s.at, mid, s.z] };
             let (param, feature) = if s.chamfer {
                 (format!("step_{}_chamfer", n + 1), format!("Chamfer{}", n + 1))
             } else {
@@ -1240,7 +1270,7 @@ impl CombinedSpec {
     /// sketch meets its top cap (`…|F<id>:top`) or its start cap (`…|F<id>:start`), as for a
     /// plate's (`PlateSpec`'s `top_edge_fillet`). One parameter drives every carried edge.
     #[allow(clippy::many_single_char_names)] // t, b, n, i as in the geometry
-    fn edge_feature(&self, b: &mut DesignBuilder, at: Vec3, extrude: u32, at_top: bool) {
+    fn edge_feature(&self, b: &mut DesignBuilder, extrude: u32, at_top: bool) {
         let t = if at_top { &self.top_edge } else { &self.bottom_edge };
         let Some(t) = t else { return };
         let Some(z_ext) = self.extrusions.iter().find(|e| e.axis == Axis::Z) else { return };
@@ -1258,7 +1288,8 @@ impl CombinedSpec {
         if let Some((lp, deg)) = &leg_param {
             b.param(Param::user(lp, crate::mesh::snap_mm(t.r / deg.to_radians().tan())));
         }
-        let edge_z = if at_top { at[2] + self.size[2] } else { at[2] };
+        // The treatments come before `Move1`, so their pick points are in the part's own frame.
+        let edge_z = if at_top { self.size[2] } else { 0.0 };
         let cap = if at_top { "top" } else { "start" };
         let n = z_ext.outline.len();
         // In an outline sketched with arc sides the curves are numbered per kind: straight lines
@@ -1272,7 +1303,7 @@ impl CombinedSpec {
             }
             let (a, c) = (z_ext.outline[i], z_ext.outline[(i + 1) % n]);
             edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", side_curve(i)));
-            edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+            edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
         }
         // The openings' rims the band runs round (a chamfered window): their sides follow the
         // outline's in the sketch, numbered on per kind.
@@ -1283,21 +1314,42 @@ impl CombinedSpec {
             for (i, _) in carried.iter().enumerate().filter(|(_, c)| **c) {
                 let (a, c) = (ring[i], ring[(i + 1) % m]);
                 edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", ids[k + 1][i]));
-                edges.push([f64::midpoint(a[0], c[0]) + at[0], f64::midpoint(a[1], c[1]) + at[1], edge_z]);
+                edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
             }
         }
-        if t.chamfer.is_some() {
-            // SolidCraft measures `distance` along the face facing up most: at a top edge that is
-            // the top cap (the horizontal leg), at a bottom edge the vertical side (the depth),
-            // so the two legs swap on the bottom (as the bottom-boss emission does).
-            let (distance, distance2) = if at_top {
-                (leg_param.as_ref().map_or_else(|| param.clone(), |(lp, _)| lp.clone()), leg_param.as_ref().map(|_| param.clone()))
-            } else {
-                (param.clone(), leg_param.as_ref().map(|(lp, _)| lp.clone()))
-            };
-            b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance, distance2 });
+        // The pockets' rims and their islands' edges the band runs round: these edges are the
+        // cuts' and the face's, named by the host from their pick points (`edge_names`), so
+        // they go out as a second feature of the same size.
+        let mut pocket_edges: Vec<Vec3> = Vec::new();
+        for (k, l, carried) in &t.cut_carried {
+            let Some(cut) = self.cuts.get(*k) else { continue };
+            let ring = if *l == 0 { &cut.outline } else { &cut.islands[*l - 1] };
+            let m = ring.len();
+            for (i, _) in carried.iter().enumerate().filter(|(_, c)| **c) {
+                let (a, c) = (ring[i], ring[(i + 1) % m]);
+                pocket_edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
+            }
+        }
+        // SolidCraft measures a chamfer's `distance` along the face facing up most: at a top edge
+        // that is the top cap (the horizontal leg), at a bottom edge the vertical side (the
+        // depth), so the two legs swap on the bottom (as the bottom-boss emission does).
+        let (distance, distance2) = if at_top {
+            (leg_param.as_ref().map_or_else(|| param.clone(), |(lp, _)| lp.clone()), leg_param.as_ref().map(|_| param.clone()))
         } else {
-            b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param });
+            (param.clone(), leg_param.as_ref().map(|(lp, _)| lp.clone()))
+        };
+        let kind = |edge_names: Vec<String>, edges: Vec<Vec3>| {
+            if t.chamfer.is_some() {
+                FeatureKind::Chamfer { edge_names, edges, distance: distance.clone(), distance2: distance2.clone() }
+            } else {
+                FeatureKind::Fillet { edge_names, edges, radius: param.clone() }
+            }
+        };
+        if !edges.is_empty() {
+            b.feature(feature, vec![], kind(edge_names, edges));
+        }
+        if !pocket_edges.is_empty() {
+            b.feature(format!("{}Pockets", feature.trim_end_matches('1')), vec![], kind(Vec::new(), pocket_edges));
         }
     }
 

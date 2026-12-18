@@ -395,7 +395,10 @@ sich ein `chamfer` (`BlendChamfer1` mit `blend_chamfer` oder `BlendChamfer<g>` m
 `blend_chamfer_<g>`, und `blend_chamfer_<g>_2` als `distance2`, wenn die beiden Abstände
 verschieden sind — nur entlang Z, der erste entlang der am meisten nach oben zeigenden Fläche).
 Die Writer des Kerns benennen keine Übergangskanten, daher wird jede Kante über einen Punkt
-gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Eine Fase an einem konkaven
+gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Im Plugin benennt der Importer diese Punkte
+über `model.edges` des Hosts, für den Lauf von Verrundungen und Fasen ab der ersten unbenannten;
+das schließt die Taschenrand-Behandlungen eines kombinierten Teils (`ChamferTopPockets`,
+`FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Eine Fase an einem konkaven
 Kreis (eine Verjüngung unter dem Boden einer Sacklochbohrung, ein Zapfenfuß) fügt Material
 hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
 `crates/revmesh-core/tests/data/ring-blends-source.json` mit `--chord 0.02` gebaut: eine
@@ -405,8 +408,10 @@ importiert auf das Volumen, das SolidCraft für das exportierte Teil gemessen ha
 `blend_r_1 = 0.5`, `blend_r_2 = 2` und `blend_chamfer = 1.5` baut es fehlerfrei nach.
 `pinched-notches.stl` (ein 34 x 21 x 13-Block, zwei obere und zwei untere Kanten 0,75 mm gerundet,
 alle senkrechten Kanten scharf) und `boss-rounds.stl` (eine 30 x 20 x 4-Platte mit 1 mm gerundeten
-Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) baut SolidCraft 0.67.0 aus
-`crates/revmesh-core/tests/data/{pinched-notches,boss-rounds}-source.json` mit
+Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) und `pocket-rims.stl` (ein
+40 x 40 x 10-Block mit einer 24 x 24 x 6-Tasche von oben um eine 8 x 8-Insel, Taschenrand und
+Oberkanten der Insel 1 mm gefast, geschrieben von revmeshs eigenem Design-Writer) baut SolidCraft
+0.67.0 aus `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds,pocket-rims}-source.json` mit
 `solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität). `lathe-holes.stl` (ein Ø30 x 3-Flansch,
 eine Ø16-Nabe, 9 hoch, mit Ø9-Bohrung und 0,8 mm Fase, vier Ø3,4-Bohrungen auf einem 23-mm-Lochkreis
 und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.67.0 ebenso aus

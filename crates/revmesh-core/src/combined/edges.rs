@@ -114,6 +114,83 @@ fn off_of(e: &Extrusion, q: P2) -> Off {
     }
 }
 
+/// How deep the band `band` at the top face (`at_top`) or the bottom face of a part `size`
+/// reaches from it: the deepest of its facets' corners nearest the face (the crease is that far
+/// from the face along every carried edge).
+fn band_depth(band: &Band, size: Vec3, at_top: bool) -> f64 {
+    let extremum = |t: &[Vec3; 3]| {
+        t.iter().map(|p| p[2]).fold(if at_top { f64::INFINITY } else { f64::NEG_INFINITY }, if at_top { f64::min } else { f64::max })
+    };
+    if at_top {
+        size[2] - band.facets.iter().map(|(t, _)| extremum(t)).fold(f64::INFINITY, f64::min)
+    } else {
+        band.facets.iter().map(|(t, _)| extremum(t)).fold(f64::NEG_INFINITY, f64::max)
+    }
+}
+
+/// The cut `cut` read off the sharp core below a band at the top face (`at_top`) or the bottom
+/// face, opened on to that face: with the band set aside, a pocket's walls stop at the band's
+/// crease, so its cut does too, though the pocket opens on the face (its rim carries the band).
+/// A cut ending at the crease within `tol`, with band facets over its rim, runs on to the face:
+/// a Z cut is lengthened, a box-shaped cut along X or Y becomes the same box along Z. Whether it
+/// did.
+pub(crate) fn open_pocket(cut: &mut crate::recognize::Cut, band: &Band, size: Vec3, tol: f64, at_top: bool) -> bool {
+    let r = band_depth(band, size, at_top);
+    if r <= tol {
+        return false;
+    }
+    let (face, crease) = if at_top { (size[2], size[2] - r) } else { (0.0, r) };
+    // The cut's box in the part's frame.
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in &cut.outline {
+        for s in [cut.from, cut.to] {
+            let w = cut.axis.unrotate([p[0], p[1], s]);
+            for k in 0..3 {
+                lo[k] = lo[k].min(w[k]);
+                hi[k] = hi[k].max(w[k]);
+            }
+        }
+    }
+    let end = if at_top { hi[2] } else { lo[2] };
+    // Band facets over the rim: within twice the band's depth of the cut's plan box.
+    let reach = 2.0 * r + tol;
+    let over = band.facets.iter().any(|(t, _)| {
+        let q = [0, 1].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        (0..2).all(|k| q[k] >= lo[k] - reach && q[k] <= hi[k] + reach)
+    });
+    if (end - crease).abs() > tol || !over {
+        return false;
+    }
+    if cut.axis == Axis::Z {
+        if at_top {
+            cut.to = face;
+        } else {
+            cut.from = face;
+        }
+        return true;
+    }
+    // A box along X or Y: its outline a rectangle with sides along the profile's axes.
+    let n = cut.outline.len();
+    let boxed = n == 4
+        && cut.islands.is_empty()
+        && (0..n).all(|i| {
+            let (a, b) = (cut.outline[i], cut.outline[(i + 1) % n]);
+            (a[0] - b[0]).abs() <= tol || (a[1] - b[1]).abs() <= tol
+        });
+    if !boxed {
+        return false;
+    }
+    let (from, to) = if at_top { (lo[2], face) } else { (face, hi[2]) };
+    *cut = crate::recognize::Cut {
+        axis: Axis::Z,
+        outline: vec![[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]],
+        from,
+        to,
+        islands: Vec::new(),
+    };
+    true
+}
+
 /// The band `band` at the top face (`at_top`) or the bottom face verified against the recognised
 /// sharp `spec` (its Z outline with arc sides), the part's bounding box's corner at the origin:
 /// the treatment it carries, or `Err` when the band is no round or 45° chamfer on some of those
@@ -123,25 +200,33 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     // The face the band hangs off.
     let edge_z = if at_top { spec.size[2] } else { 0.0 };
     // One value for every carried edge: the band's crease is `r` away from the face.
-    let extremum = |t: &[Vec3; 3]| {
-        t.iter().map(|p| p[2]).fold(if at_top { f64::INFINITY } else { f64::NEG_INFINITY }, if at_top { f64::min } else { f64::max })
-    };
-    let r = if at_top {
-        edge_z - band.facets.iter().map(|(t, _)| extremum(t)).fold(f64::INFINITY, f64::min)
-    } else {
-        band.facets.iter().map(|(t, _)| extremum(t)).fold(f64::NEG_INFINITY, f64::max) - edge_z
-    };
+    let r = band_depth(band, spec.size, at_top);
     if r <= tol {
         return Err(BAND);
     }
-    if z_ext.cutouts.is_empty() {
+    // The Z cuts opening on the face (a pocket, a slot from the top): their rims carry the band
+    // as an opening's does.
+    let pockets: Vec<usize> = (0..spec.cuts.len())
+        .filter(|&k| {
+            let c = &spec.cuts[k];
+            c.axis == Axis::Z && (if at_top { (c.to - edge_z).abs() } else { (c.from - edge_z).abs() }) <= tol
+        })
+        .collect();
+    if z_ext.cutouts.is_empty() && pockets.is_empty() {
         return verify_ring(spec, z_ext, &band.facets, r, Treatment::Unset, tol, at_top);
     }
     // With openings in the Z outline (a window), each band facet hangs off the ring it lies
     // nearest — the outline or an opening's rim, seen with the material on its left — and each
     // ring's facets are verified against that ring's edges, at the band's one depth and (for a
     // chamfer) one angle.
-    let rings: Vec<Extrusion> = std::iter::once(z_ext.clone()).chain((0..z_ext.cutouts.len()).map(|k| material_ring(z_ext, k))).collect();
+    // Each pocket's rim and the islands standing in it (rising to the face, as they run right
+    // across the cut's span): the cut's index and the loop's (0 the rim, then its islands).
+    let loops: Vec<(usize, usize)> = pockets.iter().flat_map(|&k| (0..=spec.cuts[k].islands.len()).map(move |l| (k, l))).collect();
+    let rings: Vec<Extrusion> = std::iter::once(z_ext.clone())
+        .chain((0..z_ext.cutouts.len()).map(|k| material_ring(z_ext, k)))
+        .chain(loops.iter().map(|&(k, l)| cut_ring(&spec.cuts[k], l)))
+        .collect();
+    let windows = 1 + z_ext.cutouts.len();
     let mut parts: Vec<Vec<([Vec3; 3], Vec3)>> = vec![Vec::new(); rings.len()];
     let s = if at_top { 1.0 } else { -1.0 };
     for f in &band.facets {
@@ -170,7 +255,8 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
     }
     let mut settled = Treatment::Unset;
     let mut outline_carried = Vec::new();
-    let mut cutout_carried = Vec::with_capacity(rings.len() - 1);
+    let mut cutout_carried = Vec::with_capacity(z_ext.cutouts.len());
+    let mut cut_carried = Vec::new();
     let mut cut_away = 0.0;
     for (k, (ring, facets)) in rings.iter().zip(&parts).enumerate() {
         let t = if facets.is_empty() { None } else { verify_ring(spec, ring, facets, r, settled, tol, at_top)? };
@@ -182,10 +268,18 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         if k == 0 {
             outline_carried = carried;
         } else {
-            // The opening's rim was read reversed: its side `j` is the material ring's side
-            // `m - 2 - j` (mod m), see `material_ring`.
+            // The opening's (or pocket's) rim was read reversed: its side `j` is the material
+            // ring's side `m - 2 - j` (mod m), see `material_ring`.
             let m = carried.len();
-            cutout_carried.push((0..m).map(|j| carried[(2 * m - 2 - j) % m]).collect::<Vec<bool>>());
+            let rim: Vec<bool> = (0..m).map(|j| carried[(2 * m - 2 - j) % m]).collect();
+            if k < windows {
+                cutout_carried.push(rim);
+            } else if carried.iter().any(|&c| c) {
+                // A pocket's rim was read reversed too; an island as it is (the material in it,
+                // on the left of its counter-clockwise corners).
+                let (cut, l) = loops[k - windows];
+                cut_carried.push((cut, l, if l == 0 { rim } else { carried }));
+            }
         }
     }
     let chamfer = match settled {
@@ -193,7 +287,7 @@ pub(crate) fn verify_band(spec: &CombinedSpec, band: &Band, tol: f64, at_top: bo
         Treatment::Round => None,
         Treatment::Chamfer(angle) => Some(angle),
     };
-    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried: outline_carried, cutout_carried, cut_away }))
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried: outline_carried, cutout_carried, cut_carried, cut_away }))
 }
 
 /// The angle from the face most of the band's chamfer strips beside straight sides lie at, by
@@ -321,6 +415,14 @@ pub(crate) fn material_ring(e: &Extrusion, k: usize) -> Extrusion {
         })
         .collect();
     Extrusion { axis: Axis::Z, outline, cutouts: Vec::new(), arcs: side_arcs, cutout_arcs: Vec::new() }
+}
+
+/// A Z cut's loop `l` read as a ring with the material on its left: its rim (`l` 0) reversed, as
+/// [`material_ring`] reads an opening's (side `j` is the cut's side `m - 2 - j`, mod m), an
+/// island (`l` from 1) as it is.
+pub(crate) fn cut_ring(cut: &crate::recognize::Cut, l: usize) -> Extrusion {
+    let outline: Vec<P2> = if l == 0 { cut.outline.iter().rev().copied().collect() } else { cut.islands[l - 1].clone() };
+    Extrusion { axis: Axis::Z, arcs: vec![None; outline.len()], outline, cutouts: Vec::new(), cutout_arcs: Vec::new() }
 }
 
 /// What another ring of the same band already settled: nothing yet, a round, or a chamfer at
@@ -692,7 +794,7 @@ fn verify_ring(
     if matches!((common, chamfer), (Treatment::Round, Some(_)) | (Treatment::Chamfer(_), None)) {
         return Err(unsupported()); // a round on one ring, a chamfer on another
     }
-    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried, cutout_carried: Vec::new(), cut_away }))
+    Ok(Some(TopEdge { r: crate::mesh::snap_mm(r), chamfer, carried, cutout_carried: Vec::new(), cut_carried: Vec::new(), cut_away }))
 }
 
 /// The cross-section of a treatment's strip along a straight edge, the volume it removes per unit

@@ -274,7 +274,10 @@ Item 11 (in progress since 2026-12-11; host feature probes done, silhouettes, vo
 recognition mechanisms against the measured top blockers — volume decomposition for pockets and
 steps, blend suppression to a sharp core, kinematic (revolve/extrusion axis) classification of
 curved regions (whole-part lathes are written as one revolve since 11.5), and silhouettes from contour edges — measured on a held-out corpus instead of
-per-part rules ([General conversion concepts](docs/guide/concepts.md)).
+per-part rules ([General conversion concepts](docs/guide/concepts.md)); an external analysis
+(2026-12-17) adds residual-driven piece dispatch (11.9) and a parametric surface share with
+per-mechanism ablation (11.10), without changing the order
+([research/external-analysis-2026-12-17.md](research/external-analysis-2026-12-17.md)).
 
 The full roadmap — with the release each done item shipped in and the open points in priority
 order — lives in [docs/guide/roadmap.md](docs/guide/roadmap.md) (German:
