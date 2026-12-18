@@ -835,8 +835,17 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        lathe) von 212 → 221 von 238, keins verloren, alle 24 neuen Teile in SolidCraft 0.67.1
        nachgebaut. Korpus unverändert: seine `cuts.inside`-Stücke sind keine gekrümmten Decken,
        sondern Terrassen mit Exportrauschen (Böden 2 µm auseinander, doppelte Innenwände),
-       Stiftspitzen und Zapfen in Taschen; offen: blinde Bogenschlitze (runde Decke über einem
-       rechteckigen Schlitz)
+       Stiftspitzen und Zapfen in Taschen. Nach diesem Schritt erneut gemessen (unveröffentlicht):
+       blinde Bogenschlitze (runde Decke über einem rechteckigen Schlitz) werden meist schon
+       gelesen (5 von 7 blinden auf den Seeds 101/202/303, die übrigen 2 enden bei
+       `cuts.inside`); eine neue Blindfamilie (`--families bowl`: Kugelmulden in einer Fläche,
+       Mulden im Boden einer Tasche, Kugelkopf-Sacklöcher, Durchgangslöcher unter einem
+       Kugelsitz, eine Mulde über eine Kante) wird für 1 von 120 Teilen gelesen, und `curved_cuts`
+       oder `cells` auszuschalten ändert keins der 240 Terrassen- und Muldenteile: die Facetten
+       einer Kugel erreichen die Schnittstufe nie — Ober- und Stufenbänder, Bohrungen und
+       Verjüngungen nehmen sie, oder die Flächenprüfung lehnt sie als geneigt ab. Offen: konkave
+       Kugelflächen vor den Bändern und Silhouetten beiseitelegen, damit die Kugelschnitte sie
+       lesen
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,

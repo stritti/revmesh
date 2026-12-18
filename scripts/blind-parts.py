@@ -18,6 +18,9 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `terrace`: a block whose removal volume has a stepped or curved roof (roadmap 11.3): nested
   pockets at growing depths, overlapping pockets side by side, stacked tiers on top, or a
   horizontal round tunnel, groove or arched slot along X or Y, through or blind.
+- `bowl`: a block with curved removal volumes (roadmap 11.3, the `curved_cuts` and `cells`
+  mechanisms): spherical dimples in a face, dimples in a rectangular pocket's floor, ball-end
+  blind holes, through holes under a spherical seat, or one dimple across a block's edge.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -268,7 +271,8 @@ def terrace_part(rng: random.Random, name: str) -> tuple[Design, dict]:
         if kind == "tunnel":
             zc = round(rng.uniform(0, min(r * 0.7, height - r - 1.5)), 1)
         elif kind == "groove":
-            zc = round(rng.uniform(height - r + 0.5, height + r * 0.5), 1)
+            # At least 1 mm of material under the groove: deeper, it would split the block in two.
+            zc = round(rng.uniform(max(height - r + 0.5, r + 1), max(height - r + 0.5, r + 1, height + r * 0.5)), 1)
         else:
             slot = round(rng.uniform(1, max(1.1, height - r - 2)), 1)
             zc = slot
@@ -286,7 +290,130 @@ def terrace_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
-FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part}
+def bowl_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A block with curved removal volumes (roadmap 11.3): spherical dimples in one face (a
+    removal piece that is a ball cap alone, the `curved_cuts` mechanism), dimples in the floor of
+    a rectangular pocket, ball-end blind holes and through holes under a spherical seat (mixed
+    pieces, flat or straight walls with a ball cap: the `cells` mechanism), or one dimple across
+    an edge of the block. Every ball stays clear of the others and of the block's other faces."""
+    length, width, height = (round(rng.uniform(lo, hi), 1) for lo, hi in ((20, 80), (15, 60), (6, 25)))
+    d = Design(name)
+    d.add("box", "Block", corner=["0", "0", "0"], length=num(length), width=num(width), height=num(height), operation="new_body")
+    kind = rng.choice(["dimples", "pocket_dimples", "ball_end_holes", "seated_holes", "edge_dimple"])
+    params: dict = {"family": "bowl", "kind": kind, "size": [length, width, height]}
+    size = [length, width, height]
+    placed: list[tuple[float, float, float]] = []  # (u, v, clearance radius) on the face
+
+    def spot(lo_u: float, hi_u: float, lo_v: float, hi_v: float, clear: float) -> tuple[float, float] | None:
+        """A free point in the rectangle, `clear` from every spot taken so far (10 tries)."""
+        if lo_u + clear >= hi_u - clear or lo_v + clear >= hi_v - clear:
+            return None
+        for _ in range(10):
+            u, v = round(rng.uniform(lo_u + clear, hi_u - clear), 1), round(rng.uniform(lo_v + clear, hi_v - clear), 1)
+            if all((u - pu) ** 2 + (v - pv) ** 2 >= (clear + pc + 1.5) ** 2 for pu, pv, pc in placed):
+                placed.append((u, v, clear))
+                return u, v
+        return None
+
+    if kind == "dimples":
+        # Ball caps into one face along a random world axis, from its top or its bottom side.
+        axis = rng.choice(["X", "Y", "Z", "Z"])
+        k = AXES_INDEX[axis]
+        u_axis, v_axis = [i for i in range(3) if i != k]
+        top = rng.random() < 0.7
+        dimples = []
+        for i in range(rng.randint(1, 3)):
+            r = round(rng.uniform(1.5, max(1.6, min(size[u_axis], size[v_axis]) / 4)), 1)
+            # The cap's depth below the face: at most the ball's radius and 1.5 mm short of the far face.
+            cap = round(rng.uniform(0.6, min(r, size[k] - 1.5)), 1)
+            if cap < 0.6:
+                continue
+            ring = (r * r - (r - cap) ** 2) ** 0.5
+            at = spot(1.0, size[u_axis] - 1.0, 1.0, size[v_axis] - 1.0, ring)
+            if at is None:
+                continue
+            centre = [0.0, 0.0, 0.0]
+            centre[u_axis], centre[v_axis] = at
+            centre[k] = round(size[k] + r - cap, 1) if top else round(cap - r, 1)
+            d.add("sphere", f"Dimple{i + 1}", center=[num(c) for c in centre], radius=num(r), operation="cut")
+            dimples.append({"centre": centre, "r": r, "cap": cap})
+        params.update({"axis": axis, "top": top, "dimples": dimples})
+    elif kind == "pocket_dimples":
+        pl, pw = round(rng.uniform(8, length - 4), 1), round(rng.uniform(8, width - 4), 1)
+        px, py = round(rng.uniform(2, length - 2 - pl), 1), round(rng.uniform(2, width - 2 - pw), 1)
+        depth = round(rng.uniform(1, max(1.1, height / 2)), 1)
+        floor = height - depth
+        d.add("box", "Pocket", corner=[num(px), num(py), num(floor)], length=num(pl), width=num(pw), height=num(depth + 1), operation="cut")
+        dimples = []
+        for i in range(rng.randint(1, 2)):
+            r = round(rng.uniform(1.5, max(1.6, min(pl, pw) / 4)), 1)
+            cap = round(rng.uniform(0.6, min(r, floor - 1.5)), 1)
+            if cap < 0.6 or floor - cap < 1.5:
+                continue
+            ring = (r * r - (r - cap) ** 2) ** 0.5
+            at = spot(px + 1.0, px + pl - 1.0, py + 1.0, py + pw - 1.0, ring)
+            if at is None:
+                continue
+            centre = [at[0], at[1], round(floor + r - cap, 1)]
+            d.add("sphere", f"Dimple{i + 1}", center=[num(c) for c in centre], radius=num(r), operation="cut")
+            dimples.append({"centre": centre, "r": r, "cap": cap})
+        params.update({"pocket": [px, py, pl, pw, depth], "dimples": dimples})
+    elif kind == "ball_end_holes":
+        holes = []
+        for i in range(rng.randint(1, 3)):
+            r = round(rng.uniform(1.0, max(1.1, min(length, width) / 8)), 1)
+            # The straight part's depth below the top face; the ball's bottom 1.5 mm above the floor.
+            straight = round(rng.uniform(0.5, max(0.6, height - r - 2)), 1)
+            if height - straight - r < 1.5:
+                continue
+            at = spot(1.5, length - 1.5, 1.5, width - 1.5, r)
+            if at is None:
+                continue
+            zc = round(height - straight, 1)
+            d.add("cylinder", f"Hole{i + 1}", base=[num(at[0]), num(at[1]), num(zc)], axis=[0.0, 0.0, 1.0], radius=num(r),
+                  height=num(straight + 1), operation="cut")
+            d.add("sphere", f"Hole{i + 1}End", center=[num(at[0]), num(at[1]), num(zc)], radius=num(r), operation="cut")
+            holes.append({"at": list(at), "r": r, "straight": straight})
+        params["holes"] = holes
+    elif kind == "seated_holes":
+        holes = []
+        for i in range(rng.randint(1, 3)):
+            r = round(rng.uniform(1.0, max(1.1, min(length, width) / 10)), 1)
+            # A ball centred above the top face whose cap is wider than the hole: a spherical seat.
+            seat = round(rng.uniform(r + 0.8, 2.5 * r + 1), 1)
+            lift = round(rng.uniform(0, seat * 0.6), 1)
+            cap = seat - lift
+            if cap > height - 1.5:
+                continue
+            ring = (seat * seat - lift * lift) ** 0.5
+            if ring <= r + 0.3:
+                continue
+            at = spot(1.5, length - 1.5, 1.5, width - 1.5, ring)
+            if at is None:
+                continue
+            d.add("cylinder", f"Hole{i + 1}", base=[num(at[0]), num(at[1]), "-1"], axis=[0.0, 0.0, 1.0], radius=num(r), height=num(height + 2),
+                  operation="cut")
+            d.add("sphere", f"Hole{i + 1}Seat", center=[num(at[0]), num(at[1]), num(height + lift)], radius=num(seat), operation="cut")
+            holes.append({"at": list(at), "r": r, "seat": seat, "lift": lift})
+        params["holes"] = holes
+    else:
+        # One ball centred on a block edge parallel to a random axis, at a random point along it.
+        axis = rng.choice(["X", "Y", "Z"])
+        k = AXES_INDEX[axis]
+        u_axis, v_axis = [i for i in range(3) if i != k]
+        r = round(rng.uniform(1.5, max(1.6, min(size[u_axis], size[v_axis]) / 3 - 1)), 1)
+        if size[k] < 2 * r + 3:
+            r = round(max(1.0, (size[k] - 3) / 2), 1)
+        centre = [0.0, 0.0, 0.0]
+        centre[k] = round(rng.uniform(r + 1.5, size[k] - r - 1.5), 1)
+        centre[u_axis] = rng.choice([0.0, size[u_axis]])
+        centre[v_axis] = rng.choice([0.0, size[v_axis]])
+        d.add("sphere", "Corner", center=[num(c) for c in centre], radius=num(r), operation="cut")
+        params.update({"axis": axis, "centre": centre, "r": r})
+    return d, params
+
+
+FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part}
 
 
 def main() -> None:
