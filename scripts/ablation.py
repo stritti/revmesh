@@ -151,8 +151,10 @@ def main() -> None:
     seed = args.seed if args.seed is not None else secrets.randbits(31)
     subprocess.run(["cargo", "build", "-q", "--release", "--locked", "-p", "revmesh-core", "--example", "recognition_rate"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, str(ROOT / "scripts" / "corpus.py"), "fetch"], cwd=ROOT, check=True)
-    blind = ROOT / "target" / "blind" / str(seed)
-    if not (blind / "manifest.json").exists():
+    # The cache is keyed by seed and count: the same seed with another count is another experiment.
+    blind = ROOT / "target" / "blind" / f"{seed}-{args.count}"
+    cached = blind / "manifest.json"
+    if not cached.exists() or json.loads(cached.read_text(encoding="utf-8")).get("count") != args.count:
         subprocess.run([sys.executable, str(ROOT / "scripts" / "blind-parts.py"), "--seed", str(seed), "--count", str(args.count), "--out", str(blind)],
                        cwd=ROOT, check=True)
     dirs = {p.stem: ROOT / json.loads(p.read_text(encoding="utf-8"))["dir"] for p in sorted((ROOT / "corpus").glob("*.json")) if p.stem != "results"}
