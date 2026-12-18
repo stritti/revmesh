@@ -405,7 +405,10 @@ the first blend, lists the body's edges with `model.edges` (the host's own `<fac
 names) and gives each point the name of the one edge it lies on within 0.01 mm
 (`revmesh_core::edge_names`). A blend whose points do not each lie on exactly one listed edge
 keeps its points alone, and a design whose named blends fail the sandbox check is checked again
-without the names. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
+without the names. Only the run of fillets and chamfers from the first unnamed one is named; a
+later one after another feature keeps its points. So a combined part's pocket-rim treatments
+(`ChamferTopPockets`, `FilletStartPockets`, picked in the part's own frame before the `move`) are
+named too. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
 rounds with names; with points alone four were lost ("10 edge reference(s) re-found on the
 nearest edge"). A chamfer on a concave circle (a taper under a blind hole's floor, a boss's foot) adds
 material, as a fillet there does. `ring-blends.stl` (built by SolidCraft 0.65.0 from
@@ -415,8 +418,10 @@ and a 6 x 40 x 30 wall, an Ø8 hole rounded 1.5 mm at its top rim, an Ø6 hole c
 for the part it exported; with `blend_r_1 = 0.5`, `blend_r_2 = 2` and `blend_chamfer = 1.5` it
 rebuilds without errors. `pinched-notches.stl` (a 34 x 21 x 13 block, two top and two bottom edges
 rounded 0.75 mm, every vertical edge sharp) and `boss-rounds.stl` (a 30 x 20 x 4 plate with its top
-edges rounded 1 mm and an Ø10 x 6 boss, its top edge rounded 1 mm) are built by SolidCraft 0.67.0
-from `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds}-source.json` with
+edges rounded 1 mm and an Ø10 x 6 boss, its top edge rounded 1 mm) and `pocket-rims.stl` (a
+40 x 40 x 10 block with a 24 x 24 x 6 pocket from the top round an 8 x 8 island, the pocket's rim
+and the island's top edges chamfered 1 mm, written by revmesh's own design writer) are built by
+SolidCraft 0.67.0 from `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds,pocket-rims}-source.json` with
 `solidcraft-cli run --in <source> --out <stl>` (default quality).
 
 ## Edge names: required for robust fillets

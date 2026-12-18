@@ -3020,14 +3020,27 @@ fn a_chamfered_window_rim_takes_its_frustum() {
     use crate::recognize::TopEdge;
     let mut spec = windowed(vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]], Vec::new());
     let sharp = spec.volume();
-    let rim = TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![false; 4], cutout_carried: vec![vec![true; 4]], cut_away: 0.0 };
+    let rim = TopEdge {
+        r: 1.0,
+        chamfer: Some(45.0),
+        carried: vec![false; 4],
+        cutout_carried: vec![vec![true; 4]],
+        cut_carried: Vec::new(),
+        cut_away: 0.0,
+    };
     spec.top_edge = Some(rim.clone());
     // The 20 x 20 window grows to 22 x 22 over the 1 mm chamfer: (400 + 484 + 440) / 3 − 400.
     let frustum = (400.0 + 484.0 + 440.0) / 3.0 - 400.0;
     assert!((sharp - spec.volume() - frustum).abs() < 1e-9, "{}", sharp - spec.volume());
     // Two adjacent outline sides: two 0.5 mm² strips 40 mm long, less their mitre's v³ / 3.
-    spec.top_edge =
-        Some(TopEdge { r: 1.0, chamfer: Some(45.0), carried: vec![true, true, false, false], cutout_carried: Vec::new(), cut_away: 0.0 });
+    spec.top_edge = Some(TopEdge {
+        r: 1.0,
+        chamfer: Some(45.0),
+        carried: vec![true, true, false, false],
+        cutout_carried: Vec::new(),
+        cut_carried: Vec::new(),
+        cut_away: 0.0,
+    });
     assert!((sharp - spec.volume() - (40.0 - 1.0 / 3.0)).abs() < 1e-9, "{}", sharp - spec.volume());
     // The design chamfers the window's rim edges, numbered after the outline's lines.
     spec.top_edge = Some(rim);
@@ -3035,6 +3048,31 @@ fn a_chamfered_window_rim_takes_its_frustum() {
     for l in ["l5", "l6", "l7", "l8"] {
         assert!(json.contains(&format!(":side:{l}|F")), "{l} chamfered: {json}");
     }
+}
+
+/// A chamfer round a pocket's rim at the top takes the same frustum as a window's does, and
+/// goes out as its own feature picking the pocket's rim edges (the host names them).
+#[test]
+fn a_chamfered_pocket_rim_takes_its_frustum() {
+    use crate::recognize::{Cut, TopEdge};
+    let mut spec = windowed(Vec::new(), Vec::new());
+    spec.extrusions[0].cutouts.clear();
+    let square = |lo: f64, hi: f64| vec![[lo, lo], [hi, lo], [hi, hi], [lo, hi]];
+    spec.cuts = vec![Cut { axis: Axis::Z, outline: square(10.0, 30.0), from: 6.0, to: 10.0, islands: Vec::new() }];
+    let sharp = spec.volume();
+    spec.top_edge = Some(TopEdge {
+        r: 1.0,
+        chamfer: Some(45.0),
+        carried: vec![false; 4],
+        cutout_carried: Vec::new(),
+        cut_carried: vec![(0, 0, vec![true; 4])],
+        cut_away: 0.0,
+    });
+    let frustum = (400.0 + 484.0 + 440.0) / 3.0 - 400.0;
+    assert!((sharp - spec.volume() - frustum).abs() < 1e-9, "{}", sharp - spec.volume());
+    let json = spec.to_design("").to_json();
+    assert!(json.contains("ChamferTopPockets"), "{json}");
+    assert!(!json.contains("\"ChamferTop1\""), "no outline edge carried: {json}");
 }
 
 /// The band of a `c` deep 45° chamfer round the rim of a window at the face `top`, its corners

@@ -403,12 +403,12 @@
           "stage": "faces"
         },
         "socket-organizer.stl": {
-          "blocker": "reason.combined.edge_band",
+          "blocker": null,
           "curved_pct": 0.0,
-          "reason": "reason.boss.unknown",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "edge_bands"
+          "reason": null,
+          "rebuild": "failed",
+          "result": "combined",
+          "stage": "recognised"
         },
         "stackable-tray.stl": {
           "blocker": "reason.combined.curved_surface",
@@ -890,9 +890,9 @@
     },
     "summary": {
       "by_result": {
-        "combined": 8,
+        "combined": 9,
         "lathe": 1,
-        "mesh": 86,
+        "mesh": 85,
         "partial": 1,
         "plate": 4,
         "profile": 7,
@@ -905,9 +905,9 @@
           "profile": 2
         },
         "printables-holdout": {
-          "combined": 1,
+          "combined": 2,
           "lathe": 1,
-          "mesh": 45,
+          "mesh": 44,
           "partial": 1,
           "profile": 1,
           "stack": 1
@@ -924,7 +924,7 @@
         }
       },
       "refusal_reasons": {
-        "reason.boss.unknown": 12,
+        "reason.boss.unknown": 11,
         "reason.combined.curved": 2,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
@@ -943,12 +943,13 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
+        "failed": 1,
         "ok": 22
       },
       "total": 108
     }
   },
-  "revision": "4378a41ff47c6155aa88d05885f2ed173d46d12d",
+  "revision": "c184378e74508fa4b01aed21e2c992d0d7ff8440",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

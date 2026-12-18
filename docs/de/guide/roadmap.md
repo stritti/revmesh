@@ -257,7 +257,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    (v0.6.0–v0.7.0); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
    eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
    der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
-   dieser Kante geschrieben (v0.9.0); wo eine so behandelte Stufenkante an einer
+   dieser Kante geschrieben (v0.9.0); eine obere oder untere Rundung oder Fase läuft auch um
+   die Ränder von Taschen, die sich zu dieser Fläche öffnen, und um die Inseln darin, geschrieben
+   als zweite Verrundung/Fase gleicher Größe, deren Kanten der Host aus ihren Pickpunkten
+   benennt (unveröffentlicht); wo eine so behandelte Stufenkante an einer
    vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
    (v0.9.0, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
    Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
