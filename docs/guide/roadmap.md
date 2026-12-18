@@ -91,8 +91,15 @@ general mechanisms count: no rule that fits a single part.
    of 50 held-out parts, every core closed and within 0.01 % of the mesh volume, but flips none
    (typical 7/45, holdout 3/50, no regressions): their cores still stop at `cuts.inside`, boss
    readings or curved residue. Open: rings that end on other blends (a slot's rounded rim, an
-   outline corner with a top-edge round), rings on slanted axes, and hole rims whose rounded rim is
-   meshed unevenly (SolidCraft's own export: the plate's round-hole test refuses the uneven steps).
+   outline corner with a top-edge round) and rings on slanted axes. Unevenly meshed rounded hole
+   rims done (unreleased): SolidCraft strips a rim's torus unevenly (a step up to 3.6 times the
+   median), and the sharp rim took its corners from those strips, so the plate's round-hole test
+   refused it; the ring core now splits every step on the sharp circle longer than 1.5 times the
+   median into steps about the median's length (on the circle, both facets fanned from their third
+   corner, none turned over). The three blind parts that needed the fallback for it (box-026,
+   -029, -036 of seed 499983750) now keep their rims as ring blends; blind rates unchanged
+   (499983750: 69/78, 471616920: 64/75, fresh 902211537: 68/77), the fallback is never taken on
+   them any more. Corpus unchanged (all 108 rows identical).
    Ring-blend fallback done (v0.12.0): a part whose ring core the recognisers refuse is tried
    again with its rings left in the mesh (after the lathe, so other parts do not pay for it), and
    the plugin re-imports a design with ring blends the app cannot rebuild without them; blind
@@ -755,8 +762,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        plane–plane sharp core and fillet write-back done (v0.11.0); axisymmetric ring blends and
        stable edge names for the written blends done (v0.12.0, #296, #298); pinched notches and
        coarse boss walls done (v0.12.0); ring-blend fallback without the rings done
-       (v0.12.0); 0 corpus flips so far; open: rings ending on other blends, slanted axes,
-       unevenly meshed rounded hole rims in the ring core itself (see execution order point 5)
+       (v0.12.0); unevenly meshed rounded hole rims in the ring core itself done (unreleased);
+       0 corpus flips so far; open: rings ending on other blends, slanted axes (see execution
+       order point 5)
     5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and
