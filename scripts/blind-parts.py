@@ -350,7 +350,9 @@ def bowl_part(rng: random.Random, name: str) -> tuple[Design, dict]:
             cap = round(rng.uniform(0.6, min(r, floor - 1.5)), 1)
             if cap < 0.6 or floor - cap < 1.5:
                 continue
-            ring = (r * r - (r - cap) ** 2) ** 0.5
+            # The ball's centre lies above the floor, inside the pocket: its widest section (the
+            # radius itself) must stay clear of the pocket's walls, not only its ring at the floor.
+            ring = r
             at = spot(px + 1.0, px + pl - 1.0, py + 1.0, py + pw - 1.0, ring)
             if at is None:
                 continue
@@ -410,6 +412,10 @@ def bowl_part(rng: random.Random, name: str) -> tuple[Design, dict]:
         centre[v_axis] = rng.choice([0.0, size[v_axis]])
         d.add("sphere", "Corner", center=[num(c) for c in centre], radius=num(r), operation="cut")
         params.update({"axis": axis, "centre": centre, "r": r})
+    if len(d.features) == 1 or not any(f["type"] == "sphere" for f in d.features):
+        # Every candidate was skipped: a plain block is no bowl. Draw again (deterministic: the
+        # same generator goes on).
+        return bowl_part(rng, name)
     return d, params
 
 

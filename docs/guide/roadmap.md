@@ -781,9 +781,9 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        its centre, its rim on at most one face plane per axis — and each becomes a sphere cut whose
        removed volume follows exactly from the patch (the face planes' share of the divergence
        integral vanishes from a point on all of them); the silhouettes still see the patch, so a
-       ball's mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 404 of
-       474, none lost, all rebuilt in SolidCraft 0.67.1: dimples 23/23, pocket-floor dimples
-       27/27, edge dimples 27/30; corpus unchanged (one held-back core's share 0.323 → 0.324).
+       ball's mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 398 of
+       474, none lost, all rebuilt in SolidCraft 0.67.1: dimples 25/25, pocket-floor dimples
+       25/25, edge dimples 21/21 (bowl 0 → 71 of 120); corpus unchanged (one held-back core's share 0.323 → 0.324).
        Open: balls meeting a bore (ball-end holes, spherical seats), whose rim lies on a
        cylinder
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)

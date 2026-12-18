@@ -851,9 +851,9 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        abgetragenes Volumen exakt aus dem Flecken folgt (der Anteil der Flächenebenen am
        Divergenzintegral verschwindet von einem Punkt aus, der auf allen liegt); die Silhouetten
        sehen den Flecken weiterhin, so ist die Mündung einer Kugel keine Öffnung. Blinde Seeds
-       101/202/303 (alle vier Familien) gehen von 327 → 404 von 474, keins verloren, alle in
-       SolidCraft 0.67.1 nachgebaut: Mulden 23/23, Mulden im Taschenboden 27/27, Kantenmulden
-       27/30; Korpus unverändert (der Anteil eines zurückgehaltenen Kerns 0,323 → 0,324). Offen:
+       101/202/303 (alle vier Familien) gehen von 327 → 398 von 474, keins verloren, alle in
+       SolidCraft 0.67.1 nachgebaut: Mulden 25/25, Mulden im Taschenboden 25/25, Kantenmulden
+       21/21 (bowl 0 → 71 von 120); Korpus unverändert (der Anteil eines zurückgehaltenen Kerns 0,323 → 0,324). Offen:
        Kugeln, die auf eine Bohrung treffen (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf
        einem Zylinder liegt
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
