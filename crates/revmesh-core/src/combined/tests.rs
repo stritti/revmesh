@@ -4406,7 +4406,7 @@ fn a_dome_is_no_sphere_cut() {
 /// one sphere too.
 #[test]
 fn a_cone_fan_is_no_sphere_cut() {
-    use crate::mesh::{cross, dot, length, sub, Vec3};
+    use crate::mesh::{Vec3, cross, dot, length, sub};
     let (seg, c0) = (16usize, [5.0, 5.0, 10.0]);
     let ring = |r: f64, z: f64, i: usize| -> Vec3 {
         let u = i as f64 / seg as f64 * std::f64::consts::TAU;
