@@ -10,7 +10,7 @@
 //! most one plane per world axis (the faces the ball was cut into), so the removed volume follows
 //! exactly from the patch alone. Anything else stays with the readers as before.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::kinematic::KinematicSurface;
 use crate::mesh::{Vec3, dot, length, sub};
@@ -43,6 +43,61 @@ pub(super) struct Spheres {
     pub(super) facets: Vec<Facet>,
 }
 
+/// The facets' shared corners as numbers, and each corner's facets (compressed rows): an index
+/// of 4-byte numbers, so a mesh at the recognition ceiling stays well inside the plugin's
+/// memory (a map of coordinate keys to lists would hold several times the facets' own bytes).
+struct Corners {
+    /// Each facet's three corner numbers.
+    of: Vec<[u32; 3]>,
+    /// Where each corner's facets start in `facets` (one more entry than corners).
+    start: Vec<u32>,
+    /// The facets round each corner, corner by corner.
+    facets: Vec<u32>,
+}
+
+impl Corners {
+    fn new(facets: &[Facet], tol: f64) -> Self {
+        let key = |p: Vec3| p.map(|c| (c / (tol * 0.01)).round() as i64);
+        let mut number: HashMap<[i64; 3], u32> = HashMap::new();
+        let of: Vec<[u32; 3]> = facets
+            .iter()
+            .map(|(t, _)| {
+                t.map(|p| {
+                    let next = u32::try_from(number.len()).unwrap_or(u32::MAX);
+                    *number.entry(key(p)).or_insert(next)
+                })
+            })
+            .collect();
+        let corners = number.len();
+        drop(number);
+        let mut start = vec![0u32; corners + 1];
+        for c in of.iter().flatten() {
+            start[*c as usize + 1] += 1;
+        }
+        for i in 0..corners {
+            start[i + 1] += start[i];
+        }
+        let mut fill = start.clone();
+        let mut round = vec![0u32; of.len() * 3];
+        for (i, cs) in of.iter().enumerate() {
+            for c in cs {
+                round[fill[*c as usize] as usize] = u32::try_from(i).unwrap_or(u32::MAX);
+                fill[*c as usize] += 1;
+            }
+        }
+        Self { of, start, facets: round }
+    }
+
+    fn count(&self) -> usize {
+        self.start.len() - 1
+    }
+
+    /// The facets round corner `c`.
+    fn round(&self, c: u32) -> impl Iterator<Item = usize> + '_ {
+        self.facets[self.start[c as usize] as usize..self.start[c as usize + 1] as usize].iter().map(|&i| i as usize)
+    }
+}
+
 /// The concave spherical patches of `facets` (corners relative to the box's lowest corner), taken
 /// out of `facets` in place, each as a curved cut.
 #[allow(clippy::too_many_lines)] // one search: components, fit, growth, checks
@@ -50,20 +105,14 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
     if !crate::ablation::on(crate::ablation::Mechanism::CurvedCuts) {
         return Spheres::default();
     }
-    let key = |p: Vec3| p.map(|c| (c / (tol * 0.01)).round() as i64);
-    // Facets by corner, for the components and the growth.
-    let mut by_corner: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
-    for (i, (t, _)) in facets.iter().enumerate() {
-        for p in t {
-            by_corner.entry(key(*p)).or_default().push(i);
-        }
-    }
+    let corners = Corners::new(facets, tol);
     let along_axis = |n: Vec3| n.iter().any(|c| c.abs() >= 1.0 - PARALLEL);
     let mut seen = vec![false; facets.len()];
     let mut taken = vec![false; facets.len()];
     // Each corner's facets are visited once per search (a fan of N facets round one corner would
     // otherwise be scanned N times: quadratic).
-    let mut expanded: HashSet<[i64; 3]> = HashSet::new();
+    let mut expanded = vec![false; corners.count()];
+    let mut grown = vec![false; corners.count()];
     let mut in_patch = vec![false; facets.len()];
     let mut found = Vec::new();
     for start in 0..facets.len() {
@@ -77,11 +126,11 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         while k < component.len() {
             let i = component[k];
             k += 1;
-            for p in facets[i].0 {
-                if !expanded.insert(key(p)) {
+            for c in corners.of[i] {
+                if std::mem::replace(&mut expanded[c as usize], true) {
                     continue;
                 }
-                for &j in &by_corner[&key(p)] {
+                for j in corners.round(c) {
                     if !seen[j] && !along_axis(facets[j].1) {
                         seen[j] = true;
                         component.push(j);
@@ -92,17 +141,18 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         if component.len() < MIN_FACETS {
             continue;
         }
-        let piece: Vec<Facet> = component.iter().map(|&i| facets[i]).collect();
+        let piece = || component.iter().map(|&i| &facets[i]);
         // A sphere bends both ways: the facets' normals must spread by more than a few degrees
         // (a slanted flat face's corners may still lie on some sphere). The sphere itself is
         // fitted to the corners, which pins it far closer than the normals would, and every facet
         // is checked against it below.
-        let spread = piece.iter().map(|(_, n)| 1.0 - dot(*n, piece[0].1)).fold(0.0, f64::max);
-        if spread < MIN_SPREAD || !doubly_curved(&piece) {
+        let first = facets[start].1;
+        let spread = piece().map(|(_, n)| 1.0 - dot(*n, first)).fold(0.0, f64::max);
+        if spread < MIN_SPREAD || !doubly_curved(piece()) {
             continue;
         }
-        let Some((centre, radius)) = fit_sphere(&piece) else { continue };
-        let residual = piece.iter().flat_map(|(t, _)| t.iter()).map(|p| (length(sub(*p, centre)) - radius).abs()).fold(0.0, f64::max);
+        let Some((centre, radius)) = fit_sphere(piece()) else { continue };
+        let residual = piece().flat_map(|(t, _)| t.iter()).map(|p| (length(sub(*p, centre)) - radius).abs()).fold(0.0, f64::max);
         if !(radius > tol && radius < size.iter().copied().fold(0.0, f64::max)) {
             continue;
         }
@@ -111,7 +161,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
             let c = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
             dot(*n, sub(centre, c)) > 0.0
         };
-        if !piece.iter().all(|f| on_sphere(&f.0) && concave(f)) {
+        if !piece().all(|f| on_sphere(&f.0) && concave(f)) {
             continue;
         }
         // Grow over the facets facing along an axis that lie on the sphere too (near a cap's
@@ -122,20 +172,21 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         for &i in &patch {
             in_patch[i] = true;
         }
-        let mut grown: HashSet<[i64; 3]> = HashSet::new();
+        let mut touched: Vec<u32> = Vec::new();
         while k < patch.len() {
             let i = patch[k];
             k += 1;
-            for p in facets[i].0 {
-                if !grown.insert(key(p)) {
+            for c in corners.of[i] {
+                if std::mem::replace(&mut grown[c as usize], true) {
                     continue;
                 }
-                for &j in &by_corner[&key(p)] {
+                touched.push(c);
+                for j in corners.round(c) {
                     if !in_patch[j]
                         && !taken[j]
                         && on_sphere(&facets[j].0)
                         && concave(&facets[j])
-                        && !on_face_plane(facets, j, &by_corner, key, on_sphere, tol)
+                        && !on_face_plane(facets, j, &corners, on_sphere, tol)
                     {
                         in_patch[j] = true;
                         patch.push(j);
@@ -143,11 +194,14 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
                 }
             }
         }
+        for c in touched {
+            grown[c as usize] = false;
+        }
         // The ball removes all of itself: accepted only when the rest of it, beyond the patch,
         // meets no other face of the part (else the cut would take material the mesh keeps), and
         // with its analytic volume within the rim's face planes (so a coarse patch shows in the
         // volume gate, not hidden by the patch's own polyhedral volume).
-        let planes = rim_planes(facets, &patch, &by_corner, &in_patch, key, tol);
+        let planes = rim_planes(facets, &patch, &corners, &in_patch, tol);
         let accepted =
             planes.and_then(|planes| clear_of_rest(facets, &in_patch, centre, radius, tol).then(|| ball_within(centre, radius, &planes)));
         let Some(volume) = accepted.filter(|v| *v > 0.0) else {
@@ -163,14 +217,17 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         }
         found.push(CurvedCut { surface: KinematicSurface::Spherical { centre, radius, residual }, volume });
     }
+    drop(corners);
     let mut patches = Vec::new();
     if !found.is_empty() {
-        patches = facets.iter().zip(&taken).filter(|(_, t)| **t).map(|(f, _)| *f).collect();
+        patches = Vec::with_capacity(taken.iter().filter(|t| **t).count());
+        patches.extend(facets.iter().zip(&taken).filter(|(_, t)| **t).map(|(f, _)| *f));
         let mut i = 0;
         facets.retain(|_| {
             i += 1;
             !taken[i - 1]
         });
+        facets.shrink_to_fit();
     }
     Spheres { cuts: found, facets: patches }
 }
@@ -179,7 +236,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
 /// two directions alike (the two smaller eigenvalues of Σ a·n·nᵀ within [`MIN_BEND`] of each
 /// other). A cylinder's normals all lie square to its axis, and a coarse cylinder (corners on its
 /// two end rings only) has every corner on one sphere: this tells it apart.
-fn doubly_curved(piece: &[Facet]) -> bool {
+fn doubly_curved<'a>(piece: impl Iterator<Item = &'a Facet>) -> bool {
     let mut m = [[0.0f64; 3]; 3];
     for (t, n) in piece {
         let a = length(crate::mesh::cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
@@ -223,18 +280,11 @@ fn on_sphere(t: &[Vec3; 3], centre: Vec3, radius: f64, tol: f64) -> bool {
 
 /// Whether facet `j` (facing along an axis) lies in the plane of a facet off the sphere that
 /// shares one of its corners: a face's own facet, not one of the sphere's.
-fn on_face_plane(
-    facets: &[Facet],
-    j: usize,
-    by_corner: &HashMap<[i64; 3], Vec<usize>>,
-    key: impl Fn(Vec3) -> [i64; 3],
-    on_sphere: impl Fn(&[Vec3; 3]) -> bool,
-    tol: f64,
-) -> bool {
+fn on_face_plane(facets: &[Facet], j: usize, corners: &Corners, on_sphere: impl Fn(&[Vec3; 3]) -> bool, tol: f64) -> bool {
     let (t, n) = facets[j];
     let Some(a) = (0..3).find(|&a| n[a].abs() >= 1.0 - PARALLEL) else { return false };
-    t.iter().any(|q| {
-        by_corner[&key(*q)].iter().any(|&m| {
+    corners.of[j].iter().any(|&c| {
+        corners.round(c).any(|m| {
             let (u, w) = facets[m];
             m != j && w[a] * n[a] >= 1.0 - PARALLEL && u.iter().all(|p| (p[a] - t[0][a]).abs() <= tol) && !on_sphere(&u)
         })
@@ -248,40 +298,43 @@ type RimPlane = Option<(f64, f64)>;
 /// The face planes the patch's rim lies on, at most one per world axis, each with the side the
 /// patch (the removed region) lies on: those of the non-patch facets facing along an axis at each
 /// rim corner. `None` when a rim corner lies on no such plane or an axis has two.
-fn rim_planes(
-    facets: &[Facet],
-    patch: &[usize],
-    by_corner: &HashMap<[i64; 3], Vec<usize>>,
-    in_patch: &[bool],
-    key: impl Fn(Vec3) -> [i64; 3],
-    tol: f64,
-) -> Option<[RimPlane; 3]> {
-    // The rim: corners of patch sides that only one patch facet uses.
-    let mut sides: HashMap<([i64; 3], [i64; 3]), usize> = HashMap::new();
+fn rim_planes(facets: &[Facet], patch: &[usize], corners: &Corners, in_patch: &[bool], tol: f64) -> Option<[RimPlane; 3]> {
+    // The rim: corners of patch sides that only one patch facet uses (sides as sorted corner
+    // pairs, counted after sorting: no map of coordinate keys).
+    let mut sides: Vec<(u32, u32)> = Vec::with_capacity(patch.len() * 3);
     for &i in patch {
-        let t = facets[i].0;
+        let c = corners.of[i];
         for k in 0..3 {
-            let (a, b) = (key(t[k]), key(t[(k + 1) % 3]));
-            *sides.entry(if a < b { (a, b) } else { (b, a) }).or_default() += 1;
+            let (a, b) = (c[k], c[(k + 1) % 3]);
+            sides.push(if a < b { (a, b) } else { (b, a) });
         }
     }
-    let mut rim: Vec<Vec3> = Vec::new();
-    for &i in patch {
-        let t = facets[i].0;
-        for k in 0..3 {
-            let (a, b) = (key(t[k]), key(t[(k + 1) % 3]));
-            if sides[&if a < b { (a, b) } else { (b, a) }] == 1 {
-                rim.push(t[k]);
-            }
+    sides.sort_unstable();
+    let mut rim: Vec<u32> = Vec::new();
+    let mut k = 0;
+    while k < sides.len() {
+        let mut e = k + 1;
+        while e < sides.len() && sides[e] == sides[k] {
+            e += 1;
         }
+        if e - k == 1 {
+            rim.extend([sides[k].0, sides[k].1]);
+        }
+        k = e;
     }
+    drop(sides);
+    rim.sort_unstable();
+    rim.dedup();
     if rim.is_empty() {
         return None;
     }
     let mut level: [Option<f64>; 3] = [None; 3];
-    for p in &rim {
+    for &c in &rim {
+        let first = corners.round(c).next()?;
+        let at = corners.of[first].iter().position(|&x| x == c).unwrap_or(0);
+        let p = &facets[first].0[at];
         let mut on_any = false;
-        for &j in &by_corner[&key(*p)] {
+        for j in corners.round(c) {
             if in_patch[j] {
                 continue;
             }
@@ -428,11 +481,11 @@ fn disc_quadrant(r: f64, a: f64, b: f64) -> f64 {
 
 /// The least-squares sphere through the facets' corners (the algebraic fit
 /// |p|² + d·p + e = 0, solved by its 4×4 normal equations), as centre and radius.
-fn fit_sphere(facets: &[Facet]) -> Option<(Vec3, f64)> {
-    let n = facets.len() as f64 * 3.0;
+fn fit_sphere<'a>(facets: impl Iterator<Item = &'a Facet> + Clone) -> Option<(Vec3, f64)> {
+    let n = facets.clone().count() as f64 * 3.0;
     // Centred on the corners' mean, so the normal equations stay well conditioned.
     let mut mean = [0.0; 3];
-    for (t, _) in facets {
+    for (t, _) in facets.clone() {
         for p in t {
             for k in 0..3 {
                 mean[k] += p[k] / n;
@@ -529,8 +582,8 @@ mod tests {
             wall.push(([at(i, 0.0), at(i + 1, 0.0), at(i + 1, h)], inward));
             wall.push(([at(i, 0.0), at(i + 1, h), at(i, h)], inward));
         }
-        assert!(!super::doubly_curved(&wall));
-        assert!(super::fit_sphere(&wall).is_some(), "its corners do lie on a sphere");
+        assert!(!super::doubly_curved(wall.iter()));
+        assert!(super::fit_sphere(wall.iter()).is_some(), "its corners do lie on a sphere");
     }
 
     #[test]
