@@ -4302,3 +4302,24 @@ fn blind_round_slots_meet_at_their_ends() {
     assert_eq!(cuts, [(Axis::X, 8.0, 34.0), (Axis::Y, 6.0, 24.0)]);
     assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
 }
+
+/// Two R5 round slots along X one behind the other (x = 8 to 18 and 24 to 34, both breaking out
+/// of the bottom of a 44 x 24 x 12 block, SolidCraft 0.67.1 from
+/// `tests/data/round-slots-coaxial-source.json`): each end meets only the nearest end facing
+/// back, so the bridge between them stays, in whatever order the facets come.
+#[test]
+fn coaxial_round_slots_stay_two_in_any_facet_order() {
+    let mesh = fixture(include_bytes!("../../tests/data/round-slots-coaxial.stl"));
+    let n = mesh.triangles.len();
+    for k in 0..3 {
+        let mut triangles = mesh.triangles.clone();
+        match k {
+            1 => triangles.reverse(),
+            2 => triangles.rotate_left(n / 3),
+            _ => {}
+        }
+        let (spec, _) = recognize_combined(&Mesh::new(triangles)).expect("combined");
+        let cuts: Vec<_> = spec.cuts.iter().map(|c| (c.axis, c.from, c.to)).collect();
+        assert_eq!(cuts, [(Axis::X, 8.0, 18.0), (Axis::X, 24.0, 34.0)]);
+    }
+}

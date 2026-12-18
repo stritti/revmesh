@@ -495,36 +495,50 @@ fn meet_open_runs(cuts: &mut [Cut], open: &[(usize, Option<bool>)], size: Vec3, 
     use i_overlay::core::fill_rule::FillRule;
     use i_overlay::core::overlay_rule::OverlayRule;
     use i_overlay::float::single::SingleFloatOverlay;
-    for &(i, down) in open {
-        for &(j, up) in open {
-            if down != Some(false) || up != Some(true) || cuts[i].axis != cuts[j].axis {
-                continue;
-            }
-            let (x, y) = (&cuts[i], &cuts[j]);
-            let b = x.axis.index();
-            if x.from > tol || y.to < size[b] - tol || y.from >= x.to - tol || !(within_cut(x, y, tol) || within_cut(y, x, tol)) {
-                continue;
-            }
-            let (from, to) = (y.from, x.to);
-            if x.islands.is_empty() && y.islands.is_empty() && within_cut(x, y, tol) && within_cut(y, x, tol) {
-                let union: Vec<Vec<Vec<P2>>> =
-                    vec![x.outline.clone()].overlay(&vec![y.outline.clone()], OverlayRule::Union, FillRule::EvenOdd);
-                if let [shape] = &union[..]
-                    && let [ring] = &shape[..]
-                {
-                    let mut ring: Vec<P2> = silhouette::drop_collinear(ring.clone(), tol).into_iter().map(|p| p.map(snap_mm)).collect();
-                    if area2(&ring) < 0.0 {
-                        ring.reverse();
-                    }
-                    if ring.len() >= 3 {
-                        cuts[i].outline.clone_from(&ring);
-                        cuts[j].outline = ring;
-                    }
+    // `i` faces down the axis (runs to its near face, its end at `to`), `j` faces up it (runs to
+    // the far face, its end at `from`), the runs pass each other and the outlines nest.
+    let fits = |i: usize, j: usize| {
+        let (x, y) = (&cuts[i], &cuts[j]);
+        let b = x.axis.index();
+        x.axis == y.axis
+            && x.from <= tol
+            && y.to >= size[b] - tol
+            && y.from < x.to - tol
+            && (within_cut(x, y, tol) || within_cut(y, x, tol))
+    };
+    let downs: Vec<usize> = open.iter().filter(|(_, o)| *o == Some(false)).map(|&(i, _)| i).collect();
+    let ups: Vec<usize> = open.iter().filter(|(_, o)| *o == Some(true)).map(|&(j, _)| j).collect();
+    // Each end meets only the nearest end facing back (two slots on one axis, one behind the
+    // other, are two volumes, whatever order their pieces come in), and only when that end's
+    // nearest is this one's level too. Decided on the runs as read, before any is changed.
+    let nearest_up = |i: usize| ups.iter().filter(|&&j| fits(i, j)).map(|&j| cuts[j].from).fold(f64::NEG_INFINITY, f64::max);
+    let nearest_down = |j: usize| downs.iter().filter(|&&i| fits(i, j)).map(|&i| cuts[i].to).fold(f64::INFINITY, f64::min);
+    let pairs: Vec<(usize, usize)> = downs
+        .iter()
+        .flat_map(|&i| ups.iter().map(move |&j| (i, j)))
+        .filter(|&(i, j)| fits(i, j) && (cuts[j].from - nearest_up(i)).abs() <= tol && (cuts[i].to - nearest_down(j)).abs() <= tol)
+        .collect();
+    for (i, j) in pairs {
+        let (x, y) = (&cuts[i], &cuts[j]);
+        let (from, to) = (y.from, x.to);
+        // Two ends of one volume, each meshed on its own: its outline holds both silhouettes.
+        if x.islands.is_empty() && y.islands.is_empty() && within_cut(x, y, tol) && within_cut(y, x, tol) {
+            let union: Vec<Vec<Vec<P2>>> = vec![x.outline.clone()].overlay(&vec![y.outline.clone()], OverlayRule::Union, FillRule::EvenOdd);
+            if let [shape] = &union[..]
+                && let [ring] = &shape[..]
+            {
+                let mut ring: Vec<P2> = silhouette::drop_collinear(ring.clone(), tol).into_iter().map(|p| p.map(snap_mm)).collect();
+                if area2(&ring) < 0.0 {
+                    ring.reverse();
+                }
+                if ring.len() >= 3 {
+                    cuts[i].outline.clone_from(&ring);
+                    cuts[j].outline = ring;
                 }
             }
-            cuts[i].from = from;
-            cuts[j].to = to;
         }
+        cuts[i].from = from;
+        cuts[j].to = to;
     }
 }
 
