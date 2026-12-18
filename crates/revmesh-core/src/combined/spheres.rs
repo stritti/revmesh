@@ -32,6 +32,113 @@ const SLICES: usize = 2000;
 
 /// The least the facets' normals must turn across a patch (1 − cos, about 8°).
 const MIN_SPREAD: f64 = 0.01;
+/// The fewest corners inside a patch's rim: more than a cone's apex.
+const MIN_INNER: usize = 3;
+/// A facet spanning more grid cells than this is kept on a list every clearance query reads.
+const GRID_SPAN: usize = 64;
+
+/// The facets binned by their bounding boxes on a uniform grid, so a ball's clearance check reads
+/// the facets near it, not the whole mesh, for each candidate.
+struct Grid {
+    lo: Vec3,
+    cell: Vec3,
+    n: usize,
+    /// Where each cell's facets start in `facets` (one more entry than cells).
+    start: Vec<u32>,
+    facets: Vec<u32>,
+    /// Facets spanning more than [`GRID_SPAN`] cells.
+    big: Vec<u32>,
+    /// The last query that listed each facet.
+    stamp: Vec<u32>,
+    query: u32,
+}
+
+impl Grid {
+    fn new(all: &[Facet]) -> Self {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for p in all.iter().flat_map(|(t, _)| t) {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        // About eight facets a cell, at most 64 cells an axis.
+        #[allow(clippy::cast_sign_loss)] // a cube root of a count, never negative
+        let n = ((all.len() as f64 / 8.0).cbrt().ceil() as usize).clamp(1, 64);
+        let cell = [0, 1, 2].map(|k| ((hi[k] - lo[k]) / n as f64).max(f64::MIN_POSITIVE));
+        let mut grid =
+            Self { lo, cell, n, start: vec![0; n * n * n + 1], facets: Vec::new(), big: Vec::new(), stamp: vec![0; all.len()], query: 0 };
+        let spans: Vec<Option<[(usize, usize); 3]>> = all
+            .iter()
+            .map(|(t, _)| {
+                let span = grid.span(
+                    [0, 1, 2].map(|k| t.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min)),
+                    [0, 1, 2].map(|k| t.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max)),
+                );
+                (span.iter().map(|(a, b)| b - a + 1).product::<usize>() <= GRID_SPAN).then_some(span)
+            })
+            .collect();
+        for (i, span) in spans.iter().enumerate() {
+            match span {
+                Some(span) => grid.each_cell(*span, |c, g| g.start[c + 1] += 1),
+                None => grid.big.push(u32::try_from(i).unwrap_or(u32::MAX)),
+            }
+        }
+        for c in 0..n * n * n {
+            grid.start[c + 1] += grid.start[c];
+        }
+        let mut fill = grid.start.clone();
+        grid.facets = vec![0; grid.start[n * n * n] as usize];
+        for (i, span) in spans.iter().enumerate() {
+            if let Some(span) = span {
+                grid.each_cell(*span, |c, g| {
+                    g.facets[fill[c] as usize] = u32::try_from(i).unwrap_or(u32::MAX);
+                    fill[c] += 1;
+                });
+            }
+        }
+        grid
+    }
+
+    /// The cells a box spans, per axis.
+    #[allow(clippy::cast_sign_loss)] // clamped at zero first
+    fn span(&self, lo: Vec3, hi: Vec3) -> [(usize, usize); 3] {
+        let at = |k: usize, v: f64| (((v - self.lo[k]) / self.cell[k]).floor().max(0.0) as usize).min(self.n - 1);
+        [0, 1, 2].map(|k| (at(k, lo[k]), at(k, hi[k])))
+    }
+
+    fn each_cell(&mut self, span: [(usize, usize); 3], mut f: impl FnMut(usize, &mut Self)) {
+        for x in span[0].0..=span[0].1 {
+            for y in span[1].0..=span[1].1 {
+                for z in span[2].0..=span[2].1 {
+                    f((x * self.n + y) * self.n + z, self);
+                }
+            }
+        }
+    }
+
+    /// The facets whose cells meet a box, each once (a superset of those meeting the box).
+    fn near(&mut self, lo: Vec3, hi: Vec3) -> Vec<usize> {
+        self.query += 1;
+        let q = self.query;
+        let mut out: Vec<usize> = self.big.iter().map(|&i| i as usize).collect();
+        let span = self.span(lo, hi);
+        for x in span[0].0..=span[0].1 {
+            for y in span[1].0..=span[1].1 {
+                for z in span[2].0..=span[2].1 {
+                    let c = (x * self.n + y) * self.n + z;
+                    for &i in &self.facets[self.start[c] as usize..self.start[c + 1] as usize] {
+                        if std::mem::replace(&mut self.stamp[i as usize], q) != q {
+                            out.push(i as usize);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
 
 /// The balls set aside: their curved cuts and the facets they were read from (the silhouettes
 /// still see those facets, so a ball's mouth is no opening through the part).
@@ -115,6 +222,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
     let mut grown = vec![false; corners.count()];
     let mut in_patch = vec![false; facets.len()];
     let mut found = Vec::new();
+    let mut grid: Option<Grid> = None;
     for start in 0..facets.len() {
         if seen[start] || along_axis(facets[start].1) {
             continue;
@@ -202,9 +310,19 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         // meets no other face of the part (else the cut would take material the mesh keeps), and
         // with its analytic volume within the rim's face planes (so a coarse patch shows in the
         // volume gate, not hidden by the patch's own polyhedral volume).
-        let planes = rim_planes(facets, &patch, &corners, &in_patch, tol);
-        let accepted =
-            planes.and_then(|planes| clear_of_rest(facets, &in_patch, centre, radius, tol).then(|| ball_within(centre, radius, &planes)));
+        // A sphere needs support inside its rim beyond one corner: a cone fanned from its apex to
+        // one rim ring has every corner on some sphere too.
+        let rim = rim_corners(&patch, &corners);
+        let mut inner: Vec<u32> = patch.iter().flat_map(|&i| corners.of[i]).filter(|c| rim.binary_search(c).is_err()).collect();
+        inner.sort_unstable();
+        inner.dedup();
+        let planes = (inner.len() >= MIN_INNER).then(|| rim_planes(facets, &patch, &rim, &corners, &in_patch, tol)).flatten();
+        let accepted = planes.and_then(|planes| {
+            let grid = grid.get_or_insert_with(|| Grid::new(facets));
+            let near =
+                grid.near(sub(centre, [radius + tol; 3]), [centre[0] + radius + tol, centre[1] + radius + tol, centre[2] + radius + tol]);
+            clear_of_rest(facets, near, &in_patch, centre, radius, tol).then(|| ball_within(centre, radius, &planes))
+        });
         let Some(volume) = accepted.filter(|v| *v > 0.0) else {
             for &i in &patch {
                 in_patch[i] = false;
@@ -319,14 +437,8 @@ fn on_face_plane(
 /// A face's facet at a corner: its axis, normal component along it, and lowest and highest level.
 type FacePlane = (usize, f64, f64, f64);
 
-/// A face plane the rim lies on: the plane's level along its axis and the side the material lies
-/// on (+1 above the level, -1 below).
-type RimPlane = Option<(f64, f64)>;
-
-/// The face planes the patch's rim lies on, at most one per world axis, each with the side the
-/// patch (the removed region) lies on: those of the non-patch facets facing along an axis at each
-/// rim corner. `None` when a rim corner lies on no such plane or an axis has two.
-fn rim_planes(facets: &[Facet], patch: &[usize], corners: &Corners, in_patch: &[bool], tol: f64) -> Option<[RimPlane; 3]> {
+/// The patch's rim corners, sorted: those of patch sides that only one patch facet uses.
+fn rim_corners(patch: &[usize], corners: &Corners) -> Vec<u32> {
     // The rim: corners of patch sides that only one patch facet uses (sides as sorted corner
     // pairs, counted after sorting: no map of coordinate keys).
     let mut sides: Vec<(u32, u32)> = Vec::with_capacity(patch.len() * 3);
@@ -353,11 +465,22 @@ fn rim_planes(facets: &[Facet], patch: &[usize], corners: &Corners, in_patch: &[
     drop(sides);
     rim.sort_unstable();
     rim.dedup();
+    rim
+}
+
+/// A face plane the rim lies on: the plane's level along its axis and the side the material lies
+/// on (+1 above the level, -1 below).
+type RimPlane = Option<(f64, f64)>;
+
+/// The face planes the patch's rim lies on, at most one per world axis, each with the side the
+/// patch (the removed region) lies on: those of the non-patch facets facing along an axis at each
+/// rim corner. `None` when a rim corner lies on no such plane or an axis has two.
+fn rim_planes(facets: &[Facet], patch: &[usize], rim: &[u32], corners: &Corners, in_patch: &[bool], tol: f64) -> Option<[RimPlane; 3]> {
     if rim.is_empty() {
         return None;
     }
     let mut level: [Option<f64>; 3] = [None; 3];
-    for &c in &rim {
+    for &c in rim {
         let first = corners.round(c).next()?;
         let at = corners.of[first].iter().position(|&x| x == c).unwrap_or(0);
         let p = &facets[first].0[at];
@@ -400,8 +523,9 @@ fn rim_planes(facets: &[Facet], patch: &[usize], corners: &Corners, in_patch: &[
 /// Whether the ball meets no facet but its own patch: every other facet keeps its distance from
 /// the centre at least the radius, less the tolerance and the sagitta of any side whose ends lie
 /// on the sphere (a face facet along the ball's mouth shares a chord with it).
-fn clear_of_rest(facets: &[Facet], in_patch: &[bool], centre: Vec3, radius: f64, tol: f64) -> bool {
-    facets.iter().zip(in_patch).filter(|(_, p)| !**p).all(|((t, _), _)| {
+fn clear_of_rest(facets: &[Facet], near: impl IntoIterator<Item = usize>, in_patch: &[bool], centre: Vec3, radius: f64, tol: f64) -> bool {
+    near.into_iter().filter(|&i| !in_patch[i]).all(|i| {
+        let t = &facets[i].0;
         // Far facets first, by their bounding box.
         if (0..3).any(|k| t.iter().all(|p| p[k] < centre[k] - radius) || t.iter().all(|p| p[k] > centre[k] + radius)) {
             return true;
@@ -629,9 +753,9 @@ mod tests {
         let wall = ([[4.0, -5.0, 0.0], [4.0, 5.0, 0.0], [4.0, 0.0, 10.0]], [-1.0, 0.0, 0.0]);
         let far = ([[9.0, -5.0, 0.0], [9.0, 5.0, 0.0], [9.0, 0.0, 10.0]], [-1.0, 0.0, 0.0]);
         let (c, r) = ([0.0, 0.0, 5.0], 5.0);
-        assert!(!clear_of_rest(&[wall], &[false], c, r, 0.01));
-        assert!(clear_of_rest(&[far], &[false], c, r, 0.01));
+        assert!(!clear_of_rest(&[wall], 0..1, &[false], c, r, 0.01));
+        assert!(clear_of_rest(&[far], 0..1, &[false], c, r, 0.01));
         // The patch's own facets are not checked.
-        assert!(clear_of_rest(&[wall], &[true], c, r, 0.01));
+        assert!(clear_of_rest(&[wall], 0..1, &[true], c, r, 0.01));
     }
 }

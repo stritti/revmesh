@@ -4400,3 +4400,56 @@ fn a_dome_is_no_sphere_cut() {
     assert_eq!(found.cuts.len(), 0);
     assert_eq!(facets.len(), n);
 }
+
+/// A recess in a top face, fanned from its apex to one rim ring (`cone`) or tessellated in rings
+/// over a hemisphere: only the hemisphere is a sphere cut, though the cone's corners all lie on
+/// one sphere too.
+#[test]
+fn a_cone_fan_is_no_sphere_cut() {
+    use crate::mesh::{cross, dot, length, sub, Vec3};
+    let (seg, c0) = (16usize, [5.0, 5.0, 10.0]);
+    let ring = |r: f64, z: f64, i: usize| -> Vec3 {
+        let u = i as f64 / seg as f64 * std::f64::consts::TAU;
+        [c0[0] + r * u.cos(), c0[1] + r * u.sin(), z]
+    };
+    let facet = |t: [Vec3; 3], inside: bool| {
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let mut n = n.map(|c| c / length(n));
+        let c = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        // Recess facets face the ball's centre; the top face faces up.
+        if inside == (dot(n, sub(c0, c)) < 0.0) {
+            n = n.map(|c| -c);
+        }
+        (t, n)
+    };
+    let top = || -> Vec<_> {
+        (0..seg)
+            .flat_map(|i| {
+                let (a, b, c, d) = (ring(1.0, 10.0, i), ring(1.0, 10.0, i + 1), ring(3.0, 10.0, i), ring(3.0, 10.0, i + 1));
+                [([a, c, d], [0.0, 0.0, 1.0]), ([a, d, b], [0.0, 0.0, 1.0])]
+            })
+            .collect()
+    };
+    let mut cone = top();
+    cone.extend((0..seg).map(|i| facet([[5.0, 5.0, 9.0], ring(1.0, 10.0, i), ring(1.0, 10.0, i + 1)], true)));
+    assert_eq!(super::spheres::take_spheres(&mut cone, [10.0, 10.0, 10.0], 0.01).cuts.len(), 0);
+
+    let rings = 6;
+    let at = |i: usize, j: usize| -> Vec3 {
+        let v = j as f64 / rings as f64 * std::f64::consts::FRAC_PI_2;
+        if j == 0 {
+            return [c0[0], c0[1], c0[2] - 1.0];
+        }
+        let u = i as f64 / seg as f64 * std::f64::consts::TAU;
+        [c0[0] + v.sin() * u.cos(), c0[1] + v.sin() * u.sin(), c0[2] - v.cos()]
+    };
+    let mut bowl = top();
+    for i in 0..seg {
+        bowl.push(facet([at(i, 0), at(i, 1), at(i + 1, 1)], true));
+        for j in 1..rings {
+            bowl.push(facet([at(i, j), at(i, j + 1), at(i + 1, j + 1)], true));
+            bowl.push(facet([at(i, j), at(i + 1, j + 1), at(i + 1, j)], true));
+        }
+    }
+    assert_eq!(super::spheres::take_spheres(&mut bowl, [10.0, 10.0, 10.0], 0.01).cuts.len(), 1);
+}
