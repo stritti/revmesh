@@ -36,6 +36,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
 
 use super::axis::Axis;
+use super::lathe_holes::{LatheHole, add_margins, find_holes, holes_volume, join_through_air, plane_angles};
 use super::spec::{ArcSide, SplineSide};
 use super::to_design::{arc_polygon_dim, arc_side_params, dimensioned_polygon_params, side_len_params, spline_side_params};
 use crate::design::{
@@ -62,6 +63,9 @@ const ROUND_SHARE: f64 = 0.02;
 /// How finely arc sides are faceted (per quarter turn) for the volume: far below the gate.
 const VOLUME_SEGMENTS: usize = 256;
 
+/// How finely arc sides are faceted for the volume the holes take out (a small share of the part).
+const HOLE_VOLUME_SEGMENTS: usize = 32;
+
 /// A part turned about a world axis: the meridian profile, counter-clockwise in `(r, h)` — the
 /// distance from the axis and the height along it from the part's low end — with arc and spline
 /// sides, as an outline's.
@@ -76,6 +80,9 @@ pub struct LatheSpec {
     pub arcs: Vec<Option<ArcSide>>,
     /// `splines[i]` is the spline side from corner `i` to corner `i + 1`; empty when none is.
     pub splines: Vec<Option<SplineSide>>,
+    /// Straight round holes through the turned part that are no part of the turn (bolt holes,
+    /// cross holes; issue #290), in the lathe's frame; empty for a plain lathe.
+    pub holes: Vec<LatheHole>,
 }
 
 impl LatheSpec {
@@ -99,7 +106,15 @@ impl LatheSpec {
     /// The turned volume in mm³ (Pappus: `2π ∬ r dA` over the profile).
     #[must_use]
     pub fn volume(&self) -> f64 {
-        turned_volume(&self.polygon())
+        let poly = self.polygon();
+        let turned = turned_volume(&poly);
+        if self.holes.is_empty() {
+            return turned;
+        }
+        let coarse = crate::synth::faceted_polygon(&self.corners, self.arc_sides(), self.spline_sides(), HOLE_VOLUME_SEGMENTS);
+        let n = self.corners.len();
+        let min_side = (0..n).map(|i| crate::geom2d::distance(self.corners[i], self.corners[(i + 1) % n])).fold(f64::INFINITY, f64::min);
+        turned - holes_volume(&coarse, &self.holes, min_side)
     }
 
     /// The largest diameter and the length along the axis.
@@ -111,12 +126,18 @@ impl LatheSpec {
         (2.0 * r, h)
     }
 
-    /// The import summary: "A Ø d x h mm part turned about Z".
+    /// The import summary: "A Ø d x h mm part turned about Z", "… with 5 holes".
     #[must_use]
     pub fn describe_in(&self, locale: Locale) -> String {
         let (d, h) = self.size();
         let [d, h] = [d, h].map(|v| locale.decimal(&fmt_number(snap_mm(v))));
-        locale.format("summary.lathe", &[("d", &d), ("h", &h), ("axis", &self.axis.letter())])
+        let part = locale.format("summary.lathe", &[("d", &d), ("h", &h), ("axis", &self.axis.letter())]);
+        let holes = match self.holes.len() {
+            0 => return part,
+            1 => locale.text("summary.hole.one").to_owned(),
+            n => locale.format("summary.hole.other", &[("n", &n)]),
+        };
+        locale.format("summary.with", &[("plate", &part), ("parts", &holes)])
     }
 
     /// The profile point `(r, h)` in the sketch's coordinates on the plane the sketch lies on
@@ -209,6 +230,41 @@ impl LatheSpec {
         let mut translate = at.map(|c| fmt_number(snap_mm(c)));
         translate[a] = "revolve_0".into();
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
+        // The holes, cut as cylinders in place: the lathe frame's x, y, z are the world's
+        // u, v (across the axis, from it) and a (along it, from the low end).
+        let (u, v) = ((a + 1) % 3, (a + 2) % 3);
+        let world = |p: Vec3| {
+            let mut w = at;
+            w[u] += p[0];
+            w[v] += p[1];
+            w[a] += p[2];
+            w
+        };
+        for (k, hole) in self.holes.iter().enumerate() {
+            let n = k + 1;
+            b.param(Param::user(format!("hole_{n}_d"), snap_dim(2.0 * hole.radius)));
+            b.param(Param::user(format!("hole_{n}_len"), snap_mm(hole.length)));
+            // Across the axis in place; along it from `revolve_0`, so the holes move with the
+            // part when its placement is edited.
+            let mut base = world(hole.origin).map(|c| fmt_number(snap_mm(c)));
+            let z = snap_mm(hole.origin[2]);
+            base[a] = if z < 0.0 { format!("revolve_0 - {}", fmt_number(-z)) } else { format!("revolve_0 + {}", fmt_number(z)) };
+            let mut dir = [0.0; 3];
+            dir[u] = hole.dir[0];
+            dir[v] = hole.dir[1];
+            dir[a] = hole.dir[2];
+            b.feature(
+                format!("Hole{n}"),
+                vec![],
+                FeatureKind::Cylinder {
+                    base,
+                    axis: dir.map(|c| if c.abs() < 1e-12 { 0.0 } else { c }),
+                    radius: format!("hole_{n}_d / 2"),
+                    height: format!("hole_{n}_len"),
+                    operation: Operation::Cut,
+                },
+            );
+        }
         b.build()
     }
 }
@@ -470,8 +526,9 @@ fn clip_to_axis(ring: &[P2]) -> Option<Vec<P2>> {
 }
 
 /// The profile half-polygon from the meridian loops: the one loop on the near side of the axis
-/// (a part with a bore) or the one loop across it, clipped to the near side.
-fn profile(loops: Vec<Vec<P2>>, vtol: f64) -> Option<Vec<P2>> {
+/// (a part with a bore) or the one loop across it, clipped to the near side; with `islands`, the
+/// largest such loop, every other lying inside it.
+fn profile(loops: Vec<Vec<P2>>, vtol: f64, islands: bool) -> Option<Vec<P2>> {
     let mut near: Vec<Vec<P2>> = Vec::new();
     for ring in loops {
         let lo = ring.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
@@ -480,6 +537,18 @@ fn profile(loops: Vec<Vec<P2>>, vtol: f64) -> Option<Vec<P2>> {
             continue; // the mirror image on the far side
         }
         near.push(if lo >= -vtol { ring.into_iter().map(|p| [p[0].max(0.0), p[1]]).collect() } else { clip_to_axis(&ring)? });
+    }
+    if islands && near.len() > 1 {
+        // A part with holes (issue #290): the cut through a hole round the axis is an island in
+        // the profile, which the hole cuts again. The outer loop is the profile; every other loop
+        // must lie inside it (the volume gate checks that the holes explain them).
+        near.sort_by(|a, b| crate::geom2d::signed_area(b).abs().total_cmp(&crate::geom2d::signed_area(a).abs()));
+        let outer = near[0].clone();
+        let inside = |p: P2| super::lathe_holes::in_profile(&outer, p);
+        if !near[1..].iter().all(|ring| ring.iter().all(|p| inside(*p) || segment_distance(*p, [0.0, p[1]], [0.0, p[1]]) <= vtol)) {
+            return None;
+        }
+        near.truncate(1);
     }
     let [mut poly] = <[Vec<P2>; 1]>::try_from(near).ok()?;
     // Corners one on the other (a cut through a corner) and counter-clockwise.
@@ -963,8 +1032,26 @@ fn lathe_about(
     scale: f64,
 ) -> Option<(LatheSpec, Vec3)> {
     let vtol = vertex_tol(tol);
+    // 1b. Straight round holes through the part that are no part of the turn (issue #290), in
+    // the lathe's frame: x, y across the axis from it, z along it.
+    let local = |p: Vec3| [p[frame.u] - frame.c[0], p[frame.v] - frame.c[1], p[frame.a]];
+    let local_facets: Vec<crate::surface::Facet> = tris
+        .iter()
+        .map(|t| {
+            let p = t.map(|i| local(points[i as usize]));
+            let n = crate::mesh::cross(crate::mesh::sub(p[1], p[0]), crate::mesh::sub(p[2], p[0]));
+            let len = crate::mesh::length(n);
+            let sign = if measured < 0.0 { -1.0 } else { 1.0 };
+            (p, if len > 0.0 { n.map(|c| sign * c / len) } else { [0.0; 3] })
+        })
+        .collect();
+    let (mut holes, hole_facet) = match find_holes(&local_facets, tol) {
+        Ok(Some((holes, mask))) => (holes, mask),
+        Ok(None) => (Vec::new(), vec![false; tris.len()]),
+        Err(()) => return None,
+    };
     // 2. No facet standing along the axis spans much of a turn.
-    for t in tris {
+    for (t, _) in tris.iter().zip(&hole_facet).filter(|(_, hole)| !**hole) {
         let p = t.map(|i| points[i as usize]);
         let hs = p.map(|q| q[frame.a]);
         // A facet across the axis — flat, or sloping gently, as a shallow cone or dome — may span
@@ -980,15 +1067,33 @@ fn lathe_about(
     }
     // 3. The meridian: the plane through the axis and the vertex farthest from it, turned a
     // little so no corner lies on it.
-    let far = points.iter().map(|p| frame.across(*p)).max_by(|x, y| x[0].hypot(x[1]).total_cmp(&y[0].hypot(y[1])))?;
-    let angle = far[1].atan2(far[0]) + 0.0123;
-    let loops = meridian_loops(points, tris, &frame, [angle.cos(), angle.sin()])?;
-    let poly = profile(loops, vtol)?;
+    // With holes, the plane goes where no hole's facet is, so it cuts the part where it is
+    // whole. A hole through the axis of a solid part meets every such plane: the plane square
+    // to it meets it only round the axis, an island in the profile (see [`profile`]).
+    let angles: Vec<f64> = if holes.is_empty() {
+        let far = points.iter().map(|p| frame.across(*p)).max_by(|x, y| x[0].hypot(x[1]).total_cmp(&y[0].hypot(y[1])))?;
+        vec![far[1].atan2(far[0]) + 0.0123]
+    } else {
+        plane_angles(&local_facets, &hole_facet, &holes, tol, vtol)
+    };
+    let poly = angles.iter().find_map(|angle| {
+        let loops = meridian_loops(points, tris, &frame, [angle.cos(), angle.sin()])?;
+        profile(loops, vtol, !holes.is_empty())
+    })?;
     // 4. The profile's sides, read from the mesh's own vertices along the cut and refitted.
     let h0 = poly.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
     let ftol = fit_tol(tol, scale);
+    // The vertices of the turned surfaces: a hole's wall may hold vertices of its own between
+    // its rims (checked on its cylinder by `find_holes`), which lie off the profile.
+    let mut turned_vertex = vec![holes.is_empty(); points.len()];
+    for (t, _) in tris.iter().zip(&hole_facet).filter(|(_, hole)| !**hole) {
+        for &i in t {
+            turned_vertex[i as usize] = true;
+        }
+    }
     let rh_all: Vec<P2> = points.iter().map(|p| frame.rh(*p)).collect();
-    let (exact, dense) = exact_meridian(&poly, &rh_all, ftol, scale / RESAMPLE_STEPS)?;
+    let rh_turned: Vec<P2> = rh_all.iter().zip(&turned_vertex).filter(|(_, t)| **t).map(|(p, _)| *p).collect();
+    let (exact, dense) = exact_meridian(&poly, &rh_turned, ftol, scale / RESAMPLE_STEPS)?;
     let shifted: Vec<P2> = exact.iter().map(|p| [p[0], p[1] - h0]).collect();
     let dense: Vec<P2> = dense.iter().map(|p| [p[0], p[1] - h0]).collect();
     let shape = crate::plate::outline_sides(&shifted, ftol).ok()?;
@@ -1000,8 +1105,9 @@ fn lathe_about(
     // fit, once for a gentle curve read as a line), and 6. the turned volume is the mesh's.
     // The edges' midpoints in the meridian too: a prism's side edge joins two corners on the
     // caps' lines, but runs off the profile between them.
-    let mut rh: Vec<P2> = rh_all.iter().map(|[r, h]| [*r, h - h0]).collect();
-    for t in tris {
+    let mut rh: Vec<P2> = rh_turned.iter().map(|[r, h]| [*r, h - h0]).collect();
+    // A hole's facets run through the part between its rims, on its cylinder.
+    for (t, _) in tris.iter().zip(&hole_facet).filter(|(_, hole)| !**hole) {
         for k in 0..3 {
             let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize);
             if a < b {
@@ -1010,7 +1116,13 @@ fn lathe_about(
         }
     }
     merge_straight(&mut corners, &mut arcs, &mut splines, &rh, ftol);
-    let rough = LatheSpec { axis, corners, arcs, splines };
+    for hole in &mut holes {
+        hole.origin[2] -= h0;
+    }
+    let mut rough = LatheSpec { axis, corners, arcs, splines, holes };
+    let poly = rough.polygon();
+    join_through_air(&mut rough.holes, &poly);
+    add_margins(&mut rough.holes, &poly);
     // The refitted sides first; where a refit side runs off the mesh (a short side's circle fit
     // through near-collinear samples), the resampled sides as they are.
     let mut refined = rough.clone();
@@ -1116,6 +1228,56 @@ mod tests {
         for t in &mut mesh.triangles {
             for p in t.iter_mut() {
                 p[0] = p[0].min(9.0);
+            }
+        }
+        assert!(recognize_lathe(&mesh, 1e-3).is_none());
+    }
+
+    /// `lathe-holes.stl` (SolidCraft 0.67.0 from `tests/data/lathe-holes-source.json`): an Ø30 x 3
+    /// flange, an Ø16 hub 9 high with an Ø9 bore and a 0.8 chamfer, four Ø3.4 bolt holes on a
+    /// 23 mm circle and an Ø3 cross hole through the hub at 45° (issue #290).
+    fn lathe_holes_mesh() -> Mesh {
+        let path = format!("{}/../../plugin/revmesh/tests/lathe-holes.stl", env!("CARGO_MANIFEST_DIR"));
+        crate::stl::parse(&std::fs::read(path).expect("fixture")).expect("STL")
+    }
+
+    #[test]
+    fn a_flange_with_bolt_and_cross_holes_is_a_lathe_with_holes() {
+        let mesh = lathe_holes_mesh();
+        let (spec, at) = recognize_lathe(&mesh, crate::plate::tolerance(30.0)).expect("a drilled flange");
+        assert_eq!(spec.axis, Axis::Z);
+        assert!(at[0].abs() < 1e-3 && at[1].abs() < 1e-3 && at[2].abs() < 1e-3, "{at:?}");
+        assert_eq!(spec.holes.len(), 5, "{:?}", spec.holes);
+        let axial = spec.holes.iter().filter(|h| h.dir[2].abs() > 0.999).count();
+        assert_eq!(axial, 4);
+        let cross = spec.holes.iter().find(|h| h.dir[2].abs() < 1e-3).expect("the cross hole");
+        assert!((cross.radius - 1.5).abs() < 0.01 && (cross.dir[0].abs() - cross.dir[1].abs()).abs() < 1e-3, "{cross:?}");
+        // SolidCraft measured 2992.349 mm³ for the part it exported.
+        assert!(crate::check::volume_matches(spec.volume(), 2992.349), "{}", spec.volume());
+        let found = crate::recognize::recognize(&mesh);
+        let (design, summary, _) = crate::import::recognised_design(&found, Locale::En);
+        assert_eq!(summary, "A Ø 30 x 12 mm part turned about Z with 5 holes");
+        let json = design.to_json();
+        assert_eq!(json.matches(r#""type":"cylinder""#).count(), 5, "{json}");
+        assert!(json.contains("hole_5_d") && json.contains("hole_5_len"), "{json}");
+        // Along the axis the holes follow the part's placement.
+        assert_eq!(json.matches(r#""revolve_0 "#).count(), 5, "{json}");
+        let (_, de, _) = crate::import::recognised_design(&found, Locale::De);
+        assert_eq!(de, "Ein Ø 30 x 12 mm Drehteil um Z mit 5 Bohrungen");
+    }
+
+    #[test]
+    fn a_turned_part_with_a_bump_is_no_lathe_with_holes() {
+        // A ring whose wall carries a ridge across it, off the turn: its leaning facets fit no
+        // hole (a convex patch), so the part stays no lathe.
+        let prof = [[4.0, 0.0], [10.0, 0.0], [10.0, 2.5], [10.0, 5.0], [10.0, 7.5], [10.0, 10.0], [4.0, 10.0]];
+        let mut mesh = turned(&prof, 64, [0.0; 3], false);
+        for t in &mut mesh.triangles {
+            for p in t.iter_mut() {
+                let r = p[0].hypot(p[1]);
+                if r > 9.0 && p[0] > 0.0 && p[1].abs() < 1.0 && p[2] > 2.0 && p[2] < 8.0 {
+                    p[0] *= 1.1;
+                }
             }
         }
         assert!(recognize_lathe(&mesh, 1e-3).is_none());

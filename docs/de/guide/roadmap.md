@@ -130,7 +130,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Serien, eine frische letzte Serie 40 von 40 (main: 18 der ersten 50, als extrudierte Kreise); zehn Fast-Drehteile
    (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
    Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
-   Abflachung am Rand und bleibt ein Mesh. Facetten innerhalb 0,5° einer Achse zählen jetzt als
+   Abflachung am Rand und bleibt ein Mesh. Drehteile mit geraden Rundbohrungen fertig (unveröffentlicht, Issue #290): Bohrungen auf einem Lochkreis und Querbohrungen in beliebigem Winkel um die Achse (durch eine Bohrung oder durch eine volle Achse) werden als konkave Zylinderflächen beiseitegelegt, das Profil wird dort geschnitten, wo keine Bohrung ist, und jede Bohrung als `cylinder`-Schnitt nach dem Revolve geschrieben (`recognize::lathe_holes`); die Ränder werden weiter am Profil geprüft, eine Sackbohrung wird also abgelehnt. Blind von SolidCraft gebaute gebohrte Flansche: eine frische Serie 37 von 37 gültigen Teilen rebuilt, 20 von 20 Beinahe-Treffer (Sackbohrungen, Abflachungen) abgelehnt, keins falsch genommen; das Teil aus dem Issue baut nach; Korpus unverändert (kein gebohrtes Drehteil darin). Facetten innerhalb 0,5° einer Achse zählen jetzt als
    achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. In Arbeit: an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
    Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt

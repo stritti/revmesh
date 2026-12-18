@@ -118,7 +118,7 @@ general mechanisms count: no rule that fits a single part.
    stepped profiles, bores, chamfers, rounds, any world axis, never tuned on): 129 of 130 rebuilt
    in four batches, a fresh last batch 40 of 40 (main: 18 of the first 50, as extruded circles); ten near-lathes (cross hole, flat, pin, slot, 12- to 48-gon
    prisms) are not taken for lathes. Corpus 21 → 22/108 (the eibos plug), none lost; the plant-pot
-   saucer has a flat on its rim and stays a mesh. Facets within 0.5° of an axis now count as facing
+   saucer has a flat on its rim and stays a mesh. Lathes with straight round holes through them done (unreleased, issue #290): bolt holes on a pitch circle and cross holes at any angle about the axis (through a bore or through a solid axis) are set aside as concave cylinder patches, the profile is cut where no hole is, and each hole is written as a `cylinder` cut after the revolve (`recognize::lathe_holes`); rims stay checked on the profile, so a blind hole is refused. Blind SolidCraft-built drilled flanges: a fresh batch 37 of 37 valid parts rebuilt, 20 of 20 near-misses (blind holes, flats) refused, none wrongly taken; the issue's part rebuilds; corpus unchanged (no drilled lathe in it). Facets within 0.5° of an axis now count as facing
    along it (`along_axes`): no flips, two held-out parts get further. In progress: volume decomposition (11.3, RM-033) since
    2026-12-12; contour silhouettes (11.2, RM-036), worked on since 2026-12-11, are parked behind
    it (see (d) below); the low-curvature groundwork before them is merged (v0.11.0, see item 11).

@@ -412,7 +412,10 @@ Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) und `pocket-
 40 x 40 x 10-Block mit einer 24 x 24 x 6-Tasche von oben um eine 8 x 8-Insel, Taschenrand und
 Oberkanten der Insel 1 mm gefast, geschrieben von revmeshs eigenem Design-Writer) baut SolidCraft
 0.67.1 aus `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds,pocket-rims}-source.json` mit
-`solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität).
+`solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität). `lathe-holes.stl` (ein Ø30 x 3-Flansch,
+eine Ø16-Nabe, 9 hoch, mit Ø9-Bohrung und 0,8 mm Fase, vier Ø3,4-Bohrungen auf einem 23-mm-Lochkreis
+und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.67.0 ebenso aus
+`crates/revmesh-core/tests/data/lathe-holes-source.json`.
 
 ## Kantennamen: nötig für robuste Verrundungen
 
