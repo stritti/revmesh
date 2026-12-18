@@ -415,7 +415,11 @@ Oberkanten der Insel 1 mm gefast, geschrieben von revmeshs eigenem Design-Writer
 `solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität). `lathe-holes.stl` (ein Ø30 x 3-Flansch,
 eine Ø16-Nabe, 9 hoch, mit Ø9-Bohrung und 0,8 mm Fase, vier Ø3,4-Bohrungen auf einem 23-mm-Lochkreis
 und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.67.0 ebenso aus
-`crates/revmesh-core/tests/data/lathe-holes-source.json`.
+`crates/revmesh-core/tests/data/lathe-holes-source.json`. `round-slots.stl` (ein 50 x 30 x 14-Block mit einem
+blinden R5-Rundschlitz entlang X von x = 8 bis 34, der unten austritt, und einer blinden R4-Rille
+entlang Y von y = 6 bis 24, die oben austritt: Abtragsvolumen mit gekrümmter Decke oder gekrümmtem
+Boden, Roadmap 11.3) baut SolidCraft 0.67.1 ebenso aus
+`crates/revmesh-core/tests/data/round-slots-source.json`.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

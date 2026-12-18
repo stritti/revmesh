@@ -754,7 +754,22 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        only explains a piece it spans along that axis (walls running on past it are another cut's).
        Against main `f7d4ac4` with #301: 1 typical and 1 held-out part get further (to `edge_bands`
        and `holes_and_arcs`), none stops earlier or changes its result; of 300 random voxel parts
-       34 more are recognised as combined, all rebuilt in SolidCraft 0.67.1
+       34 more are recognised as combined, all rebuilt in SolidCraft 0.67.1; fifth step
+       (unreleased): blind removal volumes with a curved roof or floor — a horizontal round slot
+       breaking out of the bottom, a round groove out of the top, both stopping inside the part.
+       Their round walls are set aside as curved walls, so each flat end is a piece of ends alone
+       whose cut runs on to the box's face; two such runs along one axis facing each other with
+       nesting outlines are now the two ends of one cut and stop at each other (the outline
+       holding both ends' silhouettes), and a rest piece the cuts found so far already bound (an
+       end face the exporter split) needs no cut of its own. Measured on a new blind family
+       (`scripts/blind-parts.py --families terrace`: nested and side-by-side pockets, stacked
+       tiers, tunnels, grooves, arched slots): stepped roofs were already read (all nested,
+       side-by-side and stacked parts); with this step seeds 101/202/303 go 51 → 57, 100 → 103,
+       93 → 99 and the fresh seed 9090 (terrace, box, lathe) 212 → 221 of 238, none lost, all 24
+       new parts rebuilt in SolidCraft 0.67.1. Corpus unchanged: its `cuts.inside` pieces are not
+       curved roofs but terraces with export noise (floors 2 µm apart, doubled inner walls),
+       pin tips and bosses in pockets; open: blind arched slots (a round roof over a rectangular
+       slot)
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against

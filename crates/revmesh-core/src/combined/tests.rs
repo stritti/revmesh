@@ -4288,3 +4288,17 @@ fn the_tilted_residue_is_what_the_faces_gate_refuses() {
     let _ = recognize_combined(&bump);
     assert!(super::TILTED_RESIDUE.with(|r| r.borrow().is_none()));
 }
+
+/// SolidCraft's export of `round-slots-source.json` (roadmap 11.3, curved roofs): a 50 x 30 x 14
+/// block with an R5 round slot along X from x = 8 to 34 breaking out of the bottom (its curved
+/// roof) and an R4 groove along Y from y = 6 to 24 breaking out of the top, both blind. The round
+/// walls are set aside as curved walls; each slot's two flat ends, each a piece of ends alone,
+/// run towards each other and meet as one blind cut.
+#[test]
+fn blind_round_slots_meet_at_their_ends() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/round-slots.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let cuts: Vec<_> = spec.cuts.iter().map(|c| (c.axis, c.from, c.to)).collect();
+    assert_eq!(cuts, [(Axis::X, 8.0, 34.0), (Axis::Y, 6.0, 24.0)]);
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
