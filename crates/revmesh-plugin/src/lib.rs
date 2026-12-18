@@ -127,7 +127,12 @@ impl Guest for Importer {
             // and chamfers round its holes and bosses left in the mesh, as the recognisers read
             // them themselves, and checked once more. The mesh goes in and comes back, so it is
             // still held once.
-            if let (SelfCheck::Failed(reason), true, Some(mesh)) = (&check, result.ring_blends, mesh_back.take()) {
+            // The mesh is taken only once the retry is due: any other failure keeps it for the
+            // mesh-body fallback below.
+            if let SelfCheck::Failed(reason) = &check
+                && result.ring_blends
+                && let Some(mesh) = mesh_back.take()
+            {
                 log::log(log::Level::Warn, &format!("the design with ring blends failed the rebuild check: {reason}"));
                 if control::cancelled() {
                     return Err(PluginError::Cancelled);
