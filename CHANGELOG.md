@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.12.0](https://github.com/stritti/revmesh/compare/v0.11.0...v0.12.0) (2026-12-18)
+
+
+### Features
+
+* **blend:** rounds and chamfers round holes and bosses to a sharp core (roadmap 11.4, RM-034) ([#296](https://github.com/stritti/revmesh/issues/296)) ([529f2cc](https://github.com/stritti/revmesh/commit/529f2cca56bb28c651889d84bae0c15dd03ccc17))
+* **blend:** stable edge names for blend fillets and chamfers (roadmap 11.4) ([#298](https://github.com/stritti/revmesh/issues/298)) ([7c4d90a](https://github.com/stritti/revmesh/commit/7c4d90a3df5c2df2a93b28d76115bc4bf4316d14))
+* **combined:** carry top and bottom rounds and chamfers round pocket rims (roadmap 8.4) ([#315](https://github.com/stritti/revmesh/issues/315)) ([db99434](https://github.com/stritti/revmesh/commit/db994349d76de549565aee92b550b95907e913dc))
+* **combined:** join twice-read cuts and read slabs over slanted faces (roadmap 11.3, RM-033) ([#301](https://github.com/stritti/revmesh/issues/301)) ([eb0c2c0](https://github.com/stritti/revmesh/commit/eb0c2c0bbfd3512574824938f2d4d05a58439825))
+* **combined:** read floor-only pieces in slabs and require cuts to span their piece (roadmap 11.3, RM-033) ([#304](https://github.com/stritti/revmesh/issues/304)) ([1366f24](https://github.com/stritti/revmesh/commit/1366f24de084ae27986867a31c94d62eeb5cf4b9))
+* **measure:** parametric surface share, leave-one-out ablation and piece dispatch measurement (roadmap 11.10, 11.9) ([#318](https://github.com/stritti/revmesh/issues/318)) ([1d81a78](https://github.com/stritti/revmesh/commit/1d81a7869b166daae490f453c87ab1423f5ecc02))
+* **recognize:** lathes with straight round holes through them (roadmap 11.5, [#290](https://github.com/stritti/revmesh/issues/290)) ([#316](https://github.com/stritti/revmesh/issues/316)) ([7702353](https://github.com/stritti/revmesh/commit/7702353f16ada23e081465defb343af4413c3239))
+* **recognize:** measure the faces gate's curved residue (roadmap 11.5) ([#306](https://github.com/stritti/revmesh/issues/306)) ([4b0165c](https://github.com/stritti/revmesh/commit/4b0165c06b125adac5b4e9414105ed9c34be7062))
+* **recognize:** write whole-part lathes as one revolve (roadmap 11.5, RM-035) ([#309](https://github.com/stritti/revmesh/issues/309)) ([a41114d](https://github.com/stritti/revmesh/commit/a41114d08b2b1d7fb4d935f85717305b19a9d4a8))
+
+
+### Bug Fixes
+
+* **blend:** fill pinched notches and read coarse boss walls on blend cores (roadmap 11.4, RM-034) ([#305](https://github.com/stritti/revmesh/issues/305)) ([df38774](https://github.com/stritti/revmesh/commit/df387745078a77bf0c8fdd774bb4f82f514a0789))
+* **combined:** check the whole area a cut's pushes add beyond the regions found clear (Codex review of [#300](https://github.com/stritti/revmesh/issues/300)) ([#302](https://github.com/stritti/revmesh/issues/302)) ([dc9ac86](https://github.com/stritti/revmesh/commit/dc9ac866574c46d283a11485047e80c0bfddd769))
+* **combined:** leave folds in flat faces out of the cuts (roadmap 11.3, RM-033) ([#308](https://github.com/stritti/revmesh/issues/308)) ([b4f190c](https://github.com/stritti/revmesh/commit/b4f190c556e1c7a817955aac4487370dcf834009))
+* **combined:** leave zero-width slits out of the cuts (roadmap 11.3, RM-033) ([#307](https://github.com/stritti/revmesh/issues/307)) ([a902249](https://github.com/stritti/revmesh/commit/a902249129522c5d152dc78b1cf66f57de61dbff))
+* **combined:** rebuild cuts touching another outline's face (roadmap 8.4) ([#300](https://github.com/stritti/revmesh/issues/300)) ([f7d4ac4](https://github.com/stritti/revmesh/commit/f7d4ac4ba83915cbf9c7adefebb9eb2778351e8b))
+* **recognize:** drive a lathe taper's angle with the lengths that assume it ([#312](https://github.com/stritti/revmesh/issues/312)) ([cc369b2](https://github.com/stritti/revmesh/commit/cc369b2eb7a839b5077a344e7facfbdfefd1b5b8))
+
+
+### Documentation
+
+* **research:** feasibility of partial recognition with a mesh residue (roadmap 10.6) ([#313](https://github.com/stritti/revmesh/issues/313)) ([b188517](https://github.com/stritti/revmesh/commit/b188517673b98c510d9a08225ab91a22fc78e791))
+* **roadmap:** fold the external research analysis into roadmap 11 (roadmap 11.9, 11.10, RM-041-RM-044) ([#314](https://github.com/stritti/revmesh/issues/314)) ([7aeec5f](https://github.com/stritti/revmesh/commit/7aeec5f037e8d9196963e68d0acdb6ee96b100af))
+* **roadmap:** park 11.2 line/arc segmentation behind 11.3 with its measurement (roadmap 11.2, RM-036) ([#310](https://github.com/stritti/revmesh/issues/310)) ([fa033fe](https://github.com/stritti/revmesh/commit/fa033fef07abdf492cd17be0171aad781de97a65))
+* **roadmap:** refresh corpus numbers and item 11 status after [#296](https://github.com/stritti/revmesh/issues/296)-[#302](https://github.com/stritti/revmesh/issues/302) ([#303](https://github.com/stritti/revmesh/issues/303)) ([bf3ed72](https://github.com/stritti/revmesh/commit/bf3ed723e33a6eabbc4e8733062dfab2b0c62adb))
+* stamp the roadmap and update compatibility for release 0.12.0 ([#320](https://github.com/stritti/revmesh/issues/320)) ([df87c61](https://github.com/stritti/revmesh/commit/df87c61913435fe248b0baff55b14b382fcf5061))
+
 ## [0.11.0](https://github.com/stritti/revmesh/compare/v0.10.0...v0.11.0) (2026-12-15)
 
 
