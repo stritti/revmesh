@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
 
 use super::axis::Axis;
-use super::lathe_holes::{LatheHole, add_margins, find_holes, holes_volume, plane_angles};
+use super::lathe_holes::{LatheHole, add_margins, find_holes, holes_volume, join_through_air, plane_angles};
 use super::spec::{ArcSide, SplineSide};
 use super::to_design::{arc_polygon_dim, arc_side_params, dimensioned_polygon_params, side_len_params, spline_side_params};
 use crate::design::{
@@ -1121,6 +1121,7 @@ fn lathe_about(
     }
     let mut rough = LatheSpec { axis, corners, arcs, splines, holes };
     let poly = rough.polygon();
+    join_through_air(&mut rough.holes, &poly);
     add_margins(&mut rough.holes, &poly);
     // The refitted sides first; where a refit side runs off the mesh (a short side's circle fit
     // through near-collinear samples), the resampled sides as they are.

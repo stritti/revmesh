@@ -43,6 +43,9 @@ const MIN_PATCH: usize = 6;
 /// the boundary crossings are bisected, for the volume the holes take out.
 const VOLUME_RINGS: usize = 8;
 const VOLUME_SPOKES: usize = 32;
+
+/// The most rings across a hole (a wide hole in a part of short sides).
+const MAX_VOLUME_RINGS: usize = 64;
 const VOLUME_STEPS: usize = 128;
 
 /// The most steps along one line of a hole (a very thin wall in a very long hole).
@@ -133,10 +136,15 @@ pub(crate) fn holes_volume(poly: &[P2], holes: &[LatheHole], min_side: f64) -> f
         let steps = ((hole.length / (min_side / 2.0)).ceil() as usize).clamp(VOLUME_STEPS, MAX_VOLUME_STEPS);
         let step = hole.length / steps as f64;
         let mut sum = 0.0;
-        for ring in 0..VOLUME_RINGS {
-            let rho = hole.radius * ((ring as f64 + 0.5) / VOLUME_RINGS as f64).sqrt();
-            for spoke in 0..VOLUME_SPOKES {
-                let phi = 2.0 * PI * (spoke as f64 + 0.5) / VOLUME_SPOKES as f64;
+        // Rings finer than an eighth of the profile's shortest side across a wide hole, so a
+        // boundary of the turned part across the hole (a bore it cuts into) is resolved.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a bounded ring count
+        let rings = ((8.0 * hole.radius / min_side).ceil() as usize).clamp(VOLUME_RINGS, MAX_VOLUME_RINGS);
+        let spokes = rings * VOLUME_SPOKES / VOLUME_RINGS;
+        for ring in 0..rings {
+            let rho = hole.radius * ((ring as f64 + 0.5) / rings as f64).sqrt();
+            for spoke in 0..spokes {
+                let phi = 2.0 * PI * (spoke as f64 + 0.5) / spokes as f64;
                 let base = [0, 1, 2].map(|k| hole.origin[k] + rho * (phi.cos() * u[k] + phi.sin() * v[k]));
                 let at = |s: f64| [0, 1, 2].map(|k| base[k] + s * hole.dir[k]);
                 // Step along the line; where the material test flips between two steps, bisect.
@@ -165,7 +173,7 @@ pub(crate) fn holes_volume(poly: &[P2], holes: &[LatheHole], min_side: f64) -> f
                 }
             }
         }
-        total += sum * PI * hole.radius * hole.radius / (VOLUME_RINGS * VOLUME_SPOKES) as f64;
+        total += sum * PI * hole.radius * hole.radius / (rings * spokes) as f64;
     }
     total
 }
@@ -249,16 +257,76 @@ pub(crate) fn find_holes(facets: &[Facet], tol: f64) -> Result<Option<FoundHoles
         }
         (*centre, *axis, *radius) = (c, a, r);
     }
-    let found = holes
-        .into_iter()
-        .map(|(centre, axis, radius, patch)| {
-            let ss = patch.iter().flat_map(|&i| facets[i].0.iter().map(move |p| dot(sub(*p, centre), axis)));
-            let (lo, hi) = ss.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)));
+    // Each run of wall along the line is its own hole: walls on one line with a gap between
+    // them (two drilled flanges round an undrilled one) are joined later only where the gap
+    // holds no turned material ([`join_through_air`]).
+    let mut found = Vec::new();
+    for (centre, axis, radius, patch) in holes {
+        let mut spans: Vec<(f64, f64)> = patch
+            .iter()
+            .map(|&i| {
+                let ss = facets[i].0.map(|p| dot(sub(p, centre), axis));
+                (ss.iter().fold(f64::INFINITY, |m, s| m.min(*s)), ss.iter().fold(f64::NEG_INFINITY, |m, s| m.max(*s)))
+            })
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut runs: Vec<(f64, f64)> = Vec::new();
+        for (lo, hi) in spans {
+            match runs.last_mut() {
+                Some(run) if lo <= run.1 + atol => run.1 = run.1.max(hi),
+                _ => runs.push((lo, hi)),
+            }
+        }
+        for (lo, hi) in runs {
             let origin = [0, 1, 2].map(|k| centre[k] + lo * axis[k]);
-            LatheHole { origin, dir: axis, radius, length: hi - lo }
-        })
-        .collect();
+            found.push(LatheHole { origin, dir: axis, radius, length: hi - lo });
+        }
+    }
     Ok(Some((found, mask)))
+}
+
+/// Joins the holes on one line whose gap holds no turned material of `poly` (a cross hole's two
+/// walls either side of a bore) into one cut; where material lies between them (an undrilled
+/// flange), they stay two.
+pub(crate) fn join_through_air(holes: &mut Vec<LatheHole>, poly: &[P2]) {
+    let mut k = 0;
+    while k < holes.len() {
+        let a = holes[k].clone();
+        let partner = (k + 1..holes.len()).find(|&j| {
+            let b = &holes[j];
+            let d = sub(b.origin, a.origin);
+            let s = dot(d, a.dir);
+            let off = length([d[0] - s * a.dir[0], d[1] - s * a.dir[1], d[2] - s * a.dir[2]]);
+            let tol = 0.02 * a.radius;
+            dot(a.dir, b.dir).abs() >= 1.0 - 1e-4 && off <= tol && (a.radius - b.radius).abs() <= tol
+        });
+        let Some(j) = partner else {
+            k += 1;
+            continue;
+        };
+        let b = holes[j].clone();
+        // Both along `a`'s direction: `a` from 0 to its length, `b` from s0 to s1.
+        let sb = dot(sub(b.origin, a.origin), a.dir);
+        let (s0, s1) = if dot(a.dir, b.dir) > 0.0 { (sb, sb + b.length) } else { (sb - b.length, sb) };
+        let (lo, hi) = (s0.min(0.0), s1.max(a.length));
+        let (gap_lo, gap_hi) = if s0 > a.length { (a.length, s0) } else { (s1, 0.0) };
+        let (u, v) = basis(a.dir);
+        let free = gap_hi <= gap_lo
+            || (1..16).all(|q| {
+                let s = gap_lo + (gap_hi - gap_lo) * f64::from(q) / 16.0;
+                std::iter::once((0.0, 0.0)).chain((0..16).flat_map(|t| [0.5, 1.0].map(|f| (f, f64::from(t) * PI / 8.0)))).all(|(f, phi)| {
+                    let rho = f * a.radius;
+                    let p = [0, 1, 2].map(|i| a.origin[i] + s * a.dir[i] + rho * (phi.cos() * u[i] + phi.sin() * v[i]));
+                    !in_profile(poly, [p[0].hypot(p[1]), p[2]])
+                })
+            });
+        if free {
+            holes[k] = LatheHole { origin: [0, 1, 2].map(|i| a.origin[i] + lo * a.dir[i]), length: hi - lo, ..a };
+            holes.remove(j);
+        } else {
+            k += 1;
+        }
+    }
 }
 
 /// Each hole run on past both its ends by a little (a quarter of its radius, at most 0.5 mm), so
@@ -421,6 +489,54 @@ mod tests {
         let (lo, hi) = (holes[0].origin[2], holes[0].origin[2] + holes[0].length);
         assert!((lo + 0.25).abs() < 1e-9, "{lo}");
         assert!(hi > 2.0 && hi <= 2.1, "{hi}");
+    }
+
+    #[test]
+    fn a_wide_axial_hole_into_a_bore_is_measured_closely() {
+        // A tube 10..13.1 x 10 high cut by a radius-9 axial cylinder centred at (4, 0): the part
+        // keeps 1769.402 mm³ (analytic).
+        let poly = ring(10.0, 13.1, 10.0);
+        let turned = PI * (13.1 * 13.1 - 100.0) * 10.0;
+        let hole = LatheHole { origin: [4.0, 0.0, -0.5], dir: [0.0, 0.0, 1.0], radius: 9.0, length: 11.0 };
+        let left = turned - holes_volume(&poly, &[hole], 3.1);
+        assert!((left - 1769.402).abs() < 0.003 * 1769.402, "{left}");
+    }
+
+    #[test]
+    fn holes_on_one_line_join_only_through_air() {
+        // Flanges z 0..2, 3..5, 6..8 (radius 10) on a radius-3 hub; walls of a radius-1 axial
+        // hole at x = 6 through the first and last flange only stay two holes.
+        let poly = vec![
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [10.0, 2.0],
+            [3.0, 2.0],
+            [3.0, 3.0],
+            [10.0, 3.0],
+            [10.0, 5.0],
+            [3.0, 5.0],
+            [3.0, 6.0],
+            [10.0, 6.0],
+            [10.0, 8.0],
+            [0.0, 8.0],
+        ];
+        let wall = |z0: f64| LatheHole { origin: [6.0, 0.0, z0], dir: [0.0, 0.0, 1.0], radius: 1.0, length: 2.0 };
+        let mut holes = vec![wall(0.0), wall(6.0)];
+        join_through_air(&mut holes, &poly);
+        assert_eq!(holes.len(), 2);
+        // Through all three flanges, the gaps between them air at x = 6: one hole.
+        let mut holes = vec![wall(0.0), wall(3.0), wall(6.0)];
+        join_through_air(&mut holes, &poly);
+        assert_eq!(holes.len(), 1);
+        // A cross hole's two walls either side of a bore: one hole.
+        let tube = ring(4.0, 8.0, 10.0);
+        let mut holes = vec![
+            LatheHole { origin: [-8.0, 0.0, 5.0], dir: [1.0, 0.0, 0.0], radius: 0.5, length: 4.0 },
+            LatheHole { origin: [4.0, 0.0, 5.0], dir: [1.0, 0.0, 0.0], radius: 0.5, length: 4.0 },
+        ];
+        join_through_air(&mut holes, &tube);
+        assert_eq!(holes.len(), 1);
+        assert!((holes[0].length - 16.0).abs() < 1e-9 && (holes[0].origin[0] + 8.0).abs() < 1e-9, "{:?}", holes[0]);
     }
 
     #[test]
