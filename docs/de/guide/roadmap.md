@@ -3,7 +3,7 @@
 **Illustriertes Strategiepapier (PDF):** [Deutsch](/downloads/reverse-engineering-strategy.de.pdf) · [English](/downloads/reverse-engineering-strategy.en.pdf).
 
 Erledigte Punkte tragen das Release, in dem sie erschienen sind (`vX.Y.Z`); Arbeit, die nach dem
-neuesten Release (v0.11.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren
+neuesten Release (v0.12.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren
 Tag, sobald release-please das nächste Release schneidet. Die Tags liest man aus den
 `chore: release`-Commits und der `CHANGELOG.md` — nie erfinden.
 
@@ -82,7 +82,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    In SolidCraft gebaute Testteile bauen in 0.63.0 exakt nach; der Korpus bleibt unverändert
    (typical 7/45, Holdout 3/50, keine Regression), weil sein gekrümmter Rest Rundungen und Fasen
    um Bögen sind (Torus- und Kegelbänder), die dieser Ebene–Ebene-Schritt nicht anfasst. Dritter
-   Schritt erledigt (unveröffentlicht): `ring_core` bildet die rotationssymmetrischen Übergänge —
+   Schritt erledigt (v0.12.0): `ring_core` bildet die rotationssymmetrischen Übergänge —
    eine Rundung (Torusband) oder Fase (Kegelband), wo eine Fläche senkrecht zu einer Weltachse auf
    einen Zylinder um sie trifft: Bohrungsränder, Zapfenfüße und Zapfenoberkanten, konvex und
    konkav — in Meridiankoordinaten auf den scharfen Kreis ab (dieselbe Zentralprojektion, in der
@@ -99,11 +99,11 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
    Umrissecke mit Oberkantenrundung), Ringe auf schrägen Achsen und Bohrungsränder, deren Rundung
    ungleichmäßig vernetzt ist (SolidCraft-eigener Export: der Rundloch-Test der Platte verwirft die
-   ungleichen Schritte). Rückfall ohne Ring-Übergänge erledigt (unveröffentlicht): Ein Teil, dessen
+   ungleichen Schritte). Rückfall ohne Ring-Übergänge erledigt (v0.12.0): Ein Teil, dessen
    Ring-Kern die Erkenner verwerfen, wird mit den Ringen im Mesh erneut versucht (nach dem Drehteil,
    damit andere Teile nicht dafür zahlen), und das Plugin importiert ein Design mit Ring-Übergängen,
    das die App nicht nachbauen kann, ohne sie neu; Blindteile (Seed 499983750) 65 → 69 von 78, ein
-   frischer Seed (471616920) und der Korpus unverändert. Eingeschnürte Kerben und grobe Zapfenwände erledigt (unveröffentlicht): wo
+   frischer Seed (471616920) und der Korpus unverändert. Eingeschnürte Kerben und grobe Zapfenwände erledigt (v0.12.0): wo
    zwei Rundungen sich über einer scharfen Kante in einer Gehrung treffen, berühren sich ihre Kerben
    in den beiden Stirnflächen an der Ecke, und der Ebene–Ebene-Schritt verfolgt dort jede
    Kerbenschleife auf ihrer eigenen Fläche; flächenlose Facetten, die Kerben ohne Breite schlossen,
@@ -116,7 +116,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    abgestimmt) steigen die nachgebauten Teile von 35 auf 43 von 50 und in einer zweiten Serie von
    30 auf 35 von 40, keins verloren; der Korpus bleibt unverändert (21/108), seine blockierten
    Teile scheitern vor dem Übergangsschritt. Stabile
-   Kantennamen für die Übergänge erledigt (unveröffentlicht): der Importer stagt den Kern bis zum
+   Kantennamen für die Übergänge erledigt (v0.12.0): der Importer stagt den Kern bis zum
    ersten Übergang, listet seine Kanten mit `model.edges` und benennt jede gewählte Kante mit dem
    Namen des Hosts (`edge_names::name_picked_edges`, exakt oder gar nicht), sodass eine
    Parameteränderung die Fillets und Fasen auf ihren Kanten hält — an der gerundeten Testbox hielt
@@ -124,7 +124,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
    `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
    sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
-   Refusal-Detail nennt sie. Ganze Drehteile erledigt (unreleased): ein Teil, das ein einziges um
+   Refusal-Detail nennt sie. Ganze Drehteile erledigt (v0.12.0): ein Teil, das ein einziges um
    eine Weltachse gedrehtes Profil ist, wird als Skizze seines Meridians und ein `revolve`
    geschrieben (`recognize::lathe`); das Profil wird über die eigenen Vertices des Meshs entlang
    eines Ebenenschnitts durch die Achse gelesen, nachgefittet (Linien achsparallel, Rundungen
@@ -134,7 +134,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Serien, eine frische letzte Serie 40 von 40 (main: 18 der ersten 50, als extrudierte Kreise); zehn Fast-Drehteile
    (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
    Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
-   Abflachung am Rand und bleibt ein Mesh. Drehteile mit geraden Rundbohrungen fertig (unveröffentlicht, Issue #290): Bohrungen auf einem Lochkreis und Querbohrungen in beliebigem Winkel um die Achse (durch eine Bohrung oder durch eine volle Achse) werden als konkave Zylinderflächen beiseitegelegt, das Profil wird dort geschnitten, wo keine Bohrung ist, und jede Bohrung als `cylinder`-Schnitt nach dem Revolve geschrieben (`recognize::lathe_holes`); die Ränder werden weiter am Profil geprüft, eine Sackbohrung wird also abgelehnt. Blind von SolidCraft gebaute gebohrte Flansche: eine frische Serie 37 von 37 gültigen Teilen rebuilt, 20 von 20 Beinahe-Treffer (Sackbohrungen, Abflachungen) abgelehnt, keins falsch genommen; das Teil aus dem Issue baut nach; Korpus unverändert (kein gebohrtes Drehteil darin). Facetten innerhalb 0,5° einer Achse zählen jetzt als
+   Abflachung am Rand und bleibt ein Mesh. Drehteile mit geraden Rundbohrungen fertig (v0.12.0, Issue #290): Bohrungen auf einem Lochkreis und Querbohrungen in beliebigem Winkel um die Achse (durch eine Bohrung oder durch eine volle Achse) werden als konkave Zylinderflächen beiseitegelegt, das Profil wird dort geschnitten, wo keine Bohrung ist, und jede Bohrung als `cylinder`-Schnitt nach dem Revolve geschrieben (`recognize::lathe_holes`); die Ränder werden weiter am Profil geprüft, eine Sackbohrung wird also abgelehnt. Blind von SolidCraft gebaute gebohrte Flansche: eine frische Serie 37 von 37 gültigen Teilen rebuilt, 20 von 20 Beinahe-Treffer (Sackbohrungen, Abflachungen) abgelehnt, keins falsch genommen; das Teil aus dem Issue baut nach; Korpus unverändert (kein gebohrtes Drehteil darin). Facetten innerhalb 0,5° einer Achse zählen jetzt als
    achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. In Arbeit: an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
    Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
@@ -169,11 +169,11 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Flächenanteil neben der Rate mit einem Ablationslauf je Mechanismus (RM-042), an dem alle anderen
    Punkte gemessen werden. Beide gemessen am 2026-12-18: die vorhandenen Leser nehmen 2 von 70
    unerklärten Stücken und kippen kein Teil, also wartet die Schleife von 11.9; die Ablation von
-   11.10 steht und fand als ersten Hebel einen Rückfall ohne Ring-Übergänge (erledigt, unveröffentlicht: Blindteile 65 → 69 von 78, Korpus unverändert). Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
+   11.10 steht und fand als ersten Hebel einen Rückfall ohne Ring-Übergänge (erledigt, v0.12.0: Blindteile 65 → 69 von 78, Korpus unverändert). Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
    P2-Forschung und warten auf einen Scan-Korpus oder einen gemessenen Bedarf.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.1 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen; die Flächenanteil-Kennzahl neben der Quote ist erledigt (11.10, unveröffentlicht).
+8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.1 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen; die Flächenanteil-Kennzahl neben der Quote ist erledigt (11.10, v0.12.0).
 9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (v0.11.0, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
 10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
 
@@ -217,7 +217,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/corpus.py`,
    siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
    7 von 45 werden in v0.11.0 konvertiert, 8 von 45 auf main `eb0c2c0`, seit das
-   Flashforge-AD5X-Gehäuse wieder nachgebaut wird (unveröffentlicht; der Riegel des Modular-Enclosure, seit eine rundum
+   Flashforge-AD5X-Gehäuse wieder nachgebaut wird (v0.12.0; der Riegel des Modular-Enclosure, seit eine rundum
    verrundete Box auch entlang X oder Y geschrieben wird, v0.9.0). Der Korpus hält pro Teil fest, wie
    weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
    seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
@@ -226,7 +226,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Innenstücke), 14 an zu jeder Achse geneigten Flächen (13 als Zylinder beliebiger Achse, Kugel,
    Kegel oder Torus über `reason.combined.curved_surface` benannt, RM-017, 1 geneigt), 5 an der
    Kantenband-Prüfung, 4 an Silhouetten (3 zu viele Kanten, 1 selbstberührend) und 1 an nur einer
-   Extrusion. Auf main `eb0c2c0` (2026-12-17, unveröffentlicht) sind 41 von 58 noch Meshes: 17
+   Extrusion. Auf main `eb0c2c0` (2026-12-17, v0.12.0) sind 41 von 58 noch Meshes: 17
    stoppen an Cuts innerhalb der Umrisse (16 `reason.combined.inside`, 1 zu viele Innenstücke,
    keine überlappenden Cuts mehr), 14 an geneigten Flächen (13 gekrümmte Fläche, 1 geneigt), 5 an
    der Kantenband-Prüfung, 4 an Silhouetten und 1 an nur einer Extrusion.
@@ -236,7 +236,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    17 im gepinnten SolidCraft 0.67.1 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
    -Seiten in der Fläche eines anderen Umrisses dorthin nach außen geschoben werden, wo das Teil
    nichts hält, und ein aus einem Boden gelesener Cut, der einen Teil dieses Bodens über Material
-   ungeschnitten lässt, stattdessen in Scheiben gelesen wird, unveröffentlicht; das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
+   ungeschnitten lässt, stattdessen in Scheiben gelesen wird (v0.12.0); das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
    des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
    seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
    Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen
@@ -266,7 +266,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    dieser Kante geschrieben (v0.9.0); eine obere oder untere Rundung oder Fase läuft auch um
    die Ränder von Taschen, die sich zu dieser Fläche öffnen, und um die Inseln darin, geschrieben
    als zweite Verrundung/Fase gleicher Größe, deren Kanten der Host aus ihren Pickpunkten
-   benennt (unveröffentlicht); wo eine so behandelte Stufenkante an einer
+   benennt (v0.12.0); wo eine so behandelte Stufenkante an einer
    vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
    (v0.9.0, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
    Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
@@ -736,7 +736,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     Rauschen ist dort also nicht der Blocker. Verbleibende Blocker auf diesem Stand: typisch
     gekrümmte Fläche 12, Flächen im Inneren 8, zu viele Silhouettenkanten 8, offene Silhouette 3;
     Holdout gekrümmte Fläche 15, zu viele Silhouettenkanten 9, Flächen im Inneren 8, offene
-    Silhouette 6, Kantenband 3, geneigt 3. Stand auf main `eb0c2c0` (2026-12-17, unveröffentlicht):
+    Silhouette 6, Kantenband 3, geneigt 3. Stand auf main `eb0c2c0` (2026-12-17, v0.12.0):
     21 von 108 werden konvertiert (typisch 8/45, seit das AD5X-Gehäuse wieder nachgebaut wird,
     Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7), jedes erkannte Teil in SolidCraft 0.67.1
     nachgebaut; Blocker typisch Flächen im Inneren 14, gekrümmte Fläche 12, Kantenband 3, zu viele
@@ -789,7 +789,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Material enthält. Auf dem Korpus gemessen: 0 Kipps, keine Blocker-Änderungen gegen main. Gegen main `2b13e40`: 2 typische und 1 Holdout-Teil kommen über `cuts` hinaus,
        keins scheitert früher oder ändert sein Ergebnis, noch keins kippt; nächster Blocker dort
        ist `cuts_overlap` (Scheiben neben Schnitten entlang anderer Achsen) und Stücke, deren
-       Wände nicht alle zu einer Achse parallel sind; dritter Schritt (unveröffentlicht): Schnitte entlang einer Achse, die die Stücke doppelt
+       Wände nicht alle zu einer Achse parallel sind; dritter Schritt (v0.12.0): Schnitte entlang einer Achse, die die Stücke doppelt
        oder verschachtelt gelesen haben (die zwei Wände eines Schlitzes, eine tiefere Tasche in
        einer breiteren von derselben Fläche), werden zusammengeführt — die schmalere entfällt oder
        wird auf den Teil jenseits der breiteren gekürzt —, und Schnitte entlang aller drei Achsen
@@ -802,7 +802,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        (zwei deckungsgleiche Schnitte, mit denen es gelesen wurde, widersprachen seinen eigenen
        Endflächen), keins ändert sein Ergebnis; die meisten Stücke in `cuts.inside` haben Wände
        parallel zu einer Achse, nächste Blocker sind die Prüfung nach den Schnitten und Zapfen,
-       die in einer Tasche stehen; vierter Schritt (unveröffentlicht): ein Stück nur aus Böden
+       die in einer Tasche stehen; vierter Schritt (v0.12.0): ein Stück nur aus Böden
        oder Decken (seine Wände liegen auf den Seiten der Umrisse) wird ebenfalls in Scheiben
        gelesen — sein Abtragsvolumen läuft bis zur Fläche der Box weiter, stuft sich an den
        Netzflächen und den quer liegenden Umrissseiten darüber ab und reicht durch jeden
@@ -818,16 +818,16 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Kós–Martin–Várady) — gegen `curved_surface`, wo der Rest ein Übergang ist, und `edge_bands`
        (RM-034) — Erkennung, scharfer Kern für Ebene–Ebene-Übergänge und Fillet-Rückschreiben
        erledigt (v0.11.0); rotationssymmetrische Ring-Übergänge und stabile Kantennamen für die
-       geschriebenen Übergänge erledigt (unveröffentlicht, #296, #298); eingeschnürte Kerben und
-       grobe Zapfenwände erledigt (unveröffentlicht); Rückfall ohne Ring-Übergänge erledigt
-       (unveröffentlicht); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen Übergängen
+       geschriebenen Übergänge erledigt (v0.12.0, #296, #298); eingeschnürte Kerben und
+       grobe Zapfenwände erledigt (v0.12.0); Rückfall ohne Ring-Übergänge erledigt
+       (v0.12.0); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen Übergängen
        enden, schräge Achsen, ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst
        (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile
        und `tilted` (RM-035) — Klassifikation erledigt (v0.11.0, #287), genutzt für Kugel-Cuts
-       (11.3); ganze Drehteile als ein Revolve erledigt (unreleased); Revolve als Feature innerhalb
+       (11.3); ganze Drehteile als ein Revolve erledigt (v0.12.0); Revolve als Feature innerhalb
        eines Teils, gedrehte Moves und platzierte Skizzen bleiben offen
     6. eine gemeinsame Segmentierung für alle Leser: hybride Variational Shape Approximation und
        Multi-Modell-Fitting (VSA, Wu & Kobbelt, Attene et al., PEARL, Progressive-X) mit MDL-Score,
@@ -841,7 +841,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        vorhandenen Leser angeboten (Drehteil, Ring-Übergänge, Platte/Prisma, kinematische Klassen),
        das Residuum nach jedem übernommenen Stück neu berechnet, jeder Schritt am ganzen Modell
        geprüft (die Steuerschleife von PS-CAD, ohne sein Netz) — gegen `cuts.inside` (RM-041) —
-       Schritt 1 gemessen (unveröffentlicht, 2026-12-18, [Recherche](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md),
+       Schritt 1 gemessen (v0.12.0, 2026-12-18, [Recherche](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md),
        `examples/piece_dispatch.rs`): von den 70 Stücken, die 25 `cuts.inside`-Teile unerklärt
        lassen, nehmen die vorhandenen Leser 2, kein Teil würde kippen; zwei Drittel lassen sich ohne
        3D-Boolesche Operation nicht zu einem Körper schließen (ihr Rand liegt auf gekrümmten oder
@@ -852,7 +852,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
         Mittel der Teile und flächengewichtet; nie auf Kosten der Treue), und jeder Mechanismus einzeln
         gemessen (Leave-one-out auf allen Korpus-Sets und den Blind-Generatoren: Rate, Stufe,
         Flächenanteil, Treue, Parameteränderungen, Zeit, Spitzenspeicher) — Messung für ganz
-        Punkt 11 (RM-042) — erledigt (unveröffentlicht): `surface_share`/`area`/`core_share` in
+        Punkt 11 (RM-042) — erledigt (v0.12.0): `surface_share`/`area`/`core_share` in
         `corpus/results.json`, der Baseline und dem PR-Kommentar, Abschalter nur in den
         Messbeispielen (`revmesh_core::ablation`), blind in SolidCraft gebaute Teile
         (`scripts/blind-parts.py`) und der Läufer (`scripts/ablation.py`, ein frischer Seed je
@@ -861,7 +861,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
         Ring-Übergänge, scharfer Kern und eingeschnürte Kerben verlieren je Teile, wenn abgeschaltet;
         `curved_cuts` und `cells` zeigen keine Wirkung (noch kein Blindteil hat ihre Merkmale);
         Ring-Übergänge verderben außerdem vier Blindteile, die ohne sie konvertieren — ein
-        Rückfall ohne sie ist erledigt (unveröffentlicht): alle vier konvertieren, Blindteile 65 → 69 von 78
+        Rückfall ohne sie ist erledigt (v0.12.0): alle vier konvertieren, Blindteile 65 → 69 von 78
 
 Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
 eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt
