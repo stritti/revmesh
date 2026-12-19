@@ -130,6 +130,7 @@ fn a_cut_along_a_plain_axis_starts_at_the_bases_low_side() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     assert!((base.volume() - (block.volume() - 4.0 * 4.0 * 3.0)).abs() < 1e-9, "{}", base.volume());
     for y in [0.0, -4.5, 7.0] {
@@ -168,6 +169,7 @@ fn three_cuts_crossing_in_one_place() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     // 27 000 less three windows of 3 000, plus three crossings of 1 000, less the middle 1 000.
     assert!((spec.volume() - 20_000.0).abs() < 1e-6, "{}", spec.volume());
@@ -381,6 +383,7 @@ fn volume_of_a_spec() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     assert!((spec.volume() - 950.0 * 60.0).abs() < 1e-6);
 }
@@ -455,6 +458,7 @@ fn blind_holes_from_the_far_face() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     // 2000 less π 1² 4, exactly: the part is as deep all over the hole.
     assert!((spec.volume() - (2000.0 - std::f64::consts::PI * 4.0)).abs() < 1e-9, "{}", spec.volume());
@@ -535,6 +539,7 @@ fn crossing_holes_take_the_crossing_once() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let pi = std::f64::consts::PI;
     let want = 40.0 * 30.0 * 20.0 - pi * 16.0 * 40.0 - pi * 16.0 * 20.0 + 16.0 * 4.0f64.powi(3) / 3.0;
@@ -931,6 +936,7 @@ fn positions_follow_the_base() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [1.0, 2.0, 3.0]).to_json()).expect("json");
     let params = json["params"].as_array().expect("params");
@@ -1352,6 +1358,7 @@ fn a_curved_wall_off_the_outline_is_refused() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let wall = |axis| CurvedWall { axis, centre: [10.0, 10.0], r: 5.0, facets: vec![] };
     // Along an axis without an outline.
@@ -1431,6 +1438,7 @@ fn a_taper_from_the_high_face_points_down() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let whole = 30.0 * 20.0 * 10.0;
     let hole = std::f64::consts::PI * 9.0 * 6.0;
@@ -1488,6 +1496,7 @@ fn volume_of_a_cut_with_an_island_over_a_through_hole() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let hole = std::f64::consts::PI * 10.0;
     let cut = (256.0 - 4.0) * 2.0 - std::f64::consts::PI * 2.0;
@@ -1517,6 +1526,7 @@ fn a_through_hole_in_an_island_is_not_taken_twice() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let hole = std::f64::consts::PI * 10.0;
     let cut = (256.0 - 16.0) * 2.0;
@@ -1867,6 +1877,7 @@ fn chamfer_strips_at_differing_angles_are_refused() {
         top_edge: None,
         bottom_edge: None,
         step_edges: vec![],
+        cut_edges: vec![],
     };
     let r = 2.0;
     let strip = |side_y: f64, outward_y: f64, deg: f64| -> ([Vec3; 3], Vec3) {
@@ -2305,6 +2316,7 @@ fn stepped_l_spec() -> CombinedSpec {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     }
 }
 
@@ -2335,7 +2347,8 @@ fn concave_step_band(r: f64, y0: f64, y1: f64, segments: usize) -> super::steps:
 fn a_step_band_covering_the_actual_edge_is_not_refused_as_partial() {
     let spec = stepped_l_spec();
     let band = concave_step_band(3.0, 0.0, 15.0, 8);
-    let edges = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the band verifies");
+    let (edges, cut_edges) = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the band verifies");
+    assert!(cut_edges.is_empty(), "{cut_edges:?}");
     assert_eq!(edges.len(), 1, "{edges:?}");
     let s = &edges[0];
     assert_eq!(s.axis, Axis::Y, "{s:?}");
@@ -2360,7 +2373,8 @@ fn a_failing_upper_level_hypothesis_falls_through_to_the_lower_one() {
     });
     let band = concave_step_band(3.0, 0.0, 15.0, 8);
     assert_eq!(band.z_hi, 13.0);
-    let edges = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the lower level verifies");
+    let (edges, cut_edges) = super::steps::verify_step_bands(&spec, &[band], 1e-3).expect("the lower level verifies");
+    assert!(cut_edges.is_empty(), "{cut_edges:?}");
     assert_eq!(edges.len(), 1, "{edges:?}");
     assert!((edges[0].z - 10.0).abs() < 1e-6 && edges[0].concave, "{:?}", edges[0]);
 }
@@ -2390,6 +2404,7 @@ fn a_candidate_wall_must_reach_the_bands_level() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let cands = super::steps::candidates_at(&spec, 20.0, 1e-3);
     assert!(cands.iter().any(|c| (c.at - 30.0).abs() <= 1e-9 && c.wall == (1, 5)), "the upper side carries the edge: {cands:?}");
@@ -2917,6 +2932,7 @@ fn cut_sides_in_the_part_wall_are_pushed_out() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let volume = spec.volume();
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", [0.0; 3]).to_json()).expect("json");
@@ -2984,6 +3000,7 @@ fn windowed(corners: Vec<[f64; 2]>, arcs: Vec<Option<crate::recognize::ArcSide>>
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     }
 }
 
@@ -3453,6 +3470,7 @@ fn crossing_cuts_take_their_crossing_once() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     assert!((spec.volume() - (4000.0 - 2.0 * 15.0 * 16.0 + 4.0 * 4.0 * 4.0)).abs() < 1e-6, "{}", spec.volume());
 }
@@ -3484,6 +3502,7 @@ fn a_cuts_corner_on_the_box_is_pushed_out_along_its_sides() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let sketch =
@@ -3544,6 +3563,7 @@ fn a_cut_on_a_tabs_edge_is_pushed_off_the_tab() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let sketch =
@@ -3604,6 +3624,7 @@ fn beside_a_wall(cut: Vec<[f64; 2]>, notch: bool) -> CombinedSpec {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     }
 }
 
@@ -3853,6 +3874,7 @@ fn a_cuts_side_on_the_box_without_an_outline_is_tabbed() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     // Along Y in (x, −z): a recess 4 wide at the part's high X side, from z 3 to 7.
     spec.cuts.push(crate::recognize::Cut {
@@ -3904,6 +3926,7 @@ fn a_blind_hole_crossing_a_cut_takes_the_crossing_once() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     // The hole (Ø4 round y 10, z 5, x 0 to 15) lies within the pocket's section (x 8 to 12, z 3
     // to 7) where they cross: 4 of its 15 mm are in the pocket (the crossing takes the hole as
@@ -3940,6 +3963,7 @@ fn an_acute_tip_on_the_box_is_not_pushed_into_one_point() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     let json: serde_json::Value = serde_json::from_str(&spec.to_design("").to_json()).expect("json");
     let sketch =
@@ -3994,6 +4018,8 @@ fn a_spherical_bowl_piece_becomes_a_curved_cut() {
         triangles: &tris,
         corner: [0.0; 3],
         volume: 1000.0,
+        band_boxes: &[],
+        bands_off_material: false,
     };
     let (cuts, curved, noise) = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], 1e-3, &cx).expect("finds");
     assert_eq!(cuts, Vec::<crate::recognize::Cut>::new());
@@ -4038,6 +4064,7 @@ fn a_curved_cut_passes_boundary_volume_and_design() {
         top_edge: None,
         bottom_edge: None,
         step_edges: Vec::new(),
+        cut_edges: Vec::new(),
     };
     // A bowl cap facet (from the hemisphere the detection test builds) lies on the sphere: the
     // final boundary validation accepts it. Its normal faces into the cavity.
@@ -4187,6 +4214,8 @@ fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
         triangles: &mesh.triangles,
         corner: [0.0; 3],
         volume: 8000.0,
+        band_boxes: &[],
+        bands_off_material: false,
     };
     let found = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], tol, &cx);
     let (cuts, curved, noise) = match found {
@@ -4452,4 +4481,25 @@ fn a_cone_fan_is_no_sphere_cut() {
         }
     }
     assert_eq!(super::spheres::take_spheres(&mut bowl, [10.0, 10.0, 10.0], 0.01).cuts.len(), 1);
+}
+
+/// Roadmap 11.3 (see `research/cuts-inside-2026-12-19.md`): a round or a 45° chamfer along the
+/// rim where a pocket's floor meets its walls is carried as one treatment of the cut's rim
+/// (`CombinedSpec::cut_edges`), written as one fillet or chamfer of the rim's edges. Both
+/// fixtures are watertight synthetic plates (60 x 60 x 20, a 40 x 40 pocket with a 2 mm
+/// treatment at its floor): the walls and the floor, touching only through the treatment set
+/// aside, read as the one cut the rim belongs to, not a channel over a floor slab.
+#[test]
+fn a_treatment_on_a_pocket_floor_rim_is_carried() {
+    let chamfer = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-chamfer.stl"));
+    let (spec, _) = recognize_combined(&chamfer).expect("the chamfered rim is carried");
+    assert_eq!(spec.cut_edges.len(), 1);
+    let e = &spec.cut_edges[0];
+    assert!((e.r - 2.0).abs() < 1e-6 && e.chamfer, "{e:?}");
+    let round = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-round.stl"));
+    let (spec, _) = recognize_combined(&round).expect("the rounded rim is carried");
+    assert_eq!(spec.cut_edges.len(), 1);
+    let e = &spec.cut_edges[0];
+    assert!((e.r - 2.0).abs() < 1e-6 && !e.chamfer, "{e:?}");
+    assert!(e.concave, "the pocket's floor treatment fills the rim's corner");
 }

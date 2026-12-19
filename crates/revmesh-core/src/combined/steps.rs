@@ -134,6 +134,9 @@ pub(super) struct Candidate {
     pub(super) wall: (usize, usize),
     /// The floor's side face, as `wall`.
     floor: (usize, usize),
+    /// The wall line of a cut (roadmap 11.3) this candidate is, if any: the cut's index and
+    /// the treated edge's level along Z.
+    pub(super) cut: Option<(usize, f64)>,
 }
 
 /// The intervals where the ring spans the line whose fixed coordinate is `at` — along X (y = `at`)
@@ -306,7 +309,82 @@ pub(super) fn candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candid
                 if to - from <= tol {
                     continue;
                 }
-                out.push(Candidate { axis, at, from, to, wall: (*wi, *si), floor: (ei, fi) });
+                out.push(Candidate { axis, at, from, to, wall: (*wi, *si), floor: (ei, fi), cut: None });
+            }
+        }
+    }
+    out
+}
+
+/// The candidate cut rims of `spec` at level `h` (world z), within `tol` (roadmap 11.3): every
+/// plan-straight side of a Z cut's outline whose floor (or ceiling) rim lies at `h` — where the
+/// cut's wall meets its floor (or the bridge over it), the rim the treatment runs along. A rim
+/// at the box's own face (a cut opening there) has no edge to treat, so it is no candidate.
+pub(super) fn cut_candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candidate> {
+    let mut out = Vec::new();
+    // A cut's wall stands at the level h, but only where a horizontal face of the sharp spec
+    // meets it is there an edge to treat: some cut's own floor or ceiling — a wall standing
+    // alone at h has none.
+    if !spec.cuts.iter().any(|o| match o.axis {
+        Axis::Z => (o.from - h).abs() <= tol || (o.to - h).abs() <= tol,
+        Axis::X => o.outline.iter().any(|p| (p[1] - h).abs() <= tol),
+        Axis::Y => o.outline.iter().any(|p| (p[1] + h).abs() <= tol),
+    }) {
+        return out;
+    }
+    for (k, cut) in spec.cuts.iter().enumerate() {
+        match cut.axis {
+            // A Z-cut's outline is the plan of its walls, standing at every level of its span.
+            Axis::Z => {
+                if h < cut.from - tol || h > cut.to + tol {
+                    continue;
+                }
+                let ring = &cut.outline;
+                for i in 0..ring.len() {
+                    let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                    if (a[1] - b[1]).abs() <= tol && (a[0] - b[0]).abs() > tol {
+                        out.push(Candidate {
+                            axis: Axis::X,
+                            at: a[1],
+                            from: a[0].min(b[0]),
+                            to: a[0].max(b[0]),
+                            wall: (0, 0),
+                            floor: (0, 0),
+                            cut: Some((k, h)),
+                        });
+                    } else if (a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() > tol {
+                        out.push(Candidate {
+                            axis: Axis::Y,
+                            at: a[0],
+                            from: a[1].min(b[1]),
+                            to: a[1].max(b[1]),
+                            wall: (0, 0),
+                            floor: (0, 0),
+                            cut: Some((k, h)),
+                        });
+                    }
+                }
+            }
+            // A cut along X or Y is sliced at the level: its rim runs round each range's
+            // rectangle — the two wall lines along its axis at the range's ends, the two end
+            // lines across it over the cut's span.
+            Axis::X | Axis::Y => {
+                for (lo, hi) in cut.rim_ranges(h, tol) {
+                    let mut push = |axis: Axis, at: f64, from: f64, to: f64| {
+                        out.push(Candidate { axis, at, from, to, wall: (0, 0), floor: (0, 0), cut: Some((k, h)) });
+                    };
+                    if cut.axis == Axis::X {
+                        push(Axis::X, lo, cut.from, cut.to);
+                        push(Axis::X, hi, cut.from, cut.to);
+                        push(Axis::Y, cut.from, lo, hi);
+                        push(Axis::Y, cut.to, lo, hi);
+                    } else {
+                        push(Axis::Y, lo, cut.from, cut.to);
+                        push(Axis::Y, hi, cut.from, cut.to);
+                        push(Axis::X, cut.from, lo, hi);
+                        push(Axis::X, cut.to, lo, hi);
+                    }
+                }
             }
         }
     }
@@ -338,8 +416,22 @@ fn point_inside(spec: &CombinedSpec, p: Vec3) -> bool {
     })
 }
 
-pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f64) -> Result<Vec<StepEdge>, Reason> {
-    let mut out: Vec<StepEdge> = Vec::new();
+/// What one verified band carries: a treatment on the sharp part's step edge, or on a cut's
+/// floor (or ceiling) rim (roadmap 11.3).
+#[derive(Debug)]
+pub(crate) enum Edging {
+    /// The treatment on a step edge, as before.
+    Step(StepEdge),
+    /// The treatment along a cut's whole rim.
+    Cut(crate::recognize::CutEdge),
+}
+
+pub(crate) fn verify_step_bands(
+    spec: &CombinedSpec,
+    bands: &[StepBand],
+    tol: f64,
+) -> Result<(Vec<StepEdge>, Vec<crate::recognize::CutEdge>), Reason> {
+    let mut out: Vec<Edging> = Vec::new();
     for band in bands {
         let r = band.z_hi - band.z_lo;
         if r <= tol {
@@ -352,7 +444,8 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
         let mut done = false;
         let mut last_err = BAND;
         for &(h, sz) in &[(band.z_hi, -1.0), (band.z_lo, 1.0)] {
-            let candidates = candidates_at(spec, h, tol);
+            let mut candidates = candidates_at(spec, h, tol);
+            candidates.extend(cut_candidates_at(spec, h, tol));
             if candidates.is_empty() {
                 continue;
             }
@@ -372,7 +465,14 @@ pub(crate) fn verify_step_bands(spec: &CombinedSpec, bands: &[StepBand], tol: f6
             return Err(last_err);
         }
     }
-    Ok(out)
+    let (steps, cuts): (Vec<_>, Vec<_>) = out
+        .into_iter()
+        .map(|e| match e {
+            Edging::Step(s) => (Some(s), None),
+            Edging::Cut(c) => (None, Some(c)),
+        })
+        .unzip();
+    Ok((steps.into_iter().flatten().collect(), cuts.into_iter().flatten().collect()))
 }
 
 /// One candidate edge's carried treatment: the covered ranges along the edge (a partial
@@ -414,7 +514,7 @@ fn verify_band_at(
     r: f64,
     candidates: &[Candidate],
     tol: f64,
-) -> Result<Vec<StepEdge>, Reason> {
+) -> Result<Vec<Edging>, Reason> {
     let unsupported = || Reason::new("reason.combined.step_edge_unsupported");
     // Per candidate edge: the carried range along the axis, the kind, and the band's side in plan.
     let mut carried: Vec<Option<Carried>> = vec![None; candidates.len()];
@@ -471,7 +571,13 @@ fn verify_band_at(
             // cylinder's tangent points), so it is checked first.
             let half = std::f64::consts::FRAC_1_SQRT_2;
             let n_across = if c.axis == Axis::X { nrm[1] } else { nrm[0] };
-            let normal_matches = (n_across + sigma * half).abs() <= 1e-2 && (nrm[2] + half / sz).abs() <= 1e-2;
+            // The chamfer's normal faces into the removal it cuts: away from a step edge's band
+            // (its material), back toward a cut's rim (its void).
+            let normal_matches = if c.cut.is_some() {
+                (n_across - sigma * half).abs() <= 1e-2 && (nrm[2] - sz * half).abs() <= 1e-2
+            } else {
+                (n_across + sigma * half).abs() <= 1e-2 && (nrm[2] + half / sz).abs() <= 1e-2
+            };
             let on_plane = t.iter().all(|p| (w(*p) + sigma * u(*p) - r).abs() <= tol);
             // A round: the corners on the quarter cylinder — centred at (u, w) = (-r, r) when the
             // band hangs into the material side (a convex corner), at (r, r) when it fills the
@@ -480,6 +586,12 @@ fn verify_band_at(
                 let (u, w) = (u(*p), w(*p));
                 (((u + r) * (u + r) + (w - r) * (w - r)).sqrt() - r).abs() <= tol
                     || (((u - r) * (u - r) + (w - r) * (w - r)).sqrt() - r).abs() <= tol
+                    // A pocket's floor treatment read against the wall the slab reader inset the
+                    // floor's rim from (roadmap 11.3): the ball then sits past the level, or,
+                    // its radius the inset itself, right on the candidate's corner.
+                    || (((u + r) * (u + r) + (w + r) * (w + r)).sqrt() - r).abs() <= tol
+                    || (((u - r) * (u - r) + (w + r) * (w + r)).sqrt() - r).abs() <= tol
+                    || ((u * u + w * w).sqrt() - r).abs() <= tol
             });
             if normal_matches && on_plane || on_round {
                 let entry = carried[ci].get_or_insert(Carried { intervals: Vec::new(), round: false, chamfer: false, sigma });
@@ -584,7 +696,17 @@ fn verify_band_at(
             [c.at - sigma * delta, f64::midpoint(from, to), h + sz * delta]
         };
         let concave = point_inside(spec, p);
-        out.push(StepEdge {
+        if let Some((cut, _z)) = c.cut {
+            // A cut's rim (roadmap 11.3): the treatment runs along the whole rim loop, written
+            // as one fillet or chamfer of its edges, so the sides merge into one treatment —
+            // no carried range or blend ends are kept.
+            let z = crate::mesh::snap_mm(h);
+            if !out.iter().any(|e| matches!(e, Edging::Cut(c) if c.cut == cut && (c.z - z).abs() <= 1e-9)) {
+                out.push(Edging::Cut(crate::recognize::CutEdge { cut, z, r: crate::mesh::snap_mm(r), chamfer, concave }));
+            }
+            continue;
+        }
+        out.push(Edging::Step(StepEdge {
             axis: c.axis,
             z: crate::mesh::snap_mm(h),
             at: crate::mesh::snap_mm(c.at),
@@ -596,7 +718,7 @@ fn verify_band_at(
             wall,
             floor: c.floor,
             blends: blend_ends[ci],
-        });
+        }));
     }
     Ok(out)
 }

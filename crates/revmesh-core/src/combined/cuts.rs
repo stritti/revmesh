@@ -77,6 +77,7 @@ type Round<'a> = &'a dyn Fn(Axis, &[P2], f64, f64) -> bool;
 
 /// What the cuts are read against: whether the outlines' intersection holds a point (`material`),
 /// and whether a ring along an axis traces a curved wall standing over a span there (`round`).
+#[derive(Clone)]
 pub(super) struct Context<'a> {
     pub(super) material: &'a dyn Fn(Vec3) -> bool,
     pub(super) round: Round<'a>,
@@ -88,6 +89,14 @@ pub(super) struct Context<'a> {
     pub(super) corner: Vec3,
     /// The part's volume.
     pub(super) volume: f64,
+    /// The step bands' bounding boxes in the mesh's own frame (roadmap 11.3): a band's region is
+    /// void in the sharp core the slab reader sweeps, so the removal a treatment hangs from
+    /// reaches the walls; empty when no bands were set aside.
+    pub(super) band_boxes: &'a [(Vec3, Vec3)],
+    /// Whether the sections take the band boxes off the material (roadmap 11.3): only the
+    /// whole-inside reading of a cut-rim treatment needs it — elsewhere the sections see the
+    /// mesh's own material, so a step edge's band on the plain path stays put.
+    pub(super) bands_off_material: bool,
 }
 
 /// What [`find_cuts`] returns: the straight cuts, the curved removal volumes (see
@@ -104,35 +113,29 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     if inside.len() > MAX_FACETS {
         return Err(Reason::new("reason.combined.too_many_inside").with("max", MAX_FACETS));
     }
-    let mut cuts = Vec::new();
     let mut curved: Vec<crate::recognize::CurvedCut> = Vec::new();
-    let mut rest: Vec<Vec<&Facet>> = Vec::new();
-    // Export noise left out of the cuts: folds in flat faces, slits, needles.
-    let mut noise: Vec<[Vec3; 3]> = Vec::new();
-    // Per cut of the first pass, whether its piece was ends alone facing up its axis (`Some(true)`:
-    // the cut runs on to the box's far face) or down it (`Some(false)`: to its near face).
-    let mut open_runs: Vec<(usize, Option<bool>)> = Vec::new();
-    for piece in pieces(inside, tol) {
-        let (facets, folds) = drop_folds(piece.iter().map(|&i| &inside[i]).collect(), tol);
-        noise.extend(folds.iter().map(|(t, _)| *t));
-        let best = best_cut(&facets, size, tol, cx);
-        if let Some(found) = &best {
-            let open = open_run(&facets, found[0].axis);
-            open_runs.extend((cuts.len()..cuts.len() + found.len()).map(|i| (i, open)));
-        }
-        match best {
-            Some(found) => cuts.extend(found),
-            None => rest.push(facets),
-        }
-    }
+    // Roadmap 11.3: kept when the whole-inside reading (see [`whole_inside`]) explains the
+    // inside with fewer cuts than the pieces' own readings nest.
+    let whole_inside = whole_inside(inside, size, tol, cx);
+    let (mut cuts, mut rest, mut noise, mut open_runs) = read_pieces(inside, size, tol, cx);
     // The rest as the removal volume in slabs along an axis (roadmap 11.3), less what the cuts
     // found so far take: the fewest cuts, the first axis on a tie.
     // A piece no cut explains that is a needle of export noise (see [`needle_box`]) is left out,
     // as long as all of them together hold under [`NOISE_SHARE`] of the part's volume: cutting or
     // leaving them changes the volume far below the gate, while reading them would refuse it.
+    if let Some(found) = whole_inside
+        && found.len() < cuts.len()
+    {
+        cuts = found;
+        rest.clear();
+        open_runs.clear();
+    }
     meet_open_runs(&mut cuts, &open_runs, size, tol);
     let mut held = 0.0;
     let mut unexplained: Vec<Vec<Facet>> = Vec::new();
+    let as_world = |facets: &[&Facet]| {
+        facets.iter().map(|(t, n)| (t.map(|p| [p[0] + cx.corner[0], p[1] + cx.corner[1], p[2] + cx.corner[2]]), *n)).collect::<Vec<Facet>>()
+    };
     for facets in rest {
         // A piece every facet of which the cuts found so far bound (an end face the exporter's
         // triangulation split into pieces of its own) needs no cut of its own.
@@ -173,9 +176,7 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
             // Roadmap 11.9 (RM-041) measurement: record every piece no reader explains, not
             // only the first, then refuse as before.
             if super::dispatch::recording() {
-                unexplained.push(
-                    facets.iter().map(|(t, n)| (t.map(|p| [p[0] + cx.corner[0], p[1] + cx.corner[1], p[2] + cx.corner[2]]), *n)).collect(),
-                );
+                unexplained.push(as_world(&facets));
                 continue;
             }
             return Err(super::INSIDE);
@@ -183,9 +184,7 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         held += volume;
         if held > NOISE_SHARE * cx.volume.abs() {
             if super::dispatch::recording() {
-                unexplained.push(
-                    facets.iter().map(|(t, n)| (t.map(|p| [p[0] + cx.corner[0], p[1] + cx.corner[1], p[2] + cx.corner[2]]), *n)).collect(),
-                );
+                unexplained.push(as_world(&facets));
                 continue;
             }
             return Err(super::INSIDE);
@@ -634,6 +633,55 @@ fn world_box(cut: &Cut) -> (Vec3, Vec3) {
 
 /// The facets grouped into pieces that touch: sharing a corner, or one's corner on the other's
 /// side (an exporter splits a wall where the floor's corners are).
+/// The pieces' first pass (see [`read_pieces`]): its cuts, the pieces left for the rest, the
+/// folds dropped as noise, and, per cut, whether its piece was ends alone facing up its axis
+/// (`Some(true)`: the cut runs on to the box's far face) or down it (`Some(false)`: to its near
+/// face).
+type PiecesRead<'a> = (Vec<Cut>, Vec<Vec<&'a Facet>>, Vec<[Vec3; 3]>, Vec<(usize, Option<bool>)>);
+
+/// Each piece read on its own: the straight cut that explains it or the piece left for the rest
+/// (see [`find_cuts`]), with the folds every piece dropped as noise and its cuts' open runs.
+fn read_pieces<'a>(inside: &'a [Facet], size: Vec3, tol: f64, cx: &Context) -> PiecesRead<'a> {
+    let mut cuts = Vec::new();
+    let mut rest: Vec<Vec<&Facet>> = Vec::new();
+    let mut noise: Vec<[Vec3; 3]> = Vec::new();
+    let mut open_runs: Vec<(usize, Option<bool>)> = Vec::new();
+    for piece in pieces(inside, tol) {
+        let (facets, folds) = drop_folds(piece.iter().map(|&i| &inside[i]).collect(), tol);
+        noise.extend(folds.iter().map(|(t, _)| *t));
+        let best = best_cut(&facets, size, tol, cx);
+        if let Some(found) = &best {
+            let open = open_run(&facets, found[0].axis);
+            open_runs.extend((cuts.len()..cuts.len() + found.len()).map(|i| (i, open)));
+        }
+        match best {
+            Some(found) => cuts.extend(found),
+            None => rest.push(facets),
+        }
+    }
+    (cuts, rest, noise, open_runs)
+}
+
+/// The whole inside read as slabs with the bands' boxes off the material (roadmap 11.3): the
+/// fewest cuts over the axes, `None` when no axis explains it or no band was set aside. The
+/// treatment a cut's rim carries splits the inside into pieces that touch only through the band
+/// set aside before (a pocket's walls and its floor): each piece read on its own nests the cut
+/// (a channel over a floor slab), while the whole inside reads as the one cut the treatment
+/// belongs to.
+fn whole_inside(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) -> Option<Vec<Cut>> {
+    if cx.band_boxes.is_empty() {
+        return None;
+    }
+    let all: Vec<&Facet> = inside.iter().collect();
+    let mut banded = cx.clone();
+    banded.bands_off_material = true;
+    [Axis::X, Axis::Y, Axis::Z]
+        .into_iter()
+        .filter(|_| crate::ablation::on(crate::ablation::Mechanism::Slabs))
+        .filter_map(|axis| slabs(&all, axis, size, tol, &banded, &[]))
+        .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best })
+}
+
 fn pieces(facets: &[Facet], tol: f64) -> Vec<Vec<usize>> {
     let n = facets.len();
     let mut parent: Vec<usize> = (0..n).collect();
@@ -1493,7 +1541,7 @@ fn holds_none(section: &Section, heights: &[f64], axis: Axis, cx: &Context, tol:
         .map(|r| (0..r.len()).map(|i| (r[(i + 1) % r.len()][0] - r[i][0]).hypot(r[(i + 1) % r.len()][1] - r[i][1])).sum::<f64>())
         .sum();
     heights.iter().all(|&h| {
-        let Some(mesh) = mesh_section(cx.triangles, cx.corner, axis, h) else { return false };
+        let Some(mesh) = mesh_section_less_bands(cx, axis, h) else { return false };
         let both: Vec<Vec<Vec<P2>>> = rings.overlay(&mesh, OverlayRule::Intersect, FillRule::EvenOdd);
         let area: f64 = both
             .iter()
@@ -1554,7 +1602,7 @@ fn slab_shapes(
     use i_overlay::core::overlay_rule::OverlayRule;
     use i_overlay::float::single::SingleFloatOverlay;
     let hull = hull_section(cx.rings, axis, h, size);
-    let mesh = mesh_section(cx.triangles, cx.corner, axis, h)?;
+    let mesh = mesh_section_less_bands(cx, axis, h)?;
     let (lo, hi) = extent;
     let near = vec![vec![[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]]];
     let hull: Vec<Vec<Vec<P2>>> = hull.overlay(&near, OverlayRule::Intersect, FillRule::EvenOdd);
@@ -1715,6 +1763,43 @@ fn crossing(p: Vec3, q: Vec3, h: f64) -> P2 {
 /// The mesh's section at `h` along `axis` (in its frame), its `triangles` moved by `-corner` as
 /// they are read (no copy of the mesh): the loops their sections chain into. `None` when a point
 /// of it is not shared by exactly two triangles (the mesh is open there).
+/// The mesh's material section at `h`, less the step bands' bounding boxes (roadmap 11.3):
+/// where the section plane meets a box, its rectangle comes off the material, so a treatment's
+/// own region does not stop the removal reading the wall it hangs from.
+fn mesh_section_less_bands(cx: &Context, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
+    use i_overlay::core::fill_rule::FillRule;
+    use i_overlay::core::overlay_rule::OverlayRule;
+    use i_overlay::float::single::SingleFloatOverlay;
+    let mut mesh = mesh_section(cx.triangles, cx.corner, axis, h)?;
+    if cx.band_boxes.is_empty() || !cx.bands_off_material {
+        return Some(mesh);
+    }
+    for &(lo, hi) in cx.band_boxes {
+        let rot: Vec<Vec3> = [
+            [lo[0], lo[1], lo[2]],
+            [hi[0], lo[1], lo[2]],
+            [hi[0], hi[1], lo[2]],
+            [lo[0], hi[1], lo[2]],
+            [lo[0], lo[1], hi[2]],
+            [hi[0], lo[1], hi[2]],
+            [hi[0], hi[1], hi[2]],
+            [lo[0], hi[1], hi[2]],
+        ]
+        .iter()
+        .map(|&p| axis.rotate([p[0] - cx.corner[0], p[1] - cx.corner[1], p[2] - cx.corner[2]]))
+        .collect();
+        let (w_lo, w_hi) = rot.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, c), p| (a.min(p[2]), c.max(p[2])));
+        if h < w_lo || h > w_hi {
+            continue;
+        }
+        let (u_lo, u_hi) = rot.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, c), p| (a.min(p[0]), c.max(p[0])));
+        let (v_lo, v_hi) = rot.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, c), p| (a.min(p[1]), c.max(p[1])));
+        let rect: Vec<Vec<P2>> = vec![vec![[u_lo, v_lo], [u_hi, v_lo], [u_hi, v_hi], [u_lo, v_hi]]];
+        mesh = mesh.overlay(&rect, OverlayRule::Difference, FillRule::EvenOdd).into_iter().flatten().collect();
+    }
+    Some(mesh)
+}
+
 fn mesh_section(triangles: &[[Vec3; 3]], corner: Vec3, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
     let key = |p: P2| (p[0].to_bits(), p[1].to_bits());
     let mut next: std::collections::HashMap<(u64, u64), Vec<P2>> = std::collections::HashMap::new();
@@ -2496,6 +2581,8 @@ mod tests {
             triangles: &triangles,
             corner: [0.0; 3],
             volume: 3000.0,
+            band_boxes: &[],
+            bands_off_material: false,
         };
         let size = [20.0, 20.0, 10.0];
         let middle = slabs_read(&refs, Axis::Z, size, TOL, &cx, &[], SlabRead::Middle).expect("slabs");
