@@ -895,11 +895,8 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // (origin-plane sketches, translate-only moves), so it is reported as slanted and the
     // import keeps the mesh. The frames are computed once and shared with the slanted-combined
     // attempt below, which would otherwise re-run the same RANSAC on the same mesh.
-    let slant_frames: Vec<Frame> = if mesh.triangles.len() <= max_rotated_triangles {
-        axis::prism_axes(mesh, tolerance(scale))
-    } else {
-        Vec::new()
-    };
+    let slant_frames: Vec<Frame> =
+        if mesh.triangles.len() <= max_rotated_triangles { axis::prism_axes(mesh, tolerance(scale)) } else { Vec::new() };
     {
         // Up to three candidate axes, largest plane first; the first that recognises wins.
         // A prism wins over a combination in the same frame, as on the world axes.
