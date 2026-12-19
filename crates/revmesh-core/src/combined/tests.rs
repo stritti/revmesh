@@ -4018,6 +4018,8 @@ fn a_spherical_bowl_piece_becomes_a_curved_cut() {
         triangles: &tris,
         corner: [0.0; 3],
         volume: 1000.0,
+        band_boxes: &[],
+        bands_off_material: false,
     };
     let (cuts, curved, noise) = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], 1e-3, &cx).expect("finds");
     assert_eq!(cuts, Vec::<crate::recognize::Cut>::new());
@@ -4212,6 +4214,8 @@ fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
         triangles: &mesh.triangles,
         corner: [0.0; 3],
         volume: 8000.0,
+        band_boxes: &[],
+        bands_off_material: false,
     };
     let found = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], tol, &cx);
     let (cuts, curved, noise) = match found {
@@ -4483,18 +4487,19 @@ fn a_cone_fan_is_no_sphere_cut() {
 /// rim where a pocket's floor meets its walls is carried as one treatment of the cut's rim
 /// (`CombinedSpec::cut_edges`), written as one fillet or chamfer of the rim's edges. Both
 /// fixtures are watertight synthetic plates (60 x 60 x 20, a 40 x 40 pocket with a 2 mm
-/// treatment at its floor, read as a nested channel and floor slab).
+/// treatment at its floor): the walls and the floor, touching only through the treatment set
+/// aside, read as the one cut the rim belongs to, not a channel over a floor slab.
 #[test]
 fn a_treatment_on_a_pocket_floor_rim_is_carried() {
-    let chamfer = fixture(include_bytes!("../../tests/data/pocket-floor-chamfer.stl"));
+    let chamfer = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-chamfer.stl"));
     let (spec, _) = recognize_combined(&chamfer).expect("the chamfered rim is carried");
     assert_eq!(spec.cut_edges.len(), 1);
     let e = &spec.cut_edges[0];
     assert!((e.r - 2.0).abs() < 1e-6 && e.chamfer, "{e:?}");
-    let round = fixture(include_bytes!("../../tests/data/pocket-floor-round.stl"));
+    let round = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-round.stl"));
     let (spec, _) = recognize_combined(&round).expect("the rounded rim is carried");
     assert_eq!(spec.cut_edges.len(), 1);
     let e = &spec.cut_edges[0];
     assert!((e.r - 2.0).abs() < 1e-6 && !e.chamfer, "{e:?}");
-    assert!(!e.concave, "the pocket's floor treatment removes material from the sharp stub");
+    assert!(e.concave, "the pocket's floor treatment fills the rim's corner");
 }

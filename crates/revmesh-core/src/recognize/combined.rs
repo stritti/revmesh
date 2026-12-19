@@ -108,6 +108,45 @@ pub struct Cut {
 }
 
 impl Cut {
+    /// The ranges across its profile a cut along X or Y spans at the world height `h` (roadmap
+    /// 11.3): the outline's own side at that height where it has one (the rim its floor or
+    /// ceiling leaves), else the slice through its walls, merged where they touch. Empty at
+    /// heights the cut does not span. A Z-cut's outline is the plan of its walls, read in
+    /// place instead.
+    #[must_use]
+    pub fn rim_ranges(&self, h: f64, tol: f64) -> Vec<(f64, f64)> {
+        let v0 = h * self.axis.profile_sign(1);
+        let ring = &self.outline;
+        let mut spans: Vec<(f64, f64)> = Vec::new();
+        let mut crossings: Vec<f64> = Vec::new();
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (da, db) = (a[1] - v0, b[1] - v0);
+            if da.abs() <= tol && db.abs() <= tol {
+                spans.push((a[0].min(b[0]), a[0].max(b[0])));
+            } else if (da > tol) != (db > tol) {
+                let t = da / (da - db);
+                crossings.push(a[0] + t * (b[0] - a[0]));
+            }
+        }
+        if spans.is_empty() && crossings.len().is_multiple_of(2) {
+            crossings.sort_by(f64::total_cmp);
+            spans.extend(crossings.chunks(2).map(|c| (c[0], c[1])));
+        }
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f64, f64)> = Vec::with_capacity(spans.len());
+        for (lo, hi) in spans {
+            if let Some(last) = merged.last_mut()
+                && lo <= last.1 + tol
+            {
+                last.1 = last.1.max(hi);
+                continue;
+            }
+            merged.push((lo, hi));
+        }
+        merged
+    }
+
     /// The outline and its islands as rings with the cut on their left.
     fn rings(&self) -> Vec<Vec<[f64; 2]>> {
         let mut rings = vec![self.outline.clone()];
@@ -1023,25 +1062,42 @@ impl CombinedSpec {
             })
             .sum();
         let curved: f64 = self.curved_cuts.iter().map(|c| c.volume).sum();
-        // A treatment on a cut's rim runs round the whole loop: per unit of the rim's length the
-        // chamfer's triangle or the round's square-less-quarter-disc, plus per rim corner the
-        // cube-less-octant of a round that turns it (a chamfer's corner is a mitre) — signed by
-        // which side of the rim the material lies on.
-        let rims: f64 = self
-            .cut_edges
+        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends - curved
+            + self.cut_rim_volume()
+    }
+
+    /// The volume the treatments on the cuts' rims carry (roadmap 11.3): per unit of the rim
+    /// loop's length the chamfer's triangle or the round's square-less-quarter-disc, plus per
+    /// rim corner the round's cube-less-octant (a chamfer's legs mitre, their overlap counted
+    /// twice by the length) — signed by which side of the rim the material lies on.
+    fn cut_rim_volume(&self) -> f64 {
+        self.cut_edges
             .iter()
             .map(|e| {
                 let Some(cut) = self.cuts.get(e.cut) else { return 0.0 };
-                let ring = &cut.outline;
-                let len: f64 = (0..ring.len())
-                    .map(|i| (ring[i][0] - ring[(i + 1) % ring.len()][0]).hypot(ring[i][1] - ring[(i + 1) % ring.len()][1]))
-                    .sum();
+                let (len, loop_corners) = match cut.axis {
+                    Axis::Z => (
+                        (0..cut.outline.len())
+                            .map(|i| {
+                                (cut.outline[i][0] - cut.outline[(i + 1) % cut.outline.len()][0])
+                                    .hypot(cut.outline[i][1] - cut.outline[(i + 1) % cut.outline.len()][1])
+                            })
+                            .sum::<f64>(),
+                        cut.outline.len() as f64,
+                    ),
+                    Axis::X | Axis::Y => cut
+                        .rim_ranges(e.z, 1e-6)
+                        .iter()
+                        .fold((0.0, 0.0), |(l, c), &(lo, hi)| (l + 2.0 * ((cut.to - cut.from) + (hi - lo)), c + 4.0)),
+                };
                 let per_unit = if e.chamfer { e.r * e.r / 2.0 } else { e.r * e.r * (1.0 - std::f64::consts::FRAC_PI_4) };
-                let corners = if e.chamfer { 0.0 } else { ring.len() as f64 * e.r * e.r * e.r * (1.0 - std::f64::consts::FRAC_PI_6) };
-                if e.concave { per_unit * len + corners } else { -(per_unit * len + corners) }
+                // Per rim corner: a round's sphere octant fills it; a chamfer's two legs mitre
+                // there, their overlap counted twice by the length.
+                let per_corner = if e.chamfer { -e.r * e.r * e.r / 3.0 } else { e.r * e.r * e.r * (1.0 - std::f64::consts::FRAC_PI_6) };
+                let mag = per_unit * len + per_corner * loop_corners;
+                if e.concave { mag } else { -mag }
             })
-            .sum();
-        whole - cuts + crossings - chamfers - tapers - edge(&self.top_edge) - edge(&self.bottom_edge) + steps + blends - curved + rims
+            .sum()
     }
 
     /// The box's side across `axis`, counter-clockwise in its profile coordinates.
@@ -1271,13 +1327,30 @@ impl CombinedSpec {
     fn cut_edge_feature(&self, b: &mut DesignBuilder) {
         for (n, e) in self.cut_edges.iter().enumerate() {
             let Some(cut) = self.cuts.get(e.cut) else { continue };
-            let ring = &cut.outline;
-            let edges: Vec<Vec3> = (0..ring.len())
-                .map(|i| {
-                    let (a, c) = (ring[i], ring[(i + 1) % ring.len()]);
-                    [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), e.z]
-                })
-                .collect();
+            // The rim loop's sides at the level: a Z-cut's outline is the loop's plan; a cut
+            // along X or Y is sliced at the level, its rim running round each range's rectangle.
+            let edges: Vec<Vec3> = match cut.axis {
+                Axis::Z => (0..cut.outline.len())
+                    .map(|i| {
+                        let (a, c) = (cut.outline[i], cut.outline[(i + 1) % cut.outline.len()]);
+                        [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), e.z]
+                    })
+                    .collect(),
+                Axis::X | Axis::Y => cut
+                    .rim_ranges(e.z, 1e-6)
+                    .iter()
+                    .flat_map(|&(lo, hi)| {
+                        let (mid_span, mid_range) = (f64::midpoint(cut.from, cut.to), f64::midpoint(lo, hi));
+                        match cut.axis {
+                            Axis::X => [[mid_span, lo, e.z], [mid_span, hi, e.z], [cut.from, mid_range, e.z], [cut.to, mid_range, e.z]],
+                            _ => [[lo, mid_span, e.z], [hi, mid_span, e.z], [mid_range, cut.from, e.z], [mid_range, cut.to, e.z]],
+                        }
+                    })
+                    .collect(),
+            };
+            if edges.is_empty() {
+                continue;
+            }
             let (param, feature) = if e.chamfer {
                 (format!("pocket_{}_chamfer", n + 1), format!("PocketChamfer{}", n + 1))
             } else {

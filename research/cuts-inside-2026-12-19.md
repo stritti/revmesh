@@ -85,3 +85,33 @@ Corpus: typical and held-out both byte-identical to `baseline.json` (0 diffs on 
 and blocker), the ablation-friendly gates unchanged.
 
 Re-measure with the fixtures above; the round flips when its representation lands.
+
+## Update 2026-12-19: one-cut reading landed, both rims exact
+
+The pocket now reads as **one cut**: with the band set aside, the walls and the floor touch
+only through the treatment, so `pieces` splits them and each piece read on its own nests the
+pocket (a channel over a floor slab). `find_cuts` offers the whole inside as one slab reading
+besides — with the bands' bounding boxes taken off the material sections (so the treatment's
+region does not pinch the cut's ring at the band's levels) — and keeps it when it explains
+the inside with fewer cuts. The subtraction is confined to that offer: the plain path's
+sections see the mesh's own material, so a step edge's band (an extrusion's fillet, its box
+over solid material) does not corrupt the notch's reading (the stepped-L corner-blend test
+caught exactly that while the subtraction ran unconditionally).
+
+The rim the treatment belongs to is now real: whatever axis the cut reads along. A cut along
+X or Y is sliced at the level (`Cut::rim_ranges`), its rim running round each range's
+rectangle; the candidates, the writer's edge picks and the volume's rim length and corners
+follow the same slice. A chamfer at such a rim *adds* material relative to the sharp cut (the
+cut over-removes the corner; the 45° plane keeps the wedge), so the volume's corner term is
+the mitre's double-counted overlap, r³/3 per corner, signed by the rim's material side.
+
+| Fixture | Recognition | Rebuild (SolidCraft 0.67.1) |
+|---|---|---|
+| `pocket-floor-chamfer.stl` | `combined`, 1 cut (X, 10–50 × 8–20), `cut_edges` = 1 (z = 8, r = 2, chamfer, concave) | **ok, surface share 1.0, deviation 0.0000 mm, volume +0.000 %** |
+| `pocket-floor-round.stl` | `combined`, same cut, `cut_edges` = 1 (z = 8, r = 2, round, concave) | **ok, surface share 1.0, deviation 0.0161 mm, volume +0.006 %** |
+
+The round's fillet now sits on the design's own floor-rim edge (RM-024 follows: the host
+rebuilds after `pocket_1_chamfer`/`pocket_1_fillet_r` +1 mm, `cargo xtask check` all green),
+so both fixtures moved back to `plugin/revmesh/tests/` and take part in the plugin gates.
+Corpus: typical and held-out re-measured, 0 diffs on result, stage and blocker against
+`baseline.json`.

@@ -322,39 +322,69 @@ pub(super) fn candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candid
 /// at the box's own face (a cut opening there) has no edge to treat, so it is no candidate.
 pub(super) fn cut_candidates_at(spec: &CombinedSpec, h: f64, tol: f64) -> Vec<Candidate> {
     let mut out = Vec::new();
+    // A cut's wall stands at the level h, but only where a horizontal face of the sharp spec
+    // meets it is there an edge to treat: some cut's own floor or ceiling — a wall standing
+    // alone at h has none.
+    if !spec.cuts.iter().any(|o| match o.axis {
+        Axis::Z => (o.from - h).abs() <= tol || (o.to - h).abs() <= tol,
+        Axis::X => o.outline.iter().any(|p| (p[1] - h).abs() <= tol),
+        Axis::Y => o.outline.iter().any(|p| (p[1] + h).abs() <= tol),
+    }) {
+        return out;
+    }
     for (k, cut) in spec.cuts.iter().enumerate() {
-        if cut.axis != Axis::Z {
-            continue;
-        }
-        // The cut's wall stands at the level h (its rim at the box's own face opens there, so a
-        // wall reaching 0 or size[2] has no edge to treat): every plan-straight side of its
-        // outline is the line a treatment runs along.
-        if h < cut.from - tol || h > cut.to + tol || cut.from <= tol && cut.to >= spec.size[2] - tol {
-            continue;
-        }
-        let ring = &cut.outline;
-        for i in 0..ring.len() {
-            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
-            if (a[1] - b[1]).abs() <= tol && (a[0] - b[0]).abs() > tol {
-                out.push(Candidate {
-                    axis: Axis::X,
-                    at: a[1],
-                    from: a[0].min(b[0]),
-                    to: a[0].max(b[0]),
-                    wall: (0, 0),
-                    floor: (0, 0),
-                    cut: Some((k, h)),
-                });
-            } else if (a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() > tol {
-                out.push(Candidate {
-                    axis: Axis::Y,
-                    at: a[0],
-                    from: a[1].min(b[1]),
-                    to: a[1].max(b[1]),
-                    wall: (0, 0),
-                    floor: (0, 0),
-                    cut: Some((k, h)),
-                });
+        match cut.axis {
+            // A Z-cut's outline is the plan of its walls, standing at every level of its span.
+            Axis::Z => {
+                if h < cut.from - tol || h > cut.to + tol {
+                    continue;
+                }
+                let ring = &cut.outline;
+                for i in 0..ring.len() {
+                    let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                    if (a[1] - b[1]).abs() <= tol && (a[0] - b[0]).abs() > tol {
+                        out.push(Candidate {
+                            axis: Axis::X,
+                            at: a[1],
+                            from: a[0].min(b[0]),
+                            to: a[0].max(b[0]),
+                            wall: (0, 0),
+                            floor: (0, 0),
+                            cut: Some((k, h)),
+                        });
+                    } else if (a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() > tol {
+                        out.push(Candidate {
+                            axis: Axis::Y,
+                            at: a[0],
+                            from: a[1].min(b[1]),
+                            to: a[1].max(b[1]),
+                            wall: (0, 0),
+                            floor: (0, 0),
+                            cut: Some((k, h)),
+                        });
+                    }
+                }
+            }
+            // A cut along X or Y is sliced at the level: its rim runs round each range's
+            // rectangle — the two wall lines along its axis at the range's ends, the two end
+            // lines across it over the cut's span.
+            Axis::X | Axis::Y => {
+                for (lo, hi) in cut.rim_ranges(h, tol) {
+                    let mut push = |axis: Axis, at: f64, from: f64, to: f64| {
+                        out.push(Candidate { axis, at, from, to, wall: (0, 0), floor: (0, 0), cut: Some((k, h)) });
+                    };
+                    if cut.axis == Axis::X {
+                        push(Axis::X, lo, cut.from, cut.to);
+                        push(Axis::X, hi, cut.from, cut.to);
+                        push(Axis::Y, cut.from, lo, hi);
+                        push(Axis::Y, cut.to, lo, hi);
+                    } else {
+                        push(Axis::Y, lo, cut.from, cut.to);
+                        push(Axis::Y, hi, cut.from, cut.to);
+                        push(Axis::X, cut.from, lo, hi);
+                        push(Axis::X, cut.to, lo, hi);
+                    }
+                }
             }
         }
     }
@@ -541,7 +571,13 @@ fn verify_band_at(
             // cylinder's tangent points), so it is checked first.
             let half = std::f64::consts::FRAC_1_SQRT_2;
             let n_across = if c.axis == Axis::X { nrm[1] } else { nrm[0] };
-            let normal_matches = (n_across + sigma * half).abs() <= 1e-2 && (nrm[2] + half / sz).abs() <= 1e-2;
+            // The chamfer's normal faces into the removal it cuts: away from a step edge's band
+            // (its material), back toward a cut's rim (its void).
+            let normal_matches = if c.cut.is_some() {
+                (n_across - sigma * half).abs() <= 1e-2 && (nrm[2] - sz * half).abs() <= 1e-2
+            } else {
+                (n_across + sigma * half).abs() <= 1e-2 && (nrm[2] + half / sz).abs() <= 1e-2
+            };
             let on_plane = t.iter().all(|p| (w(*p) + sigma * u(*p) - r).abs() <= tol);
             // A round: the corners on the quarter cylinder — centred at (u, w) = (-r, r) when the
             // band hangs into the material side (a convex corner), at (r, r) when it fills the

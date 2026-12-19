@@ -642,6 +642,25 @@ fn recognize_core(
             lo <= from + tol && hi >= to - tol && ring.iter().all(|p| ((p[0] - w.centre[0]).hypot(p[1] - w.centre[1]) - w.r).abs() <= off)
         })
     };
+    // The step bands' bounding boxes in the mesh's own frame: their regions are void in the
+    // sharp core the slab reader sweeps (roadmap 11.3), so the removal a pocket's floor treatment
+    // hangs from reaches the walls. The bands' facets are in the box's frame; the mesh is not.
+    let band_boxes: Vec<(Vec3, Vec3)> = step_bands
+        .iter()
+        .map(|b| {
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for (t, _) in &b.facets {
+                for p in t {
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(p[k]);
+                        hi[k] = hi[k].max(p[k]);
+                    }
+                }
+            }
+            let c = bounds.min;
+            ([lo[0] + c[0], lo[1] + c[1], lo[2] + c[2]], [hi[0] + c[0], hi[1] + c[1], hi[2] + c[2]])
+        })
+        .collect();
     // The whole mesh (needles too) for its sections, moved to the box's corner as they are read.
     let context = cuts::Context {
         material: &material,
@@ -650,6 +669,8 @@ fn recognize_core(
         triangles: &mesh.triangles,
         corner: bounds.min,
         volume: mesh.volume(),
+        band_boxes: &band_boxes,
+        bands_off_material: false,
     };
     let (cuts, found_curved, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
     let curved_cuts: Vec<CurvedCut> = spheres.cuts.iter().cloned().chain(found_curved).collect();
