@@ -4483,6 +4483,27 @@ fn a_cone_fan_is_no_sphere_cut() {
     assert_eq!(super::spheres::take_spheres(&mut bowl, [10.0, 10.0, 10.0], 0.01).cuts.len(), 1);
 }
 
+/// Roadmap 11.3 (see `research/cuts-inside-2026-12-19.md`): the same treatment on a cut's
+/// *ceiling* rim — the fixtures are the pocket-floor ones mirrored (z -> 20 - z), the cavity
+/// now opening on the bottom face with its treated rim at z = 12 — carries too, with no
+/// change to the mechanism: the hypotheses run both ways round the band, the round's centres
+/// and the volume terms are signed per side.
+#[test]
+fn a_treatment_on_a_cavity_ceiling_rim_is_carried() {
+    let chamfer = fixture(include_bytes!("../../../../plugin/revmesh/tests/cavity-ceiling-chamfer.stl"));
+    let (spec, _) = recognize_combined(&chamfer).expect("the chamfered ceiling rim is carried");
+    assert_eq!(spec.cut_edges.len(), 1);
+    let e = &spec.cut_edges[0];
+    assert!((e.r - 2.0).abs() < 1e-6 && e.chamfer, "{e:?}");
+    let round = fixture(include_bytes!("../../../../plugin/revmesh/tests/cavity-ceiling-round.stl"));
+    let (spec, _) = recognize_combined(&round).expect("the rounded ceiling rim is carried");
+    assert_eq!(spec.cut_edges.len(), 1);
+    let e = &spec.cut_edges[0];
+    assert!((e.r - 2.0).abs() < 1e-6 && !e.chamfer && (e.z - 12.0).abs() < 1e-6, "{e:?}");
+    assert!(e.concave, "the cavity's ceiling treatment fills the rim's corner");
+    assert!(crate::check::volume_matches(spec.volume(), round.volume()), "{} vs {}", spec.volume(), round.volume());
+}
+
 /// Roadmap 11.3 (see `research/cuts-inside-2026-12-19.md`): a round or a 45° chamfer along the
 /// rim where a pocket's floor meets its walls is carried as one treatment of the cut's rim
 /// (`CombinedSpec::cut_edges`), written as one fillet or chamfer of the rim's edges. Both

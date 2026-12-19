@@ -115,3 +115,17 @@ rebuilds after `pocket_1_chamfer`/`pocket_1_fillet_r` +1 mm, `cargo xtask check`
 so both fixtures moved back to `plugin/revmesh/tests/` and take part in the plugin gates.
 Corpus: typical and held-out re-measured, 0 diffs on result, stage and blocker against
 `baseline.json`.
+
+## Update 2026-12-19: the ceiling rim carries unchanged
+
+The treatment's mirror — the rim where a cavity's **ceiling** meets its walls — carries with
+no change to the mechanism. Probes: the pocket-floor fixtures mirrored (z -> 20 - z), the
+cavity opening on the bottom face with its treated rim at z = 12, once a 45° chamfer, once a
+quarter round. Both read `combined` with one cut and one `cut_edges` entry (z = 12, r = 2,
+the round concave), and both rebuild exact in SolidCraft 0.68.0 (chamfer 0.0000 mm, round
+0.0161 mm deviation, surface share 1.0 each — the mirror image of the floor fixtures' numbers).
+The band's hypotheses run both ways round the level, the round's mirrored centres and the
+signed volume terms cover the hanging band, and the concave probe lands on the material side
+either way: the mechanism is direction-general, pinned by
+`combined::tests::a_treatment_on_a_cavity_ceiling_rim_is_carried` and the plugin gates
+(59 rebuilds green, param edits included). Corpus: 0 diffs against `baseline.json`.
