@@ -4,7 +4,7 @@ Question (roadmap 11.9, RM-041, step 1 — measurement only): of the removal pie
 parts at `cuts.inside`, how many would one of revmesh's existing readers take if each were offered
 alone, and how many parts would flip if they all were? The dispatch loop of step 2 is built only if
 that count is large enough. Measured on the branch of the 11.10 work (on main `7702353`,
-SolidCraft 0.68.0); no recogniser changed.
+SolidCraft 0.67.1); no recogniser changed.
 
 ## Method
 

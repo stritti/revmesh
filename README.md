@@ -66,14 +66,18 @@ when set), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Applicatio
 
 ## Compatibility
 
-| revmesh | SolidCraft |
-|---|---|
-| 0.12.x (current) | 0.68.x — the plugin interface (`crates/revmesh-plugin/wit/plugin.wit`) is vendored unchanged from SolidCraft **v0.68.0**, revmesh writes the design format `solidcraft/95`, and CI runs the plugin tests against `solidcraft-cli` 0.68.0 |
+| revmesh | SolidCraft target and CI CLI | Design format |
+|---|---|---|
+| 0.13.0 | 0.68.0 | `solidcraft/96` |
+| 0.12.0 | 0.67.1 | `solidcraft/95` |
+
+The vendored plugin interface comes from the SolidCraft target listed for each release.
 
 SolidCraft's plugin runtime is experimental, so a different SolidCraft version may refuse the
 package or need a different revmesh — keep both up to date. The
 [SolidCraft version workflow](.github/workflows/solidcraft-version.yml) fails PRs that target an
-older SolidCraft than the latest release, so current revmesh always targets the newest one.
+older SolidCraft than the latest release on the development branch. For an installed ZIP,
+use the target listed for that revmesh release.
 
 ## Quality checks
 
@@ -274,7 +278,9 @@ Item 11 (in progress since 2026-12-11; host feature probes done, silhouettes, vo
 recognition mechanisms against the measured top blockers — volume decomposition for pockets and
 steps, blend suppression to a sharp core, kinematic (revolve/extrusion axis) classification of
 curved regions (whole-part lathes are written as one revolve since 11.5), and silhouettes from contour edges — measured on a held-out corpus instead of
-per-part rules ([General conversion concepts](docs/guide/concepts.md)); an external analysis
+per-part rules ([General conversion concepts](docs/guide/concepts.md)). v0.13.0 adds blind
+round slots and grooves with curved roofs or floors, spherical dimples, and more robust rounded
+hole rims, without increasing the count of full rebuilds on the real-part corpus. An external analysis
 (2026-12-17) adds residual-driven piece dispatch (11.9) and a parametric surface share with
 per-mechanism ablation (11.10), without changing the order
 ([research/external-analysis-2026-12-17.md](research/external-analysis-2026-12-17.md)); both

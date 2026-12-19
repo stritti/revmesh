@@ -3,7 +3,7 @@
 Question (Stephan, 2026-12-17): would writing what *is* recognised as editable history and
 keeping only the rest as mesh — instead of the all-or-nothing fallback — raise the conversion rate
 or the user's benefit markedly? Measured on main `fa033fe` (corpus 21/108 rebuilt, PR #309 open
-with 22/108), SolidCraft 0.68.0 (`solidcraft-cli`), no production code changed.
+with 22/108), SolidCraft 0.67.0 (`solidcraft-cli`), no production code changed.
 
 ## What SolidCraft 0.68 offers
 
