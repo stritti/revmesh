@@ -808,28 +808,23 @@ fn axes_to_try(mesh: &Mesh, max_rotated_triangles: usize) -> impl Iterator<Item 
     Axis::ALL.into_iter().filter(move |&axis| axis == Axis::Z || rotate)
 }
 
-/// The mesh rotated into each non-Z axis's frame, computed once and shared by every loop that
-/// tries the axes (plate recognition, stack recognition). Z borrows the original mesh.
-struct AxisFrames {
-    x: Option<Mesh>,
-    y: Option<Mesh>,
+/// The principal-axis attempts share each rotated mesh on demand. Z borrows the original.
+struct AxisFrames<'mesh> {
+    mesh: &'mesh Mesh,
+    x: std::cell::OnceCell<Mesh>,
+    y: std::cell::OnceCell<Mesh>,
 }
 
-impl AxisFrames {
-    fn new(mesh: &Mesh, max_rotated_triangles: usize) -> Self {
-        if mesh.triangles.len() <= max_rotated_triangles {
-            Self { x: Some(Axis::X.rotate_mesh(mesh)), y: Some(Axis::Y.rotate_mesh(mesh)) }
-        } else {
-            Self { x: None, y: None }
-        }
+impl<'mesh> AxisFrames<'mesh> {
+    fn new(mesh: &'mesh Mesh) -> Self {
+        Self { mesh, x: std::cell::OnceCell::new(), y: std::cell::OnceCell::new() }
     }
 
-    /// `mesh` in `axis`'s frame, reusing the pre-rotated copy when there is one.
-    fn get<'a>(&'a self, mesh: &'a Mesh, axis: Axis) -> Cow<'a, Mesh> {
+    fn get(&self, axis: Axis) -> &Mesh {
         match axis {
-            Axis::Z => Cow::Borrowed(mesh),
-            Axis::X => self.x.as_ref().map_or_else(|| Cow::Owned(axis.rotate_mesh(mesh)), Cow::Borrowed),
-            Axis::Y => self.y.as_ref().map_or_else(|| Cow::Owned(axis.rotate_mesh(mesh)), Cow::Borrowed),
+            Axis::Z => self.mesh,
+            Axis::X => self.x.get_or_init(|| axis.rotate_mesh(self.mesh)),
+            Axis::Y => self.y.get_or_init(|| axis.rotate_mesh(self.mesh)),
         }
     }
 }
@@ -867,13 +862,13 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         return Recognition::Unrecognized { reason: why };
     }
     let mut reason: Option<Reason> = None;
-    let frames = AxisFrames::new(mesh, max_rotated_triangles);
+    let frames = AxisFrames::new(mesh);
     for axis in axes_to_try(mesh, max_rotated_triangles) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
-        let source = frames.get(mesh, axis);
-        match crate::plate::recognize_plate(&source, axis == Axis::Z) {
+        let source = frames.get(axis);
+        match crate::plate::recognize_plate(source, axis == Axis::Z) {
             Ok(Prism::Plate { plate, offset }) => {
                 let offset = axis.unrotate(offset).map(crate::mesh::snap_mm);
                 if axis == Axis::Z {
@@ -979,8 +974,8 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
-        let source = frames.get(mesh, axis);
-        if let Ok((spec, offset)) = crate::stack::recognize_stack(&source) {
+        let source = frames.get(axis);
+        if let Ok((spec, offset)) = crate::stack::recognize_stack(source) {
             let better = match &best {
                 Some(Recognition::Stack { spec: b, .. }) => better_stack(b, &spec, measured),
                 _ => true,
@@ -990,6 +985,9 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             }
         }
     }
+    // No later attempt needs these meshes. Release them before a slanted or blended
+    // attempt allocates another mesh and starts its own recognition.
+    drop(frames);
     if best.is_none() && !slant_frames.is_empty() {
         // A combined part slanted in the file (roadmap 9.2): the principal frames, the combined
         // pipeline — deferred until the world-axis combined and stack attempts have failed, so
