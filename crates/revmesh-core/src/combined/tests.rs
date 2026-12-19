@@ -4387,6 +4387,69 @@ fn dimples_become_sphere_cuts() {
     }
 }
 
+/// Roadmap 11.3 (see `research/cuts-inside-2026-12-19.md`): a conical recess in the floor of
+/// a pocket — a 60 x 60 x 20 block with a 40 x 40 x 12 pocket, whose floor at z = 8 carries a
+/// cone 3 deep down to its apex at (30, 30, 5), opening through an R5 rim. The cone's facets
+/// are set aside with the balls' and read as a cone cut, its removed volume exact from the
+/// patch alone.
+#[test]
+fn a_conical_recess_in_a_pocket_floor_becomes_a_cone_cut() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/cone-recess-pocket.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    assert_eq!(spec.curved_cuts.len(), 1, "{:?}", spec.curved_cuts);
+    match &spec.curved_cuts[0].surface {
+        crate::kinematic::KinematicSurface::Conical { axis, apex, half_angle, height, .. } => {
+            assert!(axis[2] > 0.999, "axis {axis:?}");
+            assert_eq!(apex.map(crate::mesh::snap_mm), [30.0, 30.0, 5.0]);
+            assert!((half_angle - (5.0_f64 / 3.0).atan()).abs() < 1e-3, "half-angle {half_angle}");
+            assert_eq!(crate::mesh::snap_mm(*height), 3.0);
+        }
+        other => panic!("not a cone: {other:?}"),
+    }
+    // The cone from its apex to the rim plane: a third of the disc's area times its height.
+    assert!((spec.curved_cuts[0].volume - 25.0 * std::f64::consts::PI).abs() < 0.02, "{}", spec.curved_cuts[0].volume);
+    assert_eq!(spec.cuts.len(), 1, "the pocket");
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+}
+
+/// The recess's cone is set aside with all its facets, and nothing else is.
+#[test]
+fn take_cones_sets_aside_the_recess() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/cone-recess-pocket.stl"));
+    let mut facets: Vec<([crate::mesh::Vec3; 3], crate::mesh::Vec3)> = crate::surface::facets(&mesh);
+    let n = facets.len();
+    let found = super::cones::take_cones(&mut facets, [60.0, 60.0, 20.0], 0.01);
+    assert_eq!(found.cuts.len(), 1);
+    assert_eq!(facets.len() + found.facets.len(), n);
+}
+
+/// A cone standing on the part (a spike), not cut into it, is no removal: it fits the conical
+/// classifier, but its facets face away from the axis, so none is taken.
+#[test]
+fn a_convex_cone_is_no_cone_cut() {
+    use crate::mesh::{Vec3, cross, dot, length, sub};
+    let seg = 24;
+    let apex = [5.0, 5.0, 9.0];
+    let ring = |i: usize| -> Vec3 {
+        let u = i as f64 / seg as f64 * std::f64::consts::TAU;
+        [5.0 + u.cos(), 5.0 + u.sin(), 4.0]
+    };
+    let mut facets = Vec::new();
+    for i in 0..seg {
+        let t = [apex, ring(i + 1), ring(i)];
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let n = n.map(|c| c / length(n));
+        let c = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        // Away from the axis: the spike's own facing.
+        let n = if dot(n, sub(c, [5.0, 5.0, c[2]])) < 0.0 { n.map(|c| -c) } else { n };
+        facets.push((t, n));
+    }
+    let n = facets.len();
+    let found = super::cones::take_cones(&mut facets, [10.0, 10.0, 10.0], 0.01);
+    assert_eq!(found.cuts.len(), 0);
+    assert_eq!(facets.len(), n);
+}
+
 /// Each of the fixture's three balls is set aside with all its facets, and nothing else is.
 #[test]
 fn take_spheres_sets_aside_each_ball() {

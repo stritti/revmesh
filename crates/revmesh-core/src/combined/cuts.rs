@@ -156,7 +156,8 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         // piece's volume (closed at its rim) is taken out of the spec's volume exactly.
         let piece: Vec<Facet> = facets.iter().map(|f| **f).collect();
         if crate::ablation::on(crate::ablation::Mechanism::CurvedCuts)
-            && let Some(k @ crate::kinematic::KinematicSurface::Spherical { .. }) = crate::kinematic::classify_kinematic(&piece, tol)
+            && let Some(k) = crate::kinematic::classify_kinematic(&piece, tol)
+            && matches!(k, crate::kinematic::KinematicSurface::Spherical { .. } | crate::kinematic::KinematicSurface::Conical { .. })
             && let Some(vol) = piece_volume(&piece)
         {
             curved.push(crate::recognize::CurvedCut { surface: k, volume: vol });

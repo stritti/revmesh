@@ -38,6 +38,20 @@ pub enum KinematicSurface {
         /// Worst vertex distance of the normal lines from the centre, in mm.
         residual: f64,
     },
+    /// A cone: the radius from the axis grows linearly with the height along it, from the apex
+    /// (roadmap 11.3).
+    Conical {
+        /// The unit axis, from the apex toward the fitted facets.
+        axis: Vec3,
+        /// The apex.
+        apex: Vec3,
+        /// The half-angle between the surface and the axis, in radians.
+        half_angle: f64,
+        /// The fitted facets' axial extent from the apex: the cone's height to its rim.
+        height: f64,
+        /// Worst vertex distance from the fitted surface, in mm.
+        residual: f64,
+    },
     /// A helical (screw-motion) surface: every normal line belongs to the linear complex of the
     /// screw axis, `n . m0 + a . m = p * (n . a)`.
     Helical {
@@ -60,6 +74,7 @@ impl KinematicSurface {
             KinematicSurface::Rotational { .. } => "rotational",
             KinematicSurface::Extruded { .. } => "extruded",
             KinematicSurface::Spherical { .. } => "spherical",
+            KinematicSurface::Conical { .. } => "conical",
             KinematicSurface::Helical { .. } => "helical",
         }
     }
@@ -79,6 +94,18 @@ impl KinematicSurface {
             }
             KinematicSurface::Helical { axis, pitch, residual, .. } => {
                 format!("axis ({:.3}, {:.3}, {:.3}), pitch {pitch:.4}, residual {residual:.5}", axis[0], axis[1], axis[2])
+            }
+            KinematicSurface::Conical { axis, apex, half_angle, height, residual } => {
+                format!(
+                    "axis ({:.3}, {:.3}, {:.3}), apex ({:.2}, {:.2}, {:.2}), half-angle {:.1} deg, height {height:.2} mm, residual {residual:.4} mm",
+                    axis[0],
+                    axis[1],
+                    axis[2],
+                    apex[0],
+                    apex[1],
+                    apex[2],
+                    half_angle.to_degrees()
+                )
             }
         }
     }
@@ -228,6 +255,65 @@ fn fit_rotational(facets: &[Facet], idx: &[usize]) -> Option<(Vec3, Vec3, f64)> 
     Some((axis, base, residual))
 }
 
+/// A cone on the rotational fit's `axis` and `base` (all in the caller's units, scaled): the
+/// vertices' radius from the axis regressed linearly on their height along it, the fit oriented
+/// from the apex toward the facets. `None` when the meridian is no line of a useful slope (a
+/// cylinder, a dome) or the fit is too loose. The residual is the worst vertex's perpendicular
+/// distance from the fitted meridian.
+fn fit_conical(facets: &[Facet], idx: &[usize], axis: Vec3, base: Vec3) -> Option<(Vec3, Vec3, f64, f64, f64)> {
+    let mut acc = [0.0; 3]; // sum h, sum r, sum h^2
+    let mut rhs = [0.0; 2]; // sum r*h, sum r
+    let mut count = 0.0;
+    for &i in idx {
+        for pt in facets[i].0 {
+            let h = dot(sub(pt, base), axis);
+            let radial = sub(sub(pt, base), [axis[0] * h, axis[1] * h, axis[2] * h]);
+            let r = length(radial);
+            acc[0] += h;
+            acc[1] += r;
+            acc[2] += h * h;
+            rhs[0] += r * h;
+            rhs[1] += r;
+            count += 1.0;
+        }
+    }
+    if count < 3.0 {
+        return None;
+    }
+    // Least squares of r = a*h + b on the normal equations of [h 1].
+    let det = count * acc[2] - acc[0] * acc[0];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let a = (count * rhs[0] - acc[0] * rhs[1]) / det;
+    let b = (acc[2] * rhs[1] - acc[0] * rhs[0]) / det;
+    // A cone, not a cylinder (a ~ 0) and not a nearly flat disc (a huge): the slope bounds
+    // are ~1.15 to ~86.9 degrees of half-angle.
+    if !(0.02..=20.0).contains(&a.abs()) {
+        return None;
+    }
+    // Orient from the apex toward the facets: the apex sits where the radius vanishes.
+    let (axis, a) = if a > 0.0 { (axis, a) } else { ([-axis[0], -axis[1], -axis[2]], -a) };
+    let h_apex = -b / a;
+    let apex = [base[0] + axis[0] * h_apex, base[1] + axis[1] * h_apex, base[2] + axis[2] * h_apex];
+    let cos_meridian = 1.0 / (1.0 + a * a).sqrt();
+    let mut worst = 0.0_f64;
+    let mut height = 0.0_f64;
+    for &i in idx {
+        for pt in facets[i].0 {
+            let d = sub(pt, apex);
+            let h = dot(d, axis);
+            let radial = sub(d, [axis[0] * h, axis[1] * h, axis[2] * h]);
+            worst = worst.max((length(radial) - a * h).abs() * cos_meridian);
+            height = height.max(h);
+        }
+    }
+    if height <= 1e-12 {
+        return None;
+    }
+    Some((axis, apex, a.atan(), height, worst))
+}
+
 /// Solves the 4x4 system `a x = b` by Gaussian elimination with partial pivoting.
 fn solve4(mut a: [[f64; 4]; 4], mut b: [f64; 4]) -> Option<[f64; 4]> {
     for col in 0..4 {
@@ -342,6 +428,13 @@ fn vertex_residual(facets: &[Facet], idx: &[usize], surface: &KinematicSurface) 
         let nv = sum.map(|c| c / nl);
         let p = [(key[0] as f64) / 1e6, (key[1] as f64) / 1e6, (key[2] as f64) / 1e6];
         let r = match surface {
+            KinematicSurface::Conical { axis, apex, half_angle, .. } => {
+                let (axis, apex) = (*axis, *apex);
+                let a = half_angle.tan();
+                let h = dot(sub(p, apex), axis);
+                let radial = sub(sub(p, apex), [axis[0] * h, axis[1] * h, axis[2] * h]);
+                (length(radial) - a * h).abs() / (1.0 + a * a).sqrt()
+            }
             KinematicSurface::Rotational { axis, base, .. } => {
                 let cr = cross(*axis, nv);
                 let denom = length(cr);
@@ -437,6 +530,26 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
             if denom < 1e-9 { 0.0 } else { dot(sub(c, base), cr).abs() / denom }
         };
         let rot_worst = idx.iter().map(|&i| line_miss(i)).fold(0.0, f64::max);
+        // A cone is also rotational: when the meridian is a line, the more specific fit wins
+        // the near-tie by its weight (roadmap 11.3).
+        if let Some((caxis, apex, half_angle, height, cworst)) = fit_conical(&scaled, &idx, axis, base) {
+            let tan = half_angle.tan();
+            let vertex_miss = |i: usize| {
+                scaled[i]
+                    .0
+                    .iter()
+                    .map(|pt| {
+                        let d = sub(*pt, apex);
+                        let h = dot(d, caxis);
+                        let radial = sub(d, [caxis[0] * h, caxis[1] * h, caxis[2] * h]);
+                        (length(radial) - tan * h).abs() / (1.0 + tan * tan).sqrt()
+                    })
+                    .fold(0.0, f64::max)
+            };
+            if idx.iter().all(|&i| vertex_miss(i) <= facet_tol(atol, h(i))) && cworst <= GLOBAL_RESIDUAL.min(0.05 * height) {
+                candidates.push(KinematicSurface::Conical { axis: caxis, apex, half_angle, height, residual: cworst });
+            }
+        }
         if idx.iter().all(|&i| line_miss(i) <= facet_tol(atol, h(i))) && rot_worst <= GLOBAL_RESIDUAL {
             candidates.push(KinematicSurface::Rotational { axis, base, residual: rot_worst });
         } else if let Some((m0, pitch, hres)) = fit_helical(&scaled, &idx, axis) {
@@ -459,12 +572,15 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
     // rotational, a cylinder extruded and rotational, a helical band nothing else.
     let weight = |c: &KinematicSurface| match c {
         KinematicSurface::Spherical { .. } => 1.0,
+        // A cone is also rotational: more specific than one, less than a sphere.
+        KinematicSurface::Conical { .. } => 1.5,
         KinematicSurface::Rotational { .. } => 2.0,
         KinematicSurface::Helical { .. } => 3.0,
         KinematicSurface::Extruded { .. } => 4.0,
     };
     let res_of = |c: &KinematicSurface| match c {
         KinematicSurface::Spherical { residual, .. }
+        | KinematicSurface::Conical { residual, .. }
         | KinematicSurface::Rotational { residual, .. }
         | KinematicSurface::Helical { residual, .. }
         | KinematicSurface::Extruded { residual, .. } => *residual,
@@ -499,6 +615,11 @@ pub fn classify_kinematic(facets: &[Facet], tol: f64) -> Option<KinematicSurface
         KinematicSurface::Spherical { centre, radius, residual } => {
             *centre = [centre[0] * s + centroid[0], centre[1] * s + centroid[1], centre[2] * s + centroid[2]];
             *radius *= s;
+            *residual = vres * s;
+        }
+        KinematicSurface::Conical { apex, height, residual, .. } => {
+            *apex = [apex[0] * s + centroid[0], apex[1] * s + centroid[1], apex[2] * s + centroid[2]];
+            *height *= s;
             *residual = vres * s;
         }
         KinematicSurface::Extruded { residual, .. } => {
@@ -621,6 +742,36 @@ mod tests {
         Mesh::new(tris)
     }
 
+    /// A cone fanned from its apex and ringed to its rim at z = 4: the radius grows linearly
+    /// with the height along the axis, at half of a right angle.
+    pub(super) fn apex_cone_mesh() -> Mesh {
+        let (n, rings) = (48, 4);
+        let ring = |r: usize| -> Vec<Vec3> {
+            let z = r as f64;
+            (0..n)
+                .map(|i| {
+                    let a = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
+                    [z * a.cos(), z * a.sin(), z]
+                })
+                .collect()
+        };
+        let mut tris = Vec::new();
+        let first = ring(1);
+        for i in 0..n {
+            let j = (i + 1) % n;
+            tris.push([[0.0, 0.0, 0.0], first[j], first[i]]);
+        }
+        for r in 1..rings {
+            let (lo, hi) = (ring(r), ring(r + 1));
+            for i in 0..n {
+                let j = (i + 1) % n;
+                tris.push([lo[i], lo[j], hi[j]]);
+                tris.push([lo[i], hi[j], hi[i]]);
+            }
+        }
+        Mesh::new(tris)
+    }
+
     #[test]
     fn a_cone_is_rotational_about_its_axis() {
         let fs = facets(&cone_mesh());
@@ -629,6 +780,20 @@ mod tests {
         if let KinematicSurface::Rotational { axis, residual, .. } = &k {
             assert!((axis[2].abs() - 1.0).abs() < 0.05, "axis {axis:?}");
             assert!(*residual < 0.5, "residual {residual}");
+        }
+    }
+
+    #[test]
+    fn a_cone_from_its_apex_is_conical() {
+        let fs = facets(&apex_cone_mesh());
+        let k = classify_kinematic(&fs, TOL).expect("a cone classifies");
+        assert_eq!(k.kind(), "conical", "{k:?}");
+        if let KinematicSurface::Conical { axis, apex, half_angle, height, residual } = &k {
+            assert!(axis[2] > 0.99, "axis {axis:?}");
+            assert_eq!(apex.map(|c| c.round() as i64), [0, 0, 0], "apex {apex:?}");
+            assert!((half_angle - std::f64::consts::FRAC_PI_4).abs() < 0.01, "half-angle {half_angle}");
+            assert!((height - 4.0).abs() < 0.01, "height {height}");
+            assert!(*residual < 0.05, "residual {residual}");
         }
     }
 

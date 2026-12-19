@@ -18,6 +18,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
+mod cones;
 mod curves;
 mod cuts;
 pub(crate) mod dispatch;
@@ -198,7 +199,7 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
         .collect();
     // Balls cut into the part (roadmap 11.3) are set aside first: the bands, bores and the faces
     // gate below would take their facets, and they become curved cuts of every attempt.
-    let spheres = spheres::take_spheres(&mut all, size, tol);
+    let mut curved = spheres::take_spheres(&mut all, size, tol);
     // The bores' walls are set aside: an exporter may tilt their facets a little to every axis.
     let (mut bores, mut facets, _) = holes::find_bores(&all, tol);
     // Nothing below reads the full facet list again: free it before the next copies are made, so
@@ -206,6 +207,12 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     drop(all);
     let (chamfers, cones) = holes::find_chamfers(&mut bores, &mut facets, size, tol);
     let tapers = holes::find_tapers(&bores, &mut facets, size, tol);
+    // Cones cut into the part (roadmap 11.3) are set aside here, after the chamfers and tapers
+    // (a bore's countersink is one of those, not a cut) and before the bands: the clustering or
+    // the faces gate would take their facets, and they become curved cuts of every attempt.
+    let cone_asides = cones::take_cones(&mut facets, size, tol);
+    curved.cuts.extend(cone_asides.cuts);
+    curved.facets.extend(cone_asides.facets);
 
     // A mid-height step band (roadmap 8.4/9.3) is found before the curved walls are: a step
     // edge's round strip is itself a cylinder along the edge, which `curves` would read as an arc
@@ -248,7 +255,7 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
             &cones,
             &tapers,
             &walls_skip,
-            &spheres,
+            &curved,
             bounds,
             size,
             tol,
@@ -274,7 +281,7 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     // `into_tilted_detail` allocates another facet array can exceed the 128 MiB WASM limit.
     let plain = {
         let result =
-            try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, &spheres, bounds, size, tol);
+            try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, &curved, bounds, size, tol);
         drop(facets_full);
         result
     };
@@ -367,7 +374,7 @@ fn try_attempts(
     cones: &[(Axis, ([Vec3; 3], Vec3))],
     tapers: &[f64],
     walls: &[curves::CurvedWall],
-    spheres: &spheres::Spheres,
+    curved: &spheres::CurvedPatches,
     bounds: crate::mesh::Aabb,
     size: [f64; 3],
     tol: f64,
@@ -427,7 +434,7 @@ fn try_attempts(
         // copy), so the silhouettes see the sharp core plus the face bands' curtains only; the
         // step bands' bounding boxes are fed in below only when the attempt asks for it.
         match recognize_core(
-            mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, spheres, bounds, size, tol,
+            mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, curved, bounds, size, tol,
         ) {
             Ok(out) => return Ok(out),
             Err(why) => {
@@ -439,7 +446,7 @@ fn try_attempts(
         }
     }
     match recognize_core(
-        mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, spheres, bounds, size, tol,
+        mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, curved, bounds, size, tol,
     ) {
         Ok(out) => Ok(out),
         Err(why) => Err(match refusal {
@@ -470,7 +477,7 @@ fn recognize_core(
     cones: &[(Axis, ([Vec3; 3], Vec3))],
     tapers: &[f64],
     walls: &[curves::CurvedWall],
-    spheres: &spheres::Spheres,
+    curved: &spheres::CurvedPatches,
     bounds: crate::mesh::Aabb,
     size: [f64; 3],
     tol: f64,
@@ -525,7 +532,7 @@ fn recognize_core(
         let across_bores = |b: &&holes::Bore| b.axis != axis;
         let across_walls = |w: &&curves::CurvedWall| w.axis != axis;
         let len = all_facets.iter().filter(|(_, n)| facing(n)).count()
-            + spheres.facets.iter().filter(|(_, n)| facing(n)).count()
+            + curved.facets.iter().filter(|(_, n)| facing(n)).count()
             + bores.iter().filter(across_bores).flat_map(|b| b.across(axis)).count()
             + chamfer_front(axis, cones).count()
             + walls.iter().filter(across_walls).flat_map(|w| w.across(axis)).count()
@@ -533,7 +540,7 @@ fn recognize_core(
             + 2 * step_bands.len();
         let mut front: Vec<[P2; 3]> = Vec::with_capacity(len);
         // A ball's facets fill its mouth: the ball is a cut, not an opening of the outline.
-        front.extend(all_facets.iter().chain(&spheres.facets).filter(|(_, n)| facing(n)).map(|(t, _)| {
+        front.extend(all_facets.iter().chain(&curved.facets).filter(|(_, n)| facing(n)).map(|(t, _)| {
             t.map(|p| {
                 let q = axis.rotate(p);
                 [q[0], q[1]]
@@ -615,7 +622,7 @@ fn recognize_core(
         size,
         extrusions: extrusions.clone(),
         cuts: Vec::new(),
-        curved_cuts: spheres.cuts.clone(),
+        curved_cuts: curved.cuts.clone(),
         holes: Vec::new(),
         top_edge: None,
         bottom_edge: None,
@@ -673,7 +680,7 @@ fn recognize_core(
         bands_off_material: false,
     };
     let (cuts, found_curved, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
-    let curved_cuts: Vec<CurvedCut> = spheres.cuts.iter().cloned().chain(found_curved).collect();
+    let curved_cuts: Vec<CurvedCut> = curved.cuts.iter().cloned().chain(found_curved).collect();
     if extrusions.len() < 2 && cuts.is_empty() && curved_cuts.is_empty() {
         return Err(no_core(Reason::new("reason.combined.not_two_axes")));
     }

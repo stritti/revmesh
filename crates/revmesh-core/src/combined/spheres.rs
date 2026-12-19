@@ -21,7 +21,7 @@ use super::PARALLEL;
 type Facet = ([Vec3; 3], Vec3);
 
 /// The fewest facets a patch must have: a coarser cap is no sphere to fit.
-const MIN_FACETS: usize = 8;
+pub(super) const MIN_FACETS: usize = 8;
 
 /// The least ratio of the smallest to the middle eigenvalue of a patch's normal spread (see
 /// [`doubly_curved`]): about 1 for a spherical cap, 0 for a cylinder.
@@ -140,10 +140,10 @@ impl Grid {
     }
 }
 
-/// The balls set aside: their curved cuts and the facets they were read from (the silhouettes
-/// still see those facets, so a ball's mouth is no opening through the part).
+/// The curved patches set aside: their curved cuts and the facets they were read from (the
+/// silhouettes still see those facets, so a patch's mouth is no opening through the part).
 #[derive(Debug, Default)]
-pub(super) struct Spheres {
+pub(super) struct CurvedPatches {
     /// One curved cut per ball.
     pub(super) cuts: Vec<CurvedCut>,
     /// The balls' facets, taken out of the facet list.
@@ -153,9 +153,9 @@ pub(super) struct Spheres {
 /// The facets' shared corners as numbers, and each corner's facets (compressed rows): an index
 /// of 4-byte numbers, so a mesh at the recognition ceiling stays well inside the plugin's
 /// memory (a map of coordinate keys to lists would hold several times the facets' own bytes).
-struct Corners {
+pub(super) struct Corners {
     /// Each facet's three corner numbers.
-    of: Vec<[u32; 3]>,
+    pub(super) of: Vec<[u32; 3]>,
     /// Where each corner's facets start in `facets` (one more entry than corners).
     start: Vec<u32>,
     /// The facets round each corner, corner by corner.
@@ -163,7 +163,7 @@ struct Corners {
 }
 
 impl Corners {
-    fn new(facets: &[Facet], tol: f64) -> Self {
+    pub(super) fn new(facets: &[Facet], tol: f64) -> Self {
         let key = |p: Vec3| p.map(|c| (c / (tol * 0.01)).round() as i64);
         let mut number: HashMap<[i64; 3], u32> = HashMap::new();
         let of: Vec<[u32; 3]> = facets
@@ -195,12 +195,12 @@ impl Corners {
         Self { of, start, facets: round }
     }
 
-    fn count(&self) -> usize {
+    pub(super) fn count(&self) -> usize {
         self.start.len() - 1
     }
 
     /// The facets round corner `c`.
-    fn round(&self, c: u32) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn round(&self, c: u32) -> impl Iterator<Item = usize> + '_ {
         self.facets[self.start[c as usize] as usize..self.start[c as usize + 1] as usize].iter().map(|&i| i as usize)
     }
 }
@@ -208,9 +208,9 @@ impl Corners {
 /// The concave spherical patches of `facets` (corners relative to the box's lowest corner), taken
 /// out of `facets` in place, each as a curved cut.
 #[allow(clippy::too_many_lines)] // one search: components, fit, growth, checks
-pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Spheres {
+pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> CurvedPatches {
     if !crate::ablation::on(crate::ablation::Mechanism::CurvedCuts) {
-        return Spheres::default();
+        return CurvedPatches::default();
     }
     let corners = Corners::new(facets, tol);
     let along_axis = |n: Vec3| n.iter().any(|c| c.abs() >= 1.0 - PARALLEL);
@@ -348,7 +348,7 @@ pub(super) fn take_spheres(facets: &mut Vec<Facet>, size: Vec3, tol: f64) -> Sph
         });
         facets.shrink_to_fit();
     }
-    Spheres { cuts: found, facets: patches }
+    CurvedPatches { cuts: found, facets: patches }
 }
 
 /// Whether the patch bends both ways, as a sphere does: its area-weighted normals spread about
@@ -438,7 +438,7 @@ fn on_face_plane(
 type FacePlane = (usize, f64, f64, f64);
 
 /// The patch's rim corners, sorted: those of patch sides that only one patch facet uses.
-fn rim_corners(patch: &[usize], corners: &Corners) -> Vec<u32> {
+pub(super) fn rim_corners(patch: &[usize], corners: &Corners) -> Vec<u32> {
     // The rim: corners of patch sides that only one patch facet uses (sides as sorted corner
     // pairs, counted after sorting: no map of coordinate keys).
     let mut sides: Vec<(u32, u32)> = Vec::with_capacity(patch.len() * 3);
@@ -470,12 +470,19 @@ fn rim_corners(patch: &[usize], corners: &Corners) -> Vec<u32> {
 
 /// A face plane the rim lies on: the plane's level along its axis and the side the material lies
 /// on (+1 above the level, -1 below).
-type RimPlane = Option<(f64, f64)>;
+pub(super) type RimPlane = Option<(f64, f64)>;
 
 /// The face planes the patch's rim lies on, at most one per world axis, each with the side the
 /// patch (the removed region) lies on: those of the non-patch facets facing along an axis at each
 /// rim corner. `None` when a rim corner lies on no such plane or an axis has two.
-fn rim_planes(facets: &[Facet], patch: &[usize], rim: &[u32], corners: &Corners, in_patch: &[bool], tol: f64) -> Option<[RimPlane; 3]> {
+pub(super) fn rim_planes(
+    facets: &[Facet],
+    patch: &[usize],
+    rim: &[u32],
+    corners: &Corners,
+    in_patch: &[bool],
+    tol: f64,
+) -> Option<[RimPlane; 3]> {
     if rim.is_empty() {
         return None;
     }
