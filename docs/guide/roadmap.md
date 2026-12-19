@@ -768,8 +768,24 @@ features under the WASM budget, and staged fallbacks with noise benchmarks.
        93 → 99 and the fresh seed 9090 (terrace, box, lathe) 212 → 221 of 238, none lost, all 24
        new parts rebuilt in SolidCraft 0.67.1. Corpus unchanged: its `cuts.inside` pieces are not
        curved roofs but terraces with export noise (floors 2 µm apart, doubled inner walls),
-       pin tips and bosses in pockets; open: blind arched slots (a round roof over a rectangular
-       slot)
+       pin tips and bosses in pockets. Measured again (unreleased) after this step: blind arched
+       slots (a round roof over a rectangular slot) are mostly read already (5 of 7 blind ones on
+       seeds 101/202/303, the other 2 stop at `cuts.inside`); a new blind family
+       (`--families bowl`: spherical dimples in a face, dimples in a pocket's floor, ball-end
+       holes, through holes under a spherical seat, a dimple across an edge) is read for 1 of 120
+       parts, and switching `curved_cuts` or `cells` off changes none of the 240 terrace and bowl
+       parts: a ball's facets never reach the cuts stage — top and step bands, bores and tapers
+       take them, or the faces gate refuses them as tilted; sixth step (unreleased): concave
+       spherical patches are set aside before the bands, bores and silhouettes — a patch of
+       facets facing along no axis whose corners all lie on one fitted sphere, bending both ways
+       (a coarse cylinder's corners lie on a sphere too), every facet facing its centre, its rim
+       on at most one face plane per axis, and the rest of the ball meeting no other face — and
+       each becomes a sphere cut with the ball's analytic volume within those face planes (a
+       coarse patch shows in the volume gate); the silhouettes still see the patch, so a ball's
+       mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 403 of 474,
+       none lost, all rebuilt in SolidCraft 0.67.1: dimples 25/25, pocket-floor dimples 28/28,
+       edge dimples 23/26; corpus unchanged. Open: balls meeting a bore (ball-end holes,
+       spherical seats), whose rim lies on a cylinder
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,
        and written back as fillet/chamfer chains (Zhu & Menq, Kós–Martin–Várady) — against

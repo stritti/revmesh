@@ -4323,3 +4323,133 @@ fn coaxial_round_slots_stay_two_in_any_facet_order() {
         assert_eq!(cuts, [(Axis::X, 8.0, 18.0), (Axis::X, 24.0, 34.0)]);
     }
 }
+
+/// SolidCraft's export of `tests/data/dimples-source.json` (roadmap 11.3, spherical cuts): a
+/// 40 x 30 x 12 block with an R4 dimple 2 deep in its top, an R3 dimple 1.5 deep in the floor of a
+/// 16 x 18 x 4 pocket and an R3 ball centred on the vertical edge at x = 40, y = 0. Each ball's
+/// facets are set aside before the bands and bores and read as a sphere cut, its removed volume
+/// exact from its own facets.
+#[test]
+fn dimples_become_sphere_cuts() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/dimples.stl"));
+    let (spec, _) = recognize_combined(&mesh).expect("combined");
+    let mut balls: Vec<[f64; 4]> = spec
+        .curved_cuts
+        .iter()
+        .map(|c| match c.surface {
+            crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } => {
+                [centre[0], centre[1], centre[2], radius].map(crate::mesh::snap_mm)
+            }
+            _ => panic!("not a sphere: {:?}", c.surface),
+        })
+        .collect();
+    balls.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    assert_eq!(balls, [[9.0, 9.0, 14.0, 4.0], [28.0, 15.0, 9.5, 3.0], [40.0, 0.0, 6.0, 3.0]]);
+    assert_eq!(spec.cuts.len(), 1, "the pocket");
+    assert!(crate::check::volume_matches(spec.volume(), mesh.volume()), "{} vs {}", spec.volume(), mesh.volume());
+    // Each cut's volume is its ball's part inside the block: a cap 2 deep of R4, a cap 1.5 deep of
+    // R3 and a quarter of an R3 ball.
+    let cap = |r: f64, h: f64| std::f64::consts::PI * h * h * (3.0 * r - h) / 3.0;
+    let mut volumes: Vec<f64> = spec.curved_cuts.iter().map(|c| c.volume).collect();
+    volumes.sort_by(f64::total_cmp);
+    let expected = [cap(3.0, 1.5), std::f64::consts::PI * 9.0, cap(4.0, 2.0)];
+    for (v, e) in volumes.iter().zip(expected) {
+        assert!((v - e).abs() < 0.02 * e, "{v} vs {e}");
+    }
+}
+
+/// Each of the fixture's three balls is set aside with all its facets, and nothing else is.
+#[test]
+fn take_spheres_sets_aside_each_ball() {
+    let mesh = fixture(include_bytes!("../../../../plugin/revmesh/tests/dimples.stl"));
+    let mut facets: Vec<([crate::mesh::Vec3; 3], crate::mesh::Vec3)> = crate::surface::facets(&mesh);
+    let n = facets.len();
+    let size = [40.0, 30.0, 12.0];
+    let found = super::spheres::take_spheres(&mut facets, size, 0.01);
+    assert_eq!(found.cuts.len(), 3);
+    assert_eq!(facets.len() + found.facets.len(), n);
+}
+
+/// A ball joined on top of a block (a dome) bends the other way: no removal, nothing set aside.
+#[test]
+fn a_dome_is_no_sphere_cut() {
+    use crate::mesh::Vec3;
+    let (r, nu, nv) = (5.0, 24, 8);
+    let at = |i: usize, j: usize| -> Vec3 {
+        let (u, v) = (i as f64 / nu as f64 * std::f64::consts::TAU, j as f64 / nv as f64 * std::f64::consts::FRAC_PI_2);
+        [10.0 + r * v.sin() * u.cos(), 10.0 + r * v.sin() * u.sin(), 4.0 + r * v.cos()]
+    };
+    let mut facets = Vec::new();
+    for i in 0..nu {
+        for j in 0..nv {
+            for t in [[at(i, j), at(i, j + 1), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i + 1, j)]] {
+                let n = crate::mesh::cross(crate::mesh::sub(t[1], t[0]), crate::mesh::sub(t[2], t[0]));
+                let len = crate::mesh::length(n);
+                if len > 1e-12 {
+                    // Outward from the dome's centre: convex.
+                    let n = n.map(|c| c / len);
+                    let c = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+                    let out = crate::mesh::dot(n, crate::mesh::sub(c, [10.0, 10.0, 4.0])) > 0.0;
+                    facets.push((t, if out { n } else { n.map(|c| -c) }));
+                }
+            }
+        }
+    }
+    let n = facets.len();
+    let found = super::spheres::take_spheres(&mut facets, [20.0, 20.0, 9.0], 0.01);
+    assert_eq!(found.cuts.len(), 0);
+    assert_eq!(facets.len(), n);
+}
+
+/// A recess in a top face, fanned from its apex to one rim ring (`cone`) or tessellated in rings
+/// over a hemisphere: only the hemisphere is a sphere cut, though the cone's corners all lie on
+/// one sphere too.
+#[test]
+fn a_cone_fan_is_no_sphere_cut() {
+    use crate::mesh::{Vec3, cross, dot, length, sub};
+    let (seg, c0) = (16usize, [5.0, 5.0, 10.0]);
+    let ring = |r: f64, z: f64, i: usize| -> Vec3 {
+        let u = i as f64 / seg as f64 * std::f64::consts::TAU;
+        [c0[0] + r * u.cos(), c0[1] + r * u.sin(), z]
+    };
+    let facet = |t: [Vec3; 3], inside: bool| {
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let mut n = n.map(|c| c / length(n));
+        let c = [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        // Recess facets face the ball's centre; the top face faces up.
+        if inside == (dot(n, sub(c0, c)) < 0.0) {
+            n = n.map(|c| -c);
+        }
+        (t, n)
+    };
+    let top = || -> Vec<_> {
+        (0..seg)
+            .flat_map(|i| {
+                let (a, b, c, d) = (ring(1.0, 10.0, i), ring(1.0, 10.0, i + 1), ring(3.0, 10.0, i), ring(3.0, 10.0, i + 1));
+                [([a, c, d], [0.0, 0.0, 1.0]), ([a, d, b], [0.0, 0.0, 1.0])]
+            })
+            .collect()
+    };
+    let mut cone = top();
+    cone.extend((0..seg).map(|i| facet([[5.0, 5.0, 9.0], ring(1.0, 10.0, i), ring(1.0, 10.0, i + 1)], true)));
+    assert_eq!(super::spheres::take_spheres(&mut cone, [10.0, 10.0, 10.0], 0.01).cuts.len(), 0);
+
+    let rings = 6;
+    let at = |i: usize, j: usize| -> Vec3 {
+        let v = j as f64 / rings as f64 * std::f64::consts::FRAC_PI_2;
+        if j == 0 {
+            return [c0[0], c0[1], c0[2] - 1.0];
+        }
+        let u = i as f64 / seg as f64 * std::f64::consts::TAU;
+        [c0[0] + v.sin() * u.cos(), c0[1] + v.sin() * u.sin(), c0[2] - v.cos()]
+    };
+    let mut bowl = top();
+    for i in 0..seg {
+        bowl.push(facet([at(i, 0), at(i, 1), at(i + 1, 1)], true));
+        for j in 1..rings {
+            bowl.push(facet([at(i, j), at(i, j + 1), at(i + 1, j + 1)], true));
+            bowl.push(facet([at(i, j), at(i + 1, j + 1), at(i + 1, j)], true));
+        }
+    }
+    assert_eq!(super::spheres::take_spheres(&mut bowl, [10.0, 10.0, 10.0], 0.01).cuts.len(), 1);
+}

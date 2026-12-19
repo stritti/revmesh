@@ -429,7 +429,10 @@ from `crates/revmesh-core/tests/data/lathe-holes-source.json`. `round-slots.stl`
 block with a blind R5 round slot along X from x = 8 to 34 breaking out of the bottom and a blind R4
 groove along Y from y = 6 to 24 breaking out of the top: removal volumes with a curved roof or
 floor, roadmap 11.3) is built the same way by SolidCraft 0.67.1 from
-`crates/revmesh-core/tests/data/round-slots-source.json`.
+`crates/revmesh-core/tests/data/round-slots-source.json`. `dimples.stl` (a 40 x 30 x 12 block with an R4 dimple
+2 deep in its top, an R3 dimple 1.5 deep in the floor of a 16 x 18 x 4 pocket and an R3 ball cut
+centred on a vertical edge: spherical cuts, roadmap 11.3) is built the same way by SolidCraft 0.67.1
+from `crates/revmesh-core/tests/data/dimples-source.json`.
 
 ## Edge names: required for robust fillets
 
