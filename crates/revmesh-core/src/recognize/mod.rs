@@ -828,8 +828,8 @@ impl AxisFrames {
     fn get<'a>(&'a self, mesh: &'a Mesh, axis: Axis) -> Cow<'a, Mesh> {
         match axis {
             Axis::Z => Cow::Borrowed(mesh),
-            Axis::X => self.x.as_ref().map_or_else(|| Cow::Owned(axis.rotate_mesh(mesh)), |m| Cow::Borrowed(m)),
-            Axis::Y => self.y.as_ref().map_or_else(|| Cow::Owned(axis.rotate_mesh(mesh)), |m| Cow::Borrowed(m)),
+            Axis::X => self.x.as_ref().map_or_else(|| Cow::Owned(axis.rotate_mesh(mesh)), Cow::Borrowed),
+            Axis::Y => self.y.as_ref().map_or_else(|| Cow::Owned(axis.rotate_mesh(mesh)), Cow::Borrowed),
         }
     }
 }
