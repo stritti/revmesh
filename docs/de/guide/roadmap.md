@@ -2,10 +2,10 @@
 
 **Illustriertes Strategiepapier (PDF):** [Deutsch](/downloads/reverse-engineering-strategy.de.pdf) · [English](/downloads/reverse-engineering-strategy.en.pdf).
 
-Erledigte Punkte tragen das Release, in dem sie erschienen sind (`vX.Y.Z`); Arbeit, die nach dem
-neuesten Release (v0.12.0) gemerged wurde, ist als **unveröffentlicht** markiert und bekommt ihren
-Tag, sobald release-please das nächste Release schneidet. Die Tags liest man aus den
-`chore: release`-Commits und der `CHANGELOG.md` — nie erfinden.
+Erledigte Punkte tragen ihr Release-Tag (`vX.Y.Z`); noch keinem Release zugeordnete Änderungen
+sind als **unveröffentlicht** markiert. Die Einträge für v0.13.0 folgen
+[Release-PR #323](https://github.com/stritti/revmesh/pull/323); veröffentlichte Pakete stehen unter
+[GitHub Releases](https://github.com/stritti/revmesh/releases).
 
 ## Begutachtete Umsetzungsreihenfolge (Roadmap 10)
 
@@ -92,13 +92,13 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    geschlossener Ring, der nur an die Fläche und den Zylinder grenzt, jede abgebildete Facette
    zeigt wie ihre Fläche, und die Pappus-Volumina passen auf 1 % zum Mesh. Das neue Fixture
    `ring-blends.stl` (ein L-Winkel mit einer gerundeten und einer gefasten Bohrung und einer an
-   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.68.0 exakt nach, auch mit geänderten
+   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.67.0 exakt nach, auch mit geänderten
    Radien. Im Korpus findet es Ringübergänge in 15 von 45 typischen und 9 von 50 Holdout-Teilen,
    jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
    3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
    gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
    Umrissecke mit Oberkantenrundung) und Ringe auf schrägen Achsen. Ungleichmäßig vernetzte
-   gerundete Bohrungsränder erledigt (unveröffentlicht): SolidCraft teilt den Torus eines Rands in
+   gerundete Bohrungsränder erledigt (v0.13.0): SolidCraft teilt den Torus eines Rands in
    ungleiche Streifen (ein Schritt bis zum 3,6-Fachen des Medians), und der scharfe Rand übernahm
    seine Ecken aus diesen Streifen, sodass der Rundloch-Test der Platte ihn verwarf; der Ring-Kern
    teilt jetzt jeden Schritt auf dem scharfen Kreis, der länger als das 1,5-Fache des Medians ist,
@@ -118,7 +118,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Zapfen, dessen gerundeten Fuß oder Kopf ein Übergangsschritt abgenommen hat, wird gelesen, obwohl
    seine Wand gröber vernetzt ist als die Rundung (Wandkanten wölben sich um ihre eigene Sehne
    ein, der Deckel bleibt um seine eigene hinter dem Kreis zurück). Neue Fixtures
-   `pinched-notches.stl` und `boss-rounds.stl` (SolidCraft 0.68.0). Auf blinden, in SolidCraft
+   `pinched-notches.stl` und `boss-rounds.stl` (SolidCraft 0.67.0). Auf blinden, in SolidCraft
    gebauten Testteilen (Quader mit zufälligen Kantenrundungen und Bohrungen, nie darauf
    abgestimmt) steigen die nachgebauten Teile von 35 auf 43 von 50 und in einer zweiten Serie von
    30 auf 35 von 40, keins verloren; der Korpus bleibt unverändert (21/108), seine blockierten
@@ -142,7 +142,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
    Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
    Abflachung am Rand und bleibt ein Mesh. Drehteile mit geraden Rundbohrungen fertig (v0.12.0, Issue #290): Bohrungen auf einem Lochkreis und Querbohrungen in beliebigem Winkel um die Achse (durch eine Bohrung oder durch eine volle Achse) werden als konkave Zylinderflächen beiseitegelegt, das Profil wird dort geschnitten, wo keine Bohrung ist, und jede Bohrung als `cylinder`-Schnitt nach dem Revolve geschrieben (`recognize::lathe_holes`); die Ränder werden weiter am Profil geprüft, eine Sackbohrung wird also abgelehnt. Blind von SolidCraft gebaute gebohrte Flansche: eine frische Serie 37 von 37 gültigen Teilen rebuilt, 20 von 20 Beinahe-Treffer (Sackbohrungen, Abflachungen) abgelehnt, keins falsch genommen; das Teil aus dem Issue baut nach; Korpus unverändert (kein gebohrtes Drehteil darin). Facetten innerhalb 0,5° einer Achse zählen jetzt als
-   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. Das Drehteil wird direkt nach den Prismen versucht (fertig, unveröffentlicht): vor den langsameren Erkennern importiert das 27k-Facetten-Fixture `lathe-holes` im Plugin in 3,6 s statt 32 s; Korpus unverändert, fünf Blind-Drehteile, die der Kern ohne Rundungen als Profil las, sind jetzt Revolves, die nachbauen. In Arbeit: an der Volumenzerlegung
+   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. Das Drehteil wird direkt nach den Prismen versucht (v0.13.0): vor den langsameren Erkennern importiert das 27k-Facetten-Fixture `lathe-holes` im Plugin in 3,6 s statt 32 s; Korpus unverändert, fünf Blind-Drehteile, die der Kern ohne Rundungen als Profil las, sind jetzt Revolves, die nachbauen. In Arbeit: an der Volumenzerlegung
    (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
    Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
    (v0.11.0, siehe Punkt 11).
@@ -155,9 +155,10 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    Drehteil-Erkennung für ganze Teile: gemessen auf `1366f24` ([gekrümmter Rest](https://github.com/stritti/revmesh/blob/main/research/curved-residue-2026-12.md))
    ist, was das faces-Gate bei den 32 dort gestoppten Teilen ablehnt, klein (Median 0,6 % der
    Oberfläche, bei 10 Teilen nur einzelne Splitter-Facetten), nirgends ein einziger Revolve, und
-   bei jedem Teil folgt `cuts.inside` oder eine Silhouette; die Drehteil-Erkennung nimmt 2 Teile
-   direkt (Eibos-Stopfen, Pflanzen-Untersetzer), Revolve als Feature im kombinierten Erkenner
-   wartet, bis diese Blocker gelöst sind; (d) die Linien-/Bogensegmentierung von 11.2, hinter 11.3
+   bei jedem Teil folgt `cuts.inside` oder eine Silhouette. Von zwei Kandidaten für die
+   Drehteil-Erkennung baut der Eibos-Filamenttrocknerstopfen nach; der Pflanzen-Untersetzer
+   bleibt ein Mesh. Revolve als Feature im kombinierten Erkenner wartet, bis diese Blocker
+   gelöst sind; (d) die Linien-/Bogensegmentierung von 11.2, hinter 11.3
    geparkt (gemessen 2026-12-17 auf `a902249`): die `too_many_edges`-Silhouetten (3 typisch,
    5 Holdout) sind lange Schleifen echter zackiger Geometrie (Rändelungen, Zickzack-Konturgeneratoren
    auf neu vernetzten Freiformflächen), keine dichte Tessellierung — Ausdünnen innerhalb von
@@ -180,7 +181,7 @@ zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein e
    P2-Forschung und warten auf einen Scan-Korpus oder einen gemessenen Bedarf.
 6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
 7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.68.0 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen; die Flächenanteil-Kennzahl neben der Quote ist erledigt (11.10, v0.12.0).
+8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.0 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen; die Flächenanteil-Kennzahl neben der Quote ist erledigt (11.10, v0.12.0).
 9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (v0.11.0, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
 10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
 
@@ -240,7 +241,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
    Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
    `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
    `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, alle
-   17 im gepinnten SolidCraft 0.68.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
+   17 im gepinnten SolidCraft 0.67.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
    -Seiten in der Fläche eines anderen Umrisses dorthin nach außen geschoben werden, wo das Teil
    nichts hält, und ein aus einem Boden gelesener Cut, der einen Teil dieses Bodens über Material
    ungeschnitten lässt, stattdessen in Scheiben gelesen wird (v0.12.0); das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
@@ -745,7 +746,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
     Holdout gekrümmte Fläche 15, zu viele Silhouettenkanten 9, Flächen im Inneren 8, offene
     Silhouette 6, Kantenband 3, geneigt 3. Stand auf main `eb0c2c0` (2026-12-17, v0.12.0):
     21 von 108 werden konvertiert (typisch 8/45, seit das AD5X-Gehäuse wieder nachgebaut wird,
-    Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7), jedes erkannte Teil in SolidCraft 0.68.0
+    Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7), jedes erkannte Teil in SolidCraft 0.67.0
     nachgebaut; Blocker typisch Flächen im Inneren 14, gekrümmte Fläche 12, Kantenband 3, zu viele
     Silhouettenkanten 3; Holdout gekrümmte Fläche 15, Flächen im Inneren 12, zu viele
     Silhouettenkanten 5, selbstberührende Silhouette 3, geneigt 3, Kantenband 3:
@@ -818,8 +819,8 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        hinauslaufende Wände gehören zu einem anderen Schnitt). Gegen main `f7d4ac4` mit #301:
        1 typisches und 1 Holdout-Teil kommen weiter (bis `edge_bands` und `holes_and_arcs`),
        keins scheitert früher oder ändert sein Ergebnis; von 300 zufälligen Voxelteilen werden
-       34 mehr als Kombination erkannt, alle in SolidCraft 0.68.0 nachgebaut; fünfter Schritt
-       (unveröffentlicht): blinde Abtragsvolumen mit gekrümmter Decke oder gekrümmtem Boden — ein
+       34 mehr als Kombination erkannt, alle in SolidCraft 0.67.0 nachgebaut; fünfter Schritt
+       (v0.13.0): blinde Abtragsvolumen mit gekrümmter Decke oder gekrümmtem Boden — ein
        waagrechter Rundschlitz, der unten austritt, eine runde Rille, die oben austritt, beide
        enden im Teil. Ihre runden Wände werden als gekrümmte Wände beiseitegelegt, also ist jede
        ebene Endfläche ein Stück nur aus Enden, dessen Schnitt bis zur Fläche der Box weiterläuft;
@@ -832,10 +833,10 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        Rillen, Bogenschlitze): gestufte Decken wurden schon gelesen (alle verschachtelten,
        nebeneinander liegenden und gestapelten Teile); mit diesem Schritt gehen die Seeds
        101/202/303 von 51 → 57, 100 → 103, 93 → 99 und der frische Seed 9090 (terrace, box,
-       lathe) von 212 → 221 von 238, keins verloren, alle 24 neuen Teile in SolidCraft 0.68.0
+       lathe) von 212 → 221 von 238, keins verloren, alle 24 neuen Teile in SolidCraft 0.67.1
        nachgebaut. Korpus unverändert: seine `cuts.inside`-Stücke sind keine gekrümmten Decken,
        sondern Terrassen mit Exportrauschen (Böden 2 µm auseinander, doppelte Innenwände),
-       Stiftspitzen und Zapfen in Taschen. Nach diesem Schritt erneut gemessen (unveröffentlicht):
+       Stiftspitzen und Zapfen in Taschen. Nach diesem Schritt erneut gemessen (v0.13.0):
        blinde Bogenschlitze (runde Decke über einem rechteckigen Schlitz) werden meist schon
        gelesen (5 von 7 blinden auf den Seeds 101/202/303, die übrigen 2 enden bei
        `cuts.inside`); eine neue Blindfamilie (`--families bowl`: Kugelmulden in einer Fläche,
@@ -844,7 +845,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        oder `cells` auszuschalten ändert keins der 240 Terrassen- und Muldenteile: die Facetten
        einer Kugel erreichen die Schnittstufe nie — Ober- und Stufenbänder, Bohrungen und
        Verjüngungen nehmen sie, oder die Flächenprüfung lehnt sie als geneigt ab; sechster Schritt
-       (unveröffentlicht): konkave Kugelflächen werden vor den Bändern, Bohrungen und Silhouetten
+       (v0.13.0): konkave Kugelflächen werden vor den Bändern, Bohrungen und Silhouetten
        beiseitegelegt — ein Flecken von Facetten, die entlang keiner Achse zeigen, deren Ecken alle
        auf einer angepassten Kugel liegen, in beide Richtungen gekrümmt (auch die Ecken eines
        groben Zylinders liegen auf einer Kugel), jede Facette ihrem Mittelpunkt zugewandt, der
@@ -853,9 +854,12 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        dieser Flächenebenen (ein grober Flecken zeigt sich in der Volumenprüfung); die
        Silhouetten sehen den Flecken weiterhin, so ist die Mündung einer Kugel keine Öffnung.
        Blinde Seeds 101/202/303 (alle vier Familien) gehen von 327 → 403 von 474, keins verloren,
-       alle in SolidCraft 0.68.0 nachgebaut: Mulden 25/25, Mulden im Taschenboden 28/28,
+       alle in SolidCraft 0.67.1 nachgebaut: Mulden 25/25, Mulden im Taschenboden 28/28,
        Kantenmulden 23/26; Korpus unverändert. Offen: Kugeln, die auf eine Bohrung treffen
-       (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf einem Zylinder liegt
+       (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf einem Zylinder liegt.
+       Fasen und Rundungen am Taschenboden und an der Hohlraumdecke (v0.13.0, #333, #338)
+       sind mit Fixtures beim Neuaufbau und nach Maßänderungen in SolidCraft 0.68.0 geprüft.
+       Die nächsten `cuts.inside`-Blocker bleiben offen.
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
        die vorhandenen Leser erkennen, und als Fillet-/Chamfer-Ketten zurückschreiben (Zhu & Menq,
@@ -865,7 +869,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
        geschriebenen Übergänge erledigt (v0.12.0, #296, #298); eingeschnürte Kerben und
        grobe Zapfenwände erledigt (v0.12.0); Rückfall ohne Ring-Übergänge erledigt
        (v0.12.0); ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst erledigt
-       (unveröffentlicht); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen
+       (v0.13.0); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen
        Übergängen enden, schräge Achsen (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für

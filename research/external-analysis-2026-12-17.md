@@ -8,7 +8,7 @@ planned or measured, and what changes in the roadmap. The goal it is checked aga
 (2026-12-17): the highest possible conversion rate on real models — parts that convert *and*
 rebuild in the pinned SolidCraft — with general mechanisms only, no per-part rules.
 
-State on main `b188517` (SolidCraft 0.68.0, `corpus/results.json`): 22 of 108 corpus parts
+State on main `b188517` (SolidCraft 0.67.0, `corpus/results.json`): 22 of 108 corpus parts
 convert and rebuild (typical 8/45, held-out 4/50 plus 1 partial, Prusa 2/6, checked
 7/7). Furthest-stage blockers of the 86 others (typical + held-out + Prusa): `faces.curved_surface`
 27, `cuts.inside` 25 (+1 `too_many_inside`), silhouettes 14 (too many edges 7, self-touching 5,

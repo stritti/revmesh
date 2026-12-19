@@ -30,12 +30,15 @@ Plugin-Ordner des Nutzers: `~/.local/share/solidcraft/plugins/` (Linux),
 `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Application Support/SolidCraft/plugins/`
 (macOS).
 
-revmesh 0.12.x ist auf SolidCraft 0.68 ausgerichtet: Die Plugin-Schnittstelle ist unverändert aus
-SolidCraft v0.68.0 übernommen, revmesh schreibt das Designformat `solidcraft/95`, und CI testet
-gegen `solidcraft-cli` 0.68.0 (siehe
-[Kompatibilität](https://github.com/stritti/revmesh#compatibility) im README). Die
-Plugin-Unterstützung von SolidCraft ist experimentell, daher kann eine andere SolidCraft-Version
-das Paket ablehnen oder ein anderes revmesh brauchen — halte beides aktuell.
+| revmesh | SolidCraft-Zielversion und CLI in der CI | Designformat |
+|---|---|---|
+| 0.13.0 | 0.68.0 | `solidcraft/96` |
+| 0.12.0 | 0.67.1 | `solidcraft/95` |
+
+Die Plugin-Schnittstelle stammt jeweils aus der angegebenen SolidCraft-Zielversion.
+Die Plugin-Unterstützung ist experimentell: Eine andere SolidCraft-Version kann das Paket
+ablehnen oder eine andere revmesh-Version erfordern. Siehe auch
+[Kompatibilität](https://github.com/stritti/revmesh#compatibility) im README.
 
 Um das Plugin selbst zu bauen, siehe [Entwicklung](/de/development) und das
 [README](https://github.com/stritti/revmesh#build-from-source).
