@@ -4,7 +4,7 @@ Roadmap 11.10 (RM-042): report, next to the rate, how much of each part's surfac
 design reproduces parametrically, and judge every recognition mechanism by what it adds alone.
 Rule (Stephan, 2026-12-17): the share per part and per set, both as the mean of the parts and
 area-weighted; a share gain counts only where the fidelity gates hold. Measured on this work's code (pre-squash commit `10f531c`
-on main `7702353`; no recogniser changed), SolidCraft 0.67.1. Raw data:
+on main `7702353`; no recogniser changed), SolidCraft 0.68.0. Raw data:
 [ablation/2026-12-18.json](ablation/2026-12-18.json), summary
 [ablation/2026-12-18.md](ablation/2026-12-18.md), blind parts
 [ablation/2026-12-18-blind-manifest.json](ablation/2026-12-18-blind-manifest.json).

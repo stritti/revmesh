@@ -3,9 +3,9 @@
 Question (Stephan, 2026-12-17): would writing what *is* recognised as editable history and
 keeping only the rest as mesh — instead of the all-or-nothing fallback — raise the conversion rate
 or the user's benefit markedly? Measured on main `fa033fe` (corpus 21/108 rebuilt, PR #309 open
-with 22/108), SolidCraft 0.67.1 (`solidcraft-cli`), no production code changed.
+with 22/108), SolidCraft 0.68.0 (`solidcraft-cli`), no production code changed.
 
-## What SolidCraft 0.67 offers
+## What SolidCraft 0.68 offers
 
 - A **mesh body cannot take part in modelling**: a boolean refuses it ("a boolean needs a solid
   body; mesh bodies can only be moved, measured and exported"). Mixing needs `mesh.convert`
@@ -46,7 +46,7 @@ core + residue as converted mesh tools, in three variants:
 |---|---|
 | Kept as mesh | 87 |
 | Reach a core (stage `cuts` or later) | 38 |
-| Core rebuilds in SolidCraft 0.67 | 27 (11 fail in SMLib booleans of the core's own extrusions) |
+| Core rebuilds in SolidCraft 0.68 | 27 (11 fail in SMLib booleans of the core's own extrusions) |
 | Hybrid builds exactly, variant 1 | 5 (+1 builds but deviates 11 %) |
 | Hybrid builds, variant 2 | 1 |
 | Hybrid builds exactly, variant 3 | 7 |
@@ -102,7 +102,7 @@ Not the breakthrough; do not build the general hybrid now. The rate is held by `
 first, as agreed). Three cheap follow-ups are worth it:
 
 1. **Rebuild gate for the RM-021 core** (≈ ½ day): 11 of 38 approximate cores do not build in
-   SolidCraft 0.67. The opt-in path should rebuild-check the core like a full recognition (the
+   SolidCraft 0.68. The opt-in path should rebuild-check the core like a full recognition (the
    plugin's self-check) and fall back to the mesh, and `corpus.py` should measure it.
 2. **Surface-share metric next to the rate** (≈ 1–2 days): report per part and in total the share
    of the mesh surface a written design reproduces parametrically (1 for a rebuilt part, the
