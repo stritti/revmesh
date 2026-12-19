@@ -76,7 +76,10 @@ mesh's band lies on. The round is recognised (spec and volume) but its fillet be
 edge of the design — so the host's fillet of the stub corner rebuilds off the mesh and the
 plugin's self-check falls back to the mesh body, as before (no regression, no gain either).
 The follow-up: read such a pocket as one cut (the wall's own rim), or a feature that bridges
-the two cuts' faces.
+the two cuts' faces. The same nested reading bounds the parameter edits (RM-024): the host
+refuses a chamfer larger than the 2 mm stub it sits on (`eval after changing pocket_1_chamfer
+failed` in `cargo xtask check`), so both fixtures live in `crates/revmesh-core/tests/data/`
+(recognition tests) until that representation lands; the plugin gates keep their fixtures.
 
 Corpus: typical and held-out both byte-identical to `baseline.json` (0 diffs on result, stage
 and blocker), the ablation-friendly gates unchanged.

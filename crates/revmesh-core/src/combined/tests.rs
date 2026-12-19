@@ -4486,12 +4486,12 @@ fn a_cone_fan_is_no_sphere_cut() {
 /// treatment at its floor, read as a nested channel and floor slab).
 #[test]
 fn a_treatment_on_a_pocket_floor_rim_is_carried() {
-    let chamfer = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-chamfer.stl"));
+    let chamfer = fixture(include_bytes!("../../tests/data/pocket-floor-chamfer.stl"));
     let (spec, _) = recognize_combined(&chamfer).expect("the chamfered rim is carried");
     assert_eq!(spec.cut_edges.len(), 1);
     let e = &spec.cut_edges[0];
     assert!((e.r - 2.0).abs() < 1e-6 && e.chamfer, "{e:?}");
-    let round = fixture(include_bytes!("../../../../plugin/revmesh/tests/pocket-floor-round.stl"));
+    let round = fixture(include_bytes!("../../tests/data/pocket-floor-round.stl"));
     let (spec, _) = recognize_combined(&round).expect("the rounded rim is carried");
     assert_eq!(spec.cut_edges.len(), 1);
     let e = &spec.cut_edges[0];
