@@ -893,12 +893,17 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // plane pairs by fixed-seed RANSAC (`axis::prism_axes`), the mesh rotated so their normal
     // is +Z. Recognition-side only: a slanted prism cannot be written at the pinned version
     // (origin-plane sketches, translate-only moves), so it is reported as slanted and the
-    // import keeps the mesh.
-    if mesh.triangles.len() <= max_rotated_triangles {
+    // import keeps the mesh. The frames are computed once and shared with the slanted-combined
+    // attempt below, which would otherwise re-run the same RANSAC on the same mesh.
+    let slant_frames: Vec<Frame> = if mesh.triangles.len() <= max_rotated_triangles {
+        axis::prism_axes(mesh, tolerance(scale))
+    } else {
+        Vec::new()
+    };
+    {
         // Up to three candidate axes, largest plane first; the first that recognises wins.
-        let frames = axis::prism_axes(mesh, tolerance(scale));
         // A prism wins over a combination in the same frame, as on the world axes.
-        for frame in &frames {
+        for frame in &slant_frames {
             if !budget.spend(1) {
                 return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
             }
@@ -967,18 +972,18 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             }
         }
     }
-    if best.is_none() && mesh.triangles.len() <= max_rotated_triangles {
+    if best.is_none() && !slant_frames.is_empty() {
         // A combined part slanted in the file (roadmap 9.2): the principal frames, the combined
         // pipeline — deferred until the world-axis combined and stack attempts have failed, so
         // a part representable on the world axes keeps its exact placement (review finding).
-        for frame in axis::prism_axes(mesh, tolerance(scale)) {
+        for frame in &slant_frames {
             if !budget.spend(1) {
                 return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
             }
             let rotated = frame.rotate_mesh(mesh);
             if let Ok((spec, off)) = crate::combined::recognize_combined(&rotated) {
                 let offset = frame.unrotate(off).map(crate::mesh::snap_mm);
-                return Recognition::SlantedCombined { spec: Box::new(spec), frame, offset };
+                return Recognition::SlantedCombined { spec: Box::new(spec), frame: frame.clone(), offset };
             }
         }
     }
