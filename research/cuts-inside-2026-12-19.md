@@ -129,3 +129,66 @@ signed volume terms cover the hanging band, and the concave probe lands on the m
 either way: the mechanism is direction-general, pinned by
 `combined::tests::a_treatment_on_a_cavity_ceiling_rim_is_carried` and the plugin gates
 (59 rebuilds green, param edits included). Corpus: 0 diffs against `baseline.json`.
+
+## Update 2026-12-20: the tilted/rotational floor class, measured
+
+The piece dispatch's next order — tilted floors, then rotational sub-pieces — probed on
+synthetic watertight parts (exact CSG booleans, `manifold3d`), SolidCraft 0.68.0, main `5cc4c00`:
+
+| Probe | Reading | Blocker |
+|---|---|---|
+| pocket floor tilted in one plan direction (a wedge) | `combined`, rebuild ok, surface share 1.0 | **none** — the slanted floor is just an outline side of the cut's profile, already general |
+| countersink at a hole mouth (90°, 3 deep) | `plate`, rebuild ok | **none** — the hole chamfer cones already cover it |
+| blind hole with a flat bottom (control) | `plate` | none |
+| pocket floor tilted in both plan directions (a plane 4–12 over the column) | `mesh` | `edge_band` at `edge_bands`, core share 0.786 — the oblique plane is set aside as a band and refused (its own class, planar, not rotational) |
+| conical pocket floor (an upward-opening cone over the column) | `mesh` | `inside` at `cuts` — the cone patch is the removal piece the curved cuts (spheres only, RM-033) leave unexplained |
+| blind drilled hole with a conical tip (the commonest real case: r = 5, 90° tip) | `mesh` | **`not_two_axes` at `extrusions`** — not `cuts`: the cone facets are taken by the curved-wall search first and break the silhouette, so no cut reader ever sees them |
+
+Order of attack that follows: (a) **conical curved cuts** — extend RM-033's curved cuts from
+spheres to cones (a `Conical` kinematic fit: the rotational axis plus the linear meridian
+r(h); the writer already has the `Cone` frustum primitive with `Operation::Cut`; the piece's
+rim is the circle where the cone meets the cylinder, planar, so `piece_volume` closes it
+exactly) — it flips the conical pocket floor; (b) the drill tip needs the wall search to let
+a cone patch through to the cut reader first (its blocker sits before `cuts`), measured after
+(a) lands.
+
+## Update 2026-12-20: conical curved cuts (a) landed
+
+RM-033's curved cuts extend from balls to cones, per the order above:
+
+- **The fit** (`kinematic.rs`): a `Conical` surface — axis, apex, half-angle, height, residual —
+  fitted inside the rotational branch (a cone is rotational; the more specific fit wins the
+  near-tie at weight 1.5, between a sphere's 1.0 and a rotation's 2.0). The meridian is the
+  least-squares line r = a·h + b over every vertex, on the rotational fit's axis, oriented from
+  the apex toward the facets, gated per facet on the vertex distance from the fitted surface
+  and globally on the worst meridian residual. `fit_conical` reuses the rotational axis, so a
+  cone tessellated in rings classifies cleanly (`a_cone_from_its_apex_is_conical`); the
+  existing axis-crossing `cone_mesh` stays rotational, as before.
+- **The set-aside** (`combined/cones.rs`): `take_cones`, the ball search's twin — components of
+  facets facing off every axis, the conical fit, then the removal gates: concave (every facet
+  faces the axis), the rim on exactly one face plane square to the axis (so the removed volume
+  is the exact cone to that plane, πr²h/3), and clear of the rest (no other facet reaches into
+  the cone's region; a face facet along the rim shares its chord, allowed by the chord's
+  sagitta). It runs after the chamfers and tapers — a bore's countersink is one of those, not a
+  cut — and before the bands, and its patches join the balls' in the one curved-cut channel
+  (`CurvedPatches`, the silhouettes and the volume see them the same way). The piece arm in the
+  cut reader accepts a conical piece the same way it accepts a spherical one.
+- **The write** (`recognize/combined.rs`): the cone is written as the hole chamfers are — base
+  at the rim circle, radius r, axis toward the apex, `top_radius` 0, cut out of the body. The
+  host refuses a zero *base* radius (`the cone's radius must be positive`), so the degenerate
+  end must be the top.
+
+| Fixture | Recognition | Rebuild (SolidCraft 0.68.0) |
+|---|---|---|
+| `cone-recess-pocket.stl` (60 × 60 × 20, 40 × 40 × 12 pocket, cone 3 deep to its apex at (30, 30, 5) through an R5 rim in the floor) | `combined`, 1 cut (the pocket), 1 curved cut (conical, apex (30, 30, 5), half-angle atan(5/3), height 3, volume 25π) | **ok, surface share 1.0** |
+
+Pinned by `combined::tests::a_conical_recess_in_a_pocket_floor_becomes_a_cone_cut`,
+`take_cones_sets_aside_the_recess` and `a_convex_cone_is_no_cone_cut` (the concavity gate),
+plus the plugin gates (60 rebuilds green, param edits included). Corpus: typical and held-out
+re-measured, 0 diffs on result, stage and blocker against `baseline.json`.
+
+**Measured limitation, kept for slice (b):** a cone tessellated as a flat fan (apex plus one
+rim ring — what manifold CSG booleans re-emit) still misses: the normals-only rotational fit
+skews on a fan, so the conical fit never sees a true axis. The drill tip's blocker
+(`not_two_axes` at `extrusions`) also still sits before `cuts`, unchanged. Cones cut across an
+edge (a rim on several planes) or slanted in a non-axis face remain future slices.

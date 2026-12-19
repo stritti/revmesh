@@ -1569,22 +1569,50 @@ impl CombinedSpec {
     /// `ccut_<n>_x/_y/_z` (the centre in the part's own frame, like the cuts') and `ccut_<n>_r`.
     fn curved_cut_features(&self, b: &mut DesignBuilder) {
         for (k, c) in self.curved_cuts.iter().enumerate() {
-            let crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } = &c.surface else { continue };
             let n = k + 1;
             let p = format!("ccut_{n}");
-            b.param(Param::user(format!("{p}_x"), snap_mm(centre[0])))
-                .param(Param::user(format!("{p}_y"), snap_mm(centre[1])))
-                .param(Param::user(format!("{p}_z"), snap_mm(centre[2])))
-                .param(Param::user(format!("{p}_r"), snap_mm(*radius)));
-            b.feature(
-                format!("CurvedCut{n}"),
-                vec!["Body1".into()],
-                FeatureKind::Sphere {
-                    centre: [format!("{p}_x"), format!("{p}_y"), format!("{p}_z")],
-                    radius: format!("{p}_r"),
-                    operation: Operation::Cut,
-                },
-            );
+            match &c.surface {
+                crate::kinematic::KinematicSurface::Spherical { centre, radius, .. } => {
+                    b.param(Param::user(format!("{p}_x"), snap_mm(centre[0])))
+                        .param(Param::user(format!("{p}_y"), snap_mm(centre[1])))
+                        .param(Param::user(format!("{p}_z"), snap_mm(centre[2])))
+                        .param(Param::user(format!("{p}_r"), snap_mm(*radius)));
+                    b.feature(
+                        format!("CurvedCut{n}"),
+                        vec!["Body1".into()],
+                        FeatureKind::Sphere {
+                            centre: [format!("{p}_x"), format!("{p}_y"), format!("{p}_z")],
+                            radius: format!("{p}_r"),
+                            operation: Operation::Cut,
+                        },
+                    );
+                }
+                // A cone (roadmap 11.3): from its rim, the wide circle in the face the cone was
+                // cut into, down to its apex (a degenerate circle of radius 0), cut out of the
+                // body — as a hole's chamfer is written, the base the wide end.
+                crate::kinematic::KinematicSurface::Conical { axis, apex, half_angle, height, .. } => {
+                    let rim_r = half_angle.tan() * height;
+                    let rim = [apex[0] + axis[0] * height, apex[1] + axis[1] * height, apex[2] + axis[2] * height];
+                    b.param(Param::user(format!("{p}_x"), snap_mm(rim[0])))
+                        .param(Param::user(format!("{p}_y"), snap_mm(rim[1])))
+                        .param(Param::user(format!("{p}_z"), snap_mm(rim[2])))
+                        .param(Param::user(format!("{p}_h"), snap_mm(*height)))
+                        .param(Param::user(format!("{p}_r"), snap_mm(rim_r)));
+                    b.feature(
+                        format!("CurvedCut{n}"),
+                        vec!["Body1".into()],
+                        FeatureKind::Cone {
+                            base: [format!("{p}_x"), format!("{p}_y"), format!("{p}_z")],
+                            axis: axis.map(|c| -c),
+                            radius: format!("{p}_r"),
+                            top_radius: "0".into(),
+                            height: format!("{p}_h"),
+                            operation: Operation::Cut,
+                        },
+                    );
+                }
+                _ => {}
+            }
         }
     }
 

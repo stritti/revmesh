@@ -128,6 +128,8 @@ fn classify(facets: &[Facet], patch: &[usize], tol: f64) -> Class {
     if let Some(k) = kinematic::classify_kinematic(&sub_facets, tol) {
         return match k {
             KinematicSurface::Rotational { axis, base, .. } => Class::Rotational { axis, base },
+            // A cone is a surface of revolution about its axis, through its apex.
+            KinematicSurface::Conical { axis, apex, .. } => Class::Rotational { axis, base: apex },
             KinematicSurface::Spherical { centre, .. } => Class::Sphere { centre },
             KinematicSurface::Extruded { direction, .. } => Class::Line { direction: Some(direction) },
             // A zero-pitch screw fit is a surface of revolution that only passed the looser fit:
