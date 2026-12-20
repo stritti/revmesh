@@ -36,7 +36,8 @@ crates/
                        and wall classification), outline.rs (outline, rounded corners), holes.rs
                        (round holes, slots, polygonal cut-outs), bosses.rs, prism.rs (prism
                        check, face loops, hole pairing, the rounded rim of an all-over-rounded
-                       box), tests/ (the tests, one file per concern)
+                       box), prism/deviations.rs (surface distances for the import report),
+                       tests/ (the tests, one file per concern)
     src/synth.rs       synthetic meshes of known parts (plates, profiles, all-over-rounded
                        boxes), for tests and STL fixtures
     src/design/        the SolidCraft document model (the subset revmesh writes):
