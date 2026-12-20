@@ -19,7 +19,9 @@ the source), `search` (the Printables search it came from), `checked_against`, a
 
 `results.json` is generated, never edited: `python3 scripts/corpus.py results` downloads the
 missing files, imports every part (`recognition_rate --json`) and records per part its `result`,
-the `reason` the import reports, `curved_pct` (`scripts/surface-classes.py`), and the part's
+the `reason` the import reports, the outcome contract's counting (`outcome`, roadmap 12.4:
+full / partial / approximate / mesh / unchecked — a rebuild whose parameter edits failed is
+unchecked, not full), `curved_pct` (`scripts/surface-classes.py`), and the part's
 surface `area` and parametric `surface_share` (roadmap 11.10: the share of its surface the written
 design reproduces, counted only where SolidCraft rebuilds it within the gate; `core_share` where
 the opt-in sharp core exists). Run it and commit

@@ -110,10 +110,12 @@ def fetch(name: str, manifest: dict) -> None:
 
 
 def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
-    """One set's per-part records (`corpus/results.json`'s shape) and per-part outcome counting
-    (the outcome contract of roadmap 12.4, RM-048: full / partial / approximate / mesh /
-    unchecked). The records keep the fields the class is decided on, so `kind` derives the same
-    class from them; the outcome counting is what the sealed track aggregates."""
+    """One set's per-part records (`corpus/results.json`'s shape, including the outcome
+    contract's own counting per part) and the same counting as a map (what the sealed track
+    aggregates). The record's `outcome` is the one classification (roadmap 12.4, RM-048:
+    full / partial / approximate / mesh / unchecked), so the reported counts keep the
+    verified/unverified distinction even where the fields alone would not show it — a rebuild
+    whose parameter edits failed is unchecked, not full."""
     directory = ROOT / manifest["dir"]
     out = subprocess.run(
         ["cargo", "run", "-q", "-p", "revmesh-core", "--locked", "--example", "recognition_rate", "--", "--rebuild", "--param-edits", "--json", str(directory)],
@@ -131,12 +133,14 @@ def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
             sys.exit(f"{part['file']} is in the manifest but not in {manifest['dir']}")
         _, shares = _surface.classes(directory / part["file"])
         outcomes[part["file"]] = rate.get("outcome") or kind({k: v for k, v in rate.items() if k in ("result", "rebuild")})
+
         results[part["file"]] = {
             "result": rate["result"],
             "reason": rate["reason"],
             "stage": rate["stage"],
             "blocker": rate["blocker"],
             "rebuild": rate["rebuild"],
+            "outcome": rate.get("outcome"),
             "curved_pct": round(shares["curved"], 1),
             "area": rate["area"],
             "surface_share": rate["surface_share"],
