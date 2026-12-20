@@ -36,7 +36,8 @@ crates/
                        und Wand-Klassifikation), outline.rs (Kontur, verrundete Ecken), holes.rs
                        (runde Bohrungen, Langlöcher, polygonale Ausschnitte), bosses.rs, prism.rs
                        (Prismen-Prüfung, Flächenschleifen, Bohrungs-Paarung, der verrundete Rand
-                       einer rundum verrundeten Box), tests/ (die Tests, eine Datei pro Concern)
+                       einer rundum verrundeten Box), prism/deviations.rs (Oberflächenabstände für den
+                       Importbericht), tests/ (die Tests, eine Datei pro Concern)
     src/synth.rs       synthetische Netze bekannter Teile (Platten, Profile, rundum verrundete
                        Boxen), für Tests und STL-Fixtures
     src/design/        das SolidCraft-Dokumentenmodell (die Teilmenge, die revmesh schreibt):
