@@ -426,32 +426,11 @@ fn recognised_result(
         report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
     }
     // The outcome starts as the attempt this result is (a full recognition; the hybrid and
-    // approximate paths override it), decided on the import-time evidence alone: the volume
-    // change and the face deviations the report just measured. Without a host rebuild (the
-    // self-check fills that in later) the class stays unchecked.
-    report.details.outcome =
-        Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &import_time_evidence(&report.details.metrics, mesh)));
+    // approximate paths override it), with no evidence the import cannot measure: the
+    // whole-model gates compare the rebuilt geometry with the source, which only an actual
+    // host rebuild can (the self-check fills in that rebuild, the evaluation track the gates).
+    report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
     ImportResult { design, report, ring_blends: false }
-}
-
-/// The outcome evidence measurable in the sandbox, before any host rebuild: whether the volume
-/// change is within [`crate::check::MAX_VOLUME_ERROR`] and the worst recognised-face deviation
-/// within the part's deviation limit (`max(4 * tol, 0.1)` mm, as [`crate::check::check_rebuild`]).
-/// The two-way rebuild gates and the parameter edits are the evaluation track's evidence, not
-/// measurable here; they stay unknown.
-fn import_time_evidence(metrics: &crate::report::ReportMetrics, mesh: &Mesh) -> crate::outcome::OutcomeEvidence {
-    let within_limit = |deviation: f64| {
-        let diagonal = mesh.bounds().map_or(1.0, |b| crate::mesh::length(crate::mesh::sub(b.max, b.min)));
-        deviation <= (4.0 * crate::check::TOL_SHARE * diagonal).max(crate::check::MIN_DEVIATION_LIMIT)
-    };
-    let volume = metrics.volume_error.map(|change| change.abs() <= crate::check::MAX_VOLUME_ERROR);
-    let deviation = metrics.surface_deviation_mm.map(within_limit);
-    let gates = match (volume, deviation) {
-        (Some(true), Some(true)) => Some(true),
-        (Some(false), _) | (_, Some(false)) => Some(false),
-        (volume, deviation) => volume.and(deviation),
-    };
-    crate::outcome::OutcomeEvidence { whole_model_gates: gates, ..crate::outcome::OutcomeEvidence::default() }
 }
 
 /// The faces' deviations as the report lists them: in the order found while the list stays

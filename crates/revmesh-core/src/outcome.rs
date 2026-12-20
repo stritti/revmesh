@@ -60,8 +60,9 @@ pub struct OutcomeEvidence {
     /// Whether the local fidelity and edit tests of a local/reference partial passed; `None`
     /// when no local result was measured.
     pub local_gates: Option<bool>,
-    /// Whether representative parameter edits rebuilt; `None` when not measured. Recorded as
-    /// evidence only: it does not upgrade an outcome by itself.
+    /// Whether representative parameter edits rebuilt; `None` when not measured. Together with
+    /// the whole-model gates it gates the verified classes: unmeasured or failed edits leave the
+    /// result unchecked, and the evidence keeps which of the two it was.
     pub parameter_edits: Option<bool>,
     /// Whether the result contains duplicated material (the same volume twice). A hybrid that
     /// duplicates material is not a verified partial.
@@ -164,10 +165,13 @@ impl OutcomeClass {
 /// - Without a host rebuild nothing is verified: unchecked, whatever the attempt was.
 /// - A rebuild that failed falls back to the mesh (the import policy); one that deviates is the
 ///   opt-in-style approximation, never a verified success.
-/// - A full or hybrid result additionally needs its whole-model gates measured and passed; a
-///   hybrid or local partial also needs the no-duplicated-material evidence, a local partial the
-///   local gates and the preserved source reference. A gate that was not measured leaves the
-///   result unchecked, and one that failed it the mesh.
+/// - A full or hybrid result additionally needs its whole-model gates measured and passed *and*
+///   its representative parameter edits measured and passed — a design whose gates hold but
+///   whose edits were not measured, or failed, is not a verified parametric success and stays
+///   unchecked (the evidence records which). A hybrid or local partial also needs the
+///   no-duplicated-material evidence, a local partial the local gates and the preserved source
+///   reference. A gate that was not measured leaves the result unchecked, and one that failed
+///   it the mesh.
 #[must_use]
 pub fn classify(attempt: Attempt, evidence: &OutcomeEvidence) -> OutcomeClass {
     if attempt == Attempt::Mesh {
@@ -183,16 +187,17 @@ pub fn classify(attempt: Attempt, evidence: &OutcomeEvidence) -> OutcomeClass {
         Some(HostRebuild::Rebuilt) => {}
     }
     let gates = evidence.whole_model_gates;
+    let edits = evidence.parameter_edits;
     match attempt {
-        Attempt::Full => match gates {
-            Some(true) => OutcomeClass::FullParametric,
-            Some(false) => OutcomeClass::Mesh,
-            None => OutcomeClass::Unchecked,
-        },
-        Attempt::Hybrid => match (gates, evidence.duplicate_material) {
-            (Some(true), Some(false)) => OutcomeClass::CompleteHybrid,
-            (_, Some(true)) | (Some(false), _) => OutcomeClass::Mesh,
+        Attempt::Full => match (gates, edits) {
+            (Some(true), Some(true)) => OutcomeClass::FullParametric,
+            (Some(false), _) => OutcomeClass::Mesh,
             (_, _) => OutcomeClass::Unchecked,
+        },
+        Attempt::Hybrid => match (gates, edits, evidence.duplicate_material) {
+            (Some(true), Some(true), Some(false)) => OutcomeClass::CompleteHybrid,
+            (Some(false), _, _) | (_, _, Some(true)) => OutcomeClass::Mesh,
+            (_, _, _) => OutcomeClass::Unchecked,
         },
         Attempt::LocalPartial => match (evidence.local_gates, evidence.duplicate_material, evidence.source_preserved) {
             (Some(true), Some(false), Some(true)) => OutcomeClass::LocalPartial,
@@ -208,9 +213,15 @@ pub fn classify(attempt: Attempt, evidence: &OutcomeEvidence) -> OutcomeClass {
 mod tests {
     use super::*;
 
-    /// The outcome of a recognised part the host rebuilt within the gates.
+    /// The outcome of a recognised part the host rebuilt within the gates, with its parameter
+    /// edits verified.
     fn full(gates: Option<bool>) -> OutcomeEvidence {
-        OutcomeEvidence { host_rebuild: Some(HostRebuild::Rebuilt), whole_model_gates: gates, ..OutcomeEvidence::default() }
+        OutcomeEvidence {
+            host_rebuild: Some(HostRebuild::Rebuilt),
+            whole_model_gates: gates,
+            parameter_edits: Some(true),
+            ..OutcomeEvidence::default()
+        }
     }
 
     #[test]
@@ -227,6 +238,17 @@ mod tests {
     #[test]
     fn gates_not_measured_leave_a_full_result_unchecked() {
         assert_eq!(classify(Attempt::Full, &full(None)), OutcomeClass::Unchecked);
+    }
+
+    #[test]
+    fn edits_not_measured_or_failed_leave_a_full_result_unchecked() {
+        let unmeasured = OutcomeEvidence { parameter_edits: None, ..full(Some(true)) };
+        assert_eq!(classify(Attempt::Full, &unmeasured), OutcomeClass::Unchecked);
+        let failed = OutcomeEvidence { parameter_edits: Some(false), ..full(Some(true)) };
+        assert_eq!(classify(Attempt::Full, &failed), OutcomeClass::Unchecked);
+        // The evidence keeps what was measured, so a reader can tell the two apart.
+        assert_eq!(Outcome::new(Attempt::Full, &failed).evidence.parameter_edits, Some(false));
+        assert_eq!(Outcome::new(Attempt::Full, &unmeasured).evidence.parameter_edits, None);
     }
 
     #[test]
@@ -267,10 +289,11 @@ mod tests {
     }
 
     #[test]
-    fn a_hybrid_needs_its_gates_and_the_no_duplicate_evidence() {
+    fn a_hybrid_needs_its_gates_its_edits_and_the_no_duplicate_evidence() {
         let gates = OutcomeEvidence {
             host_rebuild: Some(HostRebuild::Rebuilt),
             whole_model_gates: Some(true),
+            parameter_edits: Some(true),
             duplicate_material: Some(false),
             ..OutcomeEvidence::default()
         };
@@ -284,6 +307,12 @@ mod tests {
         assert_eq!(classify(Attempt::Hybrid, &unchecked), OutcomeClass::Unchecked);
         let no_gates = OutcomeEvidence { whole_model_gates: None, duplicate_material: Some(false), ..gates };
         assert_eq!(classify(Attempt::Hybrid, &no_gates), OutcomeClass::Unchecked);
+        // A hybrid whose parameter edits were not measured is unchecked, never a verified
+        // partial, whatever its gates said.
+        let no_edits = OutcomeEvidence { parameter_edits: None, ..gates };
+        assert_eq!(classify(Attempt::Hybrid, &no_edits), OutcomeClass::Unchecked);
+        let failed_edits = OutcomeEvidence { parameter_edits: Some(false), ..gates };
+        assert_eq!(classify(Attempt::Hybrid, &failed_edits), OutcomeClass::Unchecked);
     }
 
     #[test]
@@ -303,10 +332,10 @@ mod tests {
     }
 
     #[test]
-    fn parameter_edits_and_surface_share_are_evidence_not_gates() {
-        let with_edits = OutcomeEvidence { parameter_edits: Some(false), parametric_surface_share: Some(0.5), ..full(Some(true)) };
-        assert_eq!(classify(Attempt::Full, &with_edits), OutcomeClass::FullParametric);
-        assert_eq!(Outcome::new(Attempt::Full, &with_edits).evidence.parameter_edits, Some(false));
+    fn the_parametric_surface_share_is_evidence_not_a_gate() {
+        let with_share = OutcomeEvidence { parametric_surface_share: Some(0.5), ..full(Some(true)) };
+        assert_eq!(classify(Attempt::Full, &with_share), OutcomeClass::FullParametric);
+        assert_eq!(Outcome::new(Attempt::Full, &with_share).evidence.parametric_surface_share, Some(0.5));
     }
 
     #[test]

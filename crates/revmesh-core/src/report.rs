@@ -298,7 +298,12 @@ mod tests {
         let mut report = LossReport::new("recognised");
         report.details.outcome = Some(Outcome::new(
             Attempt::Full,
-            &OutcomeEvidence { host_rebuild: Some(HostRebuild::Rebuilt), whole_model_gates: Some(true), ..OutcomeEvidence::default() },
+            &OutcomeEvidence {
+                host_rebuild: Some(HostRebuild::Rebuilt),
+                whole_model_gates: Some(true),
+                parameter_edits: Some(true),
+                ..OutcomeEvidence::default()
+            },
         ));
         let json: serde_json::Value = serde_json::from_str(&report.to_json()).expect("valid JSON");
         assert_eq!(json["details"]["outcome"]["class"], "full_parametric");

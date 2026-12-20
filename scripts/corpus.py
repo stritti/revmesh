@@ -53,6 +53,7 @@ import os
 import subprocess
 import sys
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,7 +116,7 @@ def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
     class from them; the outcome counting is what the sealed track aggregates."""
     directory = ROOT / manifest["dir"]
     out = subprocess.run(
-        ["cargo", "run", "-q", "-p", "revmesh-core", "--locked", "--example", "recognition_rate", "--", "--rebuild", "--json", str(directory)],
+        ["cargo", "run", "-q", "-p", "revmesh-core", "--locked", "--example", "recognition_rate", "--", "--rebuild", "--param-edits", "--json", str(directory)],
         cwd=ROOT,
         check=True,
         capture_output=True,

@@ -157,7 +157,15 @@ def main() -> None:
     if not cached.exists() or json.loads(cached.read_text(encoding="utf-8")).get("count") != args.count:
         subprocess.run([sys.executable, str(ROOT / "scripts" / "blind-parts.py"), "--seed", str(seed), "--count", str(args.count), "--out", str(blind)],
                        cwd=ROOT, check=True)
-    dirs = {p.stem: ROOT / json.loads(p.read_text(encoding="utf-8"))["dir"] for p in sorted((ROOT / "corpus").glob("*.json")) if p.stem != "results"}
+    # The sealed evaluation track (roadmap 12.4) reports in aggregate only: an ablation's
+# per-part rows would unseal it, so it is not part of the ablation sets.
+dirs = {}
+for p in sorted((ROOT / "corpus").glob("*.json")):
+    if p.stem == "results":
+        continue
+    manifest = json.loads(p.read_text(encoding="utf-8"))
+    if not manifest.get("sealed"):
+        dirs[p.stem] = ROOT / manifest["dir"]
     dirs["blind"] = blind
     configs = {"all": None} | {m: m for m in args.configs.split(",") if m}
     jobs = [(c, s) for c in configs for s in dirs]
