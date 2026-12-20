@@ -9,6 +9,20 @@ use crate::mesh::Mesh;
 use crate::mesh::tests::tetrahedron;
 use crate::synth;
 
+#[test]
+fn axis_frames_only_allocate_requested_rotations() {
+    let mesh = block(2.0, 3.0, 4.0, [0.0; 3]);
+    let frames = super::AxisFrames::new(&mesh);
+
+    assert!(std::ptr::eq(frames.get(Axis::Z), &raw const mesh));
+    assert!(frames.x.get().is_none() && frames.y.get().is_none());
+    let rotated = frames.get(Axis::X);
+    assert_eq!(*rotated, Axis::X.rotate_mesh(&mesh));
+    assert!(std::ptr::eq(frames.get(Axis::X), rotated));
+    assert!(frames.y.get().is_none());
+    assert_eq!(*frames.get(Axis::Y), Axis::Y.rotate_mesh(&mesh));
+}
+
 /// A straight-sided cut-out from its corners (counter-clockwise).
 fn cutout(corners: &[[f64; 2]]) -> CutoutSpec {
     CutoutSpec { corners: corners.to_vec(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None }
