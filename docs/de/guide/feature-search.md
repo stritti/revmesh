@@ -25,6 +25,15 @@ akzeptiert nur zwei von 70 unerklärten Abtragsstücken und konvertiert kein zus
 Ganzteil-Spezialregeln haben daher keinen Vorrang. Die vorhandenen schnellen Pfade und lokalen
 Erkenner bleiben wertvoll.
 
+Der gewichtete Occupancy-/Residuen-Scorer (RM-045) ist nativ implementiert
+(`revmesh_core::occupancy`, nur Messung, keine Plugin-Funktion): deterministische
+bekannt/unbekannt-Ziel- und Kandidatenmasken per Paritätsstrahlen, gewichtetes IoU und die beiden
+nicht aufhebbaren signierten Residuenfehler, adversarielle Dünnwand- und
+gleichvolumen/falsches-Loch-Fixtures und ein begrenztes Budget (≤ 2 M Zellen pro Feld, ≤ 256 pro
+Achse; ~0,2 s pro vollem Feld, nativ gemessen an einer 528-Dreieck-Platte mit `cargo run --release
+-p revmesh-core --example occupancy-budget`). Das WASM-Budget wird nachgemessen, wenn die Suche
+(RM-047) ihn verwendet.
+
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
 
 ![Vorgeschlagener Ablauf: Eingabemesh, Zielrepräsentation, Feature-Vorschläge, Bewertung, Prüfung, Wiederholung, Ergebnis](/feature-search/pipeline.svg)
