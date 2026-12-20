@@ -281,12 +281,20 @@ fn the_furthest_refusal_is_kept() {
 fn every_combined_refusal_has_a_stage() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/combined");
     let staged: Vec<&str> = super::STAGES.iter().flat_map(|s| s.refusal_ids.iter().copied()).collect();
-    for entry in std::fs::read_dir(dir).expect("reads") {
-        let text = std::fs::read_to_string(entry.expect("entry").path()).expect("a source file reads");
-        for part in text.split("Reason::new(\"").skip(1) {
-            let id = part.split_once('"').expect("closed").0;
-            if id.starts_with("reason.combined.") {
-                assert!(staged.contains(&id), "{id} has no stage in combined::STAGES");
+    let mut directories = vec![dir];
+    while let Some(dir) = directories.pop() {
+        for entry in std::fs::read_dir(dir).expect("reads") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                directories.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source file reads");
+                for part in text.split("Reason::new(\"").skip(1) {
+                    let id = part.split_once('"').expect("closed").0;
+                    if id.starts_with("reason.combined.") {
+                        assert!(staged.contains(&id), "{id} in {} has no stage in combined::STAGES", path.display());
+                    }
+                }
             }
         }
     }
