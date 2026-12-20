@@ -7,10 +7,11 @@
 //! Both meshes are sampled on the same axis-aligned grid of cells, every cell carrying the same
 //! weight (its volume). Each cell's occupancy is decided by a deterministic parity ray cast
 //! through the mesh — first along +X, and when that ray grazes an edge or a triangle lying in it
-//! along +Y, then +Z; a cell no axis can decide is [`Occupancy::Unknown`]. A mesh with open
-//! edges cannot classify the space its boundary does not enclose: every cell whose ray crosses a
-//! triangle at an open edge is [`Occupancy::Unknown`], not invented material, and the score
-//! reports the unknown share.
+//! along +Y, then +Z; a cell no axis can decide is [`Occupancy::Unknown`]. Parity is only trusted
+//! through a closed connected component: a ray that crosses a triangle of a component with an
+//! open edge (an edge no second triangle shares) cannot enclose anything reliably, and the cell
+//! it would decide is [`Occupancy::Unknown`], not invented material — a ray that crosses nothing
+//! is empty everywhere it runs. The score reports the unknown share.
 //!
 //! The score is the weighted intersection over union and the two signed residual errors,
 //! computed only over cells both meshes could classify:
@@ -45,6 +46,12 @@ const SLIVER_AREA: f64 = 1e-12;
 /// never counted either way.
 const GRAZE: f64 = 1e-9;
 
+/// The most triangle registrations the column index holds before it is dropped for full-mesh
+/// scans: a triangle lands in every y-z bucket its extent overlaps, so broad faces expand the
+/// index beyond the field's own cell budget. The fallback costs time (every cell scans every
+/// triangle), never memory.
+const MAX_BUCKET_ENTRIES: usize = 1 << 22;
+
 /// A cell's occupancy: solid material, empty space, or not decidable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Occupancy {
@@ -53,7 +60,7 @@ pub enum Occupancy {
     /// The point is outside the mesh: an even number of crossings.
     Empty,
     /// The point could not be classified: every axis's ray was degenerate, or crossed a triangle
-    /// at an open edge. Never scored as material or its absence.
+    /// of a component that does not close. Never scored as material or its absence.
     Unknown,
 }
 
@@ -78,8 +85,8 @@ impl SampleField {
         let grid = capped_grid(grid);
         let size = domain.size();
         let cell = [size[0] / grid[0] as f64, size[1] / grid[1] as f64, size[2] / grid[2] as f64];
-        let open = open_triangles(mesh);
-        let mut index = ColumnIndex::new(mesh, &domain, cell, grid);
+        let uncertain = uncertain_components(mesh);
+        let index = ColumnIndex::new(mesh, &domain, cell, grid);
         let mut labels = Vec::with_capacity(grid[0] * grid[1] * grid[2]);
         for iz in 0..grid[2] {
             for iy in 0..grid[1] {
@@ -89,11 +96,11 @@ impl SampleField {
                         domain.min[1] + (iy as f64 + 0.5) * cell[1],
                         domain.min[2] + (iz as f64 + 0.5) * cell[2],
                     ];
-                    labels.push(cell_label(mesh, index.column_indices(iy, iz), centre, &open));
+                    let column = index.as_ref().map(|index| index.column_indices(iy, iz));
+                    labels.push(cell_label(mesh, column, centre, &uncertain));
                 }
             }
         }
-        index.clear();
         Self { domain, grid, labels }
     }
 
@@ -142,10 +149,11 @@ pub struct ResidualScore {
 }
 
 /// Scores `candidate` against `target` (see the module docs). `None` when the two fields are not
-/// on the same domain and grid: there is nothing honest to compare then.
+/// on the same domain and grid, or the domain is flat (a zero-length axis gives every cell zero
+/// weight): there is nothing honest to compare then.
 #[must_use]
 pub fn score(target: &SampleField, candidate: &SampleField) -> Option<ResidualScore> {
-    if !target.comparable(candidate) {
+    if !target.comparable(candidate) || !target.domain.size().iter().all(|&s| s > 0.0) {
         return None;
     }
     let size = target.domain.size();
@@ -226,9 +234,13 @@ struct ColumnIndex {
 }
 
 impl ColumnIndex {
-    /// Buckets `mesh`'s triangles by every y-z column cell their y-z bounding box overlaps.
-    fn new(mesh: &Mesh, domain: &Aabb, cell: Vec3, grid: [usize; 3]) -> Self {
+    /// Buckets `mesh`'s triangles by every y-z column cell their y-z bounding box overlaps;
+    /// `None` when the registrations would exceed [`MAX_BUCKET_ENTRIES`] (broad faces along X
+    /// expand the index past the field's own budget) — the caller then scans the whole mesh per
+    /// cell, which costs time, never memory.
+    fn new(mesh: &Mesh, domain: &Aabb, cell: Vec3, grid: [usize; 3]) -> Option<Self> {
         let mut buckets: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+        let mut entries = 0usize;
         let span = |min: f64, max: f64, axis: usize, cells: usize| {
             let cell = cell[axis].max(1e-12);
             let lo = (((min - domain.min[axis]) / cell).floor() as isize).max(0).cast_unsigned();
@@ -246,60 +258,66 @@ impl ColumnIndex {
             }
             for iy in span(min[0], max[0], 1, grid[1]) {
                 for iz in span(min[1], max[1], 2, grid[2]) {
+                    entries += 1;
+                    if entries > MAX_BUCKET_ENTRIES {
+                        return None;
+                    }
                     buckets.entry((iy, iz)).or_default().push(index);
                 }
             }
         }
-        Self { buckets }
+        Some(Self { buckets })
     }
 
     /// The triangles that can cross the X-ray through the column cell `(iy, iz)`, by mesh index.
     fn column_indices(&self, iy: usize, iz: usize) -> &[usize] {
         self.buckets.get(&(iy, iz)).map_or(&[][..], |indices| indices)
     }
-
-    /// Releases the buckets before the labels are built (the field holds no triangles).
-    fn clear(&mut self) {
-        self.buckets.clear();
-        self.buckets.shrink_to_fit();
-    }
 }
 
-/// One cell's occupancy: a parity count up the first axis whose ray crosses no open-edge triangle
-/// and grazes nothing; [`Occupancy::Unknown`] when no axis decides. The +X pass uses the column's
-/// bucketed triangle indices (an empty column is decided empty at once); a degenerate axis
-/// retries with the whole mesh along the next axis.
-fn cell_label(mesh: &Mesh, x_column: &[usize], centre: Vec3, open: &[bool]) -> Occupancy {
+/// One cell's occupancy: a parity count up the first axis whose ray crosses no triangle of an
+/// open component and grazes nothing; [`Occupancy::Unknown`] when no axis decides. The +X pass
+/// uses the column's bucketed triangle indices when the index exists (a column with no triangles
+/// is decided empty at once — the ray crosses nothing); without an index every axis scans the
+/// whole mesh, and a degenerate axis retries along the next one.
+fn cell_label(mesh: &Mesh, x_column: Option<&[usize]>, centre: Vec3, uncertain: &[bool]) -> Occupancy {
     for axis in 0..3 {
-        let candidates: Vec<usize> = if axis == 0 { x_column.to_vec() } else { (0..mesh.triangles.len()).collect() };
-        if candidates.is_empty() {
+        if axis == 0
+            && let Some(column) = x_column
+            && column.is_empty()
+        {
             return Occupancy::Empty;
         }
+        let candidates: Box<dyn Iterator<Item = usize> + '_> = match (axis, x_column) {
+            (0, Some(column)) => Box::new(column.iter().copied()),
+            _ => Box::new(0..mesh.triangles.len()),
+        };
         let mut crossings = 0;
         let mut degenerate = false;
-        let mut open_crossing = false;
-        for index in &candidates {
-            match cross_line(&mesh.triangles[*index], centre, axis) {
+        let mut uncertain_crossing = false;
+        for index in candidates {
+            match cross_line(&mesh.triangles[index], centre, axis) {
                 Hit::Miss => {}
                 Hit::Graze => degenerate = true,
-                Hit::Cross(t) => {
-                    if t.abs() <= GRAZE {
+                Hit::Cross(crossing) => {
+                    if crossing.abs() <= GRAZE {
                         degenerate = true;
                     } else {
                         // The line crosses the triangle; the parity counts the crossings above
-                        // the point (a closed mesh crosses as many below), an open-edge crossing
-                        // makes the cell unknown whichever side it is on.
-                        if t > 0.0 {
+                        // the point (a closed component crosses as many below). A crossing of a
+                        // component that does not close makes the cell unknown whichever side it
+                        // is on: parity through an open boundary invents material.
+                        if crossing > 0.0 {
                             crossings += 1;
                         }
-                        if open[*index] {
-                            open_crossing = true;
+                        if uncertain[index] {
+                            uncertain_crossing = true;
                         }
                     }
                 }
             }
         }
-        if open_crossing {
+        if uncertain_crossing {
             return Occupancy::Unknown;
         }
         if !degenerate {
@@ -359,33 +377,63 @@ fn turn(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-/// The triangles that touch an open edge (an edge no other triangle shares): a ray through them
-/// crosses a boundary the mesh does not close, so the cell it decides is unknown. Vertices are
-/// matched exactly, as this scorer's meshes are tessellated solids; a welded-tolerance pass would
-/// blur thin features instead.
-fn open_triangles(mesh: &Mesh) -> Vec<bool> {
-    // Vertices are compared by their exact bit patterns: this scorer's meshes are tessellated
-    // solids whose shared corners repeat exactly, and a welded-tolerance pass would blur thin
-    // features instead.
-    let mut edges: HashMap<[u64; 6], usize> = HashMap::new();
-    for triangle in &mesh.triangles {
+/// Whether each triangle belongs to a connected component that does not close: an edge no
+/// second triangle shares leaves the component open, and a parity ray through an open component
+/// invents material, so every crossing of an open component makes the cell it would decide
+/// [`Occupancy::Unknown`]. Triangles are joined by their shared edges; vertices are matched by
+/// their exact bit patterns (`-0.0` canonicalised to `0.0`): these meshes are tessellated solids
+/// whose shared corners repeat exactly, and a welded-tolerance pass would blur thin features
+/// instead.
+fn uncertain_components(mesh: &Mesh) -> Vec<bool> {
+    let mut edges: HashMap<[u64; 6], Vec<usize>> = HashMap::new();
+    for (index, triangle) in mesh.triangles.iter().enumerate() {
         for (a, b) in [(triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[2], triangle[0])] {
-            *edges.entry(edge(a, b)).or_insert(0) += 1;
+            edges.entry(edge(a, b)).or_default().push(index);
         }
     }
-    mesh.triangles
-        .iter()
-        .map(|triangle| {
-            [(triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[2], triangle[0])]
-                .iter()
-                .any(|&(a, b)| edges[&edge(a, b)] == 1)
-        })
-        .collect()
+    let mut parent: Vec<usize> = (0..mesh.triangles.len()).collect();
+    for triangles in edges.values() {
+        for pair in triangles.windows(2) {
+            let (a, b) = (find(&mut parent, pair[0]), find(&mut parent, pair[1]));
+            if a != b {
+                parent[a] = b;
+            }
+        }
+    }
+    // A component is closed only when every one of its edges is shared by exactly two of its
+    // triangles; more than two (a non-manifold fan) is as little a boundary as one.
+    let mut closed = vec![true; mesh.triangles.len()];
+    for triangles in edges.values() {
+        if triangles.len() != 2 {
+            for &triangle in triangles {
+                closed[find(&mut parent, triangle)] = false;
+            }
+        }
+    }
+    (0..mesh.triangles.len()).map(|triangle| !closed[find(&mut parent, triangle)]).collect()
 }
 
-/// One edge as a sortable key: the two vertices in ascending order.
+/// The union-find root of `triangle` in `parent`, halving every path it walks.
+fn find(parent: &mut [usize], mut triangle: usize) -> usize {
+    while parent[triangle] != triangle {
+        parent[triangle] = parent[parent[triangle]];
+        triangle = parent[triangle];
+    }
+    triangle
+}
+
+/// One edge as a sortable key: the two vertices in ascending order, `-0.0` canonicalised to
+/// `0.0` so a shared corner never gets two keys for the same place.
 fn edge(a: Vec3, b: Vec3) -> [u64; 6] {
-    let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+    let canonical = |mut p: Vec3| {
+        for value in &mut p {
+            if *value == 0.0 {
+                *value = 0.0;
+            }
+        }
+        p
+    };
+    let (lo, hi) = if a < b { (canonical(a), canonical(b)) } else { (canonical(b), canonical(a)) };
     let bits = |p: Vec3| [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
     let (lo, hi) = (bits(lo), bits(hi));
     [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]
@@ -638,6 +686,100 @@ mod tests {
         assert!(score(&a, &b).is_none(), "another grid is not the same sample locations");
         assert!(score(&a, &c).is_none(), "another domain is not the same sample locations");
         assert!(!a.comparable(&b) && !a.comparable(&c) && a.comparable(&a));
+    }
+
+    /// A ray through an open component cannot be trusted anywhere it crosses the component:
+    /// the review's case — a point outside a box that misses one face must not come back solid
+    /// from the parity of the faces it does cross.
+    #[test]
+    fn an_open_component_invents_no_material_outside_the_part() {
+        let mut open = block(10.0, 10.0, 10.0, [0.0; 3]);
+        // Drop the x = 0 face: the remaining shell is one component with an open rim.
+        open.triangles.retain(|t| t.iter().any(|p| p[0] > 0.0));
+        let shared = domain(&open, &open);
+        let field = SampleField::sample(&open, shared, [12, 12, 12]);
+        // No cell centred outside the block is solid, whatever its rays cross.
+        let size = shared.size();
+        let cell = [size[0] / 12.0, size[1] / 12.0, size[2] / 12.0];
+        for iz in 0..12 {
+            for iy in 0..12 {
+                for ix in 0..12 {
+                    let centre = [
+                        shared.min[0] + (ix as f64 + 0.5) * cell[0],
+                        shared.min[1] + (iy as f64 + 0.5) * cell[1],
+                        shared.min[2] + (iz as f64 + 0.5) * cell[2],
+                    ];
+                    let outside = centre.iter().any(|&c| c < 0.0 || c > 10.0);
+                    if outside {
+                        assert_ne!(field.label(ix, iy, iz), Occupancy::Solid, "an outside cell at {centre:?} is solid");
+                    }
+                }
+            }
+        }
+        // The closed box still classifies the same domain fully.
+        let closed = SampleField::sample(&block(10.0, 10.0, 10.0, [0.0; 3]), shared, [12, 12, 12]);
+        assert!(closed.labels.contains(&Occupancy::Solid));
+        assert_eq!(closed.labels.iter().filter(|l| **l == Occupancy::Unknown).count(), 0);
+    }
+
+    /// A `-0.0` where a shared corner holds `0.0` is the same place: the edge keys canonicalise
+    /// the sign, so a closed mesh never opens by its coordinate encoding.
+    #[test]
+    fn signed_zeros_do_not_open_a_closed_mesh() {
+        assert_eq!(edge([0.0, 1.0, 2.0], [3.0, -0.0, 5.0]), edge([-0.0, 1.0, 2.0], [3.0, 0.0, 5.0]));
+        let closed = block(10.0, 10.0, 10.0, [0.0; 3]);
+        let mut reencoded = closed.clone();
+        // Negate every zero of one triangle: numerically the same mesh, differently encoded.
+        for point in &mut reencoded.triangles[0] {
+            for value in point {
+                if *value == 0.0 {
+                    *value = -0.0;
+                }
+            }
+        }
+        let shared = domain(&closed, &closed);
+        let first = SampleField::sample(&closed, shared, [12, 12, 12]);
+        let second = SampleField::sample(&reencoded, shared, [12, 12, 12]);
+        assert_eq!(first, second, "the sign of a zero does not change the field");
+        assert_eq!(first.labels.iter().filter(|l| **l == Occupancy::Unknown).count(), 0);
+    }
+
+    /// A mesh of many broad faces along X expands the column index past its entry budget; the
+    /// scorer then falls back to full scans — slower, but the labels stay right and the memory
+    /// stays bounded.
+    #[test]
+    fn a_column_index_past_its_budget_falls_back_to_full_scans() {
+        let mut slabs = Mesh::default();
+        for slab in 0..30 {
+            slabs.triangles.extend(block(10.0, 10.0, 2.0, [f64::from(slab) * 12.0, 0.0, 0.0]).triangles);
+        }
+        let domain = slabs.bounds().expect("bounds");
+        // A fine grid whose y-z part spans every bucket: each slab's triangles land in all of
+        // them, past the entry budget.
+        let field = SampleField::sample(&slabs, domain, [180, 256, 256]);
+        assert!(field.grid()[0] * field.grid()[1] * field.grid()[2] <= MAX_SAMPLES);
+        // The slabs' interiors are solid, the gaps between them empty.
+        let (mut solid, mut empty) = (0, 0);
+        for label in &field.labels {
+            match label {
+                Occupancy::Solid => solid += 1,
+                Occupancy::Empty => empty += 1,
+                Occupancy::Unknown => {}
+            }
+        }
+        assert!(solid > 0 && empty > 0, "the fallback scans still classify: {solid} solid, {empty} empty");
+    }
+
+    /// A domain flat along an axis gives every cell zero weight: the score is explicitly
+    /// unavailable (`None`), never a NaN share.
+    #[test]
+    fn a_zero_volume_domain_is_not_scored() {
+        let part = block(10.0, 10.0, 10.0, [0.0; 3]);
+        let flat = Aabb { min: [0.0; 3], max: [100.0, 100.0, 0.0] };
+        let first = SampleField::sample(&part, flat, [4, 4, 4]);
+        let second = SampleField::sample(&part, flat, [4, 4, 4]);
+        assert!(first.comparable(&second));
+        assert!(score(&first, &second).is_none(), "a flat domain has no weight to compare");
     }
 
     #[test]
