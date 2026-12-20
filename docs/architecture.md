@@ -63,12 +63,13 @@ xtask/                 component wrapping, packaging, active importer tests
 - **The output side is fixed before the recognisers.** `PlateSpec::to_design` already writes the
   history a recognised plate becomes, and its golden file has been opened and rebuilt in
   SolidCraft. A recogniser's job is only to fill in a `PlateSpec` (and its successors).
-- **Never lose the user's part.** Whatever is not recognised is imported as a mesh body, with an
-  entry in the loss report.
-- **Recognise exactly or not at all.** A recogniser measures the mesh as a CAD exporter wrote it
+- **Never lose the user's part.** By default, whatever cannot be faithfully reconstructed is imported as a
+  mesh body with an entry in the loss report.
+- **Strict whole-model fidelity.** A recogniser measures the mesh as a CAD exporter wrote it
   (facet corners on the true surfaces), within 1 µm or 10⁻⁵ of the part's size, whichever is
-  larger, and the rebuilt part must match the mesh's volume within 1%. Anything less certain
-  stays a mesh, with the reason in the loss report.
+  larger, and the rebuilt part must match the mesh's volume within 1%. The plug-based hybrid is subject to the same whole-model gate. An opt-in approximate core
+  may omit geometry and is not a verified whole-model result. For new local partial results, see
+  [Feature search](/guide/feature-search).
 - **Take exporters as they are.** Exporters differ in how they mesh: SolidCraft's own STL
   export meshes tall walls in bands (corners between the top and the bottom face, facets that
   lean a little on a curved wall), meshes the top and bottom faces apart, and spaces the corners

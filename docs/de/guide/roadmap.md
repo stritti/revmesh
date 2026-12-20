@@ -440,9 +440,9 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
     [Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
     (RM-033–RM-040; RM-041–RM-044 aus der externen Analyse vom 2026-12-17,
     [Research](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md)).
-    In Arbeit seit 2026-12-11. Erfolg wird am Holdout-Korpus
-    (`corpus/printables-holdout.json`) mit den bestehenden Exakt-oder-nichts-, Volumen- und
-    Rebuild-Gates gemessen. Stand auf main `ab10a87` (2026-12-11): 20 von 108 Korpusteilen werden
+    In Arbeit seit 2026-12-11. Der historische Holdout dient nun der Regression; neue Hypothesen
+    benötigen einen frischen versiegelten Holdout. Volumen- und Rebuild-Gates gelten für vollständige
+    und hybride Solids; lokale Teilergebnisse werden getrennt berichtet. Stand auf main `ab10a87` (2026-12-11): 20 von 108 Korpusteilen werden
     konvertiert (typisch 7/45, Holdout 3/50 plus 1 teilweise, Prusa 2/6, geprüft 7/7). Gemergte
     Vorarbeit (v0.11.0): Bohrungen und Senkungen aus CSG-Exporten und innere
     Senkungsmündungen (#276, #277, siehe 8.4) brachten Teile in beiden Sets eine Stufe weiter,

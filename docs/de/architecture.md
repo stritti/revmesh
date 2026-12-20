@@ -60,12 +60,13 @@ xtask/                 Component-Wrapping, Packaging, Plugin-Tests
 - **Die Ausgabeseite steht vor den Erkenner fest.** `PlateSpec::to_design` schreibt bereits die Historie,
   die eine erkannte Platte wird, und ihre Golden-Datei wurde in SolidCraft geöffnet und neu aufgebaut. Die
   Aufgabe eines Erkennens ist nur, eine `PlateSpec` (und ihre Nachfolger) auszufüllen.
-- **Verliere nie das Teil des Nutzers.** Was nicht erkannt wird, wird als Mesh-Body importiert, mit einem
+- **Verliere nie das Teil des Nutzers.** Was nicht treu rekonstruiert werden kann, wird standardmäßig als Mesh-Body importiert, mit einem
   Eintrag im Verlustbericht.
-- **Genau erkennen oder gar nicht.** Ein Erkenner misst das Netz so, wie ein CAD-Exporteur es geschrieben
+- **Strikte Ganzteilgenauigkeit.** Ein Erkenner misst das Netz so, wie ein CAD-Exporteur es geschrieben
   hat (Facetten-Ecken auf den wahren Flächen), innerhalb 1 µm oder 10⁻⁵ der Teilgröße, je nachdem, was
-  größer ist, und das neu aufgebaute Teil muss dem Netz volumenmäßig innerhalb von 1 % entsprechen. Alles
-  Unsicherere bleibt ein Netz, mit dem Grund im Verlustbericht.
+  größer ist, und das neu aufgebaute Teil muss dem Netz volumenmäßig innerhalb von 1 % entsprechen. Der Plug-Hybrid unterliegt demselben Ganzteil-Gate. Ein optionaler approximierter Kern darf
+  Geometrie weglassen und ist kein verifiziertes Ganzteilergebnis. Für neue lokale Teilergebnisse
+  siehe [Feature-Suche](/de/guide/feature-search).
 - **Nimm die Exporteure, wie sie sind.** Exporteure unterscheiden sich darin, wie sie netzen: SolidCrafts
   eigener STL-Export mesht hohe Wände in Bändern (Ecken zwischen Ober- und Unterseite, Facetten, die an
   einer gekrümmten Wand leicht anlehnen), mesht Ober- und Unterseite getrennt und verteilt die Ecken von
