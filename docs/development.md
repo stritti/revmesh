@@ -122,8 +122,9 @@ with every part's source, author and licence: `printables-checked` (those seven,
 `prusa-mk3s` (six CAD-exported Original Prusa i3 MK3S parts, mesh2cad's `benchmarks/real_parts.py`
 set, GPL-2.0) and `printables-typical` (45 typical printed parts chosen by search, CC0 or CC BY;
 how and what their rate says: `research/printables-corpus.md`), plus `printables-holdout` (50 more
-parts picked blind by `scripts/pick-printables.py` from ten other searches and never looked at
-while tuning, so its rate shows whether a change is general). The last three are downloaded, not
+parts picked blind by `scripts/pick-printables.py` from ten other searches; seven were inspected
+in the [section experiment](/guide/feature-search). Retain this set for regression and create a
+fresh sealed holdout for unbiased evaluation). The last three are downloaded, not
 committed: `python3 scripts/corpus.py fetch` puts them under `target/corpus/` (each checked by
 SHA-256). `python3 scripts/corpus.py results` imports every part, rebuilds each recognised design
 with `solidcraft-cli run` (set `SOLIDCRAFT_CLI`, as for `cargo xtask check`) and rewrites

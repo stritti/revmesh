@@ -106,7 +106,7 @@ brauchen eine GPU.
 | Zapfen, Aufsätze, Taschen, Ausschnitte | ✓ | ✓ Zapfen, ~ Rest | ✓ Zapfen erkannt | – | – | – | – |
 | Bohrungsmuster (Reihe, Gitter, Lochkreis) | ✓ als SolidCraft-Muster | ✓ hole_row / hole_grid | – | – | – | – | ✓ Array-Werkzeuge |
 | Verrundungen mit einem Radius | ✓ vertikale Ecken, beliebige Kontur | ✓ vertikale Ecken + alle Kanten (`edge_fillet_r`) | ~ Verrundungsradien als Parameter | – | – | – | ✓ bedingungsgetrieben |
-| Fasen, Formschrägen | – (Roadmap) | ~ | ~ | – | – | – | ✓ |
+| Fasen, Formschrägen | ~ in unterstützten Konfigurationen erkannt | ~ | ~ | – | – | – | ✓ |
 | Freiform-/NURBS-Flächen aus dem Netz | – Netz-Fallback | – faceted/hybrider Fallback | ~ Referenzanpassung, nicht der Feature-Baum | ✓ B-Spline-Anpassung | ~ Loft-Splines | – | – |
 
 ### Workflow und Plattform (automatische Werkzeuge)
@@ -222,6 +222,11 @@ vollständigsten.
 
 ## Konzepte aus der Liste, auf revmesh angewendet {#concepts-from-the-list-applied-to-revmesh}
 
+Historische Zuordnung zum ursprünglichen Erkennungsansatz. Umsetzungsstand und Prioritäten
+stehen nur in der [Roadmap](/de/guide/roadmap); [Feature-Suche](/de/guide/feature-search) behandelt
+CADFit, StepCAD, MeshToFeatures und die nächsten Experimente. Die Tabelle unten beschreibt
+die frühere Recherche, nicht die aktuelle Unterstützung.
+
 Die Sandbox entscheidet, welche Konzepte adoptierbar sind: keine GPU, kein Python, kein Netzwerk (siehe
 [Architektur](/de/architecture)), daher können die neuronalen Anpaser und Rekonstruktoren (SPFN, CPFN,
 HPNet, ParSeNet, Point2CAD, CAD-Recode, MeshWrights KI-Assistent) nicht im Plugin laufen. Portierbar
@@ -231,7 +236,7 @@ kantenbasierte Netz-Segmentierung, Topologie-Prüfungen. Measure-the-features-fi
 bauen (wie MeshWright mit einem KI-Assistenten, mesh2cad mit einem Skript) ist schon revmeshs Ansatz,
 minus die KI.
 
-| Konzept | Kommt von | revmesh heute | Konkreter nächster Schritt |
+| Konzept | Kommt von | revmesh zum Zeitpunkt der Recherche | Vorgeschlagene Richtung |
 |---|---|---|---|
 | Querschnitte werden zu bedingten Skizzen | Geomagic Auto-Sketch, PolyWorks Modeler, QUICKSURFACE, EXModel (Pro), Detessellate, ZEISS | `plate::faces::split_faces` (`crates/revmesh-core/src/plate/faces.rs:33`) nimmt genau zwei Flächenebenen, unten und oben; Stufen und nicht-rechteckige Taschen werden abgelehnt | auf jede Flächenebene verallgemeinern: das Netz auf jeder Ebene schneiden, `boundary_loops` (`plate/geometry.rs`) pro Ebene nehmen, eine Skizze + Extrusion/Schnitt pro Ebene schreiben — beliebige Taschen und Stufen, wo heute nur `box`-Features geschrieben werden (`to_design.rs:343`) |
 | Skizze-Extrudieren mit Bedingungen als CAD-Repräsentation | DeepCAD, Fusion 360 Gallery, ABC-Datensatz | Skizzen-Schreiber in `crates/revmesh-core/src/design/sketch.rs`: `rectangle_sketch` (Zeile 270) voll bemaßt, `slot_sketch` (Zeile 748) voll bestimmt, `ellipse_sketch` (Zeile 823), aber `polygon_sketch`/`add_polygons` (Zeilen 300, 529) schreiben freie Punkte mit nur `Horizontal`/`Vertical` — die Kontur (`to_design.rs:242`) und die Ausschnitte (`to_design.rs:616`) tragen keine Bemaßungen | in `polygon_sketch`/`add_polygons` eine `Length`- oder `Angle`-Bedingung pro Seite (oder `DistanceX`/`DistanceY` pro Ecke) ergänzen, jede mit eigenem Modell-Parameter; der Erkenner misst heute schon jede Seite (`plate/outline.rs`), daher lässt sich jede Kontur wie `base_x` neu bemaßen |

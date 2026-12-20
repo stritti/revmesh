@@ -109,8 +109,9 @@ Quelle, Autor und Lizenz jedes Teils: `printables-checked` (diese sieben, eingec
 (sechs CAD-exportierte Teile des Original Prusa i3 MK3S, der Satz aus mesh2cads
 `benchmarks/real_parts.py`, GPL-2.0) und `printables-typical` (45 typische Druckteile, per Suche
 ausgewählt, CC0 oder CC BY; wie und was ihre Quote sagt: `research/printables-corpus.md`), dazu `printables-holdout` (50 weitere
-Teile, blind per `scripts/pick-printables.py` aus zehn anderen Suchen ausgewählt und beim Abstimmen
-nie angesehen, damit ihre Quote zeigt, ob eine Änderung allgemein wirkt). Die
+Teile, blind per `scripts/pick-printables.py` aus zehn anderen Suchen ausgewählt; sieben davon wurden
+für das [Schnittexperiment](/de/guide/feature-search) untersucht. Der Satz bleibt Regression;
+für unverzerrte Evaluation ist ein neuer versiegelter Holdout nötig). Die
 letzten drei werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
 `target/corpus/` ab (jede per SHA-256 geprüft). `python3 scripts/corpus.py results` importiert jedes
 Teil, baut jedes erkannte Design mit `solidcraft-cli run` nach (`SOLIDCRAFT_CLI` setzen, wie für

@@ -9,16 +9,13 @@ und der Rest öffnet sich unverändert als Netzkörper.
 
 <Corpus view="summary" lang="de" />
 
-Was zu erwarten ist: Teile, die im CAD aus ebenen Flächen, Extrusionen, Bohrungen, Taschen und
-Langlöchern gezeichnet wurden, kommen als Konstruktion an (siehe [Was auto erkennt](/de/guide/recognition)).
-Verrundete oder gefaste Kanten entlang eines Teils, wie sie die meisten Druckteile haben, und
-Freiformen wie Rändelknäufe und Haken bleiben vorerst ein Netz; laut [Roadmap](/de/guide/roadmap)
-kommen Verrundungen und Fasen an einzelnen Kanten als Nächstes.
-
-Der Grund in den Tabellen ist der, den der Import meldet, also der des ersten Erkenners (der
-Platte). Bei den meisten abgelehnten Teilen sind verrundete oder gefaste Kanten das eigentliche
-Hindernis: Die Spalte **Gekrümmt** zeigt den Anteil der in beide Richtungen gekrümmten Oberfläche,
-dort, wo solche Kanten zusammentreffen.
+CAD-nahe Formen mit ebenen Flächen, Extrusionen, Bohrungen, Taschen, Langlöchern oder
+Rotationsprofilen sind gute Kandidaten, keine Garantie. Kombinationen nicht unterstützter
+Features können einen vollständigen Rebuild verhindern. Hauptgruppen der Ablehnungen in
+v0.13.0 sind gekrümmte Flächen und innere Schnitte, gefolgt von Silhouetten und Kantenbändern.
+[Feature-Suche](/de/guide/feature-search) enthält Release-Baseline und neuen Ansatz,
+die [Roadmap](/de/guide/roadmap) die Prioritäten. Ein erkannter Kandidat mit fehlgeschlagenem
+Host-Rebuild zählt als Mesh.
 
 ## Printables, am Original geprüft {#printables-checked}
 
@@ -52,9 +49,9 @@ Repositorys. Was ihre Ergebnisse für die nächste Erkenner-Arbeit bedeuten, ste
 ## Zurückgehaltene Druckteile {#printables-holdout}
 
 50 weitere Teile, genauso ausgewählt, aus zehn anderen Suchen (holder, hook, stand, cover, box,
-handle, tray, organizer, plug, mount), keines schon in einem anderen Satz. Sie werden beim
-Abstimmen eines Erkenners nicht angesehen: Ihre Quote zeigt, ob eine Änderung Druckteilen
-allgemein hilft oder nur den Teilen, an denen sie gebaut wurde.
+handle, tray, organizer, plug, mount), keines schon in einem anderen Satz. Ursprünglicher Holdout; sieben Teile wurden im Schnittversuch vom 20.12.2026 untersucht.
+Diesen Satz zur Regression behalten und einen neuen versiegelten Holdout für unverzerrte
+Evaluation anlegen.
 
 <Corpus view="parts" set="printables-holdout" lang="de" />
 

@@ -9,6 +9,9 @@
    **Align slanted parts to the axes**: with it, a part whose axis lies slanted in the file is
    written as a parametric part aligned to the axes (its corner where it was), reported as
    `revmesh.aligned`; without it such a part stays a mesh (roadmap 8.5).
+   **Approximate unrecognisable parts** (off by default) may write a recognised core while
+   omitting unsupported geometry; this is not a verified complete or hybrid reconstruction.
+   Keep the source file and review the report before using the approximation.
    What the import makes of the file it decides itself: features are recognised and the part is
    rebuilt parametrically where possible; where nothing is recognised — or the file is too large
    for recognition — the mesh is kept as it is, and the report says why (a file too large for

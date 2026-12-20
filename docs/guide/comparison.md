@@ -107,7 +107,7 @@ GPU.
 | Bosses, pads, pockets, cut-outs | ✓ | ✓ bosses, ~ rest | ✓ bosses detected | – | – | – | – |
 | Hole patterns (row, grid, bolt circle) | ✓ as SolidCraft patterns | ✓ hole_row / hole_grid | – | – | – | – | ✓ array tools |
 | Fillets with one radius | ✓ vertical corners, any outline | ✓ vertical corners + all edges (`edge_fillet_r`) | ~ fillet radii as parameters | – | – | – | ✓ constraint-driven |
-| Chamfers, drafts | – (roadmap) | ~ | ~ | – | – | – | ✓ |
+| Chamfers, drafts | ~ recognised in supported configurations | ~ | ~ | – | – | – | ✓ |
 | Freeform/NURBS surfaces from the mesh | – mesh body fallback | – faceted/hybrid fallback | ~ reference fit, not the feature tree | ✓ B-spline fitting | ~ loft splines | – | – |
 
 ### Workflow and platform (automatic tools)
@@ -223,6 +223,11 @@ PolyWorks\|Modeler, …) remain the most complete, at enterprise prices.
 
 ## Concepts from the list, applied to revmesh
 
+Historical mapping of the original recognition approach. Implementation status and priorities
+are maintained only in the [roadmap](/guide/roadmap); see [Feature search](/guide/feature-search)
+for CADFit, StepCAD, MeshToFeatures and the next experiments. The table below describes the
+earlier survey, not the current support matrix.
+
 The sandbox decides which concepts are adoptable: no GPU, no Python, no network (see
 [Architecture](/architecture)), so the neural fitters and reconstructors (SPFN, CPFN, HPNet,
 ParSeNet, Point2CAD, CAD-Recode, MeshWright's AI assistant) cannot run in the plugin. Portable
@@ -232,7 +237,7 @@ primitives, edge-based mesh segmentation, topology checks. Measure-the-features-
 build the history (as MeshWright does with an AI assistant, mesh2cad with a script) is already
 revmesh's approach, minus the AI.
 
-| Concept | Comes from | revmesh today | Concrete next step |
+| Concept | Comes from | revmesh at the time of the survey | Proposed direction |
 |---|---|---|---|
 | Cross-sections become constrained sketches | Geomagic Auto-Sketch, PolyWorks Modeler, QUICKSURFACE, EXModel (Pro), Detessellate, ZEISS | `plate::faces::split_faces` (`crates/revmesh-core/src/plate/faces.rs:33`) takes exactly two face levels, bottom and top; steps and non-rectangular pockets are refused | generalise to every face level: slice the mesh at each level, take `boundary_loops` (`plate/geometry.rs`) per level, write one sketch + extrude/cut per level — arbitrary pockets and steps, where today only `box` features are written (`to_design.rs:343`) |
 | Sketch-extrude with constraints as the CAD representation | DeepCAD, Fusion 360 Gallery, ABC dataset | sketch writers in `crates/revmesh-core/src/design/sketch.rs`: `rectangle_sketch` (line 270) fully dimensioned, `slot_sketch` (line 748) fully constrained, `ellipse_sketch` (line 823), but `polygon_sketch`/`add_polygons` (lines 300, 529) write free points with only `Horizontal`/`Vertical` — the outline (`to_design.rs:242`) and cut-outs (`to_design.rs:616`) carry no dimensions | in `polygon_sketch`/`add_polygons` add a `Length` or `Angle` constraint per side (or `DistanceX`/`DistanceY` per corner), each naming its own model parameter; the recogniser already measures every side (`plate/outline.rs`), so any outline re-dimensions like `base_x` does |

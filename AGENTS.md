@@ -20,7 +20,7 @@ for learnings (`solidcraft-plugin-landscape`).
 
 Every SolidCraft skill opens with the same mandatory conformance gate: before any change that
 touches the plugin boundary, check it against SolidCraft's `docs/plugins.md` — [at the pinned tag
-`v0.62.0`](https://github.com/tangency-labs/solidcraft/blob/v0.62.0/docs/plugins.md) and [at
+`v0.68.0`](https://github.com/tangency-labs/solidcraft/blob/v0.68.0/docs/plugins.md) and [at
 `main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) — for compatibility
 with the host and for full utilization of the plugin interface.
 
@@ -29,14 +29,17 @@ with the host and for full utilization of the plugin interface.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) first: development setup, the CI gates to run locally
   before a PR, Conventional Commits for commit messages and PR titles, and the contribution
   licence.
-- Architecture and rules of thumb (thin plugin crate, mesh fallback, exact-or-nothing
-  recognition, limits): [docs/architecture.md](docs/architecture.md).
+- Architecture and rules of thumb (thin plugin crate, mesh fallback, strict recognition and verified partial outcomes, limits): [docs/architecture.md](docs/architecture.md).
 - Only the `revmesh` importer (`crates/revmesh-plugin` + `plugin/revmesh`) is built,
   packaged, and host-tested by `cargo xtask`. SolidCraft now converts mesh bodies natively.
   The retired `revmesh-convert` crate remains in the workspace with the shared WIT and its
   archived manifest; do not restore an installable `plugin.json` for it on the default branch.
 - Testing levels, fixtures and the mesh2cad comparison: [docs/development.md](docs/development.md).
 - The SolidCraft design JSON subset the importer writes: [docs/design-format.md](docs/design-format.md).
+
+- For reconstruction work, use the [prioritized roadmap](docs/guide/roadmap.md) as the single
+  execution order and the [feature-search plan](docs/guide/feature-search.md) for experiments
+  and separate full, partial and unverified outcomes. No weaker fidelity gates or per-model rules.
 
 ## Commands
 

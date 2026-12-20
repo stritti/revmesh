@@ -48,13 +48,11 @@ crates/
     src/convert.rs     adapting a recognised design to the open document (issue #70)
     tests/data/        fixtures and golden designs
   revmesh-plugin/   the importer component: craft:plugin@0.2.0, importer-plugin world
-    wit/plugin.wit     vendored from SolidCraft v0.62.0, shared with revmesh-convert
-  revmesh-convert/  the command component: craft:plugin@0.2.0, panel-plugin world (command-plugin
-                    plus a docked panel) — reads a selected mesh body and writes the recognised
-                    history back (issue #70); its Mesh bodies panel lists the convertible bodies
-plugin/revmesh/          the importer package: plugin.json, icons/ (the SVG SolidCraft shows in its Plugins menu), the built .wasm, SolidCraft test cases
-plugin/revmesh-convert/  the command package, same shape (issue #70)
-xtask/                 component wrapping, packaging, plugin tests — for both packages
+    wit/plugin.wit     vendored WIT; exact host and SHA-256 pinned in baseline.json
+  revmesh-convert/  retired command component (historical since v0.10.0)
+plugin/revmesh/          active importer package, icons and host test cases
+plugin/revmesh-convert/  archived command package, not distributed
+xtask/                 component wrapping, packaging, active importer tests
 ```
 
 ## Rules of thumb
@@ -65,12 +63,13 @@ xtask/                 component wrapping, packaging, plugin tests — for both 
 - **The output side is fixed before the recognisers.** `PlateSpec::to_design` already writes the
   history a recognised plate becomes, and its golden file has been opened and rebuilt in
   SolidCraft. A recogniser's job is only to fill in a `PlateSpec` (and its successors).
-- **Never lose the user's part.** Whatever is not recognised is imported as a mesh body, with an
-  entry in the loss report.
-- **Recognise exactly or not at all.** A recogniser measures the mesh as a CAD exporter wrote it
+- **Never lose the user's part.** By default, whatever cannot be faithfully reconstructed is imported as a
+  mesh body with an entry in the loss report.
+- **Strict whole-model fidelity.** A recogniser measures the mesh as a CAD exporter wrote it
   (facet corners on the true surfaces), within 1 µm or 10⁻⁵ of the part's size, whichever is
-  larger, and the rebuilt part must match the mesh's volume within 1%. Anything less certain
-  stays a mesh, with the reason in the loss report.
+  larger, and the rebuilt part must match the mesh's volume within 1%. The plug-based hybrid is subject to the same whole-model gate. An opt-in approximate core
+  may omit geometry and is not a verified whole-model result. For new local partial results, see
+  [Feature search](/guide/feature-search).
 - **Take exporters as they are.** Exporters differ in how they mesh: SolidCraft's own STL
   export meshes tall walls in bands (corners between the top and the bottom face, facets that
   lean a little on a curved wall), meshes the top and bottom faces apart, and spaces the corners
@@ -144,9 +143,7 @@ memory budget above.
 1. `cargo test`: unit tests of the core with synthetic meshes, and golden designs.
 2. `cargo xtask plugin-test`: `solidcraft-cli plugin test` installs the real component in a
    scratch folder and imports each file in `plugin/revmesh/tests` through SolidCraft's
-   `file.import`, then checks bodies, features, the loss report and the measured volume; on the
-   `revmesh-convert` package it runs each command case in `plugin/revmesh-convert/tests` through
-   `plugin.run` on the design it names and checks the reply and the resulting model.
+   `file.import`, then checks bodies, features, the loss report and the measured volume; the historical command package is no longer host-tested.
 3. `cargo xtask check`: imports each fixture, rebuilds the design in SolidCraft
    (`solidcraft-cli eval`: a feature error fails the check) and re-exports it
    (`solidcraft-cli run --out`), then compares the rebuilt mesh with the source STL in
@@ -165,4 +162,9 @@ memory budget above.
 
 ## Target architecture (roadmap 10, planned)
 
-Evolve the existing `Recognition`, specs, design builder and report rather than replace them in one rewrite. Keep pure geometry and candidate planning in core; both revmesh-plugin and revmesh-convert adapt a bounded, typed ModelPlan to the pinned host. A Geometry IR holds fitted surfaces, supporting mesh regions, trimmed boundaries, adjacency and uncertainty, not SolidCraft feature names. Candidate feature graphs express plausible design intent, not recovered original history. Validate the actual host rebuild before committing; unavailable evaluation is explicitly unverified and cannot authorise destructive replacement. Preserve pose, units, dependencies and original mesh on failure. Separate strict clean-CAD recognition from opt-in approximation. Keep resource budgets and deterministic cancellation throughout; do not clone large meshes. See [the implementation backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).
+Evolve the existing `Recognition`, specs, design builder and report rather than replace them in one rewrite. Keep pure geometry and candidate planning in core; revmesh-plugin adapts a bounded, typed ModelPlan to the pinned host. A Geometry IR holds fitted surfaces, supporting mesh regions, trimmed boundaries, adjacency and uncertainty, not SolidCraft feature names. Candidate feature graphs express plausible design intent, not recovered original history. For new reconstruction paths, validate the actual host rebuild before committing; unavailable evaluation is explicitly unverified and cannot authorise destructive replacement. Preserve pose, units, dependencies and original mesh on failure. Separate strict clean-CAD recognition from opt-in approximation. Keep resource budgets and deterministic cancellation throughout; do not clone large meshes. See [the implementation backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).
+
+Roadmap 12 extends this architecture with a sampled residual scorer, adaptive section tracks and
+bounded candidate search. The [feature-search plan](/guide/feature-search) specifies the proposed
+result classes, fidelity gates and experimental budget. No closed residual mesh or new host API
+is assumed.

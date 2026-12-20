@@ -1,0 +1,163 @@
+# Geometriegeleitete Feature-Suche
+
+Forschungsplan nach [v0.13.0](/de/guide/roadmap), 20.12.2026. Roadmap 12 / RM-045–052.
+Vorgeschlagener zweiter Rekonstruktionspfad, noch keine verfügbare Plugin-Funktion.
+
+## Warum ein anderer Ansatz?
+
+Die Release-Baseline unter SolidCraft 0.68.0 enthält 108 Teile:
+
+| Korpus | Vollständig | Teilweise | Mesh |
+|---|---:|---:|---:|
+| Geprüfte Printables | 7 | 0 | 0 |
+| Typische Printables | 8 | 0 | 37 |
+| Historischer Holdout | 4 | 1 | 45 |
+| Prusa MK3S | 2 | 0 | 4 |
+| Gesamt | 21 | 1 | 86 |
+
+Quelle: [Baseline v0.13.0](https://github.com/stritti/revmesh/blob/v0.13.0/baseline.json).
+Der erkannte Plan des Socket Organizers scheitert beim tatsächlichen Host-Rebuild und zählt als
+Mesh. Von den anderen 85 Ablehnungen stoppen 27 an gekrümmten Flächen, 27 an inneren Schnitten
+(einschließlich Stücklimit), 14 an Silhouetten und acht an Kantenbändern (einschließlich nicht
+unterstützter Oberkante). Der [Piece-Dispatch-Versuch](https://github.com/stritti/revmesh/blob/v0.13.0/research/piece-dispatch-2026-12.md)
+akzeptiert nur zwei von 70 unerklärten Abtragsstücken und konvertiert kein zusätzliches Teil:
+47 Stücke lassen sich mit diesem Ansatz nicht schließen. Lockerere Toleranzen oder weitere
+Ganzteil-Spezialregeln haben daher keinen Vorrang. Die vorhandenen schnellen Pfade und lokalen
+Erkenner bleiben wertvoll.
+
+## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
+
+![Vorgeschlagener Ablauf: Eingabemesh, Zielrepräsentation, Feature-Vorschläge, Bewertung, Prüfung, Wiederholung, Ergebnis](/feature-search/pipeline.svg)
+
+Mesh und Lage bleiben Referenz. Zuerst Topologie diagnostizieren. Für geschlossene, orientierte
+Eingaben auf einer gemeinsamen Stichprobendomäne räumlich indizierte Paritäts- oder
+[Winding-Number](https://www.dgp.toronto.edu/projects/fast-winding-numbers/)-Abfragen verwenden.
+Offene, nicht-mannigfaltige oder unsichere Bereiche als unbekannt kennzeichnen, kein Material
+erfinden. Ein bestehender Erkenner, direkter Querschnitt, eine Fläche oder einfache Hülle liefert
+den Startkandidaten; er muss noch nicht das ganze Teil erklären.
+
+Zielbelegung T und Kandidatenbelegung C an den gleichen Stichprobenorten i vergleichen.
+Gewicht wᵢ repräsentiert das zugehörige Volumen. Unbekannte Stichproben aus der Bewertung
+ausschließen, ihren Anteil berichten. Fehlendes Material M⁺ = T ∖ C, zu viel Material M⁻ = C ∖ T.
+
+![Schnittdarstellung: Ziel, Kandidat, fehlendes und überschüssiges Material](/feature-search/residual.svg)
+
+Gewichtete Intersection over Union und gerichtete Restfehler:
+
+- IoU(T,C) = Σ wᵢ · [Tᵢ ∧ Cᵢ] / Σ wᵢ · [Tᵢ ∨ Cᵢ]
+- E₊ = Σ wᵢ · [Tᵢ ∧ ¬Cᵢ] / Σ wᵢ · [Tᵢ]
+- E₋ = Σ wᵢ · [Cᵢ ∧ ¬Tᵢ] / Σ wᵢ · [Tᵢ]
+
+Klammern bedeuten 1 bei wahr, sonst 0; Nenner null ergibt unbekannt, keine perfekte Bewertung.
+Die beiden Fehler können sich nicht wie in einer vorzeichenbehafteten Volumendifferenz aufheben.
+Signifikante Restbereiche gruppieren, lokale Flächen und Schnitte zuordnen und Materialzugaben,
+Abträge, Ersetzungen oder Parameterkorrekturen vorschlagen. Kein geschlossenes Restmesh pro
+Restbereich nötig. Belegung dient der Rangfolge, nicht der Abnahme. Randnahe Stichproben,
+Verfeinerung an dünnen Wänden und kleinen Löchern, Fit auf Originalfacetten, unabhängige
+Prüfstichproben und Topologietests bleiben nötig. Ein festes Raster allein reicht nicht.
+
+Kandidaten: Linien/Bögen, Extrusionen, Löcher, Formschrägen, Bosse, Rotationen, Verrundungen und
+Shells, soweit der Host sie unterstützt. Jeder Vorschlag ist eine typisierte ModelPlan-Operation
+mit Evidenz, lokalem Koordinatensystem, Abhängigkeiten, Grenzen, Parametern und erwartetem Score.
+Erkenner und Writer wiederverwenden. Zunächst Greedy-Suche: begrenzte Menge erzeugen, geometrisch
+unmögliche oder nicht unterstützte Schritte ausschließen, lokale Fehler ohne Verschlechterung
+anderer Bereiche bevorzugt reduzieren, kurze Auswahl im Host prüfen. Nach jedem akzeptierten
+Schritt Restfehler neu berechnen. Bestes **verifiziertes** Ergebnis behalten, nicht den letzten
+oder besten Rasterkandidaten. Bei Stillstand, Abbruch oder Budgetende zurückspringen oder stoppen.
+
+Eine spätere Ablation (RM-050) kann Beam-Suche mit Breite drei und beispielsweise 16 Vorschlägen
+pro Runde gegen Greedy vergleichen. Das sind Versuchsparameter. Deterministische Reihenfolge,
+Obergrenzen und vorhandenes Budget verwenden; kein Host-Aufruf pro Stichprobe oder spekulativem
+Vorschlag. Eine Bitmaske mit 131.072 binären Stichproben benötigt 16 KiB; 256 Masken 4 MiB
+ohne Unbekannt-Masken, Gewichte, Geometrie, Laufzeitumgebung und Serialisierung.
+Tatsächlichen Speicher, Laufzeit und Host-Aufrufe nativ und in WASM messen; Reserve für
+sicheren Fallback lassen.
+
+## 2. Adaptive direkte Querschnitte (RM-046, RM-049, RM-052)
+
+![Schnittverfolgung: Stichproben zwischen geometrischen Ereignissen, stabile Profile und eine Öffnung mit gepaarten Wänden](/feature-search/sections.svg)
+
+Originaldreiecke mit Ebenen in plausiblen Koordinatensystemen schneiden (Weltachsen,
+dominante Ebenen, Zylinderachsen). Höhen geometrischer Änderungen und Stichproben dazwischen
+verwenden. Konturen schließen, Löcher klassifizieren, Linien/Bögen an Originalschnittpunkten
+fitten, Konturen über Höhen verfolgen. Degenerierte Eck-/Kantenschnitte, mehrdeutige Schleifen
+und Konturaufteilungen behandeln. Ähnliche Profile legen Extrusion nahe; stetige Profiländerung
+Loft, starre Verschiebung Sweep, konzentrische Profile Rotation, gepaarte Innen-/Außenwände
+Shell. Ähnliche Pixel sind noch kein editierbares Feature. Bei Shell Wandstärke, Öffnungen und
+Bodentiefe aus kohärenten Gegenflächen schätzen; native Shell oder gleichwertigen editierbaren
+Plan verifizieren.
+
+### Exploratives Ergebnis auf realen Teilen
+
+[Reproduzierbares Skript, gepinnte Eingaben und Rohdaten](https://github.com/stritti/revmesh/tree/main/research/section-probe)
+(20.12.2026): sieben SHA-256-geprüfte Meshes des historischen Holdouts, Raster 256 × 256 auf
+128 Ebenen pro Weltachse. Abwechselnde Ebenen für Fit und Validierung. Fit-Ebenen in aufeinander
+folgende Intervalle mit beobachteten Medoid-Profilen zerlegen, IoU auf den Zwischenebenen messen.
+Beste Achse pro Profilanzahl anhand der Validierungswerte ausgewählt.
+
+| Reales Modell | IoU 1 Profil | 4 Profile | 8 Profile |
+|---|---:|---:|---:|
+| Pillendose | 75,82% | 94,38% | 97,00% |
+| Meta Quest Linsenabdeckung | 64,35% | 93,61% | 96,90% |
+| Küchenfolienhalter | 70,39% | 91,30% | 98,70% |
+| Schreibtischorganizer | 61,48% | 80,93% | 94,94% |
+| Prusa MINI LCD-Rückwand | 75,33% | 84,80% | 92,12% |
+| Gridfinity Box lite | 71,17% | 64,02% | 63,61% |
+| Eibos Trocknerstopfen (Kontrolle) | 54,38% | 97,71% | 98,18% |
+
+Hinweis auf mögliche Zerlegungen, kein rekonstruiertes CAD und keine höhere Konvertierungsquote.
+Das Volumen des Eingangsrasters auf der besten Acht-Profil-Achse weicht vom vorzeichenbehafteten
+Meshvolumen beim Schreibtischorganizer um +6,32% und bei Gridfinity um −23,97% ab; dünne
+Wände sind besonders anfällig für Aliasing und Orientierungseffekte. Weder mehr Profile noch
+höhere IoU garantieren bessere Topologie, Genauigkeit oder Editierbarkeit. Nächster Versuch:
+direkte analytische Schnitte, adaptive Stichproben und unabhängige Geometrieprüfungen. Kein
+Host-Rebuild und keine Parameteränderungen in diesem Experiment.
+
+## 3. Was gilt als Erfolg? (RM-048)
+
+Vollständiges CAD bleibt das Ziel; eine nützliche verifizierte Teilrekonstruktion ist ebenfalls
+wertvoll. Die Zielklassen erweitern die bestehenden Reports, sind noch kein ausgeliefertes
+neues Schema:
+
+| Ergebnis | Erforderliche Evidenz | Zählung |
+|---|---|---|
+| Vollständig parametrisch | Tatsächlicher Host-Rebuild, bestehende beidseitige Flächen- und 1%-Volumengrenzen, Topologie und repräsentative Feature-Edits | Vollständig |
+| Vollständiger Hybrid | Gleiche Ganzteilprüfungen, gültiger meshbasierter Rest, editierbare unterstützte Features, gekennzeichnete nichtparametrische Bereiche und Editiergrenzen | Teilweise |
+| Lokales/Referenz-Teilergebnis | Host-Rebuild lokaler Features, unabhängige lokale Genauigkeits- und Edittests, unveränderte Quelle als gekennzeichnete Referenz; kein Doppelmaterial im Ergebnis-Solid | Teilweise, eigener Subtyp |
+| Opt-in-Approximation | Fehlende Geometrie und Abweichung ausdrücklich angegeben, Nutzerentscheidung; keine implizite Gleichwertigkeit mit Original | Separat, standardmäßig kein verifizierter Erfolg |
+| Mesh / fehlgeschlagen / ungeprüft | Quelle erhalten (oder nach aktueller Importpolitik ausdrücklich ungeprüft); kein destruktiver Ersatz | Kein verifizierter Erfolg |
+
+Bei einem lokalen Referenzergebnis darf das Originalmesh als eigene Referenz bleiben, nicht
+als zweiter überlappender Fertigungskörper. Eine meshbasierte Boolean-Operation nur akzeptieren,
+wenn sie tatsächlich rebuildet und die Ganzteilprüfungen besteht. Keine Lücken stillschweigend
+füllen und keinen vereinfachten Kern als vollständiges Modell ausgeben. Der bestehende
+Plug-Hybrid und der optionale approximierte Kern sind unterschiedliche Pfade:
+[Erkennung](/de/guide/recognition).
+
+Flächenanteil S = A(editierbare, gestützte Quelloberfläche) / A(gesamte Quelloberfläche)
+mit flächengewichteten Quellstichproben, Toleranz und lokaler Rückrichtungsprüfung messen.
+Meshbasierte Schnitte, erfundene Flächen und Referenzkopien aus dem Zähler ausschließen.
+Der Nenner bleibt die gesamte Quelle; unbekannte Flächen separat berichten.
+Mittelwert pro Teil und flächengewichteten Anteil neben vollständigen und teilweisen Ergebnissen,
+lokalen Feature-Edits, beidseitigen Abweichungen, Topologie, Laufzeit, Peak-Heap und
+Fallback-Gründen berichten. Größeres S rechtfertigt keinen Genauigkeitsfehler. Vorhandene
+Surface-/Core-Share-Messung bildet die Grundlage, beweist aber keine Editierbarkeit.
+
+## 4. Experimentelle Vergleiche (RM-051, RM-052)
+
+| Ansatz | Was testen? | Grenze |
+|---|---|---|
+| [CADFit-Paper](https://proceedings.mlr.press/v306/nehme26a.html) / [Code](https://github.com/ghadinehme/CADFit) | Iterativer geometriebewerteter Fit von CAD-Programmen; Vorschläge und Suche vergleichen | Externe Forschung; Repo CC BY-NC-4.0, Patenthinweis; keine Codeportierung ohne Freigabe |
+| [StepCAD-Paper](https://arxiv.org/abs/2610.03799) / [Code](https://github.com/ghadinehme/StepCAD) | Geometriegeleitete sequenzielle gelernte Vorschläge gegen deterministische Suche | Nur extern; Code und Gewichte getrennt prüfen |
+| [MeshToFeatures](https://github.com/MasoudMiM/MeshToFeatures) / [Paper](https://doi.org/10.3390/app14146183) | Feature- und Schnittextraktion als Referenz | Code LGPL-2.1-or-later; Integrationspflichten prüfen |
+| [Reeb-Graphen und Cylinder Maps](https://vgl.csa.iisc.ac.in/pdf/pub/ReebGraphsCylinderMapsSOCG2010.pdf) | Globale Konturverknüpfung und Split-/Merge-Topologie | Algorithmische Inspiration, kein fertiger CAD-Writer |
+| [ARCADE](https://huggingface.co/datasets/DeCoDELab/ARCADE) | Evaluationskorpus für CAD-Programm-Rekonstruktion | Daten- und Modellrechte vor Download/Weitergabe prüfen |
+
+Bestehenden Korpus und Ablationen behalten, generiertes CAD mit bekannten Abmessungen sowie
+gedrehte, anders tessellierte und dünnwandige Negativfälle nutzen und neuen versiegelten Holdout
+anlegen. Die sieben untersuchten Holdout-Teile sind nicht mehr blind; für Regression verwenden,
+nicht als unverzerrten Generalisierungsnachweis. Vergleich mit demselben Host, Geometriegrenzen und
+Editieraufgaben. KI, externe Solver und Training sind keine Voraussetzung für das Rust/WASM-Plugin.
+Die [Roadmap](/de/guide/roadmap) ist die Prioritätsquelle, das
+[Backlog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
+definiert Implementierungsgates.
