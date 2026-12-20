@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.13.0](https://github.com/stritti/revmesh/compare/v0.12.0...v0.13.0) (2026-12-20)
+
+
+### Features
+
+* **combined:** spherical cuts for dimples, measured on a new blind family `bowl` (roadmap 11.3) ([#325](https://github.com/stritti/revmesh/issues/325)) ([1015c5a](https://github.com/stritti/revmesh/commit/1015c5ad2967535cf2667f6a9bea3a658b75be61))
+* **core:** conical curved cuts (roadmap 11.3, RM-033) ([#339](https://github.com/stritti/revmesh/issues/339)) ([f5e4875](https://github.com/stritti/revmesh/commit/f5e4875bbe293f76225fb3b35883d5cba3559ab1))
+* **cuts:** blind round slots and grooves with a curved roof meet at their ends (roadmap 11.3) ([#324](https://github.com/stritti/revmesh/issues/324)) ([a9e35ea](https://github.com/stritti/revmesh/commit/a9e35ea2efba4bb2f20065db50d879a497509666))
+
+
+### Bug Fixes
+
+* **ring-core:** spread a sharp rim's corners evenly round the circle (roadmap 11.4) ([#322](https://github.com/stritti/revmesh/issues/322)) ([be6b1e1](https://github.com/stritti/revmesh/commit/be6b1e1f785de4b6eb38cfc20afe34d9ecc59f39))
+
+
+### Performance
+
+* **recognize:** allocate rotated meshes on demand ([#342](https://github.com/stritti/revmesh/issues/342)) ([4c61aed](https://github.com/stritti/revmesh/commit/4c61aed0019c0f08200d2c12a16e32dc7db67727))
+* **recognize:** compute prism_axes once, reuse mesh volume ([#337](https://github.com/stritti/revmesh/issues/337)) ([1331a49](https://github.com/stritti/revmesh/commit/1331a4953369f771e20cae60a613c14c3eb6b17a))
+* **recognize:** rotate mesh into X/Y frames once, share between loops ([#341](https://github.com/stritti/revmesh/issues/341)) ([72a2423](https://github.com/stritti/revmesh/commit/72a24231e2a8c5eba98740b2f355ac725ec8aed8))
+* **recognize:** try the lathe right after the prisms, size the combined silhouette lists once (roadmap 11.5) ([#321](https://github.com/stritti/revmesh/issues/321)) ([a66e198](https://github.com/stritti/revmesh/commit/a66e19873f4266321306428f737ec9fa5ca01732))
+
+
+### Documentation
+
+* align revmesh 0.13.0 compatibility and roadmap ([#340](https://github.com/stritti/revmesh/issues/340)) ([51866b8](https://github.com/stritti/revmesh/commit/51866b8a8cb50a95ae146e161f98c59cfd474af5))
+
 ## [0.12.0](https://github.com/stritti/revmesh/compare/v0.11.0...v0.12.0) (2026-12-18)
 
 
