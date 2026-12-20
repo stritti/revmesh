@@ -626,7 +626,7 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
     1. Occupancy-/Residuen-Bewertung für positive und negative Masken (RM-045).
     2. Adaptive direkte Schnitte, analytische Profile und Konturverläufe unabhängig von einer Hülle (RM-046).
     3. Typisierte Feature-Vorschläge und begrenzte iterative Suche mit gestufter Host-Prüfung (RM-047).
-    4. Abgestufte gültige Teilresultate, Referenzerhalt und separate Editierbarkeitsmaße (RM-048).
+    4. Abgestufte gültige Teilresultate, Referenzerhalt und separate Editierbarkeitsmaße (RM-048). Der Contract ist `revmesh.outcome/1` (`revmesh_core::outcome`): eine Klassifikation in vollständig / vollständiger Hybrid / lokal / Approximation / Mesh / ungeprüft samt der Evidenz, auf der sie beruht — im Report wie in der Corpus-Abrechnung — plus der versiegelte Evaluationstrack `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, nur Aggregat).
     5. Dünnwand- und Shell-Hypothesen mit nativen oder gleichwertig bearbeitbaren Plänen (RM-049).
     6. Begrenzte Beam Search und Feature-Reihenfolge nur bei gemessener Lücke der Greedy-Suche (RM-050).
     7. Externe Referenzvergleiche und lizenzierte, vielfältigere Benchmark-Sätze (RM-051).

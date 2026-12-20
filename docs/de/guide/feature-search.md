@@ -116,8 +116,11 @@ Host-Rebuild und keine Parameteränderungen in diesem Experiment.
 ## 3. Was gilt als Erfolg? (RM-048)
 
 Vollständiges CAD bleibt das Ziel; eine nützliche verifizierte Teilrekonstruktion ist ebenfalls
-wertvoll. Die Zielklassen erweitern die bestehenden Reports, sind noch kein ausgeliefertes
-neues Schema:
+wertvoll. Die Ergebnisklassen sind der Contract `revmesh.outcome/1`
+(`crates/revmesh-core/src/outcome.rs`, Roadmap 12.4): eine Klassifikation dessen, was ein Import
+erzeugt hat, zusammen mit der Evidenz, auf der sie beruht — im `details` des Reports und in der
+Corpus-Abrechnung. Eine Klasse wird nur behauptet, wenn ihre erforderliche Evidenz gemessen wurde;
+alles Unverifizierte ist `unchecked`, nie ein schwächerer Erfolg:
 
 | Ergebnis | Erforderliche Evidenz | Zählung |
 |---|---|---|
@@ -155,7 +158,9 @@ Surface-/Core-Share-Messung bildet die Grundlage, beweist aber keine Editierbark
 
 Bestehenden Korpus und Ablationen behalten, generiertes CAD mit bekannten Abmessungen sowie
 gedrehte, anders tessellierte und dünnwandige Negativfälle nutzen und neuen versiegelten Holdout
-anlegen. Die sieben untersuchten Holdout-Teile sind nicht mehr blind; für Regression verwenden,
+anlegen: `corpus/sealed-holdout.json`, blind aus sechs neuen Suchen gepickt und nur als
+Aggregat berichtet (`python3 scripts/corpus.py sealed`, der CI-Corpus-Job misst ihn bei jedem
+Lauf). Die sieben untersuchten Holdout-Teile sind nicht mehr blind; für Regression verwenden,
 nicht als unverzerrten Generalisierungsnachweis. Vergleich mit demselben Host, Geometriegrenzen und
 Editieraufgaben. KI, externe Solver und Training sind keine Voraussetzung für das Rust/WASM-Plugin.
 Die [Roadmap](/de/guide/roadmap) ist die Prioritätsquelle, das

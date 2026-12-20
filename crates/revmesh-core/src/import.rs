@@ -355,6 +355,10 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
                 // Report deviations against the core actually written, not the failed recognition.
                 let written = Recognition::Combined { spec: core.clone(), offset };
                 let mut result = recognised_result(mesh, &written, design, summary, volume / mesh.volume() - 1.0, &body, locale);
+                if let Some(outcome) = result.report.details.outcome.as_mut() {
+                    outcome.attempt = crate::outcome::Attempt::Approximate;
+                    outcome.reclassify();
+                }
                 result.report.push(LossItem::new(LossKind::Approximate, body, locale, &[("reason", &refusal.reason.message(locale))]));
                 return result;
             }
@@ -421,7 +425,33 @@ fn recognised_result(
         let faces = deviation_list(&deviations, locale);
         report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
     }
+    // The outcome starts as the attempt this result is (a full recognition; the hybrid and
+    // approximate paths override it), decided on the import-time evidence alone: the volume
+    // change and the face deviations the report just measured. Without a host rebuild (the
+    // self-check fills that in later) the class stays unchecked.
+    report.details.outcome =
+        Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &import_time_evidence(&report.details.metrics, mesh)));
     ImportResult { design, report, ring_blends: false }
+}
+
+/// The outcome evidence measurable in the sandbox, before any host rebuild: whether the volume
+/// change is within [`crate::check::MAX_VOLUME_ERROR`] and the worst recognised-face deviation
+/// within the part's deviation limit (`max(4 * tol, 0.1)` mm, as [`crate::check::check_rebuild`]).
+/// The two-way rebuild gates and the parameter edits are the evaluation track's evidence, not
+/// measurable here; they stay unknown.
+fn import_time_evidence(metrics: &crate::report::ReportMetrics, mesh: &Mesh) -> crate::outcome::OutcomeEvidence {
+    let within_limit = |deviation: f64| {
+        let diagonal = mesh.bounds().map_or(1.0, |b| crate::mesh::length(crate::mesh::sub(b.max, b.min)));
+        deviation <= (4.0 * crate::check::TOL_SHARE * diagonal).max(crate::check::MIN_DEVIATION_LIMIT)
+    };
+    let volume = metrics.volume_error.map(|change| change.abs() <= crate::check::MAX_VOLUME_ERROR);
+    let deviation = metrics.surface_deviation_mm.map(within_limit);
+    let gates = match (volume, deviation) {
+        (Some(true), Some(true)) => Some(true),
+        (Some(false), _) | (_, Some(false)) => Some(false),
+        (volume, deviation) => volume.and(deviation),
+    };
+    crate::outcome::OutcomeEvidence { whole_model_gates: gates, ..crate::outcome::OutcomeEvidence::default() }
 }
 
 /// The faces' deviations as the report lists them: in the order found while the list stays
@@ -483,6 +513,13 @@ fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, b
         names.push(name);
     }
     let mut result = recognised_result(&partial.plugged, &partial.recognition, design, summary, volume / mesh.volume() - 1.0, body, locale);
+    // The plugs are cut from the recognised body, not overlaid: the hybrid has no duplicated
+    // material by construction (roadmap 12.4).
+    if let Some(outcome) = result.report.details.outcome.as_mut() {
+        outcome.attempt = crate::outcome::Attempt::Hybrid;
+        outcome.evidence.duplicate_material = Some(false);
+        outcome.reclassify();
+    }
     let count = names.len();
     result.report.push(LossItem::new(
         LossKind::Partial,
@@ -498,7 +535,8 @@ fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, b
 const PLUG_TOLERANCE: &str = "0.05 mm";
 
 fn mesh_import(mesh: Mesh, file_name: &str, body: &str, locale: Locale) -> ImportResult {
-    let report = LossReport::new(locale.format("report.mesh.summary", &[("triangles", &mesh.triangles.len())]));
+    let mut report = LossReport::new(locale.format("report.mesh.summary", &[("triangles", &mesh.triangles.len())]));
+    report.details.outcome = Some(crate::outcome::Outcome::mesh());
     let mut b = DesignBuilder::new("");
     b.feature(body, vec![body.to_owned()], FeatureKind::MeshImport { file: file_name.to_owned(), meshes: vec![MeshData::new(body, mesh)] });
     ImportResult { design: b.build(), report, ring_blends: false }
@@ -584,7 +622,30 @@ pub fn apply_self_check(
             push_noise_note(&mut fallback, mesh, file_name, options);
             fallback
         }
-        SelfCheck::Passed | SelfCheck::Unavailable => result,
+        SelfCheck::Passed | SelfCheck::Unavailable => {
+            // Roadmap 12.4: the self-check is the actual host rebuild evidence of the outcome
+            // contract — a passed check verifies the rebuild, an unavailable one leaves the
+            // result explicitly unchecked.
+            let mut result = result;
+            let attempt = result.report.details.outcome.as_ref().map_or_else(
+                || {
+                    if design_is_mesh_body(&result.design) {
+                        crate::outcome::Attempt::Mesh
+                    } else if design_has_mesh_body(&result.design) {
+                        crate::outcome::Attempt::Hybrid
+                    } else {
+                        crate::outcome::Attempt::Full
+                    }
+                },
+                |outcome| outcome.attempt,
+            );
+            let evidence = crate::outcome::OutcomeEvidence {
+                host_rebuild: (check == &SelfCheck::Passed).then_some(crate::outcome::HostRebuild::Rebuilt),
+                ..result.report.details.outcome.as_ref().map_or_else(crate::outcome::OutcomeEvidence::default, |outcome| outcome.evidence)
+            };
+            result.report.details.outcome = Some(crate::outcome::Outcome::new(attempt, &evidence));
+            result
+        }
     };
     if let Some(notice) = notice {
         out.report.push(notice);

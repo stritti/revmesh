@@ -9,7 +9,7 @@ use crate::i18n::Locale;
 /// The schema version of the report's `details` (the host's own free-form field, shown under
 /// "From the importer"): bump it when the details' shape changes, so a reader can tell which
 /// shape it reads (roadmap 10.2, RM-002).
-pub const REPORT_SCHEMA: &str = "revmesh.report/1";
+pub const REPORT_SCHEMA: &str = "revmesh.report/2";
 
 /// The machine-readable measurements of an import, inside the report's `details`. A metric that
 /// was not measured serialises as an explicit `null`, never silently absent.
@@ -33,11 +33,14 @@ pub struct ReportDetails {
     pub metrics: ReportMetrics,
     /// The host capability probes (roadmap 10.3, RM-007), when they ran; explicit `null` when not.
     pub probes: Option<crate::probe::ProbeReport>,
+    /// The verified result contract (roadmap 12.4, RM-048), when the outcome is known; explicit
+    /// `null` when not (the schema notes it: bump [`REPORT_SCHEMA`]).
+    pub outcome: Option<crate::outcome::Outcome>,
 }
 
 impl Default for ReportDetails {
     fn default() -> Self {
-        Self { schema: REPORT_SCHEMA.to_owned(), metrics: ReportMetrics::default(), probes: None }
+        Self { schema: REPORT_SCHEMA.to_owned(), metrics: ReportMetrics::default(), probes: None, outcome: None }
     }
 }
 
@@ -282,9 +285,27 @@ mod tests {
         assert_eq!(json["details"]["metrics"]["surface_deviation_mm"], serde_json::Value::Null);
         // Probes that did not run are an explicit null, not a missing key.
         assert_eq!(json["details"]["probes"], serde_json::Value::Null);
+        // An outcome that was not classified is an explicit null, not a missing key.
+        assert_eq!(json["details"]["outcome"], serde_json::Value::Null);
         let back: ReportDetails = serde_json::from_str(&json["details"].to_string()).expect("details parse back");
         assert_eq!(back, report.details);
         assert_eq!(back.schema, REPORT_SCHEMA);
+    }
+
+    #[test]
+    fn a_classified_outcome_round_trips_through_the_details() {
+        use crate::outcome::{Attempt, HostRebuild, Outcome, OutcomeEvidence};
+        let mut report = LossReport::new("recognised");
+        report.details.outcome = Some(Outcome::new(
+            Attempt::Full,
+            &OutcomeEvidence { host_rebuild: Some(HostRebuild::Rebuilt), whole_model_gates: Some(true), ..OutcomeEvidence::default() },
+        ));
+        let json: serde_json::Value = serde_json::from_str(&report.to_json()).expect("valid JSON");
+        assert_eq!(json["details"]["outcome"]["class"], "full_parametric");
+        assert_eq!(json["details"]["outcome"]["schema"], crate::outcome::OUTCOME_SCHEMA);
+        let back: ReportDetails = serde_json::from_str(&json["details"].to_string()).expect("details parse back");
+        assert_eq!(back, report.details);
+        assert_eq!(back.outcome.expect("an outcome").class.counting(), "full");
     }
 
     #[test]

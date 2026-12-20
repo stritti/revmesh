@@ -4,7 +4,8 @@
       "corpus/printables-checked.json": "9fb0c4ddd63a6e74b344dc99440ba5027e949e4ba49cb60a0ef1d956c38fc646",
       "corpus/printables-holdout.json": "e9fcc8102a47297bf7ecb1c64a6381923f24c546533257755dbeafd8a0a1e3a7",
       "corpus/printables-typical.json": "188d7dfd1dd47ca7cc544698115c04afc3dc333267d1ca4284b9b4c3549c38e5",
-      "corpus/prusa-mk3s.json": "a4a63a08899908b48695f5bad4de90b06fbab336cf4650f586dab707598fd318"
+      "corpus/prusa-mk3s.json": "a4a63a08899908b48695f5bad4de90b06fbab336cf4650f586dab707598fd318",
+      "corpus/sealed-holdout.json": "f1a24ca94e4f2a586d414dc7dd292f02c879d34b5f90a9a775c71b064b373817"
     },
     "vendored_stl_count": 7,
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
@@ -1212,7 +1213,7 @@
       "total": 108
     }
   },
-  "revision": "1015c5ad2967535cf2667f6a9bea3a658b75be61",
+  "revision": "19ec9481e1d9f56cf1e04ea0d4a5d9ef0b2ab9b9",
   "toolchain": {
     "channel": "1.100.1",
     "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"

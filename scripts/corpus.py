@@ -4,11 +4,18 @@
     python3 scripts/corpus.py fetch            # downloads the sets that are not vendored
     python3 scripts/corpus.py results          # fetches, measures and rewrites corpus/results.json
     python3 scripts/corpus.py results --check  # the same, but fails if corpus/results.json is stale
-    python3 scripts/corpus.py comment BASE.json HEAD.json [SHA]  # a PR comment: HEAD against BASE
+    python3 scripts/corpus.py sealed           # measures the sealed sets (roadmap 12.4, RM-048): aggregates only
+    python3 scripts/corpus.py comment BASE.json HEAD.json [SHA] [SEALED.json]  # a PR comment: HEAD against BASE
 
 Each set is a manifest `corpus/<set>.json`: the directory its files live in, and per part its
 source, author and licence. Parts with a `download` URL and a `sha256` are not committed (licence
 or size): `fetch` downloads them into the manifest's `dir` (under target/) and checks each hash.
+
+A manifest with `"sealed": true` is the sealed evaluation track (roadmap 12.4, RM-048): its parts
+are picked blind (`scripts/pick-printables.py`, never looked at while tuning a recogniser) and its
+per-part results are never written anywhere — `sealed` measures them and reports only the
+aggregate (counts by outcome class, refusal histogram, surface shares), so the set stays blind.
+`results` and the docs' compatibility page skip sealed sets.
 
 `results` runs the `recognition_rate` example (`--json`) on every set — each part's result and
 reported reason, how far the combined recogniser got (`stage`, with the `blocker` that
@@ -24,12 +31,16 @@ recogniser takes is also rebuilt in SolidCraft and compared with the mesh (the e
 `--rebuild`), and only a part whose design SolidCraft rebuilds within `cargo xtask check`'s gate
 counts as recognised. A design SolidCraft cannot build (`rebuild: "failed"`) is one the plugin's
 self-check replaces by the mesh body, so it counts as a mesh; one that builds off the mesh
-(`"deviates"`) counts as approximate.
+(`"deviates"`) counts as approximate. The example also reports the outcome contract's counting
+per part (`outcome`, roadmap 12.4: full / partial / approximate / mesh / unchecked, from
+`revmesh_core::outcome`), which `sealed` aggregates; `results.json` records the fields the class
+is decided on, not the class itself.
 
 `comment` writes the Markdown of the pull request comment CI's `recognition rate` job leaves for
 the `pr-comments` workflow: per set how many parts are recognised at the PR's head, with the
-change against the base branch's `corpus/results.json`, and every part whose result changed.
-Stdlib only.
+change against the base branch's `corpus/results.json`, and every part whose result changed. A
+`SEALED.json` (the `sealed --out` aggregates of the head) adds the sealed track's aggregate
+section. Stdlib only.
 """
 
 from __future__ import annotations
@@ -63,6 +74,11 @@ def manifests() -> dict[str, dict]:
     }
 
 
+def is_sealed(manifest: dict) -> bool:
+    """Whether a set is sealed (roadmap 12.4, RM-048): picked blind, reported in aggregate only."""
+    return bool(manifest.get("sealed"))
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -92,7 +108,11 @@ def fetch(name: str, manifest: dict) -> None:
     print(f"{len(parts)} parts of {name} in {manifest['dir']}", file=sys.stderr)
 
 
-def measure(manifest: dict) -> dict[str, dict]:
+def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
+    """One set's per-part records (`corpus/results.json`'s shape) and per-part outcome counting
+    (the outcome contract of roadmap 12.4, RM-048: full / partial / approximate / mesh /
+    unchecked). The records keep the fields the class is decided on, so `kind` derives the same
+    class from them; the outcome counting is what the sealed track aggregates."""
     directory = ROOT / manifest["dir"]
     out = subprocess.run(
         ["cargo", "run", "-q", "-p", "revmesh-core", "--locked", "--example", "recognition_rate", "--", "--rebuild", "--json", str(directory)],
@@ -103,11 +123,13 @@ def measure(manifest: dict) -> dict[str, dict]:
     ).stdout
     rates = json.loads(out)
     results = {}
+    outcomes = {}
     for part in manifest["parts"]:
         rate = rates.get(part["file"])
         if rate is None:
             sys.exit(f"{part['file']} is in the manifest but not in {manifest['dir']}")
         _, shares = _surface.classes(directory / part["file"])
+        outcomes[part["file"]] = rate.get("outcome") or kind({k: v for k, v in rate.items() if k in ("result", "rebuild")})
         results[part["file"]] = {
             "result": rate["result"],
             "reason": rate["reason"],
@@ -120,7 +142,7 @@ def measure(manifest: dict) -> dict[str, dict]:
         }
         if "core_share" in rate:
             results[part["file"]]["core_share"] = rate["core_share"]
-    return results
+    return results, outcomes
 
 
 FULL = {"plate", "profile", "combined", "stack", "lathe"}
@@ -141,12 +163,17 @@ def stage_rank(result: dict | None) -> int | None:
     return STAGES.index(stage) if stage in STAGES else None
 
 
-RANK = ["mesh", "approximate", "partial", "full"]
+RANK = ["mesh", "unchecked", "approximate", "partial", "full"]
+COUNTS = ("full", "partial", "approximate", "mesh", "unchecked")
 
 
 def kind(record: dict) -> str:
-    """What the user gets: a design SolidCraft cannot rebuild is the mesh body the plugin falls back
-    to, one that rebuilds off the mesh only an approximation."""
+    """What the user gets: the outcome contract's counting (roadmap 12.4, RM-048) when the
+    measurement reports it, otherwise the same class derived from the recorded fields — a design
+    SolidCraft cannot rebuild is the mesh body the plugin falls back to, one that rebuilds off
+    the mesh only an approximation, one whose rebuild was never measured unchecked."""
+    if "outcome" in record:
+        return record["outcome"]
     rebuild = record.get("rebuild")
     if rebuild == "failed":
         return "mesh"
@@ -179,32 +206,86 @@ def delta(n: int) -> str:
     return f" ({n:+d})" if n else ""
 
 
-def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
-    """The PR comment's Markdown: counts per set at `head` with their change against `base`."""
+def sealed_json(sets: dict[str, dict]) -> dict[str, dict]:
+    """The sealed sets' aggregates (roadmap 12.4, RM-048): per set the parts' count, the outcome
+    classes' counts, the surface shares and the refusal-reason histogram — never a per-part
+    result, so the set stays blind."""
+    aggregates = {}
+    for name, manifest in sets.items():
+        records, outcomes = measure(manifest)
+        counts = {k: 0 for k in COUNTS}
+        for outcome in outcomes.values():
+            counts[outcome] += 1
+        refusals = Counter(r["reason"] for r in records.values() if r["reason"])
+        aggregates[name] = {
+            "n": len(records),
+            **counts,
+            "surface_share": surface_share(records),
+            "refusals": dict(sorted(refusals.items())),
+        }
+    return aggregates
+
+
+def sealed_section(aggregates: dict[str, dict]) -> list[str]:
+    """The sealed track's aggregate Markdown: counts by outcome class and the refusal reasons,
+    no per-part rows."""
+    rows = []
+    refusals = {}
+    for name, agg in sorted(aggregates.items()):
+        label = LABELS.get(name, name)
+        rows.append(
+            f"| {label} | {agg['n']} | {agg['full']} | {agg['partial']} | {agg['approximate']} "
+            f"| {agg['mesh']} | {agg['unchecked']} | {show_share(agg['surface_share'], None)} |"
+        )
+        refusals.update({f"{label}: {reason}": count for reason, count in agg["refusals"].items()})
+    lines = [
+        "## Sealed evaluation track (roadmap 12.4)",
+        "",
+        "Picked blind, measured in aggregate only — no per-part results, so the set stays blind.",
+        "",
+        "| Set | Parts | Full | Partial | Approx. | Mesh | Unchecked | Surface share (mean / area-weighted) |",
+        "|---|---|---|---|---|---|---|---|",
+        *rows,
+        "",
+        f"<details><summary>Refusal reasons</summary>",
+        "",
+        "| Set: reason | Parts |",
+        "|---|---|",
+        *(f"| {reason} | {count} |" for reason, count in sorted(refusals.items())),
+        "",
+        "</details>",
+        "",
+    ]
+    return lines
+
+
+def comment(base: dict, head: dict, committed: dict | None, sha: str, sealed_head: dict | None = None) -> str:
+    """The PR comment's Markdown: counts per set at `head` with their change against `base`, and
+    the sealed track's aggregate when its measurement is given."""
     lines = ["<!-- revmesh-corpus -->", "## Real printed parts", ""]
     changed = []
     moved = []
     rows = []
-    totals = {"parts": 0, "full": 0, "partial": 0, "approximate": 0, "dfull": 0, "dpartial": 0, "dapproximate": 0}
+    totals = {"parts": 0, "dfull": 0, "dpartial": 0, "dapproximate": 0, "dmesh": 0, "dunchecked": 0}
+    for key in ("full", "partial", "approximate", "mesh", "unchecked"):
+        totals[key] = 0
     for name in sorted(set(base) | set(head), key=lambda n: list(LABELS).index(n) if n in LABELS else 99):
         now, before = head.get(name, {}), base.get(name, {})
-        count = {k: sum(kind(r) == k for r in now.values()) for k in ("full", "partial", "approximate", "mesh")}
-        was = {k: sum(kind(r) == k for r in before.values()) for k in ("full", "partial", "approximate", "mesh")}
+        count = {k: sum(kind(r) == k for r in now.values()) for k in COUNTS}
+        was = {k: sum(kind(r) == k for r in before.values()) for k in COUNTS}
         rows.append(
             f"| [{LABELS.get(name, name)}]({PAGE}#{name}) | {len(now)}{delta(len(now) - len(before))} "
             f"| {count['full']}{delta(count['full'] - was['full'])} "
             f"| {count['partial']}{delta(count['partial'] - was['partial'])} "
             f"| {count['approximate']}{delta(count['approximate'] - was['approximate'])} "
             f"| {count['mesh']}{delta(count['mesh'] - was['mesh'])} "
+            f"| {count['unchecked']}{delta(count['unchecked'] - was['unchecked'])} "
             f"| {show_share(surface_share(now), surface_share(before))} |"
         )
         totals["parts"] += len(now)
-        totals["full"] += count["full"]
-        totals["partial"] += count["partial"]
-        totals["approximate"] += count["approximate"]
-        totals["dapproximate"] += count["approximate"] - was["approximate"]
-        totals["dfull"] += count["full"] - was["full"]
-        totals["dpartial"] += count["partial"] - was["partial"]
+        for key in COUNTS:
+            totals[key] += count[key]
+            totals["d" + key] += count[key] - was[key]
         for file in sorted(set(now) | set(before)):
             old, new = before.get(file), now.get(file)
             a, b = stage_rank(old), stage_rank(new)
@@ -232,8 +313,8 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
         f"({totals['full']} fully, {totals['partial']} partly): "
         + (f"**{dpar:+d}** against main." if dpar else "no net change against main." if changed else "no change against main."),
         "",
-        "| Set | Parts | Recognised | Partly | Approx. | Mesh | Surface share (mean / area-weighted) |",
-        "|---|---|---|---|---|---|---|",
+        "| Set | Parts | Recognised | Partly | Approx. | Mesh | Unchecked | Surface share (mean / area-weighted) |",
+        "|---|---|---|---|---|---|---|---|",
         *rows,
         "",
         "Surface share: the share of each part's surface its written design reproduces parametrically, counted only "
@@ -276,31 +357,44 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str) -> str:
             "`python3 scripts/corpus.py results` and commit it (the docs' compatibility page is built from it).",
             "",
         ]
+    if sealed_head:
+        lines += sealed_section(sealed_head)
     return "\n".join(lines)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["fetch", "results", "comment"])
-    parser.add_argument("args", nargs="*", help="comment: BASE.json HEAD.json [SHA]")
+    parser.add_argument("command", choices=["fetch", "results", "sealed", "comment"])
+    parser.add_argument("args", nargs="*", help="comment: BASE.json HEAD.json [SHA] [SEALED.json]")
     parser.add_argument("--check", action="store_true", help="results: fail instead of writing when corpus/results.json differs")
-    parser.add_argument("--out", type=Path, help="results: write the measurement here instead of corpus/results.json")
+    parser.add_argument("--out", type=Path, help="results/sealed: write the measurement here instead of corpus/results.json")
     args = parser.parse_args()
     if args.command == "comment":
-        if len(args.args) not in (2, 3):
-            parser.error("comment takes BASE.json HEAD.json [SHA]")
+        if len(args.args) not in (2, 3, 4):
+            parser.error("comment takes BASE.json HEAD.json [SHA] [SEALED.json]")
         base, head = (json.loads(Path(p).read_text(encoding="utf-8")) for p in args.args[:2])
         committed = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.is_file() else None
-        print(comment(base, head, committed, args.args[2] if len(args.args) == 3 else ""))
+        sealed_head = json.loads(Path(args.args[3]).read_text(encoding="utf-8")) if len(args.args) == 4 else None
+        print(comment(base, head, committed, args.args[2] if len(args.args) >= 3 else "", sealed_head))
         return
-    if args.command == "results" and not os.environ.get("SOLIDCRAFT_CLI"):
-        sys.exit("results rebuilds every recognised part in SolidCraft: set SOLIDCRAFT_CLI to solidcraft-cli's path")
+    if args.command in ("results", "sealed") and not os.environ.get("SOLIDCRAFT_CLI"):
+        sys.exit(f"{args.command} rebuilds every recognised part in SolidCraft: set SOLIDCRAFT_CLI to solidcraft-cli's path")
     sets = manifests()
     for name, manifest in sets.items():
         fetch(name, manifest)
     if args.command == "fetch":
         return
-    text = json.dumps({name: measure(m) for name, m in sets.items()}, indent=2, ensure_ascii=False) + "\n"
+    if args.command == "sealed":
+        sealed_sets = {name: manifest for name, manifest in sets.items() if is_sealed(manifest)}
+        if not sealed_sets:
+            sys.exit("no sealed set: a manifest needs \"sealed\": true")
+        aggregates = sealed_json(sealed_sets)
+        if args.out:
+            args.out.write_text(json.dumps(aggregates, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("\n".join(sealed_section(aggregates)))
+        return
+    sets = {name: manifest for name, manifest in sets.items() if not is_sealed(manifest)}
+    text = json.dumps({name: measure(m)[0] for name, m in sets.items()}, indent=2, ensure_ascii=False) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     if args.check:

@@ -110,8 +110,10 @@ checks are the next test. No host rebuild or parameter edits were performed in t
 ## 3. What counts as success? (RM-048)
 
 Full CAD remains the goal; a useful verified partial reconstruction is also valuable.
-The following target outcome classes extend the existing reports and are not yet shipped as a
-new schema:
+The outcome classes are the contract `revmesh.outcome/1` (`crates/revmesh-core/src/outcome.rs`,
+roadmap 12.4): one classification of what an import produced, with the evidence it was decided
+on, in the report's `details` and the corpus accounting alike. A class is only asserted when its
+required evidence was measured; anything unverified is `unchecked`, never a weaker success:
 
 | Result | Required evidence | Counting |
 |---|---|---|
@@ -146,7 +148,9 @@ measurement is a foundation, not proof of editability.
 | [ARCADE](https://huggingface.co/datasets/DeCoDELab/ARCADE) | Program-reconstruction evaluation track | Verify data and model rights before downloading/redistributing |
 
 Keep the existing corpus and ablations, use generated CAD with known dimensions, rotated/re-tessellated
-and thin-wall negatives, and create a fresh sealed holdout. The seven inspected holdout parts
+and thin-wall negatives, and create a fresh sealed holdout: `corpus/sealed-holdout.json`, picked
+blind from six new searches and reported only in aggregate (`python3 scripts/corpus.py sealed`,
+the CI corpus job measures it every run). The seven inspected holdout parts
 are no longer blind; keep them for regression, not unbiased claims of generalization. Compare
 with the same host, geometry thresholds and edit tasks. AI, external solvers and training are not
 requirements for the Rust/WASM plugin. The [roadmap](/guide/roadmap) is the priority source;

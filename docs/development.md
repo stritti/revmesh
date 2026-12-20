@@ -126,13 +126,20 @@ parts picked blind by `scripts/pick-printables.py` from ten other searches; seve
 in the [section experiment](/guide/feature-search). Retain this set for regression and create a
 fresh sealed holdout for unbiased evaluation). The last three are downloaded, not
 committed: `python3 scripts/corpus.py fetch` puts them under `target/corpus/` (each checked by
-SHA-256). `python3 scripts/corpus.py results` imports every part, rebuilds each recognised design
+SHA-256). The fresh sealed holdout is `corpus/sealed-holdout.json` (roadmap 12.4, RM-048): 24
+parts picked blind from six new searches, downloaded the same way and never looked at —
+`python3 scripts/corpus.py sealed` measures it and reports only the aggregate (outcome classes,
+refusal reasons, surface shares); the CI corpus job runs it on every pull request, and no
+per-part result is ever written or committed, so the set stays blind. `python3 scripts/corpus.py results` imports every part, rebuilds each recognised design
 with `solidcraft-cli run` (set `SOLIDCRAFT_CLI`, as for `cargo xtask check`) and rewrites
 `corpus/results.json`, which the docs' [compatibility](/guide/compatibility) page is built from;
 when a change alters a part's result, run it and commit the file. A part counts as recognised only
 when SolidCraft rebuilds its design within `cargo xtask check`'s gate (`rebuild: "ok"`): one the app
 cannot build (`"failed"`) is the mesh body the plugin's self-check falls back to, one rebuilt off
-the mesh (`"deviates"`) only an approximation. The `printables` test checks the
+the mesh (`"deviates"`) only an approximation. What a part counts as is the outcome contract
+`revmesh.outcome/1` (`revmesh_core::outcome`, roadmap 12.4): `full`, `partial`, `approximate`,
+`mesh` or `unchecked` — a result whose verification did not run counts as `unchecked`, never as
+success or failure. The `printables` test checks the
 vendored set against it and CI's `recognition rate` job the downloaded ones; on a pull request that
 job also leaves a comment with how many parts are recognised and the change against main
 (`python3 scripts/corpus.py comment base.json head.json`). It also prints each

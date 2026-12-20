@@ -113,14 +113,22 @@ Teile, blind per `scripts/pick-printables.py` aus zehn anderen Suchen ausgewähl
 für das [Schnittexperiment](/de/guide/feature-search) untersucht. Der Satz bleibt Regression;
 für unverzerrte Evaluation ist ein neuer versiegelter Holdout nötig). Die
 letzten drei werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
-`target/corpus/` ab (jede per SHA-256 geprüft). `python3 scripts/corpus.py results` importiert jedes
+`target/corpus/` ab (jede per SHA-256 geprüft). Der neue versiegelte Holdout ist
+`corpus/sealed-holdout.json` (Roadmap 12.4, RM-048): 24 blind aus sechs neuen Suchen gewählte
+Teile, genauso geladen und nie angesehen — `python3 scripts/corpus.py sealed` misst ihn und
+berichtet nur das Aggregat (Ergebnisklassen, Ablehnungsgründe, Flächenanteile); der CI-Corpus-Job
+führt ihn in jedem Pull Request aus, und kein pro-Teil-Ergebnis wird je geschrieben oder
+eingecheckt, damit der Satz blind bleibt. `python3 scripts/corpus.py results` importiert jedes
 Teil, baut jedes erkannte Design mit `solidcraft-cli run` nach (`SOLIDCRAFT_CLI` setzen, wie für
 `cargo xtask check`) und schreibt `corpus/results.json` neu, aus der die Doku-Seite
 [Kompatibilität](/de/guide/compatibility) gebaut wird; ändert eine Änderung das Ergebnis eines Teils,
 das Skript laufen lassen und die Datei mit committen. Ein Teil zählt nur als erkannt, wenn
 SolidCraft sein Design innerhalb des Gates von `cargo xtask check` nachbaut (`rebuild: "ok"`): eines,
 das die App nicht bauen kann (`"failed"`), ist der Netzkörper, auf den der Selbsttest des Plugins
-zurückfällt, eines, das neben dem Netz landet (`"deviates"`), nur eine Näherung. Der Test `printables` prüft den eingecheckten
+zurückfällt, eines, das neben dem Netz landet (`"deviates"`), nur eine Näherung. Was ein Teil
+zählt, bestimmt der Ergebnis-Contract `revmesh.outcome/1` (`revmesh_core::outcome`, Roadmap 12.4):
+`full`, `partial`, `approximate`, `mesh` oder `unchecked` — ein Ergebnis, dessen Verifizierung
+nicht lief, zählt als `unchecked`, nie als Erfolg oder Misserfolg. Der Test `printables` prüft den eingecheckten
 Satz dagegen, der CI-Job `recognition rate` die geladenen; in einem Pull Request hinterlässt dieser
 Job außerdem einen Kommentar, wie viele Teile erkannt werden und was sich gegenüber main ändert
 (`python3 scripts/corpus.py comment base.json head.json`). Er druckt außerdem jeden Satz pro Datei
