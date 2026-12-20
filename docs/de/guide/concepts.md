@@ -7,51 +7,16 @@ statt pro Korpus-Teil eine weitere Regel zu bekommen. Sie ergänzt die Quellen, 
 Sunil & Pande, Point2Cyl, ComplexGen, die neuronalen Fitter und die Datensätze), und macht daraus
 Roadmap-[Punkt 11](/de/guide/roadmap) und die Backlog-Pakete RM-033 bis RM-040.
 
-Nichts davon ist schon umgesetzt oder gemessen. Jedes Konzept ist eine Hypothese, wo sich die
-Quote bewegen lässt; angenommen wird es erst, wenn sich die Zahlen des **Holdout-Sets**
-(`corpus/printables-holdout.json`, dessen Teile beim Tunen nie angesehen werden) bewegen, nicht nur
-die des typischen Sets.
+Historische Konzeptrecherche, keine Liste des Umsetzungsstands oder der aktuellen Prioritäten.
+Einzelne Schritte sind ausgeliefert (u. a. Ganzteil-Rotation, Kugel-/Kegelabträge, Slabs und
+Blend-Unterdrückung); andere bleiben reine Erkennung oder Hypothesen. Die [Roadmap](/de/guide/roadmap)
+enthält Release-Nachweise, [Geometriegeleitete Feature-Suche](/de/guide/feature-search) die Baseline
+v0.13.0, gemessene Grenzen und nächste Experimente. Zahlen in den ursprünglichen Konzeptbeschreibungen
+beziehen sich auf die Recherche vom Dezember 2026, nicht den aktuellen Korpus.
 
-## Wo die Erkennung steht
-
-In v0.11.0 (main `6dd3a4e`, 2026-12-15) konvertiert das typische Printables-Set 7 von 45 Teilen und das Holdout-Set 3 von 50 (plus 1 teilweise).
-Im Holdout-Set bleibt der Combined-Erkenner hier stehen (weiteste Stufe,
-[Korpus-Notizen](https://github.com/stritti/revmesh/blob/main/research/printables-corpus.md)):
-
-| Blocker | Holdout-Teile | Bedeutung |
-|---|---|---|
-| `faces.curved_surface` | 15 | nach den Kantenbändern bleibt eine gekrümmte Fläche — große Rundungen, Kugeln, Tori, Rotations- oder Freiformflächen |
-| `cuts.inside` | 11 | eine Fläche liegt innerhalb des Schnitts der Umrisse — eine Tasche, eine Stufe oder eine Rippe, die der Schnitt von Extrusionen nicht erklärt |
-| `silhouettes.too_many_edges` | 5 | die Vereinigung der projizierten Dreiecke hat mehr als 4.096 offene Kanten (`combined/silhouette.rs`), meist fein tesselierte Kurven |
-| `edge_bands.edge_band` | 4 | ein Rundungs- oder Fasenband entlang einer Kante, das die Kantenband-Prüfung nicht lesen kann |
-| `silhouettes.silhouette_self_touching` | 3 | der projizierte Umriss berührt sich selbst |
-| `faces.tilted` | 3 | eine schräge Ebene |
-
-Die Erkenner sind heute eine Kette spezialisierter Leser (Platte, Prisma, Stapel, Combined), jeder
-exakt-oder-nichts. Jeder erklärt eine Familie gut; ein Teil, das Familien mischt oder ein Merkmal
-trägt, das keiner kennt, fällt durch alle durch. Die Konzepte unten ersetzen „noch ein Leser“ durch
-Mechanismen, die ein beliebiges Teil in Stücke **zerlegen**, die die vorhandenen Leser schon können.
-
-## Was SolidCraft ausdrücken kann
-
-Die frühere Obergrenze („keine Freiformflächen, keine Formschräge und keine Drehung im gepinnten
-Format“, [Korpus-Notizen](https://github.com/stritti/revmesh/blob/main/research/printables-corpus.md))
-stimmt nur noch teilweise:
-
-- Seit dem Upgrade auf das Designformat `solidcraft/84` (PR #251) hat eine Extrusion
-  `extent.taper` (Formschräge), und ein `move` kann einen Körper drehen (`rotate_axis` + `angle`);
-  die Platzierungsprobe misst unter SolidCraft 0.62.0 eine echte Drehung.
-- Das Dokumentmodell von SolidCraft 0.62.0 (`crates/doc/src/document.rs` am Tag `v0.62.0`) kennt
-  außerdem `Revolve`, `Loft`, `Sweep`, `Shell`, `Draft`, `Mirror`, `Sphere`, `Torus`, `Cone`,
-  `Dome`, `Rib`, `ConstructionPlane` und Skizzen auf eigenen, versetzten oder platzierten Ebenen.
-  revmesh schreibt davon bisher nur den Kegel; jedes braucht vor der Nutzung eine
-  Fähigkeitsprobe (RM-007, neu RM-040).
-- Was weiterhin fehlt, ist ein **Freiformflächen**-Feature aus Punkten (eine NURBS-Fläche).
-  Organische Übergänge — die großen, von Hand geformten Rundungen von Clips und Spulenhaltern —
-  bleiben daher Mesh oder partieller Schnitt, egal was der Erkenner tut.
-
-Das Vokabular ist also für Rundungen, Kugeln, Tori, Drehteile, Formschrägen und schräge Teile
-nicht mehr die harte Grenze. Die Grenze ist, sie allgemein zu erkennen.
+SolidCraft 0.68.0 / solidcraft/96 ist der Pin von v0.13.0. Ein Feature im Dokumentschema beweist
+keinen funktionierenden Rebuild oder Parameter-Edit. Vor Integration tatsächliche Host-Probes
+(RM-007/040) prüfen; beliebige Freiformflächen bleiben außerhalb des validierten Erkennungsumfangs.
 
 ## Die Konzepte
 
@@ -269,12 +234,10 @@ hat keinen Gradienten-Optimierer.
 | I Flächenanteil, Ablation | Messung | — | RM-042 | 11.10 |
 | I Persistent Homology, differenzierbare CSG | Scans (keine im Korpus) | — | RM-043, RM-044 | P2 |
 
-Empfohlene Reihenfolge: zuerst die Proben (11.1), weil sie billig sind und entscheiden, was C und F
-schreiben dürfen; dann D (11.2), die kleinste in sich geschlossene Änderung gegen einen gemessenen
-Blocker; dann A (11.3) und B (11.4), die beiden größten Hebel; C (11.5), sobald Revolve geprobt ist.
-E wächst darunter Stück für Stück statt als ein Umbau. Alle Arbeit hält die harten Regeln ein:
-deterministisch, exakt-oder-nichts mit 1-%-Volumen-Gate und Rebuild-Prüfung, Mesh-Fallback, keine
-Sonderfälle pro Teil, und die Holdout-Zahlen als Erfolgsmaß.
+Die [priorisierte Roadmap](/de/guide/roadmap) ersetzt die ursprüngliche Empfehlung.
+Roadmap 12 prüft direkte Schnitte und belegungsgeleitete Vorschläge ohne geschlossene
+Abtragsstücke. Gültigkeit, Genauigkeit, nützliche Teilergebnisse und unabhängige Evaluation
+bleiben verpflichtend; siehe [Feature-Suche](/de/guide/feature-search).
 
 ## Quellen
 

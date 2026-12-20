@@ -92,7 +92,7 @@ Guidelines:
 
 - When `SOLIDCRAFT_VERSION` moves (weekly check or update PR), re-read `docs/plugins.md` in
   [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the new release tag
-  (today: [`v0.62.0`](https://github.com/tangency-labs/solidcraft/blob/v0.62.0/docs/plugins.md))
+  (today: [`v0.68.0`](https://github.com/tangency-labs/solidcraft/blob/v0.68.0/docs/plugins.md))
   and diff [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md):
   confirm the re-vendored plugin is still compatible (capabilities, worlds, limits, manifest
   fields) and uses every interface feature the new host offers that applies. The same two-part
@@ -130,18 +130,11 @@ its release once the release PR merges) and re-prioritise the open points. How t
 kept current at every occasion is described in the `roadmap-maintenance` agent skill
 (`.agents/skills/roadmap-maintenance/`).
 
-### Beta phase
+### Release phase
 
-revmesh is in its beta phase: releases are pre-releases, versioned `0.1.0-beta.1`,
-`0.1.0-beta.2`, … (`versioning: prerelease` with `prerelease-type: beta` in
-`release-please-config.json`), and GitHub marks them as pre-releases.
-
-To leave the beta phase, set `"prerelease": false` in `release-please-config.json`; this is
-required, because while it is `true` release-please marks every 0.x release as a pre-release and
-keeps numbering betas. The next release is then the stable version (`0.1.0` after
-`0.1.0-beta.N`). To pick a different version, add the footer `Release-As: 0.2.0` to a commit
-message as well; on its own, `Release-As` only overrides the next version number, for example to
-start a new beta line with `Release-As: 0.2.0-beta.1`.
+The initial beta series is historical. Releases now use 0.x versions without the beta suffix;
+release-please manages versioning and changelogs. See [Releasing](docs/releasing.md) for the
+current process.
 
 ## Licence of contributions
 

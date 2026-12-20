@@ -6,48 +6,17 @@ corpus part. It adds to the sources already on [Comparable tools](/guide/compari
 (Efficient RANSAC, Sunil & Pande, Point2Cyl, ComplexGen, the neural fitters and the datasets) and
 turns them into roadmap [item 11](/guide/roadmap) and backlog packages RM-033 to RM-040.
 
-Nothing here is implemented or measured yet. Every concept is a hypothesis about where the rate can
-move; it is accepted only when the counts on the **held-out set** (`corpus/printables-holdout.json`,
-whose parts are never inspected while tuning) move, not just the typical set's.
+This is the historical concept survey, not an implementation-status page or the current
+priority order. Some slices have shipped (notably whole-part revolve, sphere/cone cuts, slabs
+and blend suppression); others remain detection-only or hypotheses. See the [roadmap](/guide/roadmap)
+for release evidence and [Geometry-guided feature search](/guide/feature-search) for the v0.13.0
+baseline, measured limitations and next experiments. Counts within the original concept
+descriptions refer to the December 2026 survey, not current corpus measurements.
 
-## Where recognition stands
-
-In v0.11.0 (main `6dd3a4e`, 2026-12-15) the typical Printables set converts 7 of 45 parts and the held-out set 3 of 50 (plus 1 partly). On
-the held-out set the combined recogniser stops at (furthest stage, [corpus notes](https://github.com/stritti/revmesh/blob/main/research/printables-corpus.md)):
-
-| Blocker | Held-out parts | What it means |
-|---|---|---|
-| `faces.curved_surface` | 15 | a curved region is left after the edge bands — big rounds, spheres, tori, revolved or organic surfaces |
-| `cuts.inside` | 11 | a face lies inside the outlines' intersection — a pocket, a step or a rib that the intersection of extrusions cannot explain |
-| `silhouettes.too_many_edges` | 5 | the union of the projected triangles has more than 4,096 open edges (`combined/silhouette.rs`), mostly finely tessellated curves |
-| `edge_bands.edge_band` | 4 | a round or chamfer band along an edge that the edge-band check cannot read |
-| `silhouettes.silhouette_self_touching` | 3 | the projected outline touches itself |
-| `faces.tilted` | 3 | a slanted plane |
-
-The recognisers today are a pipeline of specialised readers (plate, prism, stack, combined), each
-exact-or-nothing. Each reader explains one family well; a part that mixes families, or carries one
-feature none of them knows, falls through all of them. The concepts below replace "one more reader"
-with mechanisms that **decompose** any part into pieces the existing readers already handle.
-
-## What SolidCraft can express
-
-The earlier ceiling ("no freeform surfaces, no draft and no rotation in the pinned format",
-[corpus notes](https://github.com/stritti/revmesh/blob/main/research/printables-corpus.md)) is
-partly outdated:
-
-- Since the design format upgrade to `solidcraft/84` (PR #251) an extrude has `extent.taper`
-  (draft) and a `move` can turn a body (`rotate_axis` + `angle`); the placement probe measures a
-  real turn on SolidCraft 0.62.0.
-- SolidCraft 0.62.0's document model (`crates/doc/src/document.rs` at tag `v0.62.0`) also has
-  `Revolve`, `Loft`, `Sweep`, `Shell`, `Draft`, `Mirror`, `Sphere`, `Torus`, `Cone`, `Dome`, `Rib`,
-  `ConstructionPlane` and sketches on custom, offset or placed planes. revmesh writes none of these
-  yet except cone, and each needs a capability probe before it is used (RM-007, new RM-040).
-- What is still missing is a **freeform surface** feature built from points (a NURBS patch), so
-  organic blends — the large hand-shaped rounds of clips and spool holders — stay a mesh or a
-  partial cut whatever the recogniser does.
-
-So the vocabulary is no longer the hard limit for rounds, spheres, tori, revolved parts, drafts or
-slanted parts. The limit is recognising them generally.
+SolidCraft 0.68.0 / solidcraft/96 is the v0.13.0 pin. A supported feature in the document schema
+does not establish that a recognised plan can rebuild or survive parameter edits. Check actual
+host probes (RM-007/040) before integration; arbitrary freeform patches remain outside the
+validated recognition envelope.
 
 ## The concepts
 
@@ -249,12 +218,10 @@ gradient optimiser.
 | I surface share, ablation | measurement | — | RM-042 | 11.10 |
 | I persistent homology, differentiable CSG | scans (none in the corpus) | — | RM-043, RM-044 | P2 |
 
-Recommended order: the probes (11.1) first because they are cheap and decide what C and F may
-write; then D (11.2), the smallest self-contained change against a measured blocker; then A (11.3)
-and B (11.4), the two largest levers; C (11.5) once revolve is probed. E grows underneath them
-slice by slice instead of as one rewrite. All work keeps the hard rules: deterministic,
-exact-or-nothing with the 1 % volume gate and the rebuild check, mesh fallback, no per-part
-special-casing, and the held-out counts as the measure of success.
+The [prioritized roadmap](/guide/roadmap#open-points-prioritised) supersedes the original
+recommendation. Roadmap 12 tests direct sections and occupancy-guided proposals without needing
+closed removal pieces. Validity, fidelity, useful partial results and independent evaluation
+remain mandatory; see [Feature search](/guide/feature-search).
 
 ## Sources
 

@@ -9,14 +9,12 @@ as a plain mesh body, unchanged.
 
 <Corpus view="summary" />
 
-What to expect: parts drawn in CAD from flat faces, extrusions, holes, pockets and slots come
-over as designs (see [What auto recognises](/guide/recognition)). Rounded or chamfered edges along
-a part, which most printed parts have, and freeform shapes such as knurled knobs and hooks stay a
-mesh for now; the [roadmap](/guide/roadmap) has rounds and chamfers on some edges next.
-
-The reason in the tables is the one the import reports, which is the first recogniser's (the
-plate's). On most refused parts the real obstacle is rounded or chamfered edges: the column
-**Curved** gives the share of surface curved both ways, where such edges meet.
+CAD-like shapes with flat surfaces, extrusions, holes, pockets, slots or rotational profiles
+are good candidates, not a guarantee. A combination of unsupported features can still prevent
+a full rebuild. The main v0.13.0 refusal groups are curved surfaces and inside cuts, followed
+by silhouettes and edge bands; see [Feature search](/guide/feature-search) for the pinned
+baseline and next approach, and the [roadmap](/guide/roadmap) for priorities. A recognised
+candidate that fails host rebuild is counted as mesh.
 
 ## Printables, checked against the source {#printables-checked}
 
@@ -50,9 +48,8 @@ results say about the next recogniser work is in
 ## Held-out printed parts {#printables-holdout}
 
 50 more parts chosen the same way from ten other searches (holder, hook, stand, cover, box,
-handle, tray, organizer, plug, mount), none already in another set. They are not looked at while
-a recogniser is tuned: their rate shows whether a change helps printed parts in general or only
-the parts it was built on.
+handle, tray, organizer, plug, mount), none already in another set. Originally held out; seven parts were inspected during the 2026-12-20 section probe.
+Retain this set for regression and establish a new sealed holdout for unbiased evaluation.
 
 <Corpus view="parts" set="printables-holdout" />
 

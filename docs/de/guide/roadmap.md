@@ -1,353 +1,61 @@
 # Roadmap
 
-**Illustriertes Strategiepapier (PDF):** [Deutsch](/downloads/reverse-engineering-strategy.de.pdf) · [English](/downloads/reverse-engineering-strategy.en.pdf).
+**Aktuelle Baseline:** [v0.13.0](https://github.com/stritti/revmesh/releases/tag/v0.13.0), veröffentlicht am
+20.12.2026, SolidCraft 0.68.0 (`solidcraft/96`). Der folgende verbindliche Plan ersetzt die frühere
+Umsetzungsreihenfolge; stabile Punktnummern und Release-Nachweise bleiben erhalten. Abgeschlossene
+Slices tragen ihren Release-Tag, nach dem Release gemergte Arbeit ist **unreleased**.
+Das [Strategiepapier vom 2. Dezember (PDF)](/downloads/reverse-engineering-strategy.de.pdf)
+ist ein historischer Stand, nicht der aktuelle Plan.
 
-Erledigte Punkte tragen ihr Release-Tag (`vX.Y.Z`); noch keinem Release zugeordnete Änderungen
-sind als **unveröffentlicht** markiert. Die Einträge für v0.13.0 folgen
-[Release-PR #323](https://github.com/stritti/revmesh/pull/323); veröffentlichte Pakete stehen unter
-[GitHub Releases](https://github.com/stritti/revmesh/releases).
+## Begutachtete Umsetzungsreihenfolge (Roadmap 10) {#begutachtete-umsetzungsreihenfolge-roadmap-10}
 
-## Begutachtete Umsetzungsreihenfolge (Roadmap 10)
+**Produktziel (20.12.2026):** möglichst viel tatsächlich und maßhaltig bearbeitbare CAD-Geometrie
+aus realen Modellen gewinnen. Eine vollständige, geprüfte parametrische Rekonstruktion bleibt
+das bevorzugte Ergebnis. Auch eine geprüfte Teilerkennung mit sinnvoll bearbeitbaren Features
+ist ein Erfolg, wird aber getrennt ausgewiesen und zählt nicht als Vollkonvertierung. Eine ungeprüfte
+Approximation gilt nicht als geprüfte Teilerkennung. Keine Sonderregeln für einzelne Modelle
+und keine gelockerten Genauigkeits-Gates zur Verbesserung der Kennzahlen.
 
-Die Korpus-Arbeit aus Punkt 8 bleibt eine parallele Produktpriorität; Punkt 9 behält seine IDs.
-Die folgenden Gates gehen neuen allgemeinen Erkennern voraus. Kein Punkt ist als geliefert markiert.
+Die [gepinnte Baseline v0.13.0](https://github.com/stritti/revmesh/blob/v0.13.0/baseline.json)
+enthält 21 vollständige Rebuilds, einen Teil-Rebuild und 86 Mesh-Fallbacks (85 Erkennungsverweigerungen
+und einen fehlgeschlagenen Host-Rebuild). Siehe [Kompatibilität](/de/guide/compatibility)
+für laufende Ergebnisse, [Feature-Suche](/de/guide/feature-search) für die neuen Experimente und
+[Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
+für Abhängigkeiten und Abnahmetests. Das bisherige Holdout wurde für die Forschung betrachtet;
+es bleibt Regressionssatz. Vor der Bewertung von Verbesserungen ist ein neuer versiegelter
+Holdout-Satz einzurichten.
 
-**Priorisierungskriterium** (Stephan, 2026-12-17): Ziel ist eine möglichst hohe Konvertierungsrate
-an echten Modellen — Teile, die konvertiert *und* im gepinnten SolidCraft nachgebaut werden. Offene
-Arbeit wird danach gereiht, wie viele Korpusteile ihr Blocker aufhält (typisch und Holdout
-zusammen), und es zählen nur allgemeine Mechanismen: keine Regel, die nur ein einzelnes Teil trifft.
+### Offene Punkte, priorisiert {#offene-punkte-priorisiert}
 
-1. P0 — 10.1: Baseline für Erkennung und echten Host-Rebuild; Fidelity- und Transaktions-Gates stärken.
-   Die Baseline ist in `baseline.json` gepinnt (`scripts/baseline.py`, CI-geprüft, v0.9.0).
-   Die Fidelity-Gates sind gestärkt (v0.9.0, RM-003): `check_rebuild` misst und prüft die
-   Oberflächenabweichung in beide Richtungen, und eine Fixture mit gleichem Volumen, aber falschem
-   Loch zeigt, dass das Volumen-Gate allein nicht reicht. Das Transaktions-Gate ist per Tests gepinnt
-   (v0.9.0, RM-022): der Convert-Plan ist rein und atomar — ein Delete des Import-Features,
-   dann die Adds in Abhängigkeitsreihenfolge — sodass eine `plugin.run`-Transaktion ein Undo-Schritt
-   ist, Verweigerungen nichts schreiben und jeder volumenverändernde Schritt nur auf den gewählten
-   Body scoped ist (Nicht-gewählte Bodies und Shared-Import-Abhängigkeiten über Plugin-Test-Fixtures
-   abgedeckt). Auf dem gepinnten Host (v0.10.0, RM-022): `cargo xtask check` beweist jetzt
-   außerdem, dass ein fehlgeschlagener Schreibvorgang nichts schreibt und die Eingabe unberührt
-   lässt, und dass ein einzelnes `edit.undo` nach einem erfolgreichen `timeline.delete` das
-   gelöschte Feature samt Volumen wiederherstellt.
-2. P0 — 10.2: versionierter Bericht, begrenzter CAD-neutraler Modellplan und dünne Adapter beider Plugins.
-   Der versionierte Bericht ist done (v0.9.0, RM-002): `details` mit Schema
-   `revmesh.report/1`, expliziten `null`-Metriken und gepinnten `revmesh.*`-Codes, round-trip-getestet.
-   Der Vertical Slice des Modellplans ist done (v0.9.0, RM-005): `plan::ModelPlan` (Schema
-   `revmesh.plan/1`) bildet eine erkannte Platte ab und erzeugt das identische Design mit denselben
-   Parameternamen wie der direkte Pfad, per Test bewiesen. Der Platten-Adapter ist eingebaut
-   (v0.9.0, RM-006): der gemeinsame Import-Pfad — beide Plugins nutzen ihn — routet Platten
-   durch den Plan, sodass dort keine host-spezifische Erkennungslogik bleibt; die anderen
-   Erkennungsarten folgen mit ihren Adaptern. Das Parameter-Rebuild-Gate ist gestärkt
-   (v0.10.0, RM-024): `cargo xtask check` baut das editierte Design nach dem Hochsetzen
-   eines treibenden Parameters auf dem gepinnten Host neu, exportiert das rebuilt Teil und
-   erkennt es erneut — jede Position und jeder Durchmesser eines einfachen Lochs muss weiterhin
-   zu den aufgelösten `hole_<i>_*`-Werten des editierten Designs passen (mustererzeugte Löcher
-   bleiben über die nativen Ausdrucks-Tests gepinnt).
-3. P0 — 10.3: Host-Contract-Tests (Platzierung, Evaluate, Rollback, native Features); Originalposition
-   standardmäßig erhalten. Explizite Neuausrichtung (8.5) ist eine andere Operation. Die Evaluate-Seite
-   ist geprobt (v0.9.0, RM-007): der Sandbox-Self-Check führt alle fünf `evaluate`-Kommandos
-   auf dem gestagten Design aus und zeichnet jedes in `details.probes` des Berichts auf (Schema
-   `revmesh.probe/1`), nicht unterstützte Operationen explizit mit der Antwort des Hosts. Der
-   Placement-Probe ist ebenfalls drin (v0.9.0, RM-008): `details.probes.placement` zeichnet
-   auf, ob ein `move` einen Body drehen kann. Seit dem Upgrade des Design-Formats auf `solidcraft/84`
-   (v0.11.0) nutzt der Probe die eigenen Felder des Hosts (`rotate_axis` + `angle`; das frühere
-   Feld `rotation` ignoriert der Host) und misst, dass die gestagte Platte sich wirklich gedreht hat:
-   SolidCraft 0.62.0 antwortet supported. Schräge Teile mit gedrehtem `move` zu schreiben ist der
-   nächste Schritt; bis dahin bleiben sie Pose-erhalten-oder-ablehnen (das Netz bleibt) und die
-   `align`-Option die separate, explizit getestete Neuausrichtung; Rollback-Probes bleiben offen.
-4. P1 — 8.4 / 8.2: Korpus-getriebene Verrundungen/Fasen mittlerer Stufen und sichere Teilerkennung fortführen.
-   Kantenfasen an Ober-/Unterseite unter **jedem Winkel** (nicht nur 45°) werden jetzt erkannt (v0.10.0, Roadmap 8.4):
-   Die Band-Verifikation übernimmt den Winkel der Streifenebene selbst (5°–85° zur Fläche), das Design gibt beide
-   Schenkel aus (`distance`/`distance2`); Volumen- und 45°-Verhalten unverändert, bei 60° Ende-zu-Ende getestet.
-5. P1 — 11: allgemeine Erkennungsmechanismen aus der Literaturrecherche vom 2026-12-11
-   ([Allgemeine Konvertierungskonzepte](/de/guide/concepts), RM-033–RM-040), gezielt gegen die
-   gemessenen Hauptblocker (`curved_surface`, `too_many_edges`, `inside`) und am Holdout-Set
-   gemessen, nie durch Regeln pro Teil: zuerst Host-Feature-Proben (11.1), dann Kontur-Silhouetten
-   (11.2), Volumenzerlegung (11.3) und Übergangsunterdrückung (11.4). Die Host-Feature-Proben
-   (11.1, RM-040) sind erledigt (v0.11.0): Revolve, Extrude-Taper, Draft, Mirror, Sphere,
-   Torus, Shell und platzierte Skizzierebenen werden je als minimales Design gestaget und mit
-   `document.inspect` geöffnet, als supported/unsupported/unknown in `details.probes` vermerkt
-   (Probe-Schema `revmesh.probe/2`); alle acht bauen auf SolidCraft 0.62.0. Die
-   Übergangsunterdrückung (11.4, RM-034) hat ihren ersten Slice (v0.11.0):
-   `blend::classify_blends` erkennt tangentiale Streifen konstanter Krümmung und den scharfen
-   Kern, und das Refusal-Detail nennt sie. Zweiter Schritt erledigt (v0.11.0):
-   `sharp_core::sharp_core` bildet jede Rolling-Ball-Rundung zwischen Ebenen (konvexe und konkave
-   Kantenrundungen, Eckkugeln, Gehrungen, wo zwei Rundungen um eine Ecke laufen, Rundungen, die an
-   einer Stirnfläche auslaufen oder in eine Wand laufen) per Zentralprojektion der Kugel auf den
-   scharfen Kern ab (Zhu & Menq 2002, Kós–Martin–Várady 2000); ein Teil, das kein anderer
-   Erkenner nimmt, wird auf diesem Kern erkannt und mit einem `Blend<n>`-Fillet pro Radius
-   (`blend_r`) geschrieben, Kanten über ihre Mittelpunkte gewählt. Gates: die Rundung muss über
-   die ganze Kante laufen, und das Kernvolumen abzüglich der Fillets muss auf 1 % zum Mesh passen.
-   In SolidCraft gebaute Testteile bauen in 0.63.0 exakt nach; der Korpus bleibt unverändert
-   (typical 7/45, Holdout 3/50, keine Regression), weil sein gekrümmter Rest Rundungen und Fasen
-   um Bögen sind (Torus- und Kegelbänder), die dieser Ebene–Ebene-Schritt nicht anfasst. Dritter
-   Schritt erledigt (v0.12.0): `ring_core` bildet die rotationssymmetrischen Übergänge —
-   eine Rundung (Torusband) oder Fase (Kegelband), wo eine Fläche senkrecht zu einer Weltachse auf
-   einen Zylinder um sie trifft: Bohrungsränder, Zapfenfüße und Zapfenoberkanten, konvex und
-   konkav — in Meridiankoordinaten auf den scharfen Kreis ab (dieselbe Zentralprojektion, in der
-   (ρ, h)-Halbebene), vor dem Ebene–Ebene-Schritt; zurückgeschrieben werden sie als
-   `Blend<n>`-Fillets und `BlendChamfer<n>`-Fasen (`blend_chamfer`), gewählt auf dem scharfen
-   Kreis. Gates: jede Bandecke auf dem Viertelkreis bzw. der Fasenstrecke, das Band ein
-   geschlossener Ring, der nur an die Fläche und den Zylinder grenzt, jede abgebildete Facette
-   zeigt wie ihre Fläche, und die Pappus-Volumina passen auf 1 % zum Mesh. Das neue Fixture
-   `ring-blends.stl` (ein L-Winkel mit einer gerundeten und einer gefasten Bohrung und einer an
-   beiden Enden gerundeten Bohrung) baut in SolidCraft 0.67.0 exakt nach, auch mit geänderten
-   Radien. Im Korpus findet es Ringübergänge in 15 von 45 typischen und 9 von 50 Holdout-Teilen,
-   jeder Kern geschlossen und auf 0,01 % am Mesh-Volumen, kippt aber keins (typical 7/45, Holdout
-   3/50, keine Regression): ihre Kerne scheitern weiter an `cuts.inside`, Zapfen-Lesungen oder
-   gekrümmtem Rest. Offen: Ringe, die an anderen Übergängen enden (gerundeter Langlochrand,
-   Umrissecke mit Oberkantenrundung) und Ringe auf schrägen Achsen. Ungleichmäßig vernetzte
-   gerundete Bohrungsränder erledigt (v0.13.0): SolidCraft teilt den Torus eines Rands in
-   ungleiche Streifen (ein Schritt bis zum 3,6-Fachen des Medians), und der scharfe Rand übernahm
-   seine Ecken aus diesen Streifen, sodass der Rundloch-Test der Platte ihn verwarf; der Ring-Kern
-   teilt jetzt jeden Schritt auf dem scharfen Kreis, der länger als das 1,5-Fache des Medians ist,
-   in Schritte etwa der Medianlänge (auf dem Kreis, beide Facetten von ihrer dritten Ecke aus
-   aufgefächert, keine umgeklappt). Die drei Blindteile, die dafür den Rückfall brauchten (box-026,
-   -029, -036 von Seed 499983750), behalten ihre Ränder jetzt als Ring-Übergänge; Blindraten
-   unverändert (499983750: 69/78, 471616920: 64/75, frisch 902211537: 68/77), der Rückfall greift
-   bei ihnen nicht mehr. Korpus unverändert (alle 108 Zeilen gleich). Rückfall ohne Ring-Übergänge erledigt (v0.12.0): Ein Teil, dessen
-   Ring-Kern die Erkenner verwerfen, wird mit den Ringen im Mesh erneut versucht (nach dem Drehteil,
-   damit andere Teile nicht dafür zahlen), und das Plugin importiert ein Design mit Ring-Übergängen,
-   das die App nicht nachbauen kann, ohne sie neu; Blindteile (Seed 499983750) 65 → 69 von 78, ein
-   frischer Seed (471616920) und der Korpus unverändert. Eingeschnürte Kerben und grobe Zapfenwände erledigt (v0.12.0): wo
-   zwei Rundungen sich über einer scharfen Kante in einer Gehrung treffen, berühren sich ihre Kerben
-   in den beiden Stirnflächen an der Ecke, und der Ebene–Ebene-Schritt verfolgt dort jede
-   Kerbenschleife auf ihrer eigenen Fläche; flächenlose Facetten, die Kerben ohne Breite schlossen,
-   gehen in die Facette jenseits ihrer längsten Kante auf (kein T-Stoß mehr für die Leser); und ein
-   Zapfen, dessen gerundeten Fuß oder Kopf ein Übergangsschritt abgenommen hat, wird gelesen, obwohl
-   seine Wand gröber vernetzt ist als die Rundung (Wandkanten wölben sich um ihre eigene Sehne
-   ein, der Deckel bleibt um seine eigene hinter dem Kreis zurück). Neue Fixtures
-   `pinched-notches.stl` und `boss-rounds.stl` (SolidCraft 0.67.0). Auf blinden, in SolidCraft
-   gebauten Testteilen (Quader mit zufälligen Kantenrundungen und Bohrungen, nie darauf
-   abgestimmt) steigen die nachgebauten Teile von 35 auf 43 von 50 und in einer zweiten Serie von
-   30 auf 35 von 40, keins verloren; der Korpus bleibt unverändert (21/108), seine blockierten
-   Teile scheitern vor dem Übergangsschritt. Stabile
-   Kantennamen für die Übergänge erledigt (v0.12.0): der Importer stagt den Kern bis zum
-   ersten Übergang, listet seine Kanten mit `model.edges` und benennt jede gewählte Kante mit dem
-   Namen des Hosts (`edge_names::name_picked_edges`, exakt oder gar nicht), sodass eine
-   Parameteränderung die Fillets und Fasen auf ihren Kanten hält — an der gerundeten Testbox hielt
-   eine geänderte Größe alle zwölf Rundungen, wo Pick-Punkte allein vier verloren. Die kinematische
-   Flächenklassifikation (11.5, RM-035) hat ihren ersten Slice (v0.11.0):
-   `kinematic::classify_kinematic` bestimmt die Klasse des Tilt-Rests — rotational, extrudiert,
-   sphärisch oder helikal — mit Achse und Residual, per Vertex-Refit vor der Annahme, und das
-   Refusal-Detail nennt sie. Ganze Drehteile erledigt (v0.12.0): ein Teil, das ein einziges um
-   eine Weltachse gedrehtes Profil ist, wird als Skizze seines Meridians und ein `revolve`
-   geschrieben (`recognize::lathe`); das Profil wird über die eigenen Vertices des Meshs entlang
-   eines Ebenenschnitts durch die Achse gelesen, nachgefittet (Linien achsparallel, Rundungen
-   tangential) und gegen jeden Vertex, jede Kante und das Volumen geprüft. Blinde, in SolidCraft
-   gebaute Drehteile (zufällige Stufenprofile, Bohrungen, Fasen, Rundungen, jede Weltachse, nie
-   darauf abgestimmt): 129 von 130 rebuilt in vier
-   Serien, eine frische letzte Serie 40 von 40 (main: 18 der ersten 50, als extrudierte Kreise); zehn Fast-Drehteile
-   (Querbohrung, Abflachung, Stift, Nut, 12- bis 48-Eck-Prismen) werden nicht als Drehteil genommen.
-   Korpus 21 → 22/108 (der Eibos-Stopfen), keins verloren; der Pflanzen-Untersetzer hat eine
-   Abflachung am Rand und bleibt ein Mesh. Drehteile mit geraden Rundbohrungen fertig (v0.12.0, Issue #290): Bohrungen auf einem Lochkreis und Querbohrungen in beliebigem Winkel um die Achse (durch eine Bohrung oder durch eine volle Achse) werden als konkave Zylinderflächen beiseitegelegt, das Profil wird dort geschnitten, wo keine Bohrung ist, und jede Bohrung als `cylinder`-Schnitt nach dem Revolve geschrieben (`recognize::lathe_holes`); die Ränder werden weiter am Profil geprüft, eine Sackbohrung wird also abgelehnt. Blind von SolidCraft gebaute gebohrte Flansche: eine frische Serie 37 von 37 gültigen Teilen rebuilt, 20 von 20 Beinahe-Treffer (Sackbohrungen, Abflachungen) abgelehnt, keins falsch genommen; das Teil aus dem Issue baut nach; Korpus unverändert (kein gebohrtes Drehteil darin). Facetten innerhalb 0,5° einer Achse zählen jetzt als
-   achsparallel (`along_axes`): keine Flips, zwei Holdout-Teile kommen weiter. Das Drehteil wird direkt nach den Prismen versucht (v0.13.0): vor den langsameren Erkennern importiert das 27k-Facetten-Fixture `lathe-holes` im Plugin in 3,6 s statt 32 s; Korpus unverändert, fünf Blind-Drehteile, die der Kern ohne Rundungen als Profil las, sind jetzt Revolves, die nachbauen. In Arbeit: an der Volumenzerlegung
-   (11.3, RM-033) seit 2026-12-12; die Kontur-Silhouetten (11.2, RM-036), seit 2026-12-11 in
-   Arbeit, sind dahinter geparkt (siehe (d) unten); die Vorarbeit an Teilen mit wenig Krümmung davor ist gemergt
-   (v0.11.0, siehe Punkt 11).
-   Läuft neben 8.4. Reihenfolge innerhalb von Punkt 11 (vereinbart 2026-12-17, nach blockierten
-   Teilen auf main `eb0c2c0`): (a) die nächsten Blocker von 11.3 — die Prüfung nach den Schnitten
-   und Zapfen, die in einer Tasche stehen —, weil `cuts.inside` 14 typische und 12 Holdout-Teile
-   aufhält und auch die Kerne der Ring-Übergänge, die in 15 typischen Teilen schon gefunden werden;
-   (b) der Rest von 11.4 — Ringe, die an anderen Übergängen enden (die eingeschnürte Kerbe ist
-   erledigt); (c) 11.5 vom Klassifizieren zum Schreiben, zuerst als
-   Drehteil-Erkennung für ganze Teile: gemessen auf `1366f24` ([gekrümmter Rest](https://github.com/stritti/revmesh/blob/main/research/curved-residue-2026-12.md))
-   ist, was das faces-Gate bei den 32 dort gestoppten Teilen ablehnt, klein (Median 0,6 % der
-   Oberfläche, bei 10 Teilen nur einzelne Splitter-Facetten), nirgends ein einziger Revolve, und
-   bei jedem Teil folgt `cuts.inside` oder eine Silhouette. Von zwei Kandidaten für die
-   Drehteil-Erkennung baut der Eibos-Filamenttrocknerstopfen nach; der Pflanzen-Untersetzer
-   bleibt ein Mesh. Revolve als Feature im kombinierten Erkenner wartet, bis diese Blocker
-   gelöst sind; (d) die Linien-/Bogensegmentierung von 11.2, hinter 11.3
-   geparkt (gemessen 2026-12-17 auf `a902249`): die `too_many_edges`-Silhouetten (3 typisch,
-   5 Holdout) sind lange Schleifen echter zackiger Geometrie (Rändelungen, Zickzack-Konturgeneratoren
-   auf neu vernetzten Freiformflächen), keine dichte Tessellierung — Ausdünnen innerhalb von
-   0,25–4 Toleranzen entfernt etwa 5 % ihrer Kanten; ohne alle Silhouetten-Limits kommen sie durch,
-   aber mit bis zu 50 s und 1 GB pro Teil (das Plugin hat 128 MiB), und von allen 14 bei den
-   Silhouetten gestoppten Teilen wird keins erkannt, auch wenn sich berührende Umrisse durchgelassen
-   werden: 9 stoppen danach bei `cuts` (11.3), 3 bei `holes_and_arcs` (eins ein abgesetztes
-   Drehteil, 11.5), 2 bleiben `silhouette_not_one`. 11.2 geht weiter, sobald 11.3 die Schnitte
-   dieser Teile nimmt. Eine externe Forschungsanalyse (2026-12-17, gegen diese Messungen geprüft in
-   [externe Analyse](https://github.com/stritti/revmesh/blob/main/research/external-analysis-2026-12-17.md))
-   ändert keinen Rang: ihre P0-Feature-Unterdrückung ist 11.4 (gebaut, 0 Korpus-Kipper, weil die Teile
-   früher stoppen), ihre P0-globale Primitiv-Optimierung und der Constraint-Graph sind 11.6/11.7 (kein
-   erkanntes Teil scheitert an widersprüchlichen Flächen; jedes wird nachgebaut). Sie ergänzt (e) 11.9,
-   residuengetriebene Stückverteilung (RM-041) — die Abtragsstücke aus 11.3 jedem vorhandenen Leser
-   angeboten, vor dem Bau gemessen — direkt nach (a), und (f) 11.10, den parametrischen
-   Flächenanteil neben der Rate mit einem Ablationslauf je Mechanismus (RM-042), an dem alle anderen
-   Punkte gemessen werden. Beide gemessen am 2026-12-18: die vorhandenen Leser nehmen 2 von 70
-   unerklärten Stücken und kippen kein Teil, also wartet die Schleife von 11.9; die Ablation von
-   11.10 steht und fand als ersten Hebel einen Rückfall ohne Ring-Übergänge (erledigt, v0.12.0: Blindteile 65 → 69 von 78, Korpus unverändert). Persistent Homology (RM-043) und differenzierbare CSG (RM-044) sind
-   P2-Forschung und warten auf einen Scan-Korpus oder einen gemessenen Bedarf.
-6. P1 — 10.4 / 9.1–9.3: inkrementelle Flächen-IR, robuste Fits, Ausrichtung und begrenzte Schnittkurven. Erstes Slice done (v0.10.0, RM-009): `surface::segment` gruppiert Facetten in begrenzte Ebenen- und Zylinder-Regionen (`SurfaceIr`, jede Region referenziert genau ihre Facetten); wird on demand gebaut, der Legacy-Erkennungspfad bleibt unverändert.
-7. P1 — 10.5 / 9.4: plausible Konstruktionsabsicht ableiten und Parameteränderungen testen; zuerst Revolve, falls unterstützt.
-8. P1 — 10.6 / 9.5: abgestufter Fallback und hilfreiche Berichte für beide Einstiegspunkte. Erstes Slice done (v0.10.0, RM-021): Eine kombinierte Verweigerung ab der Cut-Phase oder später trägt den scharfen Kern, und der Import schreibt ihn als parametrisches Design mit `revmesh.partial`-Hinweis (kein Mesh-Body, also keine Überlappung). Machbarkeitsprüfung allgemeiner Teilerkennung (2026-12-17, [Research](https://github.com/stritti/revmesh/blob/main/research/partial-recognition-2026-12.md)): Kern plus Mesh-Rest als Boolesche Operationen mit konvertiertem Mesh baut in SolidCraft 0.67.0 nur für 9 der 87 als Mesh behaltenen Teile (38 erreichen einen Kern, 27 dieser Kerne bauen, der Rest scheitert an SMLib-Booleschen Operationen auf gemeinsamen Flächen), bildet im Median 49 % der Oberfläche ab und lässt Bohrungen und Taschen eingefroren — kein Hebel für die Quote, wird nicht verfolgt. Als Nächstes: Rebuild-Gate für den approximativen Kern und eine Teilerkennung auf Ebene einzelner Cut-Stücke messen; die Flächenanteil-Kennzahl neben der Quote ist erledigt (11.10, v0.12.0).
-9. P2 — 10.7: Shell, Loft, Sweep, Multi-Body; Sheet Metal erst nach Machbarkeitsstudie. Erste Ausbaustufen erledigt (v0.11.0, nur Erkennung — ins Design wird noch nichts geschrieben): `mesh::components` zerlegt ein Mesh in seine Körper und `recognize::classify_components` meldet jeden einzeln (RM-026); `shell::classify_shell` erkennt ein hohles Teil konstanter Wandstärke und seine Öffnungen (RM-027); `loft::classify_loft` erkennt einen Loft aus zwei Querschnitten mit Regelflächen entlang einer Weltachse (RM-028); `sweep::classify_sweep` erkennt ein entlang eines geraden, schrägen Pfads gezogenes Profil (RM-029). Offen: Anbindung an den Report, Schreiben der Features, Lofts mit mehr Querschnitten und gekrümmte Sweep-Pfade.
-10. P3 — 10.8: optionaler externer MCP-Kandidatengenerator; keine Zusage für Modelltraining.
+Dies ist die einzige Umsetzungsreihenfolge nach v0.13.0. Innerhalb einer Priorität gilt die
+Reihenfolge der Tabelle unter Berücksichtigung der Abhängigkeiten. Die veröffentlichten
+Erkenner bleiben der schnelle Pfad.
 
-Der [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md)
-enthält Abhängigkeiten und Abnahmetests. Die bisherige Liste unten bleibt als Umfangs- und
-Korpusnachweis erhalten; ihre Reihenfolge wird durch diese Umsetzungsreihenfolge ersetzt.
+| Rang | Priorität | Roadmap / Pakete | Nächstes Experiment oder Gate | Evidenz / Entscheidung |
+|---|---|---|---|---|
+| 1 | P0 | 10.1–10.3, 10.6, 11.10, 12.4 / RM-001–008, 021, 024, 025, 040, 042, 048 | Voll-/Teil-/Mesh-Ergebnisse, Editierbarkeit und Genauigkeit pinnen; Host-Rebuild- und Ressourcenrisiken klären; sichere Teilausgabe und neuen Holdout definieren | 21 vollständig + 1 teilweise; der erkannte Plan des Socket-Organizers scheitert im Host. Gültige Ergebnisse und Original erhalten; Teilanteil ohne schwächere Gates erhöhen |
+| 2 | P0 | 12.1 / RM-045 (erweitert 013, 020, 039) | Occupancy- und Residuen-Bewertung zuerst außerhalb von WASM messen | 47/70 unerklärte Aussparungsstücke ließen sich nicht schließen; Addition und Subtraktion ohne Residuen-Mesh-Booleans bewerten |
+| 3 | P0 | 12.2 / RM-046 (erweitert 033, 036) | Adaptive direkte Querschnitte, analytische Profile und Konturzusammenhang | Der explorative Schnitttest auf sieben realen Modellen findet vielversprechende Regionen; dünne Wände zeigen Raster-Aliasing |
+| 4 | P0 | 12.3–12.4 / RM-047, 048 (erweitert 005/006, 020/021, 041) | Lokale Feature-Vorschläge, kleine deterministische iterative Suche, gültige vollständige oder explizit partielle Pläne | Bisheriger Dispatch nimmt 2/70 Residuenstücke und konvertiert kein zusätzliches Teil; unabhängig von Hüllkörpern testen und nützliche gültige Teilpläne erhalten |
+| 5 | P1 | 12.5 / RM-049 (erweitert 027) | Dünnwand-/Shell-Hypothesen, nativer Writer und Edittests | Achsenparalleler Shell-Detektor erkennt bisher nur; dünnwandige Boxen benötigen ereignisbezogene Schnitte und Flächenpaare |
+| 6 | P1 | 12.6 / RM-050 (erweitert 039) | Begrenzte Beam Search und Feature-Umsortierung | Erst ausbauen, wenn Rang 4 gültige Kombinationen verfehlt; Zusatznutzen gegenüber Greedy Search messen |
+| 7 | P1 | 12.7 / RM-051 | Externer Vergleich: CADFit, StepCAD, MeshToFeatures; komplexere Blind-Fixtures | Gleicher Korpus, tatsächliche Host-Rebuilds und Edits, separate Lizenz- und Ressourcenbedingungen; keine Plugin-Abhängigkeit |
+| 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Gezielte klassische Korrekturen und inkrementelle Geometry IR | Parallel nur bei gemessenen Blockern oder Regressionen: z. B. konische Bohrerspitzen, gemischte Ränder, lokale Kontur-/Fit-Hypothesen; blockierten Closed-Piece-Dispatch nicht pauschal ausbauen |
+| 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Mehrkörper, allgemeine Loft-/Sweep-/Revolve-Teilfeatures; Blech-Machbarkeit | Querschnittsverläufe wiederverwenden; Host-Proben und Editierbarkeit vor Ausgabe; nur nach gemessenem Nutzen priorisieren |
+| 10 | P2/P3 | 9.1–9.3, 10.8, 12.9 / RM-010–017, 031–032, 043–044 | Scan-Robustheit, externe typisierte KI-Vorschläge, differenzierbare Verfeinerung | Unabhängige Scan-Evidenz, explizite Zustimmung zu externen Daten, kein Modelltraining oder Netzwerk im Plugin |
 
-## Offene Punkte, priorisiert
+Die Grundlagen-Gates gelten durchgängig. Profiling, Abbruch, Lizenzierung und native
+Host-Fähigkeiten werden vor jeder Produktionsintegration geprüft. Das 1-%-Volumen-Gate und
+die bestehenden bidirektionalen Oberflächen-Gates gelten für vollständige und hybride
+Volumenkörper weiter; ein separates Teilresultat mit Referenz wird nicht wie der vollständige
+Volumenkörper verglichen.
 
-Am 2026-11-30 nach einem Produkt-Review beider Plugins neu priorisiert (Punkt 8): Was ein
-importiertes Teil bearbeitbar macht und wie viele echte Teile heute erkannt werden, kommt vor
-weiteren Kurvenarten und größeren Dateien. Erweitert am 2026-12-02 um die Erkenntnisse des
-Strategie-Reviews zum Reverse Engineering (Punkt 9, vollständige Begründung und Referenzen in
-[research/reverse-engineering-strategy.md](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-strategy.md)):
-rausch-adaptive Vorverarbeitung mit automatischer Achs-Ausrichtung, ein breiteres analytisches
-Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks mit Rausch-Benchmarks.
-
-1. **Konstruktionsabsicht in den Parametern** (Roadmap 8.1): erledigt (v0.6.0)
-   für Platten, Konturen, Stapel und kombinierte Teile — Bohrungen, Langlöcher, Zapfen, Pads, Taschen
-   und Schnitte werden als Ausdrücke auf den Grundparametern des Teils geschrieben, und das
-   Verschieben folgt der Basis.
-2. **Teilerkennung statt alles oder nichts** (Roadmap 8.2): unbekannte durchgehende Durchbrüche
-   — gestufte über eine Zwischenstufe hinweg eingeschlossen — und eine Verrundung entlang der
-   Oberkante (die flache Verbindungsplatte) werden aus den Netzfacetten auf einem parametrischen
-   Teil geschnitten (v0.6.0); Taschen an Ober-/Unterseite (Aussparungen, die nicht
-   ganz durchgehen) werden ebenfalls als Öffnungen gestopft (v0.10.0); unbekannte
-   Zapfen, andere nicht durchgehende Bereiche, Verrundungen an der Unterkante, andere Achsen und
-   der Convert-Befehl machen das ganze Teil weiterhin zum Netz.
-3. **Erkennungsquote an echten Dateien messen** (Roadmap 8.3): die Quote über den
-   Printables-Korpus wird im CI getrackt (der Job `recognition rate` führt
-   `cargo run -p revmesh-core --example recognition_rate -- plugin/revmesh/tests/printables` aus
-   und druckt sie pro Datei und pro Ablehnungsgrund; heute alle sieben vollständig erkannt,
-   v0.10.0); derselbe Job misst sechs CAD-exportierte
-   Prusa-MK3S-Teile, mesh2cads Real-Parts-Satz, geladen von `scripts/corpus.py`
-   (GPL-2.0, nicht im Repo): heute zwei von sechs erkannt (der Riemen-Idler seit Punkt 4:
-   Verjüngungen, Mutterfallen, gravierter Text), die anderen vier scheitern zuerst an Flächen
-   entlang keiner Achse: 45°-Fasen am Druckbett entlang von Umrisskanten (drei Teile: eine
-   Bogenaussparung, eine seitlich offene Sechskantfalle, rundum am Umriss), dann ein schräger
-   Eckschnitt (eins) und eine segmentierte Extrusion mit geprägter Schrift (eins), kein Teil an
-   nur einer Lücke (v0.6.0). Ein dritter Satz, 45 typische Druckteile, per Suche
-   auf Printables ausgewählt (CC0 / CC BY, geladen von `scripts/corpus.py`,
-   siehe `research/printables-corpus.md`), gibt die Reihenfolge der Erkenner-Arbeit unten vor:
-   7 von 45 werden in v0.11.0 konvertiert, 8 von 45 auf main `eb0c2c0`, seit das
-   Flashforge-AD5X-Gehäuse wieder nachgebaut wird (v0.12.0; der Riegel des Modular-Enclosure, seit eine rundum
-   verrundete Box auch entlang X oder Y geschrieben wird, v0.9.0). Der Korpus hält pro Teil fest, wie
-   weit der Kombi-Erkenner kommt (`stage` und `blocker` in `corpus/results.json`, der weiteste
-   seiner Versuche; der Korpus-Kommentar jedes PRs listet die Teile, die weiter kamen): von den
-   41 in v0.11.0 als Mesh behaltenen Teilen (main `6dd3a4e`, insgesamt 17 von 58 erkannt) stoppen
-   17 an Cuts innerhalb der Umrisse (14 `reason.combined.inside`, 2 überlappende Cuts, 1 zu viele
-   Innenstücke), 14 an zu jeder Achse geneigten Flächen (13 als Zylinder beliebiger Achse, Kugel,
-   Kegel oder Torus über `reason.combined.curved_surface` benannt, RM-017, 1 geneigt), 5 an der
-   Kantenband-Prüfung, 4 an Silhouetten (3 zu viele Kanten, 1 selbstberührend) und 1 an nur einer
-   Extrusion. Auf main `eb0c2c0` (2026-12-17, v0.12.0) sind 41 von 58 noch Meshes: 17
-   stoppen an Cuts innerhalb der Umrisse (16 `reason.combined.inside`, 1 zu viele Innenstücke,
-   keine überlappenden Cuts mehr), 14 an geneigten Flächen (13 gekrümmte Fläche, 1 geneigt), 5 an
-   der Kantenband-Prüfung, 4 an Silhouetten und 1 an nur einer Extrusion.
-   Die Quote zählt, was beim Nutzer ankommt: `corpus.py results` baut jedes erkannte Teil mit
-   `solidcraft-cli run` nach, und nur eine Konstruktion, die SolidCraft innerhalb des Gates von
-   `cargo xtask check` baut, zählt (`rebuild` in `corpus/results.json`); 17 von 58 erkannt, alle
-   17 im gepinnten SolidCraft 0.67.0 nachgebaut (das Flashforge-AD5X-Gehäuse, seit Cut-Ecken und
-   -Seiten in der Fläche eines anderen Umrisses dorthin nach außen geschoben werden, wo das Teil
-   nichts hält, und ein aus einem Boden gelesener Cut, der einen Teil dieses Bodens über Material
-   ungeschnitten lässt, stattdessen in Scheiben gelesen wird (v0.12.0); das Nylock-Werkzeug, seit Cut-Seiten in der eigenen Wand
-   des Teils nach außen verlängert und runde Enden als Bögen geschrieben werden; der Regalwinkel,
-   seit Fenster eines Kombi-Teils gerundete Ecken als Bogenseiten behalten, eine obere oder untere
-   Fase auch um den Fensterrand läuft, getragene Seiten an einer scharfen Ecke auf Gehrung stoßen
-   dürfen und eine Bohrung durch eine Innenwand von einer Öffnung in die andere läuft; die
-   Servo-Halteplatte, seit Taschen um eine runde Nabe ein Cut mit der Nabe als Insel sind, runde
-   Seiten eines Cuts Sehnen einer gekrümmten Wand sein dürfen und Cut-Ecken auf einem runden Rand
-   von ihm weggeschoben werden, v0.11.0).
-   Jedes Teil hat eine Kette von Blockern, deshalb geht die
-   Erkenner-Arbeit Teil für Teil vor; die fünf übrigen knappen Fehlschläge ohne gekrümmte
-   Fläche brauchen je einen größeren neuen Baustein (Taschen mit verrundeten Innenecken,
-   gestapelte Umrisse mit innenliegender Bohrung, 45°-Flächen innerhalb der Umrisse).
-4. **Lücken bei echten Teilen** (Roadmap 8.4): Konturen mit nur einigen verrundeten Ecken,
-   Bohrungen durch einen Zapfen, durchgehende Kegelsenkungen, Zapfen auf der Unterseite und
-   45°-Fasen an den Mündern der Bohrungen kombinierter Teile (die häufigste Lücke der
-   Prusa-Teile, Punkt 3), Bohrungen durch einen Stapel, Kreisbogenseiten in den Konturen
-   kombinierter Teile und 45°-Verjüngungen unter den Böden von Sacklochbohrungen kombinierter
-   Teile (mesh2cads `chamfer_in`), Mutterfallen (eine Tasche über einer Bohrung), Schnitte mit
-   Inseln (gravierter Text) und von Taschen unterbrochene Bohrungen sowie Verrundungen oder
-   45°-Fasen an den Oberkanten einer rechteckigen Platte (alle vier, oder eine nicht
-   benachbarte Teilmenge an scharfen Ecken) sowie an einigen der vier Unterkanten einer
-   rechteckigen Platte sowie Verrundungen oder 45°-Fasen an einigen
-   Ober- und Unterkanten eines kombinierten Teils (den Seiten seiner Z-Kontur oben und unten,
-   mit Kugelachtel an Ecken, die mit gleichem Radius verrundet sind) sind erledigt
-   (v0.6.0–v0.7.0); eine Rundung oder 45°-Fase an den Stufenkanten in mittlerer Höhe
-   eines kombinierten Teils (eine horizontale Kante des scharfen Teils bei 0 < z < size[2], wo
-   der Boden einer Stufe auf eine Wand trifft) wird ebenfalls erkannt und als Verrundung/Fase
-   dieser Kante geschrieben (v0.9.0); eine obere oder untere Rundung oder Fase läuft auch um
-   die Ränder von Taschen, die sich zu dieser Fläche öffnen, und um die Inseln darin, geschrieben
-   als zweite Verrundung/Fase gleicher Größe, deren Kanten der Host aus ihren Pickpunkten
-   benennt (v0.12.0); wo eine so behandelte Stufenkante an einer
-   vertikalen Kante des Teils endet, wird die Kugelachtel-Eckenverschmelzung mit erkannt
-   (v0.9.0, erster Abschnitt von Roadmap 9.3) — 8.4 ist damit für die Ober- und
-   Unterkanten von Platten/Boxen, die Ober- und Unterkanten kombinierter Teile und die geraden
-   Stufenkanten in mittlerer Höhe kombinierter Teile samt ihren Eckenverschmelzungen erledigt.
-   Offen bleiben in 8.4 die Behandlungen an in der Draufsicht schrägen Kanten und doppelt
-   gekrümmte Übergänge (16 der 42 nicht erkannten Korpus-Teile stoppen zuerst dort, Punkt 3);
-   die brauchen das breitere analytische Vokabular von 9.3, weit vor Splines.
-5. **Schräge Teile als ausgerichtetes parametrisches Teil** (Roadmap 8.5): erledigt
-   (v0.8.0) — die Import-Option **Schräge Teile an den Achsen ausrichten**
-   (`align` im Dialog) schreibt ein schräges Teil — ein Prisma (seit 6.1 erkannt) oder ein
-   kombiniertes Teil aus dem Hauptachsen-Frame (9.2, `Recognition::SlantedCombined`) — als
-   einfache Z-Platte/-Kontur oder Schnitt von Extrusionen, verschoben an die Stelle, an der
-   seine Ecke in der Datei war, berichtet als `revmesh.aligned`; ohne die Option bleibt das
-   Netz wie bisher.
-6. **Eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist** (ein grob
-   facettierter Squircle, als ein Ring gelesen), und **gekrümmte Seiten, die keine Spline
-   innerhalb der Toleranz hält**, in Konturen und Ausschnitten: weiterhin nur als Netz — siehe
-   [Noch nicht erkannt](/de/guide/recognition#not-recognised-yet). Kreisbogen-Seiten sind
-   parametrisch geworden (Roadmap 5.2), ganze Ellipsen ebenso (v0.5.0, Roadmap 5.2),
-   und jede andere Kurve, die eine Spline innerhalb der Toleranz hält, wurde ebenfalls zur
-   Spline-Seite (v0.6.0, Roadmap 5.2); diese beiden sind der Rest der Kurvenlücke
-   bei nacharbeitbaren Skizzen (Punkt 5).
-7. **Bodies über 16.384 Dreiecken konvertieren** (Roadmap 8.6): der Convert-Befehl lehnt sie
-   wegen des Transfer-Budgets von `model.mesh` ab; braucht eine Änderung in SolidCraft.
-8. **Auffindbarkeit und hilfreiche Berichte** (Roadmap 8.7): der Convert-Befehl wird jetzt dort
-   angeboten, wo die Mesh-Bodies sind (Panel **Mesh-Bodies**, v0.6.0); *Datei › Öffnen* nutzt weiter
-   SolidCrafts eigenen STL-Import, und eine fehlgeschlagene Erkennung sagt warum, aber nicht,
-   was man als Nächstes versuchen kann.
-9. **Eine höhere Erkennungsgrenze jenseits des verlustfreien Facetten-Merges** (Rest von Punkt 7.4,
-   [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md)):
-   Dateien bis 64 MiB importieren jetzt, und Netze bis 500.000 Dreiecke werden vor der Erkennung
-   verlustfrei vereinfacht; darüber hinaus würde indexbasierte Flächen-Speicherung in der Erkennung
-   `MAX_RECOGNITION_TRIANGLES` selbst anheben, und fehlerbeschränkte Dezimierung gekrümmter
-   Bereiche (hinter einer Dialog-Option) würde organische Scans abdecken — beides abgewogen und
-   dort zurückgestellt.
-10. **Rausch-adaptive Vorverarbeitung und automatische Ausrichtung** (Roadmap 9.1, 9.2): ein
-    Diederwinkel-Profil-Test mit Taubin-Dualpfad, Voxel-Filter und Toleranz-Presets, 3-2-1- /
-    Hauptachsen-Ausrichtung undefined sowie 50-µm-Drahtbereinigung — zuerst
-    für Scans und schräge Dateien, die heute ein Netz bleiben (8.5); der Druckteile-Korpus
-    stoppt dagegen an verrundeten oder gefasten Kanten (Punkt 4 oben), daher rangiert das für
-    Druckdateien hinter dem Rest von 8.4 und für Scandaten an erster Stelle.
-11. **Breiteres analytisches Vokabular mit stabiler Schnittkonstruktion** (Roadmap 9.3): allgemeine
-    Kugeln und Kegel, koaxiale Zylinder-Kegel-Übergänge, Teil-Fillets sowie scharfe Kanten aus
-    analytischen Flächenschnitten (Ebene ∩ Zylinder/Kugel/Kegel) statt roher Dreieckskanten —
-    der Countersunk-Plate-Misserfolg unter 0,2 mm gaußschem Rauschen im mesh2cad-Selbsttest
-    (2 von 3 Seeds fallen auf ein 16.342-Facetten-Netz zurück) zeigt, warum rohe Dreieckskanten
-    die Topologie nicht tragen können.
-12. **SolidCraft-native Features innerhalb des WASM-Budgets** (Roadmap 9.4): Revolve-, Shell-,
-    Sheet-Metal- und Loft-Erkennung; ein optionaler `parry3d-f64`-BVH für In-Memory-Abfragen;
-    Verrundungen als Skizzenbögen statt später 3D-Fillet-Ketten; revmesh-convert-Sub-Selektion
-    einzelner Regionen.
-13. **Abgestufter Fallback, Fidelity-Bericht und Rausch-Benchmarks** (Roadmap 9.5): die partielle
-    Erkennung aus 8.2 zu einer dreistufigen Kaskade verallgemeinern (vollparametrisch →
-    Hybrid-Facettenkörper → diagnostiziertes Roh-Netz), jede Stufe mit Volumenfehler, RMS,
-    Hausdorff-Abstand und Flächenanteil innerhalb der Toleranz; ein CI-Track mit deterministischen
-    Rauschstufen (0 / 0,05 / 0,2 mm × 3 Seeds) neben den echten Datei-Korpora aus 8.3.
-14. **Optionaler externer KI-Layer über SolidCrafts MCP-Server** (externer Teil von Roadmap 9.5):
-    ein Edit-Compile-Render-Check-Loop (CADReasoner-artig) über `solidcraft-cli mcp` für organische
-    oder stark verrauschte Restkörper — ein Begleitpaket außerhalb der WASM-Sandbox, nie im Plugin.
-
-15. **Allgemeine Erkennungsmechanismen statt Regeln pro Teil** (Roadmap 11, Literaturrecherche
-    2026-12-11, [Allgemeine Konvertierungskonzepte](/de/guide/concepts)): das Holdout-Set
-    konvertiert 3 von 50 plus 1 teilweise, und seine Blocker sind die des typischen Sets (auf main
-    `eb0c2c0`: gekrümmte Fläche 15, Flächen innen 12, zu viele Silhouettenkanten 5, selbstberührende
-    Silhouette 3, geneigt 3, Kantenband 3); die nächsten Gewinne kommen also von
-    Mechanismen, die jedes Teil zerlegen — durch Abziehen erklären, den scharfen Kern unter den
-    Übergängen erkennen, gekrümmte Bereiche nach ihrer Achse einordnen, Silhouetten aus
-    Konturkanten bauen — nicht von noch einem Leser. SolidCraft 0.62.0 hat schon Revolve, Draft,
-    Mirror, Sphere, Torus und platzierte Skizzenebenen; das Vokabular ist für diese Teile nicht mehr
-    die Grenze, Freiform-Übergänge bleiben eine. Eine externe Analyse (2026-12-17) empfahl
-    dieselbe Richtung — erkannte Stücke zu gültigen, bearbeitbaren Konstruktionen zusammensetzen
-    statt Leser hinzuzufügen; ihre neuen Teile sind 11.9 und 11.10 (siehe Umsetzungsreihenfolge
-    Punkt 5).
+Release-Nachweise und die frühere detaillierte Blocker-Reihenfolge vom 17.12.2026 sind in der
+[v0.13.0-Roadmap](https://github.com/stritti/revmesh/blob/v0.13.0/docs/de/guide/roadmap.md),
+den [Cut-Rand-/Kegel-Messungen](https://github.com/stritti/revmesh/blob/main/research/cuts-inside-2026-12-19.md),
+[Piece Dispatch](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md)
+und [Ablation](https://github.com/stritti/revmesh/blob/main/research/surface-share-ablation-2026-12.md)
+erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
 
 ## Punkte (stabile Nummerierung — referenziert als `roadmap X.Y`)
 
@@ -696,7 +404,7 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
       Biegeradien zwischen planen Schenkeln) und Loft (Detessellates `MeshCSToSplines`-
       Querschnitt-Splines); ein optionaler `parry3d-f64`-BVH (und `csgrs`) für In-Memory-Abstands-,
       Raycast- und Schnitt-Abfragen; Verrundungen als Bögen in der Grundskizze statt später
-      3D-Fillet-Ketten; revmesh-convert-Sub-Selektion einzelner Regionen statt ganzer Bodies
+      3D-Fillet-Ketten; historisch vorgeschlagene revmesh-convert-Sub-Selektion einzelner Regionen statt ganzer Bodies
    5. abgestufter Fallback mit In-Memory-Fidelity-Bericht und Rausch-Benchmarks: vollparametrischer
       Feature-Baum → Hybrid-Facettenkörper (8.2s partielle Erkennung verallgemeinert: erkannte
       Vertices auf die gefitteten Flächen gesnappt, nicht erkannte Sub-Netze als Mesh behalten) →
@@ -911,13 +619,24 @@ Vokabular, native Features innerhalb des WASM-Budgets und abgestufte Fallbacks m
         Ring-Übergänge verderben außerdem vier Blindteile, die ohne sie konvertieren — ein
         Rückfall ohne sie ist erledigt (v0.12.0): alle vier konvertieren, Blindteile 65 → 69 von 78
 
-Einen Mesh-Body, der bereits in der offenen Konstruktion liegt, direkt zu konvertieren (nicht nur
-eine STL-Datei) ist als Roadmap 7.7 geliefert (schließt
-[Issue #70](https://github.com/stritti/revmesh/issues/70)); die Ergebnisse des Spikes — zweites
-Paket mit der `command-plugin`-World, Body über `model.mesh` lesen, über
-`timeline.add`/`timeline.delete` zurückschreiben, Auswahl über `x-solidcraft-selection` — stehen
-in
-[research/convert-mesh-body.md](https://github.com/stritti/revmesh/blob/main/research/convert-mesh-body.md).
+12. **Geometriegestützte Feature-Suche (20.12.2026, geplant)** — ein experimenteller zweiter
+    Rekonstruktionspfad, der vorhandene Erkenner als lokale Feature-Vorschlaggeber nutzt. Siehe
+    [Feature-Suche](/de/guide/feature-search). Alle neun Slices sind geplant; die Schnitt-Probe
+    ist nur eine Messung, keine CAD-Konvertierung.
+    1. Occupancy-/Residuen-Bewertung für positive und negative Masken (RM-045).
+    2. Adaptive direkte Schnitte, analytische Profile und Konturverläufe unabhängig von einer Hülle (RM-046).
+    3. Typisierte Feature-Vorschläge und begrenzte iterative Suche mit gestufter Host-Prüfung (RM-047).
+    4. Abgestufte gültige Teilresultate, Referenzerhalt und separate Editierbarkeitsmaße (RM-048).
+    5. Dünnwand- und Shell-Hypothesen mit nativen oder gleichwertig bearbeitbaren Plänen (RM-049).
+    6. Begrenzte Beam Search und Feature-Reihenfolge nur bei gemessener Lücke der Greedy-Suche (RM-050).
+    7. Externe Referenzvergleiche und lizenzierte, vielfältigere Benchmark-Sätze (RM-051).
+    8. Verallgemeinerte Sweep-Features aus verfolgten Querschnitten, sofern unterstützt und gemessen (RM-052).
+    9. Optionaler externer gelernter Kandidatengenerator (erweitert RM-031/032; keine KI in WASM).
+
+Der historische In-Place-Konverter (7.7, [Issue #70](https://github.com/stritti/revmesh/issues/70))
+erschien in v0.5.0 und wird seit v0.10.0 nicht mehr ausgeliefert. SolidCrafts natives
+`mesh.convert` ist ein anderer Arbeitsablauf: siehe [Anwendung](/de/guide/use#einen-mesh-body-konvertieren).
+Seine Volumenkörperkonvertierung verspricht keine revmesh-Feature-Historie.
 
 Beiträge sind sehr willkommen: Bug-Reports, STL-Dateien, die schlecht importieren, Erkenner, Doku.
 Fang an mit [CONTRIBUTING.md](https://github.com/stritti/revmesh/blob/main/CONTRIBUTING.md).

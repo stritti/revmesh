@@ -4,6 +4,11 @@ Status: historical strategy, refined by the peer review in [reverse-engineering-
 the five stages, the evidence behind them, the reference sources with their licenses, and the
 acceptance criteria. Nothing here is implemented yet; each sub-item lands as its own pull request.
 
+> Historical strategy from 2026-12-02. Host pins, measurements and the proposed two-plugin
+> workflow describe that point in time. revmesh-convert was retired in v0.10.0.
+> The current execution order and acceptance criteria are in the [roadmap](../docs/guide/roadmap.md)
+> and [feature-search plan](../docs/guide/feature-search.md).
+
 ## The problem
 
 revmesh recognises clean, axis-aligned CAD exports and printed parts well (see the recognition

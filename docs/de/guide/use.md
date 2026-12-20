@@ -8,7 +8,11 @@
    (× 25,4) und im Bericht vermerkt wird — und nach **Schräge Teile an den Achsen ausrichten**:
    Damit wird ein Teil, dessen Achse schräg in der Datei liegt, als parametrisches Teil an den
    Achsen ausgerichtet geschrieben (seine Ecke dort, wo sie war), berichtet als
-   `revmesh.aligned`; ohne die Option bleibt ein solches Teil ein Netz (Roadmap 8.5). Was der Import aus der Datei macht, entscheidet er selbst:
+   `revmesh.aligned`; ohne die Option bleibt ein solches Teil ein Netz (Roadmap 8.5).
+   **Approximate unrecognisable parts** ist standardmäßig aus und kann einen erkannten Kern
+   unter Weglassen nicht unterstützter Geometrie schreiben. Das ist keine verifizierte vollständige
+   oder hybride Rekonstruktion. Quelldatei behalten und Bericht prüfen.
+   Was der Import aus der Datei macht, entscheidet er selbst:
    Wo möglich werden Features erkannt und das Teil parametrisch neu aufgebaut; wo nichts erkannt
    wird — oder die Datei zu groß für die Erkennung ist — bleibt das Netz so, wie es ist, und der
    Bericht sagt, warum (eine für die Erkennung zu große, aber für das verlustfreie

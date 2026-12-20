@@ -86,23 +86,22 @@ strip from the crease up to the top face and the annulus at the top. The result 
 and still passes the 1% volume gate; the report says which features were cut and why (code
 `revmesh.partial`). The rest of the part is parametric as usual, but these cuts are not: they stay
 where they are in the file when the part's parameters change. Openings with square walls are
-plugged only when the part is refused even with the others plugged. The convert command keeps such
-parts a mesh for now.
+plugged only when the part is refused even with the others plugged. SolidCraft’s native mesh conversion is a different workflow; see [Use](/guide/use).
 
 ## Not recognised yet
 
-These are kept as a mesh, with the reason in the report:
+These variants are not generally supported; constrained variants can be recognised.
+Since v0.12.0 whole-part lathes are written as revolve; v0.13.0 adds curved blind-cut profiles,
+sphere/cone cuts and additional pocket-rim cases. The opt-in approximated core is not a verified
+complete hybrid. Planned result classes: [Feature search](/guide/feature-search).
 
 - a whole closed curve that is no circle or ellipse in one run, and curved sides too rough for
   one spline within the tolerance
-- blind or slanted slots
+- general blind or slanted slots
 - corners rounded almost all the way along their sides
 - pockets with curved sides, other shapes on the top face, a hole that meets a boss without coming out of its free end, pads on the bottom face, and any but a straight round boss on a side wall
-- blind holes with a drill point or a counterbore
+- general blind holes with a drill point or a counterbore
 - parts rotated off the axes (kept as a mesh unless the import's **align** option is set — then written aligned to the axes, roadmap 8.5)
-- a round or chamfer on the top or bottom edges of a non-rectangular outline, or on only some
-  edges of a rectangular plate whose corners are rounded with another radius (those stay
-  partial cuts, see above)
 - a round or chamfer on the top or bottom edges of a non-rectangular outline, or on only some
   edges of a rectangular plate whose corners are rounded with another radius (those stay
   partial cuts, see above)

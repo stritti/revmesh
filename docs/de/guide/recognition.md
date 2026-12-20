@@ -91,22 +91,23 @@ zur Oberseite und den Ring oben. Das Ergebnis entspricht dem Netz und besteht we
 `revmesh.partial`). Der Rest des Teils ist wie gewohnt parametrisch, diese Schnitte aber nicht: Sie
 bleiben, wo sie in der Datei liegen, wenn sich die Parameter des Teils ändern. Durchbrüche mit
 senkrechten Wänden werden nur verschlossen, wenn das Teil auch mit den anderen verschlossen
-abgelehnt wird. Der Convert-Befehl behält solche Teile vorerst als Netz.
+abgelehnt wird. Die native SolidCraft-Netzkonvertierung ist ein anderer Workflow, siehe [Anwendung](/de/guide/use).
 
 ## Noch nicht erkannt {#not-recognised-yet}
 
-Diese bleiben ein Netz, mit dem Grund im Bericht:
+Diese Varianten sind nicht allgemein unterstützt; eingeschränkte Fälle können erkannt werden.
+Seit v0.12.0 werden ganze Drehteile als Revolve geschrieben; v0.13.0 ergänzt gekrümmte
+Sackloch-Profile, Kugel-/Kegelabträge und weitere Taschenrandfälle. Der optionale
+approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebnisstufen:
+[Feature-Suche](/de/guide/feature-search).
 
 - eine ganze geschlossene Kurve, die in einem Lauf weder Kreis noch Ellipse ist, und gekrümmte
   Seiten, die keine Spline innerhalb der Toleranz hält
-- Sackloch- oder schräge Langlöcher
+- allgemeine Sackloch- oder schräge Langlöcher
 - Ecken, die fast ihre ganze Seite entlang verrundet sind
 - Taschen mit gekrümmten Seiten, andere Formen auf der Oberseite und Bohrungen, die einen Zapfen treffen, ohne an seinem Ende auszutreten, Blöcke auf der Unterseite sowie alles außer einem geraden runden Zapfen an einer Seitenwand
-- Sacklochbohrungen mit Bohrerspitze oder Senkung
+- allgemeine Sacklochbohrungen mit Bohrerspitze oder Senkung
 - Teile, die aus den Achsen gedreht sind (als Netz behalten, außer die Import-Option **ausrichten** ist gesetzt — dann an den Achsen ausgerichtet geschrieben, Roadmap 8.5)
-- eine Verrundung oder Fase an den Ober- oder Unterkanten einer nicht rechteckigen Kontur, oder an nur einigen
-  Kanten einer rechteckigen Platte, deren Ecken mit einem anderen Radius verrundet sind (diese
-  bleiben Teilausschnitte, siehe oben)
 - eine Verrundung oder Fase an den Ober- oder Unterkanten einer nicht rechteckigen Kontur, oder an nur einigen
   Kanten einer rechteckigen Platte, deren Ecken mit einem anderen Radius verrundet sind (diese
   bleiben Teilausschnitte, siehe oben)

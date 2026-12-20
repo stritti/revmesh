@@ -47,7 +47,7 @@ crates/
     src/import.rs      die ganze Pipeline und die Importoptionen
     tests/data/        Fixtures und Golden Designs
   revmesh-plugin/   die Komponente: craft:plugin@0.2.0, Welt importer-plugin
-    wit/plugin.wit     vendored aus SolidCraft v0.62.0
+    wit/plugin.wit     Vendored WIT, Host und SHA-256 in baseline.json gepinnt
 plugin/revmesh/     das Paket: plugin.json, icons/ (das SVG, das SolidCraft im Plugins-Menü zeigt), die gebaute .wasm, SolidCraft-Testfälle
 xtask/                 Component-Wrapping, Packaging, Plugin-Tests
 ```
@@ -153,4 +153,9 @@ Konstruktion ist das Netz, und das doppelte Halten ihres JSON würde das Speiche
 
 ## Zielarchitektur (Roadmap 10, geplant)
 
-Bestehende `Recognition`, Specs, Design-Builder und Berichte schrittweise weiterentwickeln, nicht komplett ersetzen. Reine Geometrie und Kandidatenplanung bleiben im Core; revmesh-plugin und revmesh-convert bilden einen begrenzten typisierten ModelPlan auf den angepinnten Host ab. Eine Geometry IR hält gefittete Flächen, belegende Netzregionen, begrenzte Ränder, Nachbarschaft und Unsicherheit statt SolidCraft-Feature-Namen. Feature-Graphen beschreiben plausible Konstruktionsabsicht, nicht die ursprüngliche Historie. Tatsächlichen Host-Rebuild vor Commit prüfen; fehlende Evaluation ist ungeprüft und erlaubt kein destruktives Ersetzen. Position, Einheit, Abhängigkeiten und Originalnetz bei Fehler erhalten. Strikte CAD-Erkennung von expliziter Approximation trennen. Ressourcenbudgets und deterministischen Abbruch durchgängig berücksichtigen; große Netze nicht klonen. Siehe [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).
+Bestehende `Recognition`, Specs, Design-Builder und Berichte schrittweise weiterentwickeln, nicht komplett ersetzen. Reine Geometrie und Kandidatenplanung bleiben im Core; revmesh-plugin bildet einen begrenzten typisierten ModelPlan auf den angepinnten Host ab. Eine Geometry IR hält gefittete Flächen, belegende Netzregionen, begrenzte Ränder, Nachbarschaft und Unsicherheit statt SolidCraft-Feature-Namen. Feature-Graphen beschreiben plausible Konstruktionsabsicht, nicht die ursprüngliche Historie. Bei neuen Rekonstruktionspfaden tatsächlichen Host-Rebuild vor Commit prüfen; fehlende Evaluation ist ungeprüft und erlaubt kein destruktives Ersetzen. Position, Einheit, Abhängigkeiten und Originalnetz bei Fehler erhalten. Strikte CAD-Erkennung von expliziter Approximation trennen. Ressourcenbudgets und deterministischen Abbruch durchgängig berücksichtigen; große Netze nicht klonen. Siehe [Umsetzungsbacklog](https://github.com/stritti/revmesh/blob/main/research/reverse-engineering-backlog.md).
+
+Roadmap 12 erweitert diese Architektur um einen stichprobenbasierten Restfehler-Score, adaptive
+Querschnittsverfolgung und begrenzte Kandidatensuche. Der [Feature-Suchplan](/de/guide/feature-search)
+definiert vorgeschlagene Ergebnisstufen, Genauigkeitsgates und Versuchsbudgets. Kein geschlossenes
+Restmesh und keine neue Host-API werden vorausgesetzt.

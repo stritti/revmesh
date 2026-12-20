@@ -43,6 +43,7 @@ export default defineConfig({
               { text: 'Origin and license', link: '/guide/about' },
               { text: 'Comparable tools', link: '/guide/comparison' },
               { text: 'General conversion concepts', link: '/guide/concepts' },
+              { text: 'Geometry-guided feature search', link: '/guide/feature-search' },
             ],
           },
           {
@@ -103,6 +104,7 @@ export default defineConfig({
               { text: 'Herkunft und Lizenz', link: '/de/guide/about' },
               { text: 'Vergleichbare Werkzeuge', link: '/de/guide/comparison' },
               { text: 'Allgemeine Konvertierungskonzepte', link: '/de/guide/concepts' },
+              { text: 'Geometriegeleitete Feature-Suche', link: '/de/guide/feature-search' },
             ],
           },
           {
