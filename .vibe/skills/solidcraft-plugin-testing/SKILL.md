@@ -149,7 +149,13 @@ Extend existing tests rather than replace them. The historical three-level overv
 limit on required coverage. Test both importer and revmesh-convert in the pinned host.
 
 - Record baseline revision, fixture hashes, host version, units, tessellation and seed. Report
-  each refusal/partial outcome and delta, not just aggregate recognition rate.
+  each refusal/partial outcome and delta, not just aggregate recognition rate. Count outcomes
+  through the contract `revmesh.outcome/1` (`revmesh_core::outcome`, roadmap 12.4): full /
+  partial / approximate / mesh / unchecked — verified classes need measured whole-model gates and
+  representative parameter edits (`--param-edits`; a rebuild whose edits failed is `unchecked`,
+  not full), and the counting is recorded per part in `corpus/results.json` and aggregated by
+  the sealed track (`corpus/sealed-holdout.json`, `python3 scripts/corpus.py sealed`, aggregate
+  only — a per-part result of a sealed set would unseal it).
 - Validate the actual rebuilt candidate, closed oriented solid and component count where
   applicable. Compare area-weighted surface samples in both directions: RMS, P95/P99, maximum
   sampled deviation and coverage at tolerance. A sampled maximum is not exact Hausdorff.

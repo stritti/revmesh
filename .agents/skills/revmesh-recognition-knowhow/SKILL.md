@@ -207,9 +207,10 @@ not proven guarantees or replacements for current strict gates.
 ## 6. General mechanisms instead of per-part rules (roadmap 11)
 
 Stephan's rule (2026-12-11): recognition must generalise to as many real models as possible;
-no special-casing of corpus parts, success measured on the held-out set
-(`corpus/printables-holdout.json`, never inspected while tuning). `docs/guide/concepts.md` maps
-classical algorithms to the measured blockers and to backlog RM-033–RM-040:
+no special-casing of corpus parts, success measured on the blind set
+(`corpus/sealed-holdout.json`, aggregate-only reporting via `python3 scripts/corpus.py sealed`;
+`corpus/printables-holdout.json` is no longer blind — regression only). `docs/guide/concepts.md`
+maps classical algorithms to the measured blockers and to backlog RM-033–RM-040:
 
 - `cuts.inside` → volume decomposition (ASV, Sakurai/Woo cell decomposition): hull of extruded
   silhouettes minus removal volumes, each recognised recursively as a cut (RM-033).
@@ -223,3 +224,16 @@ classical algorithms to the measured blockers and to backlog RM-033–RM-040:
   GlobFit-style relations, symmetry, regularity (RM-038); bounded CSG candidate search (RM-039).
 - SolidCraft 0.68.0's document model has Revolve, Draft, Mirror, Sphere, Torus, Shell, Loft, Sweep
   and placed sketch planes; probe each before writing it (RM-040). No freeform surface feature.
+
+## 7. Geometry-guided feature search (roadmap 12; RM-045–052)
+
+Where the recognisers refuse, score candidates against the mesh instead of adding part rules:
+the weighted occupancy and signed residual scorer (`revmesh_core::occupancy`, RM-045) compares
+target and candidate on a shared sample domain — known/unknown masks (parity is trusted only
+through closed components; unknown beats invented material), weighted IoU and the two signed
+errors E₊/E₋ that cannot cancel (an equal-volume wrong hole must show both). A fixed grid
+cannot see sub-cell features; refinement is the search's work (RM-046/047), never the scorer's.
+Count only verified success through the outcome contract (`revmesh_core::outcome`,
+`revmesh.outcome/1`): full / complete hybrid / local partial need measured whole-model gates and
+representative parameter edits, anything unverified counts `unchecked` — never a weaker
+success. See `docs/guide/feature-search.md` for the plan and its evidence rules.
