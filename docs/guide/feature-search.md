@@ -81,6 +81,17 @@ on native and WASM; preserve reserve for safe fallback.
 
 ![Cross-section tracks: samples between geometric events, stable profiles and an opening with paired walls](/feature-search/sections.svg)
 
+The adaptive direct sections (RM-046) are implemented natively
+(`revmesh_core::sections`, measurement only): planes in the world-axis frames, cut at the
+event levels (the vertices' distinct coordinates along the axis) and one midpoint between each
+two — bounded to 512 levels; loops stitched exactly from the original triangle intersections
+(an open boundary leaves the level unknown, never a guessed loop); lines and arcs fitted
+analytically per loop (a corner turns ≥ 40°, a tessellated circle is one arc); stable intervals
+tracked by profile signature; and a track's representative profile checked against every level
+by planar Boolean — an `IoU` without a raster. A 0.2 mm gap between two slabs is two loops
+here and invisible to the occupancy scorer's 0.5 mm cells. Frames beyond the world axes
+(dominant planes, cylinder axes) remain roadmap 12.8 work.
+
 Intersect the original triangles with planes in plausible frames (world axes, dominant planes,
 cylinder axes). Use levels where geometry changes and samples between them. Stitch in-plane
 loops, classify holes, fit lines/arcs to original intersections and track contours across levels.

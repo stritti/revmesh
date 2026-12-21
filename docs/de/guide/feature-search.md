@@ -82,6 +82,18 @@ ohne Unbekannt-Masken, Gewichte, Geometrie, Laufzeitumgebung und Serialisierung.
 Tatsächlichen Speicher, Laufzeit und Host-Aufrufe nativ und in WASM messen; Reserve für
 sicheren Fallback lassen.
 
+Die adaptiven direkten Querschnitte (RM-046) sind nativ implementiert
+(`revmesh_core::sections`, nur Messung): Ebenen in den Weltachsen-Frames, geschnitten auf den
+Ereignisleveln (die unterschiedlichen Vertex-Koordinaten entlang der Achse) und je einem
+Mittelpunkt dazwischen — auf 512 Level begrenzt; Schleifen exakt aus den
+Original-Dreiecksschnitten gefügt (eine offene Kante lässt den Level unbekannt, nie eine
+geratene Schleife); Linien und Bögen analytisch pro Schleife gefittet (eine Ecke dreht ≥ 40°,
+ein tessellierter Kreis ist ein Bogen); stabile Intervallen per Profilsignatur verfolgt; und
+das Repräsentativprofil eines Tracks gegen jedes Level per planarer Boolescher Überlagerung
+geprüft — ein `IoU` ohne Raster. Ein 0,2-mm-Spalt zwischen zwei Blöcken ist hier zwei
+Schleifen und für die 0,5-mm-Zellen des Occupancy-Scorers unsichtbar. Frames jenseits der
+Weltachsen (dominante Ebenen, Zylinderachsen) bleiben Roadmap-12.8-Arbeit.
+
 ## 2. Adaptive direkte Querschnitte (RM-046, RM-049, RM-052)
 
 ![Schnittverfolgung: Stichproben zwischen geometrischen Ereignissen, stabile Profile und eine Öffnung mit gepaarten Wänden](/feature-search/sections.svg)

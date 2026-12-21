@@ -625,7 +625,9 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
     ist nur eine Messung, keine CAD-Konvertierung.
     1. Occupancy-/Residuen-Bewertung für positive und negative Masken (RM-045) — der native Scorer
        ist `revmesh_core::occupancy` (nur Messung, nicht im Importpfad des Plugins).
-    2. Adaptive direkte Schnitte, analytische Profile und Konturverläufe unabhängig von einer Hülle (RM-046).
+    2. Adaptive direkte Schnitte, analytische Profile und Konturverläufe unabhängig von einer
+       Hülle (RM-046) — das native Werkzeug ist `revmesh_core::sections` (nur Messung, nicht im
+       Importpfad des Plugins).
     3. Typisierte Feature-Vorschläge und begrenzte iterative Suche mit gestufter Host-Prüfung (RM-047).
     4. Abgestufte gültige Teilresultate, Referenzerhalt und separate Editierbarkeitsmaße (RM-048). Der Contract ist `revmesh.outcome/1` (`revmesh_core::outcome`): eine Klassifikation in vollständig / vollständiger Hybrid / lokal / Approximation / Mesh / ungeprüft samt der Evidenz, auf der sie beruht — im Report wie in der Corpus-Abrechnung — plus der versiegelte Evaluationstrack `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, nur Aggregat).
     5. Dünnwand- und Shell-Hypothesen mit nativen oder gleichwertig bearbeitbaren Plänen (RM-049).
