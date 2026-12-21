@@ -11,7 +11,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
-mod sections;
+pub(crate) mod sections;
 
 use sections::{hull_section, mesh_section, mesh_section_less_bands, prism_section, section};
 

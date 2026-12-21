@@ -20,7 +20,7 @@
 
 mod cones;
 mod curves;
-mod cuts;
+pub(crate) mod cuts;
 pub(crate) mod dispatch;
 pub(crate) mod edges;
 mod holes;

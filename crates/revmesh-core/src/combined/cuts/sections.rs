@@ -6,7 +6,7 @@ use super::{Axis, Context, P2, Vec3, area2};
 
 /// Where the triangle `t` (in an axis's frame) crosses the plane at `h` along it: the two points
 /// on its sides, corners at or below `h` counted below.
-pub(super) fn section(t: &[Vec3; 3], h: f64) -> Option<[P2; 2]> {
+pub(crate) fn section(t: &[Vec3; 3], h: f64) -> Option<[P2; 2]> {
     let mut cross: Vec<P2> = Vec::with_capacity(2);
     for i in 0..3 {
         let (p, q) = edge(t[i], t[(i + 1) % 3]);
@@ -69,7 +69,7 @@ pub(super) fn mesh_section_less_bands(cx: &Context, axis: Axis, h: f64) -> Optio
     Some(mesh)
 }
 
-pub(super) fn mesh_section(triangles: &[[Vec3; 3]], corner: Vec3, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
+pub(crate) fn mesh_section(triangles: &[[Vec3; 3]], corner: Vec3, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
     let key = |p: P2| (p[0].to_bits(), p[1].to_bits());
     let mut next: std::collections::HashMap<(u64, u64), Vec<P2>> = std::collections::HashMap::new();
     for t in triangles {
