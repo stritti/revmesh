@@ -579,7 +579,9 @@ The older priority inventory is superseded, not a second plan.
     2. Adaptive direct sections, analytic profiles and contour tracks independent of a hull
        (RM-046) — the native tool is `revmesh_core::sections` (measurement only, not in the
        plugin's import path).
-    3. Typed feature proposals and bounded iterative search with staged host validation (RM-047).
+    3. Typed feature proposals and bounded iterative search with staged host validation
+       (RM-047) — the first bounded greedy loop is `revmesh_core::search` (measurement only, not
+       in the plugin's import path); the staged host rebuild and the corpus comparison remain.
     4. Graded valid partial results, reference preservation and separate editability measures (RM-048). The contract is `revmesh.outcome/1` (`revmesh_core::outcome`): one classification of full / complete hybrid / local partial / approximate / mesh / unchecked with the evidence it was decided on, in the report and the corpus accounting alike, plus the sealed evaluation track `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, aggregate only).
     5. Thin-wall and shell hypotheses with native or equivalent editable plans (RM-049).
     6. Bounded beam search and feature ordering, only if greedy search leaves a measured gap (RM-050).

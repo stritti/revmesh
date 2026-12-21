@@ -48,6 +48,7 @@ pub mod reason;
 pub mod recognize;
 pub mod report;
 pub mod ring_core;
+pub mod search;
 pub mod sections;
 pub mod sharp_core;
 pub mod shell;

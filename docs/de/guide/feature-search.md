@@ -34,6 +34,17 @@ Achse; ~0,2 s pro vollem Feld, nativ gemessen an einer 528-Dreieck-Platte mit `c
 -p revmesh-core --example occupancy-budget`). Das WASM-Budget wird nachgemessen, wenn die Suche
 (RM-047) ihn verwendet.
 
+Die erste begrenzte Greedy-Schleife ist nativ implementiert (`revmesh_core::search`, RM-047,
+nur Messung): jeder stabile Querschnitts-Track wird ein typisierter Extrusionsvorschlag (Profil
+mit Kontur und Löchern, Intervall von Event zu Event, Per-Level-Check als Evidenz), abgelehnt,
+wenn sich sein Profil nicht wiederholt (`IoU` < 0,95 irgendwo) oder sein Solid ein genommenes
+überlappen würde (koinzidente Flächen heben sich per Parität auf — doppeltes Material ist kein
+Fortschritt), und die angenommene Montage wird vom Occupancy-Scorer gegen das Mesh bewertet. Das
+Ergebnis trägt Vorschläge und gemessene Scores; der Outcome-Contract zählt es weiter als
+`unchecked`, bis ein gestufter Host-Rebuild es verifiziert. Der gestufte Rebuild, der
+Fast-Pfad-Vergleich auf der festen Regressions-Corpus und dem frischen Holdout sowie das
+WASM-Budget der integrierten Suche bleiben in RM-047 offen.
+
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
 
 ![Vorgeschlagener Ablauf: Eingabemesh, Zielrepräsentation, Feature-Vorschläge, Bewertung, Prüfung, Wiederholung, Ergebnis](/feature-search/pipeline.svg)
