@@ -58,8 +58,11 @@ a roadmap-driven change does touch the plugin crate, that change itself goes thr
 
 Read the "Peer-reviewed execution order" before the historical open-point inventory. The
 English roadmap remains canonical, the German roadmap mirrors it, and
-`research/reverse-engineering-backlog.md` holds RM-001–RM-044 acceptance scenarios and dependencies.
-Keep these three and the README consistent; do not create a competing planning system.
+`research/reverse-engineering-backlog.md` holds RM-001–RM-052 acceptance scenarios and dependencies.
+Keep these three and the README consistent; do not create a competing planning system. Roadmap 12
+(geometry-guided feature search, RM-045–052) is the current second path behind the recognisers:
+`docs/guide/feature-search.md` defines its scoring, its verified/unverified outcome classes and
+the experiments; the recognisers' fast paths and whole-solid gates stay untouched by it.
 
 - Quality baseline, fidelity, resource and host contracts precede broad recogniser expansion.
   Continue corpus-driven roadmap 8.4 and safe 8.2 work in parallel once baseline gates exist.
@@ -74,6 +77,12 @@ Keep these three and the README consistent; do not create a competing planning s
   blockers and unavailable checks; no invented release tags or promised version numbers.
 - If the execution order changes, update the prioritised inventory or explicitly mark its older
   ordering historical; do not leave two conflicting plans of record.
+- The sealed evaluation track (`corpus/sealed-holdout.json`) is picked blind and reported in
+  aggregate only (`python3 scripts/corpus.py sealed`): never write, quote or inspect a per-part
+  result of it — that would unseal it — and keep it out of ablation per-part output
+  (`scripts/ablation.py` excludes it). `corpus/printables-holdout.json` is no longer blind
+  (seven parts were inspected for the section experiment): regression only, never an
+  unbiased-generalisation claim.
 
 When changing skills, edit the canonical `.agents/skills/` copy and run
 `cargo xtask skills --sync`; all four mirrors must be byte-identical.
