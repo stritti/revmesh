@@ -35,6 +35,7 @@ pub mod loft;
 pub mod mesh;
 pub(crate) mod noise;
 pub mod obj;
+pub mod outcome;
 pub mod panel;
 pub mod partial;
 pub mod patterns;

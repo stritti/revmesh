@@ -10,15 +10,18 @@ and the test and CI checks are generated from or checked against these files.
 | `prusa-mk3s.json` | Original Prusa i3 MK3S printed parts, mesh2cad's benchmark (GPL-2.0) | downloaded, never committed |
 | `printables-typical.json` | 45 typical printed parts chosen by search (CC0 / CC BY), see `research/printables-corpus.md` | downloaded, never committed |
 | `printables-holdout.json` | 50 more parts picked the same way from ten other searches by `scripts/pick-printables.py`, never looked at while tuning a recogniser | downloaded, never committed |
+| `sealed-holdout.json` | the sealed evaluation track (roadmap 12.4, RM-048): 24 parts picked blind from six new searches, measured in aggregate only — `python3 scripts/corpus.py sealed` reports the outcome classes' counts, refusal reasons and surface shares, and no per-part result is ever written | downloaded, never committed |
 
-A manifest is `{"dir": …, "parts": [...]}`; each part has `file`, `title`, `url` (the model's
+A manifest is `{"dir": …, "parts": [...]}` (a sealed one adds `"sealed": true`); each part has `file`, `title`, `url` (the model's
 page), `author`, `author_url` and `licence` (SPDX), and optionally `original` (the file's name at
 the source), `search` (the Printables search it came from), `checked_against`, and `download` with
 `sha256` for files that are not committed.
 
 `results.json` is generated, never edited: `python3 scripts/corpus.py results` downloads the
 missing files, imports every part (`recognition_rate --json`) and records per part its `result`,
-the `reason` the import reports, `curved_pct` (`scripts/surface-classes.py`), and the part's
+the `reason` the import reports, the outcome contract's counting (`outcome`, roadmap 12.4:
+full / partial / approximate / mesh / unchecked — a rebuild whose parameter edits failed is
+unchecked, not full), `curved_pct` (`scripts/surface-classes.py`), and the part's
 surface `area` and parametric `surface_share` (roadmap 11.10: the share of its surface the written
 design reproduces, counted only where SolidCraft rebuilds it within the gate; `core_share` where
 the opt-in sharp core exists). Run it and commit

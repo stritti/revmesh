@@ -42,10 +42,14 @@ export default {
     const results = read(resolve(corpus, 'results.json'))
     const sets: Record<string, Part[]> = {}
     for (const name of readdirSync(corpus).filter((f) => f.endsWith('.json') && f !== 'results.json')) {
+      const manifest = read(resolve(corpus, name))
+      // The sealed evaluation track (roadmap 12.4) is reported in aggregate only: no per-part
+      // results exist, so it has no compatibility page.
+      if (manifest.sealed) continue
       const set = name.slice(0, -'.json'.length)
       const measured = results[set]
       if (!measured) throw new Error(`corpus/results.json has no "${set}": run python3 scripts/corpus.py results`)
-      sets[set] = read(resolve(corpus, name)).parts.map((part: Record<string, unknown>) => {
+      sets[set] = manifest.parts.map((part: Record<string, unknown>) => {
         const result = measured[part.file as string]
         if (!result) throw new Error(`corpus/results.json has no ${set}/${part.file}`)
         const { file, title, url, author, author_url, licence, search } = part as unknown as Part

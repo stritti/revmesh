@@ -6,6 +6,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 7082.0,
       "surface_share": 1.0
@@ -16,6 +17,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 2864.3,
       "surface_share": 1.0
@@ -26,6 +28,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 2620.0,
       "surface_share": 1.0
@@ -36,6 +39,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 1778.4,
       "surface_share": 1.0
@@ -46,6 +50,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 5474.6,
       "surface_share": 1.0
@@ -56,6 +61,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 8.4,
       "area": 3489.6,
       "surface_share": 1.0
@@ -66,6 +72,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.8,
       "area": 2956.9,
       "surface_share": 1.0
@@ -78,6 +85,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 5.9,
       "area": 86514.8,
       "surface_share": 0.0
@@ -88,6 +96,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.2,
       "area": 39403.5,
       "surface_share": 0.0
@@ -98,6 +107,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 36334.2,
       "surface_share": 0.0,
@@ -109,6 +119,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.too_many_inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.1,
       "area": 46666.1,
       "surface_share": 0.0,
@@ -120,6 +131,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.6,
       "area": 26298.2,
       "surface_share": 0.0
@@ -130,6 +142,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 25.1,
       "area": 48921.6,
       "surface_share": 0.0
@@ -140,6 +153,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.7,
       "area": 9172.8,
       "surface_share": 0.0
@@ -150,6 +164,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 12.6,
       "area": 24539.9,
       "surface_share": 0.0
@@ -160,6 +175,7 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.curved",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 13.1,
       "area": 2083.3,
       "surface_share": 0.0,
@@ -171,6 +187,7 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.curved",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 23.4,
       "area": 12764.4,
       "surface_share": 0.0,
@@ -182,6 +199,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 3.6,
       "area": 13848.0,
       "surface_share": 0.0
@@ -192,6 +210,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.8,
       "area": 39565.3,
       "surface_share": 0.0
@@ -202,6 +221,7 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.curved",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 43.1,
       "area": 50572.6,
       "surface_share": 0.0,
@@ -213,6 +233,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 17833.3,
       "surface_share": 0.0,
@@ -224,6 +245,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_not_one",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.8,
       "area": 31749.6,
       "surface_share": 0.0
@@ -234,6 +256,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.9,
       "area": 16470.4,
       "surface_share": 0.0
@@ -244,6 +267,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 1265.2,
       "surface_share": 0.0
@@ -254,6 +278,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 41250.5,
       "surface_share": 0.0,
@@ -265,6 +290,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 10.9,
       "area": 23149.5,
       "surface_share": 0.0
@@ -275,6 +301,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_not_one",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 17749.9,
       "surface_share": 0.0
@@ -285,6 +312,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 3.3,
       "area": 19687.9,
       "surface_share": 0.0,
@@ -296,6 +324,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.6,
       "area": 51338.2,
       "surface_share": 0.0
@@ -306,6 +335,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.5,
       "area": 61646.5,
       "surface_share": 0.0,
@@ -317,6 +347,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 38468.1,
       "surface_share": 0.0
@@ -327,6 +358,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 39549.2,
       "surface_share": 1.0
@@ -337,6 +369,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 2596.2,
       "surface_share": 1.0
@@ -347,6 +380,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 12.9,
       "area": 9282.8,
       "surface_share": 0.0
@@ -357,6 +391,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 29.9,
       "area": 19271.8,
       "surface_share": 0.0
@@ -367,6 +402,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 29635.6,
       "surface_share": 0.0
@@ -377,6 +413,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 1728.3,
       "surface_share": 1.0
@@ -387,6 +424,7 @@
       "stage": "faces",
       "blocker": "reason.combined.tilted",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 30.8,
       "area": 52543.6,
       "surface_share": 0.0
@@ -397,6 +435,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 146706.7,
       "surface_share": 0.0,
@@ -408,6 +447,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 39.5,
       "area": 12590.1,
       "surface_share": 0.0
@@ -418,6 +458,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.4,
       "area": 203268.8,
       "surface_share": 0.0
@@ -428,6 +469,7 @@
       "stage": "volume",
       "blocker": "reason.combined.volume",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 20860.3,
       "surface_share": 0.0
@@ -438,6 +480,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 25.2,
       "area": 30015.9,
       "surface_share": 0.0
@@ -448,6 +491,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "failed",
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 33015.3,
       "surface_share": 0.0
@@ -458,6 +502,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": "ok",
+      "outcome": "partial",
       "curved_pct": 0.1,
       "area": 86265.1,
       "surface_share": 0.355
@@ -468,6 +513,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 103801.0,
       "surface_share": 0.0,
@@ -479,6 +525,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.1,
       "area": 130912.9,
       "surface_share": 0.0,
@@ -490,6 +537,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 38.6,
       "area": 291.3,
       "surface_share": 1.0
@@ -500,6 +548,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 16.7,
       "area": 1181.5,
       "surface_share": 0.0,
@@ -511,6 +560,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 9.6,
       "area": 5058.4,
       "surface_share": 0.0
@@ -521,6 +571,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 20.7,
       "area": 4375.7,
       "surface_share": 0.0
@@ -531,6 +582,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 37.9,
       "area": 11598.0,
       "surface_share": 0.0
@@ -541,6 +593,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 66.0,
       "area": 16381.1,
       "surface_share": 0.0
@@ -551,6 +604,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.5,
       "area": 8685.2,
       "surface_share": 0.0
@@ -561,6 +615,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 10.0,
       "area": 8940.0,
       "surface_share": 0.0
@@ -571,6 +626,7 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.hole",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.7,
       "area": 35155.9,
       "surface_share": 0.0
@@ -581,6 +637,7 @@
       "stage": "faces",
       "blocker": "reason.combined.tilted",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.3,
       "area": 10804.8,
       "surface_share": 0.0
@@ -593,6 +650,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 4.7,
       "area": 5009.5,
       "surface_share": 0.0,
@@ -604,6 +662,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.silhouette_self_touching",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 16.2,
       "area": 1333.0,
       "surface_share": 0.0
@@ -614,6 +673,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.8,
       "area": 11324.7,
       "surface_share": 0.0
@@ -624,6 +684,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.3,
       "area": 23404.9,
       "surface_share": 1.0
@@ -634,6 +695,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.top_edge_unsupported",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 6.0,
       "area": 14147.3,
       "surface_share": 0.0
@@ -644,6 +706,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.4,
       "area": 10930.2,
       "surface_share": 0.0
@@ -654,6 +717,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 5.5,
       "area": 11958.0,
       "surface_share": 0.0
@@ -664,6 +728,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.5,
       "area": 14379.6,
       "surface_share": 0.0
@@ -674,6 +739,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 5.0,
       "area": 917.7,
       "surface_share": 1.0
@@ -684,6 +750,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.6,
       "area": 10968.1,
       "surface_share": 0.0
@@ -694,6 +761,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 765.7,
       "surface_share": 1.0
@@ -704,6 +772,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 4.9,
       "area": 4008.5,
       "surface_share": 0.0
@@ -714,6 +783,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 75.1,
       "area": 1852.2,
       "surface_share": 0.0
@@ -724,6 +794,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 8666.5,
       "surface_share": 0.0
@@ -734,6 +805,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 1720.8,
       "surface_share": 1.0
@@ -744,6 +816,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 49.2,
       "area": 32565.5,
       "surface_share": 0.0
@@ -754,6 +827,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.8,
       "area": 16703.3,
       "surface_share": 0.0
@@ -764,6 +838,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 8.2,
       "area": 14345.9,
       "surface_share": 0.0
@@ -774,6 +849,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.4,
       "area": 5841.7,
       "surface_share": 0.0,
@@ -785,6 +861,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.6,
       "area": 11533.6,
       "surface_share": 0.0
@@ -795,6 +872,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 9.0,
       "area": 2030.4,
       "surface_share": 0.0
@@ -805,6 +883,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 8.4,
       "area": 13552.2,
       "surface_share": 0.0
@@ -815,6 +894,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 3535.4,
       "surface_share": 1.0
@@ -825,6 +905,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 5.4,
       "area": 4104.3,
       "surface_share": 0.0,
@@ -836,6 +917,7 @@
       "stage": "extrusions",
       "blocker": "reason.combined.not_two_axes",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 1490.6,
       "surface_share": 0.0
@@ -846,6 +928,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 21.7,
       "area": 2346.9,
       "surface_share": 0.0,
@@ -857,6 +940,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 4.8,
       "area": 1190.5,
       "surface_share": 1.0
@@ -867,6 +951,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 7.0,
       "area": 6969.5,
       "surface_share": 0.0
@@ -877,6 +962,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.2,
       "area": 17744.4,
       "surface_share": 0.0,
@@ -888,6 +974,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 3.7,
       "area": 5913.9,
       "surface_share": 0.0
@@ -898,6 +985,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 29.4,
       "area": 2841.7,
       "surface_share": 0.0,
@@ -909,6 +997,7 @@
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 37.1,
       "area": 1946.7,
       "surface_share": 0.0
@@ -919,6 +1008,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.too_many_inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 16.7,
       "area": 4467.7,
       "surface_share": 0.0,
@@ -930,6 +1020,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 65.1,
       "area": 1900.9,
       "surface_share": 0.0,
@@ -941,6 +1032,7 @@
       "stage": "faces",
       "blocker": "reason.combined.tilted",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 35.3,
       "area": 4196.4,
       "surface_share": 0.0
@@ -951,6 +1043,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.8,
       "area": 3417.4,
       "surface_share": 0.0
@@ -961,6 +1054,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 3.7,
       "area": 33912.1,
       "surface_share": 0.0
@@ -971,6 +1065,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 16.3,
       "area": 999.5,
       "surface_share": 0.0,
@@ -982,6 +1077,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 2.8,
       "area": 4322.7,
       "surface_share": 0.0,
@@ -993,6 +1089,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 6.7,
       "area": 10119.2,
       "surface_share": 0.0
@@ -1003,6 +1100,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.1,
       "area": 22493.9,
       "surface_share": 0.0,
@@ -1014,6 +1112,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.1,
       "area": 2220.9,
       "surface_share": 1.0
@@ -1024,6 +1123,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.8,
       "area": 16123.7,
       "surface_share": 0.0,
@@ -1035,6 +1135,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 1.6,
       "area": 90301.3,
       "surface_share": 0.0,
@@ -1046,6 +1147,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 34641.0,
       "surface_share": 1.0
@@ -1058,6 +1160,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 565.7,
       "surface_share": 1.0
@@ -1068,6 +1171,7 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.3,
       "area": 882.9,
       "surface_share": 0.0,
@@ -1079,6 +1183,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.3,
       "area": 6442.0,
       "surface_share": 1.0
@@ -1089,6 +1194,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.2,
       "area": 3343.6,
       "surface_share": 0.0,
@@ -1100,6 +1206,7 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 0.5,
       "area": 7447.9,
       "surface_share": 0.0,
@@ -1111,6 +1218,7 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
+      "outcome": "mesh",
       "curved_pct": 4.5,
       "area": 2281.8,
       "surface_share": 0.0

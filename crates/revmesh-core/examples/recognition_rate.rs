@@ -206,11 +206,41 @@ fn round(x: f64, digits: i32) -> f64 {
     (x * f).round() / f
 }
 
+/// The outcome contract's view of one rebuild (roadmap 12.4, RM-048): the attempt the verdict
+/// stands for, decided on the host evidence the corpus measures — the actual rebuild, the
+/// two-way fidelity gates, the parameter edits and the parametric surface share.
+fn outcome(verdict: &str, rebuilt: &Rebuilt) -> revmesh_core::outcome::Outcome {
+    use revmesh_core::outcome::{Attempt, HostRebuild, OutcomeEvidence};
+    let attempt = match verdict {
+        "partial" => Attempt::Hybrid,
+        "approximate" => Attempt::Approximate,
+        "mesh" | "slanted" => Attempt::Mesh,
+        _ => Attempt::Full,
+    };
+    let host_rebuild = match rebuilt.verdict {
+        Some("ok") => Some(HostRebuild::Rebuilt),
+        Some("deviates") => Some(HostRebuild::Deviates),
+        Some("failed") => Some(HostRebuild::Failed),
+        _ => None,
+    };
+    let evidence = OutcomeEvidence {
+        host_rebuild,
+        whole_model_gates: rebuilt.fidelity.as_ref().map(check::RebuildCheck::ok),
+        parameter_edits: rebuilt.param_edits.map(|[ok, of]| of > 0 && ok == of),
+        duplicate_material: (attempt == Attempt::Hybrid).then_some(false),
+        parametric_surface_share: (rebuilt.verdict == Some("ok")).then_some(rebuilt.share),
+        ..OutcomeEvidence::default()
+    };
+    revmesh_core::outcome::Outcome::new(attempt, &evidence)
+}
+
 /// One part's JSON record (see the module docs for the keys).
 fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
     let mut row = serde_json::json!({ "result": r.verdict, "reason": r.reason, "stage": r.progress.name, "blocker": r.progress.blocker });
     if rebuilt {
+        let outcome = outcome(r.verdict, &r.rebuilt);
         row["rebuild"] = serde_json::json!(r.rebuilt.verdict);
+        row["outcome"] = serde_json::json!(outcome.class.counting());
         row["area"] = serde_json::json!(round(r.area, 1));
         row["surface_share"] = serde_json::json!(round(r.rebuilt.share, 3));
         if let Some(core) = r.rebuilt.core_share {
