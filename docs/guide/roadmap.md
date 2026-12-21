@@ -574,7 +574,8 @@ The older priority inventory is superseded, not a second plan.
     reconstruction path, reusing existing readers as local feature proposers. See
     [Feature search](/guide/feature-search). All nine slices are planned; the section
     probe is measurement only, not a CAD conversion.
-    1. Occupancy/residual score with positive and negative masks (RM-045).
+    1. Occupancy/residual score with positive and negative masks (RM-045) — the native scorer is
+       `revmesh_core::occupancy` (measurement only, not in the plugin's import path).
     2. Adaptive direct sections, analytic profiles and contour tracks independent of a hull (RM-046).
     3. Typed feature proposals and bounded iterative search with staged host validation (RM-047).
     4. Graded valid partial results, reference preservation and separate editability measures (RM-048). The contract is `revmesh.outcome/1` (`revmesh_core::outcome`): one classification of full / complete hybrid / local partial / approximate / mesh / unchecked with the evidence it was decided on, in the report and the corpus accounting alike, plus the sealed evaluation track `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, aggregate only).

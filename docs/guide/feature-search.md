@@ -24,6 +24,14 @@ accepts just two of 70 unexplained removal pieces and converts no extra part: 47
 be closed by that approach. Relaxing fit gates or adding another whole-part rule is not the next
 priority. Existing fast paths and local recognisers remain valuable.
 
+The weighted occupancy and signed residual scorer (RM-045) is implemented natively
+(`revmesh_core::occupancy`, measurement only, not a plugin feature): deterministic
+known/unknown target and candidate masks by parity ray casts, weighted IoU and the two signed
+residual errors that cannot cancel, adversarial thin-wall and equal-volume/wrong-hole fixtures,
+and a bounded budget (≤ 2 M cells per field, ≤ 256 per axis; ~0.2 s per full field, measured
+natively on a 528-triangle plate with `cargo run --release -p revmesh-core --example
+occupancy-budget`). The WASM budget is re-measured when the search (RM-047) uses it.
+
 ## 1. Search for features, not a single part class (RM-045–047)
 
 ![Proposed pipeline: input mesh, target representation, feature proposals, score, validate, repeat, result](/feature-search/pipeline.svg)
