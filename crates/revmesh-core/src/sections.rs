@@ -110,14 +110,16 @@ pub fn cut(mesh: &Mesh, axis: Axis, height: f64, at_event: bool) -> Section {
 /// holds at most [`MAX_LEVELS`] sections, sorted by height.
 #[must_use]
 pub fn levels(mesh: &Mesh, axis: Axis) -> Vec<Section> {
-    let mut heights = events(mesh, axis);
-    // Cap the events at half the budget — the events and their midpoint samples together stay
-    // within it; the first and last events always stay, so no end of the mesh loses its levels.
-    let event_cap = MAX_LEVELS / 2;
+    let all = events(mesh, axis);
+    let mut heights = all.clone();
+    // Cap the events below half the budget — the events, the mandatory last event and their
+    // midpoint samples together stay within it; the first and last events always stay, so no
+    // end of the mesh loses its levels.
+    let event_cap = MAX_LEVELS / 2 - 1;
     if heights.len() > event_cap {
         let stride = heights.len().div_ceil(event_cap);
         heights = heights.iter().step_by(stride).copied().collect::<Vec<f64>>();
-        if let Some(&last) = events(mesh, axis).last()
+        if let Some(&last) = all.last()
             && heights.last() != Some(&last)
         {
             heights.push(last);
@@ -314,35 +316,58 @@ fn circle_fit(run: &[P2], tolerance: f64) -> Option<(P2, f64)> {
     if run.len() < 3 {
         return None;
     }
-    // Kasa's linearised fit: minimise Σ (x² + y² + D·x + E·y + F) with the normal equations.
-    let (mut sx, mut sy, mut sxx, mut syy, mut sxy, mut sxz, mut syz, mut sz) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    // Kasa's linearised fit, accumulated in a local frame around the run's mean: raw moments of
+    // far-from-origin coordinates cancel catastrophically, and the fit must not depend on where
+    // in the world the part sits.
+    let n = run.len() as f64;
+    let mean = [run.iter().map(|p| p[0]).sum::<f64>() / n, run.iter().map(|p| p[1]).sum::<f64>() / n];
+    let (mut sxx, mut syy, mut sxy, mut sxz, mut syz) = (0.0, 0.0, 0.0, 0.0, 0.0);
     for p in run {
-        let (x, y, z) = (p[0], p[1], p[0] * p[0] + p[1] * p[1]);
-        sx += x;
-        sy += y;
+        let (x, y) = (p[0] - mean[0], p[1] - mean[1]);
+        let z = x * x + y * y;
         sxx += x * x;
         syy += y * y;
         sxy += x * y;
         sxz += x * z;
         syz += y * z;
-        sz += z;
     }
-    let n = run.len() as f64;
     // The normal equations with the means eliminated (Kasa's fit): the centred curvature
     // matrix times the centre equals the centred moment of the squared radii, halved.
-    let (cxx, cxy, cyy) = (sxx - sx * sx / n, sxy - sx * sy / n, syy - sy * sy / n);
-    let b = [(sxz - sx * sz / n) / 2.0, (syz - sy * sz / n) / 2.0];
+    let (cxx, cxy, cyy) = (sxx, sxy, syy);
+    let b = [sxz / 2.0, syz / 2.0];
     let det = cxx * cyy - cxy * cxy;
     if det.abs() < 1e-12 {
         return None;
     }
-    let center = [(b[0] * cyy - b[1] * cxy) / det, (cxx * b[1] - cxy * b[0]) / det];
+    let center = [(b[0] * cyy - b[1] * cxy) / det + mean[0], (cxx * b[1] - cxy * b[0]) / det + mean[1]];
     let radius = run.iter().map(|p| distance(*p, center)).sum::<f64>() / n;
     if !radius.is_finite() || radius <= 0.0 {
         return None;
     }
     let within = run.iter().all(|p| (distance(*p, center) - radius).abs() <= tolerance);
     if !within {
+        return None;
+    }
+    // The run must progress one way around the circle: a contour that runs the circle forward
+    // and back (a thin C's walls) lies radially on it, but it is no arc — the opening and the
+    // inner boundary are the shape, not noise.
+    let angles: Vec<f64> = run.iter().map(|p| (p[1] - center[1]).atan2(p[0] - center[0])).collect();
+    let deltas: Vec<f64> = angles
+        .windows(2)
+        .map(|pair| {
+            let d = pair[1] - pair[0];
+            if d > std::f64::consts::PI {
+                d - 2.0 * std::f64::consts::PI
+            } else if d < -std::f64::consts::PI {
+                d + 2.0 * std::f64::consts::PI
+            } else {
+                d
+            }
+        })
+        .collect();
+    let forward = deltas.iter().any(|d| *d > 0.0);
+    let one_way = deltas.iter().all(|d| if forward { *d >= -1e-9 } else { *d <= 1e-9 });
+    if !one_way {
         return None;
     }
     Some((center, radius))
@@ -380,25 +405,35 @@ pub struct Track {
 #[must_use]
 pub fn track(sections: &[Section]) -> Vec<Track> {
     let mut tracks: Vec<Track> = Vec::new();
+    // An open or empty level ends the current track: it is a gap or an unknown, not part of any
+    // stable interval, and bridging it would let one track span a change the scan cannot see.
+    let mut ended = false;
     for section in sections {
-        let signature = |s: &Section| (s.loops.len(), s.areas(), s.loops.iter().map(|l| fit(l).len()).collect::<Vec<usize>>());
-        let similar = |a: &Section, b: &Section| {
-            let (la, aa, pa) = signature(a);
-            let (lb, ab, pb) = signature(b);
-            la == lb && pa == pb && aa.len() == ab.len() && aa.iter().zip(&ab).all(|(x, y)| (x - y).abs() <= 0.01 * x.abs().max(y.abs()))
-        };
         if section.open || section.loops.is_empty() {
+            ended = true;
             continue;
         }
+        let extend = !ended && tracks.last().is_some_and(|track| similar(&track.sections[0], section));
         match tracks.last_mut() {
-            Some(track) if similar(&track.sections[0], section) => track.sections.push(section.clone()),
+            Some(track) if extend => track.sections.push(section.clone()),
             _ => tracks.push(Track { from: section.height, to: section.height, sections: vec![section.clone()] }),
         }
+        ended = false;
     }
     for track in &mut tracks {
         track.to = track.sections.last().map_or(track.from, |s| s.height);
     }
     tracks
+}
+
+/// Whether two sections carry the same profile: the same loop count, the same fitted primitive
+/// counts, and the same areas by magnitude — the loop traversal's winding is the stitching's
+/// artefact, not a profile change.
+fn similar(a: &Section, b: &Section) -> bool {
+    a.loops.len() == b.loops.len()
+        && a.loops.iter().zip(&b.loops).all(|(x, y)| fit(x).len() == fit(y).len())
+        && a.areas().len() == b.areas().len()
+        && a.areas().iter().zip(b.areas()).all(|(x, y)| (x.abs() - y.abs()).abs() <= 0.01 * x.abs().max(y.abs()))
 }
 
 /// The independent geometric check of one track (see the module docs): the representative
@@ -415,13 +450,26 @@ pub fn extrusion_check(track: &Track) -> Option<Vec<(f64, f64)>> {
     if middle.loops.is_empty() {
         return None;
     }
-    let area = |shapes: &[Vec<P2>]| shapes.iter().map(|s| signed_area(s).abs()).sum::<f64>();
+    // A shape's first ring is its outline, the rest its holes: the holes come off the area, as
+    // the cut reader's own overlay accounting does — otherwise a displaced hole adds where it
+    // should subtract and a changed hole passes the check.
+    let area = |shapes: &[Vec<Vec<P2>>]| {
+        shapes
+            .iter()
+            .map(|shape| {
+                shape
+                    .iter()
+                    .enumerate()
+                    .map(|(k, ring)| if k == 0 { signed_area(ring).abs() } else { -signed_area(ring).abs() })
+                    .sum::<f64>()
+            })
+            .sum::<f64>()
+    };
     let mut scores = Vec::with_capacity(track.sections.len());
     for section in &track.sections {
         let intersection = middle.loops.overlay(&section.loops, OverlayRule::Intersect, FillRule::EvenOdd);
         let union = middle.loops.overlay(&section.loops, OverlayRule::Union, FillRule::EvenOdd);
-        let (i, u) =
-            (area(&intersection.into_iter().flatten().collect::<Vec<_>>()), area(&union.into_iter().flatten().collect::<Vec<_>>()));
+        let (i, u) = (area(&intersection), area(&union));
         scores.push((section.height, if u > 0.0 { i / u } else { 1.0 }));
     }
     Some(scores)
@@ -607,6 +655,119 @@ mod tests {
             assert!(section.open, "the open rim leaves the level unknown at {height}");
             assert!(section.loops.is_empty(), "never a guessed loop");
         }
+    }
+
+    /// The review's case: a track's check must subtract holes — two equal outlines with disjoint
+    /// equal-area holes overlap in the material, not in both holes.
+    #[test]
+    fn the_extrusion_check_subtracts_holes() {
+        let outline = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+        let hole_at = |x: f64| vec![[x, 4.0], [x + 2.0, 4.0], [x + 2.0, 6.0], [x, 6.0]];
+        let section =
+            |height: f64, x: f64| Section { axis: Axis::Z, height, loops: vec![outline.clone(), hole_at(x)], at_event: false, open: false };
+        // The middle section is the displaced one, so the first entry compares across the two.
+        let track = Track { from: 0.0, to: 1.0, sections: vec![section(0.0, 2.0), section(1.0, 6.0)] };
+        let check = extrusion_check(&track).expect("loops");
+        // The outlines overlap fully, the 4 mm² holes are disjoint: (100 - 4 - 4) / 100.
+        assert!((check[0].1 - 0.92).abs() < 0.01, "a displaced hole shows: {check:?}");
+        // Identical sections still score one.
+        let same = Track { from: 0.0, to: 1.0, sections: vec![section(0.0, 2.0), section(1.0, 2.0)] };
+        assert!((extrusion_check(&same).expect("loops")[1].1 - 1.0).abs() < 1e-9);
+    }
+
+    /// The review's case: an empty (or open) level between matching profiles is a gap, not a
+    /// bridge — two identical blocks separated along the axis are two tracks.
+    #[test]
+    fn open_or_empty_levels_break_the_track() {
+        let gapped = Mesh::new(
+            block(10.0, 10.0, 10.0, [0.0, 0.0, 0.0])
+                .triangles
+                .iter()
+                .chain(block(10.0, 10.0, 10.0, [0.0, 0.0, 20.0]).triangles.iter())
+                .copied()
+                .collect(),
+        );
+        let scan = levels(&gapped, Axis::Z);
+        assert!(scan.iter().any(|s| s.loops.is_empty()), "the gap samples empty");
+        let tracks = track(&scan);
+        assert_eq!(tracks.len(), 2, "the gap breaks the tracks: {tracks:?}");
+        assert!(tracks.iter().all(|t| t.to - t.from < 19.0), "no track spans the gap");
+        for track_ in &tracks {
+            let check = extrusion_check(track_).expect("loops");
+            assert!(check.iter().all(|&(_, iou)| iou > 0.999));
+        }
+    }
+
+    /// The review's case: the loop traversal's winding flips between bands of the same
+    /// extrusion — the profile did not change, and the tracks must not either.
+    #[test]
+    fn winding_flips_do_not_split_identical_profiles() {
+        let rectangle = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+        let mut flipped = rectangle.clone();
+        flipped.reverse();
+        let section = |height: f64, l: Vec<P2>| Section { axis: Axis::Z, height, loops: vec![l], at_event: false, open: false };
+        let scan = vec![section(1.0, rectangle.clone()), section(2.0, flipped)];
+        assert_eq!(track(&scan).len(), 1, "a winding flip is one profile");
+    }
+
+    /// The review's case: the level budget must reserve room for the mandatory last event —
+    /// exactly 512 distinct event heights stay within the 512-section budget.
+    #[test]
+    fn the_level_budget_reserves_the_endpoint() {
+        let mut tower = Mesh::default();
+        for slab in 0..511 {
+            tower.triangles.extend(block(5.0, 5.0, 1.0, [0.0, 0.0, f64::from(slab)]).triangles);
+        }
+        assert_eq!(events(&tower, Axis::Z).len(), 512, "the fixture sits exactly on the budget");
+        let scan = levels(&tower, Axis::Z);
+        assert!(scan.len() <= MAX_LEVELS, "{} sections exceed the budget", scan.len());
+        assert_eq!(scan.last().map(|s| s.height), Some(511.0), "the last event stays");
+    }
+
+    /// The review's case: a small circle far from the origin fits as well as the same circle at
+    /// the origin — the moments are accumulated in a local frame.
+    #[test]
+    fn a_far_circle_fits_as_one_arc_wherever_it_lies() {
+        let circle_at = |center: P2| -> Vec<P2> {
+            (0..16)
+                .map(|k| {
+                    let a = f64::from(k) * std::f64::consts::FRAC_PI_8;
+                    [center[0] + 5.0 * a.cos(), center[1] + 5.0 * a.sin()]
+                })
+                .collect()
+        };
+        for center in [[0.0, 0.0], [1.0e6, 1.0e6]] {
+            let fitted = fit(&circle_at(center));
+            assert_eq!(fitted.len(), 1, "one arc at {center:?}: {fitted:?}");
+            match fitted[0] {
+                Primitive::Arc { radius, .. } => assert!((radius - 5.0).abs() < 0.1, "radius {radius} at {center:?}"),
+                Primitive::Line { .. } => panic!("a circle fitted as a line at {center:?}"),
+            }
+        }
+    }
+
+    /// The review's case: a thin C-shaped contour runs its circle forward along the outside wall
+    /// and backward along the inside one — radially it is on one circle, geometrically it is
+    /// not an arc, and the fit must not erase the opening.
+    #[test]
+    fn a_reversed_c_shape_is_not_one_arc() {
+        // A step that divides the 300° span exactly, so the caps are radial walls.
+        let (outer, inner, step) = (5.0f64, 4.96f64, 5.0 * std::f64::consts::PI / 12.0);
+        let (start, end) = (-5.0f64 * std::f64::consts::PI / 6.0, 5.0 * std::f64::consts::PI / 6.0);
+        let mut points: Vec<P2> = Vec::new();
+        let mut angle = start;
+        while angle <= end {
+            points.push([outer * angle.cos(), outer * angle.sin()]);
+            angle += step;
+        }
+        let mut angle = end;
+        while angle >= start {
+            points.push([inner * angle.cos(), inner * angle.sin()]);
+            angle -= step;
+        }
+        let fitted = fit(&points);
+        assert!(fitted.len() >= 3, "the C keeps its opening and walls: {fitted:?}");
+        assert!(fitted.iter().any(|p| matches!(p, Primitive::Line { .. })), "the cap walls stay lines");
     }
 
     #[test]
