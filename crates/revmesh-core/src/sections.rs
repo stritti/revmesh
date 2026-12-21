@@ -231,7 +231,7 @@ fn merge_ring_arcs(primitives: Vec<Primitive>, tolerance: f64) -> Vec<Primitive>
         let mut folded = false;
         for primitive in merged {
             match (next.last_mut(), &primitive) {
-                (Some(Primitive::Arc { center, radius, ccw, b, .. }), Primitive::Arc { center: c2, radius: r2, a, b: b2, ccw: w2 })
+                (Some(Primitive::Arc { center, radius, ccw, b, .. }), Primitive::Arc { center: c2, radius: r2, a: _, b: b2, ccw: w2 })
                     if *ccw == *w2 && distance(*center, *c2) <= tolerance && (*radius - r2).abs() <= tolerance =>
                 {
                     let _ = (radius, folded);
