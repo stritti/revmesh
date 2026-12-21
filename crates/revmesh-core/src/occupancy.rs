@@ -128,6 +128,33 @@ impl SampleField {
     pub fn comparable(&self, other: &Self) -> bool {
         self.domain == other.domain && self.grid == other.grid
     }
+
+    /// The union of this field and `other`, a field on the same domain and grid: a cell is
+    /// solid where either field is solid, unknown where either is unknown, empty only where
+    /// both are empty. Assembling solids by concatenating their meshes welds shared boundary
+    /// edges to an incidence of four, which [`SampleField::sample`] distrusts as an unclosed
+    /// component — unioning the occupancies of independently closed solids keeps the assembly
+    /// scorable.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the fields are not comparable: the caller samples them on one domain and
+    /// grid.
+    #[must_use]
+    pub fn union(&self, other: &Self) -> Self {
+        assert!(self.comparable(other), "fields must share domain and grid");
+        let labels = self
+            .labels
+            .iter()
+            .zip(&other.labels)
+            .map(|(a, b)| match (a, b) {
+                (Occupancy::Solid, _) | (_, Occupancy::Solid) => Occupancy::Solid,
+                (Occupancy::Unknown, _) | (_, Occupancy::Unknown) => Occupancy::Unknown,
+                _ => Occupancy::Empty,
+            })
+            .collect();
+        Self { domain: self.domain, grid: self.grid, labels }
+    }
 }
 
 /// The weighted comparison of a target and a candidate on a shared sample domain (see the module
@@ -789,5 +816,28 @@ mod tests {
         let first = score(&fields(&target, &candidate, [32, 24, 6]).0, &fields(&target, &candidate, [32, 24, 6]).1);
         let second = score(&fields(&target, &candidate, [32, 24, 6]).0, &fields(&target, &candidate, [32, 24, 6]).1);
         assert_eq!(first, second);
+    }
+
+    /// Two disjoint closed blocks on a shared domain: the union's solid cells are exactly the
+    /// cells either field fills, and the union scores against the touching target the
+    /// concatenated mesh — with its four-triangle edges — could not.
+    #[test]
+    fn the_union_of_disjoint_fields_is_either_fields_solid_cells() {
+        let base = block(10.0, 10.0, 5.0, [0.0, 0.0, 0.0]);
+        let top = block(5.0, 10.0, 5.0, [0.0, 0.0, 5.0]);
+        let domain = Aabb { min: [0.0; 3], max: [10.0, 10.0, 10.0] };
+        let first = SampleField::sample(&base, domain, [8, 8, 8]);
+        let second = SampleField::sample(&top, domain, [8, 8, 8]);
+        let union = first.union(&second);
+        assert_eq!(union.domain(), &domain);
+        for (x, y, z) in (0..8).flat_map(|x| (0..8).map(move |y| (x, y))).flat_map(|(x, y)| (0..8).map(move |z| (x, y, z))) {
+            let expected = match (first.label(x, y, z), second.label(x, y, z)) {
+                (Occupancy::Solid, _) | (_, Occupancy::Solid) => Occupancy::Solid,
+                (Occupancy::Unknown, _) | (_, Occupancy::Unknown) => Occupancy::Unknown,
+                _ => Occupancy::Empty,
+            };
+            assert_eq!(union.label(x, y, z), expected, "cell {x}/{y}/{z}");
+        }
+        assert!(union.label(1, 1, 1) == Occupancy::Solid && union.label(7, 1, 6) == Occupancy::Empty);
     }
 }

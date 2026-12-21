@@ -70,6 +70,16 @@ prefer reduced local error without increasing other errors, then shortlist for s
 Recompute residuals after each accepted step. Preserve the best **validated** result, not the last
 or best raster-scoring candidate. Backtrack or stop on no progress, cancellation or budget.
 
+The first bounded greedy loop is implemented natively (`revmesh_core::search`, RM-047,
+measurement only): every stable section track becomes a typed extrusion proposal (profile with
+outline and holes, interval event to event, per-level check as evidence), rejected when its
+profile does not repeat (`IoU` < 0.95 somewhere) or its solid would overlap a taken one
+(coincident surfaces cancel by parity — double material is not progress), and the accepted
+assembly is scored against the mesh by the occupancy scorer. The result carries proposals and
+measured scores; the outcome contract still counts it `unchecked` until a staged host rebuild
+verifies it. The staged rebuild, the fast-path comparison on the fixed regression corpus and
+the fresh holdout, and the WASM budget of the integrated search remain open in RM-047.
+
 A later ablation (RM-050) may compare a beam of width three with greedy search and a bounded
 proposal count (e.g. 16 per iteration). These are experimental settings. Use deterministic
 ordering, caps and the existing Budget; do not make a host call per sample or per speculative
