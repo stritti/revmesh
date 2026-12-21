@@ -119,6 +119,23 @@ Shell. Ähnliche Pixel sind noch kein editierbares Feature. Bei Shell Wandstärk
 Bodentiefe aus kohärenten Gegenflächen schätzen; native Shell oder gleichwertigen editierbaren
 Plan verifizieren.
 
+Schalen und dünne Wände werden inzwischen nativ gemessen (`revmesh_core::shell`, RM-049, nur
+Messung): `shell_hypotheses` liest das Teil ereignisbewusst aus den adaptiven Schnitten neu —
+jeder stabile Track, dessen einzelne Kavität die konstante Innenverschiebung seiner Kontur ist
+(Kanten-interne Stichproben, innerhalb einer Toleranz; Ecken liegen in einer echten Verschiebung
+diagonal), wird eine typisierte Hypothese: die gemessene Wandstärke, welche Enden offen sind (die
+Kavität reicht dort bis ans Materialende) und der gleichwertige editierbare Plan — je geschlossenem
+Ende eine Bodenplatte plus der Ring, jedes Stück eine typisierte Extrusionsvorschlag, geprüft über
+den eigenen Profilvergleich pro Ebene und bewertet gegen das Mesh durch den Occupancy-Scorer. Der
+Plan ist Evidenz, nie Akzeptanz: ohne gestuften Host-Rebuild zählt der Outcome-Contract ihn
+`unchecked`. Wände unter einer vom Aufrufer gewählten Mindeststärke benennt `thin_walls` als
+negative Evidenz statt einer Hypothese; eine ungleichmäßige Kavität oder eine Insel in der Kavität
+lehnt die Hypothese ab — Restmaterial, keine Schale. Der achsenausgerichtete Ebenenregions-Detektor
+(RM-027) bleibt als Surface-IR-Schicht; die Hypothesen-Schicht misst zusätzlich Verschiebungspaare,
+die der Ebenendetektor nicht sehen kann (etwa eine Schale mit abgerundeten Achteck-Ecken). Die
+Wand- und Boden-Editierungen an einem neu aufgebauten Host-Design und die Plugin-Anbindung
+bleiben in RM-049 offen.
+
 ### Exploratives Ergebnis auf realen Teilen
 
 [Reproduzierbares Skript, gepinnte Eingaben und Rohdaten](https://github.com/stritti/revmesh/tree/main/research/section-probe)
