@@ -65,6 +65,10 @@ pub struct Section {
     /// The stitching found a point not shared by exactly two triangles: the mesh is open there
     /// and the level's loops are unknown, never guessed.
     pub open: bool,
+    /// The interval this midpoint samples had its events discarded by the level budget: the
+    /// scan cannot vouch that the topology stayed stable around it, so no track spans it.
+    /// Event levels are never discontinuous — they are what the striding kept.
+    pub discontinuous: bool,
 }
 
 impl Section {
@@ -99,8 +103,8 @@ pub fn events(mesh: &Mesh, axis: Axis) -> Vec<f64> {
 pub fn cut(mesh: &Mesh, axis: Axis, height: f64, at_event: bool) -> Section {
     let triangles = mesh.triangles.clone().into_boxed_slice();
     match mesh_section(&triangles, [0.0; 3], axis, height) {
-        Some(loops) => Section { axis, height, loops, at_event, open: false },
-        None => Section { axis, height, loops: Vec::new(), at_event, open: true },
+        Some(loops) => Section { axis, height, loops, at_event, open: false, discontinuous: false },
+        None => Section { axis, height, loops: Vec::new(), at_event, open: true, discontinuous: false },
     }
 }
 
@@ -111,27 +115,36 @@ pub fn cut(mesh: &Mesh, axis: Axis, height: f64, at_event: bool) -> Section {
 #[must_use]
 pub fn levels(mesh: &Mesh, axis: Axis) -> Vec<Section> {
     let all = events(mesh, axis);
-    let mut heights = all.clone();
+    let mut kept: Vec<(f64, usize)> = all.iter().copied().zip(0..).collect();
     // Cap the events below half the budget — the events, the mandatory last event and their
     // midpoint samples together stay within it; the first and last events always stay, so no
     // end of the mesh loses its levels.
     let event_cap = MAX_LEVELS / 2 - 1;
-    if heights.len() > event_cap {
-        let stride = heights.len().div_ceil(event_cap);
-        heights = heights.iter().step_by(stride).copied().collect::<Vec<f64>>();
+    if kept.len() > event_cap {
+        let stride = kept.len().div_ceil(event_cap);
+        kept = kept.iter().step_by(stride).copied().collect::<Vec<(f64, usize)>>();
         if let Some(&last) = all.last()
-            && heights.last() != Some(&last)
+            && kept.last().map(|&(h, _)| h) != Some(last)
         {
-            heights.push(last);
+            kept.push((last, all.len() - 1));
         }
     }
-    let event_set: std::collections::HashSet<u64> = heights.iter().map(|h| h.to_bits()).collect();
-    let mut scan: Vec<f64> = heights.clone();
-    for pair in heights.windows(2) {
-        scan.push(f64::midpoint(pair[0], pair[1]));
+    let mut scan: Vec<(f64, bool, bool)> = kept.iter().map(|&(h, _)| (h, true, false)).collect();
+    for pair in kept.windows(2) {
+        // A midpoint whose interval discarded events cannot vouch for the topology between
+        // them: the striding may have skipped a gap or a change, so the sample is marked and
+        // no track spans it.
+        let skipped = pair[1].1 > pair[0].1 + 1;
+        scan.push((f64::midpoint(pair[0].0, pair[1].0), false, skipped));
     }
-    scan.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    scan.into_iter().map(|h| cut(mesh, axis, h, event_set.contains(&h.to_bits()))).collect()
+    scan.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    scan.into_iter()
+        .map(|(h, at_event, discontinuous)| {
+            let mut section = cut(mesh, axis, h, at_event);
+            section.discontinuous = discontinuous;
+            section
+        })
+        .collect()
 }
 
 /// One analytically fitted contour primitive of a section loop, on the loop's original
@@ -409,7 +422,7 @@ pub fn track(sections: &[Section]) -> Vec<Track> {
     // stable interval, and bridging it would let one track span a change the scan cannot see.
     let mut ended = false;
     for section in sections {
-        if section.open || section.loops.is_empty() {
+        if section.open || section.loops.is_empty() || section.discontinuous {
             ended = true;
             continue;
         }
@@ -426,14 +439,18 @@ pub fn track(sections: &[Section]) -> Vec<Track> {
     tracks
 }
 
-/// Whether two sections carry the same profile: the same loop count, the same fitted primitive
-/// counts, and the same areas by magnitude — the loop traversal's winding is the stitching's
-/// artefact, not a profile change.
+/// Whether two sections carry the same profile: the same loop count and the same canonically
+/// sorted per-loop signatures of area by magnitude and fitted primitive count — the stitching
+/// orders loops by intersection-point keys that move with the cut height, and the loop
+/// traversal's winding is its artefact too, so neither is a profile change.
 fn similar(a: &Section, b: &Section) -> bool {
-    a.loops.len() == b.loops.len()
-        && a.loops.iter().zip(&b.loops).all(|(x, y)| fit(x).len() == fit(y).len())
-        && a.areas().len() == b.areas().len()
-        && a.areas().iter().zip(b.areas()).all(|(x, y)| (x.abs() - y.abs()).abs() <= 0.01 * x.abs().max(y.abs()))
+    let signature = |section: &Section| {
+        let mut signature: Vec<(f64, usize)> = section.loops.iter().map(|l| (signed_area(l).abs(), fit(l).len())).collect();
+        signature.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+        signature
+    };
+    let (a, b) = (signature(a), signature(b));
+    a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.1 == y.1 && (x.0 - y.0).abs() <= 0.01 * x.0.max(y.0))
 }
 
 /// The independent geometric check of one track (see the module docs): the representative
@@ -663,8 +680,14 @@ mod tests {
     fn the_extrusion_check_subtracts_holes() {
         let outline = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
         let hole_at = |x: f64| vec![[x, 4.0], [x + 2.0, 4.0], [x + 2.0, 6.0], [x, 6.0]];
-        let section =
-            |height: f64, x: f64| Section { axis: Axis::Z, height, loops: vec![outline.clone(), hole_at(x)], at_event: false, open: false };
+        let section = |height: f64, x: f64| Section {
+            axis: Axis::Z,
+            height,
+            loops: vec![outline.clone(), hole_at(x)],
+            at_event: false,
+            open: false,
+            discontinuous: false,
+        };
         // The middle section is the displaced one, so the first entry compares across the two.
         let track = Track { from: 0.0, to: 1.0, sections: vec![section(0.0, 2.0), section(1.0, 6.0)] };
         let check = extrusion_check(&track).expect("loops");
@@ -705,7 +728,8 @@ mod tests {
         let rectangle = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
         let mut flipped = rectangle.clone();
         flipped.reverse();
-        let section = |height: f64, l: Vec<P2>| Section { axis: Axis::Z, height, loops: vec![l], at_event: false, open: false };
+        let section =
+            |height: f64, l: Vec<P2>| Section { axis: Axis::Z, height, loops: vec![l], at_event: false, open: false, discontinuous: false };
         let scan = vec![section(1.0, rectangle.clone()), section(2.0, flipped)];
         assert_eq!(track(&scan).len(), 1, "a winding flip is one profile");
     }
@@ -768,6 +792,43 @@ mod tests {
         let fitted = fit(&points);
         assert!(fitted.len() >= 3, "the C keeps its opening and walls: {fitted:?}");
         assert!(fitted.iter().any(|p| matches!(p, Primitive::Line { .. })), "the cap walls stay lines");
+    }
+
+    /// The review's case: when the level budget strides events away, the scan cannot vouch for
+    /// the topology of the discarded intervals — a slab below and a tall tower above a gap must
+    /// not become one track, even though every retained level shows the same profile.
+    #[test]
+    fn a_strided_scan_does_not_join_across_discarded_events() {
+        let mut parts = block(5.0, 5.0, 0.1, [0.0, 0.0, 0.0]).triangles;
+        for slab in 0..511 {
+            parts.extend(block(5.0, 5.0, 1.0, [0.0, 0.0, 0.2 + f64::from(slab)]).triangles);
+        }
+        let mesh = Mesh::new(parts);
+        assert!(events(&mesh, Axis::Z).len() > MAX_LEVELS / 2, "the fixture exceeds the event budget");
+        let scan = levels(&mesh, Axis::Z);
+        assert!(scan.iter().any(|s| s.discontinuous), "the strided midpoints are marked");
+        assert!(scan.iter().any(|s| s.loops.is_empty()), "the gap itself samples empty where kept");
+        let tracks = track(&scan);
+        assert!(tracks.iter().all(|t| !(t.from < 0.15 && t.to > 0.25)), "no track spans the gap the striding never sampled: {tracks:?}");
+        assert!(tracks.len() >= 2, "the slab and the tower are separate: {tracks:?}");
+    }
+
+    /// The review's case: the stitching orders loops by intersection-point keys that move with
+    /// the cut height, so the same profile can come out in a different loop order — the
+    /// comparison matches per-loop signatures, not positions.
+    #[test]
+    fn a_loop_order_swap_is_still_the_same_profile() {
+        let outline = vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
+        let hole: Vec<P2> = (0..16)
+            .map(|k| {
+                let a = f64::from(k) * std::f64::consts::FRAC_PI_8;
+                [10.0 + a.cos(), 10.0 + a.sin()]
+            })
+            .collect();
+        let section =
+            |height: f64, l: Vec<Vec<P2>>| Section { axis: Axis::Z, height, loops: l, at_event: false, open: false, discontinuous: false };
+        let scan = vec![section(1.0, vec![outline.clone(), hole.clone()]), section(2.0, vec![hole, outline])];
+        assert_eq!(track(&scan).len(), 1, "a loop order swap is one profile");
     }
 
     #[test]
