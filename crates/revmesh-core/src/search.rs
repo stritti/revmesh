@@ -187,9 +187,9 @@ pub fn search(mesh: &Mesh) -> SearchResult {
 
 /// One track's proposal: its representative profile validated by the track's own per-level
 /// check. `None` when the track carries nothing measurable or no interval to extrude over — a
-/// track of a single level is a change boundary, not a stable interval. The interval extends to
-/// the events that bound the track's samples: a stable interval runs event to event, and the
-/// samples only show its middle.
+/// track of a single level is a change boundary, not a stable interval. A track endpoint that
+/// is already an event stays; a midpoint endpoint — the sample of a stable interval's middle —
+/// extends to the events that bound the track's samples.
 fn propose(mesh: &Mesh, axis: Axis, track: &Track) -> Option<Proposal> {
     let middle = track.sections.get(track.sections.len() / 2)?;
     let per_level = sections::extrusion_check(track)?;
@@ -197,22 +197,37 @@ fn propose(mesh: &Mesh, axis: Axis, track: &Track) -> Option<Proposal> {
     if loops.is_empty() || track.to <= track.from {
         return None;
     }
+    // The interval runs event to event, but a track endpoint that already is an event is kept
+    // exactly: the junction level of a constant interval matches the constant profile, so
+    // extending it would swallow the neighbouring interval the per-level check never sampled.
+    // Only a midpoint endpoint — the sample of a stable interval's middle — extends to its
+    // bounding events.
     let events = sections::events(mesh, axis);
-    let from = events.iter().rev().find(|&&e| e <= track.from).copied().unwrap_or(track.from);
-    let to = events.iter().find(|&&e| e > track.to).copied().unwrap_or(track.to);
+    let is_event = |height: f64| events.iter().any(|&e| (e - height).abs() <= f64::EPSILON);
+    let from =
+        if is_event(track.from) { track.from } else { events.iter().rev().find(|&&e| e <= track.from).copied().unwrap_or(track.from) };
+    let to = if is_event(track.to) { track.to } else { events.iter().find(|&&e| e > track.to).copied().unwrap_or(track.to) };
     if to <= from {
         return None;
     }
-    // The outline is the profile's largest loop; the loops it contains are its holes. Nested
-    // islands (an outline inside a hole) are not proposed yet — they stay the search's residual.
+    // The outline is the profile's largest loop; the loops it contains directly are its holes.
+    // Nesting decides: a loop inside the outline is a hole only when no other contained loop
+    // holds it — an island inside a hole stays the search's residual (proposing it as a second
+    // hole inside the first would tessellate a ring the triangulator cannot bridge, and its
+    // material is not the outline's to claim). A loop outside the outline is another solid's
+    // profile, not this one's.
     loops.sort_by(|a, b| {
         crate::geom2d::signed_area(a).abs().partial_cmp(&crate::geom2d::signed_area(b).abs()).unwrap_or(std::cmp::Ordering::Equal)
     });
     let outline = loops.pop()?;
+    let inside_outline = loops.iter().map(|l| l.iter().all(|p| winding_inside(*p, &outline))).collect::<Vec<_>>();
     let mut holes = Vec::new();
-    for hole in &loops {
-        let inside = hole.iter().all(|p| winding_inside(*p, &outline));
-        if inside {
+    for (i, hole) in loops.iter().enumerate() {
+        if !inside_outline[i] {
+            continue;
+        }
+        let island = (0..loops.len()).any(|j| j != i && inside_outline[j] && hole.iter().all(|p| winding_inside(*p, &loops[j])));
+        if !island {
             holes.push(hole.clone());
         }
     }
@@ -240,33 +255,29 @@ fn winding_inside(p: P2, ring: &[P2]) -> bool {
 }
 
 /// The assembled candidates' measured score against the mesh: every accepted proposal's solid
-/// on one shared domain, compared by the occupancy scorer. `None` when nothing was accepted —
-/// there is no honest assembly to score then.
+/// sampled on one shared domain, their occupancies unioned cell by cell, and the union compared
+/// by the occupancy scorer. The union — not a concatenated mesh — carries the assembly: adjacent
+/// proposals share boundary faces where their caps and walls meet, and a concatenated mesh
+/// welds those edges to an incidence of four, which the scorer's closedness check distrusts as
+/// one uncertain component. Each proposal's own solid is closed, so its field is trusted alone.
+/// `None` when nothing was accepted — there is no honest assembly to score then.
 fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<ResidualScore> {
     if accepted.is_empty() {
         return None;
     }
-    let mut triangles = Vec::new();
-    for proposal in accepted {
-        triangles.extend(proposal.solid().triangles);
-    }
-    let candidate = Mesh::new(triangles);
     let target = mesh.bounds()?;
-    let candidate_bounds = candidate.bounds()?;
-    let domain = crate::mesh::Aabb {
-        min: [
-            target.min[0].min(candidate_bounds.min[0]),
-            target.min[1].min(candidate_bounds.min[1]),
-            target.min[2].min(candidate_bounds.min[2]),
-        ],
-        max: [
-            target.max[0].max(candidate_bounds.max[0]),
-            target.max[1].max(candidate_bounds.max[1]),
-            target.max[2].max(candidate_bounds.max[2]),
-        ],
-    };
+    let (mut min, mut max) = (target.min, target.max);
+    for proposal in accepted {
+        let bounds = proposal.aabb();
+        for axis in 0..3 {
+            min[axis] = min[axis].min(bounds.min[axis]);
+            max[axis] = max[axis].max(bounds.max[axis]);
+        }
+    }
+    let domain = crate::mesh::Aabb { min, max };
     let target_field = SampleField::sample(mesh, domain, SEARCH_GRID);
-    let candidate_field = SampleField::sample(&candidate, domain, SEARCH_GRID);
+    let candidate_field =
+        accepted.iter().map(|proposal| SampleField::sample(&proposal.solid(), domain, SEARCH_GRID)).reduce(|a, b| a.union(&b))?;
     occupancy::score(&target_field, &candidate_field)
 }
 
@@ -407,5 +418,97 @@ mod tests {
     fn the_search_is_deterministic() {
         let plate = synth::plate(&plate_with_hole(), 16, [0.0; 3]);
         assert_eq!(search(&plate), search(&plate));
+    }
+
+    /// A straight base over Z=0–5 followed by a taper over Z=5–10: the junction level Z=5
+    /// still matches the constant profile, so the base track ends there — extending it to the
+    /// next event would swallow the whole taper the per-level check never sampled.
+    #[test]
+    fn a_track_endpoint_that_is_an_event_is_kept() {
+        // The taper: a wedge whose x-extent shrinks from 10 to 5 over Z=5–10, y fixed.
+        let pt = |x: f64, y: f64, z: f64| [x, y, z];
+        let lo = [pt(0., 0., 5.), pt(10., 0., 5.), pt(10., 10., 5.), pt(0., 10., 5.)];
+        let hi = [pt(0., 0., 10.), pt(5., 0., 10.), pt(5., 10., 10.), pt(0., 10., 10.)];
+        let quad = |q: [[f64; 3]; 4]| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]];
+        let faces = [
+            quad([lo[0], lo[3], lo[2], lo[1]]), // bottom (z=5), pointing down
+            quad([hi[0], hi[1], hi[2], hi[3]]), // top (z=10), pointing up
+            quad([lo[0], lo[1], hi[1], hi[0]]), // side at y=0
+            quad([lo[1], lo[2], hi[2], hi[1]]), // sloped side
+            quad([lo[2], lo[3], hi[3], hi[2]]), // side at y=10
+            quad([lo[3], lo[0], hi[0], hi[3]]), // side at x=0
+        ];
+        let part = Mesh::new(block(10.0, 10.0, 5.0, [0.0, 0.0, 0.0]).triangles.iter().chain(faces.concat().iter()).copied().collect());
+        let result = search(&part);
+        let base =
+            result.accepted.iter().find(|p| p.axis == Axis::Z && (p.from - 0.0).abs() < 1e-9).expect("the straight base is an extrusion");
+        assert!((base.to - 5.0).abs() < 1e-9, "the base ends at the junction event, not past the taper: {result:?}");
+        assert!(
+            result.accepted.iter().all(|p| (p.to - 5.0).abs() < 1e-9 || p.axis != Axis::Z || p.from >= 5.0 - 1e-9),
+            "no extrusion spans the junction: {result:?}"
+        );
+    }
+
+    /// A closed square tube with a separate post inside its opening: every Z section has three
+    /// nested loops. Only the tube's opening is the proposal's hole; the post is an island in
+    /// it — the search's residual, not a second hole nested inside the first.
+    #[test]
+    fn a_nested_island_is_residual_not_a_hole() {
+        let tube = synth::prism(
+            &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+            &[vec![[2.0, 2.0], [8.0, 2.0], [8.0, 8.0], [2.0, 8.0]]],
+            10.0,
+            [0.0; 3],
+        );
+        let post = block(2.0, 2.0, 10.0, [4.0, 4.0, 0.0]);
+        let part = Mesh::new(tube.triangles.iter().chain(post.triangles.iter()).copied().collect());
+        let result = search(&part);
+        let proposal = &result.accepted[0];
+        assert_eq!(proposal.holes.len(), 1, "only the tube's opening is a hole: {result:?}");
+        let hole_area = crate::geom2d::signed_area(&proposal.holes[0]).abs();
+        assert!((hole_area - 36.0).abs() < 1.0, "the hole is the 6×6 opening: {result:?}");
+        // The post's material is residual: it stays missing from the assembly without sinking
+        // the tube's own explanation, and the triangulated solid scores without a panic.
+        let score = result.score.expect("an assembly to score");
+        assert!(score.iou.expect("material") > 0.5, "the tube is explained, the post is residual: {score:?}");
+    }
+
+    /// A step whose two extrusions share their boundary faces exactly — the inset-step
+    /// fixture avoids this. Concatenating the caps and walls of independently closed solids
+    /// would weld shared edges to an incidence of four and lose the assembly to the scorer's
+    /// closedness check; the union of the closed proposals' occupancies keeps the assembly
+    /// scorable against the same manifold target.
+    #[test]
+    fn touching_proposals_keep_a_usable_score() {
+        // The manifold step: a 10×10 base over Z=0–5 topped by a 5×10 block over Z=5–10,
+        // aligned at X=0 — one closed surface, the interior interface has no faces.
+        let pt = |x: f64, y: f64, z: f64| [x, y, z];
+        let mut tris: Vec<[[f64; 3]; 3]> = Vec::new();
+        let mut quad = |p0: [f64; 3], p1: [f64; 3], p2: [f64; 3], p3: [f64; 3]| {
+            tris.push([p0, p1, p2]);
+            tris.push([p0, p2, p3]);
+        };
+        quad(pt(0., 0., 0.), pt(0., 10., 0.), pt(10., 10., 0.), pt(10., 0., 0.)); // bottom
+        quad(pt(5., 0., 5.), pt(10., 0., 5.), pt(10., 10., 5.), pt(5., 10., 5.)); // ledge
+        quad(pt(0., 0., 10.), pt(5., 0., 10.), pt(5., 10., 10.), pt(0., 10., 10.)); // top
+        quad(pt(0., 0., 0.), pt(0., 0., 10.), pt(0., 10., 10.), pt(0., 10., 0.)); // x=0
+        quad(pt(10., 0., 0.), pt(10., 10., 0.), pt(10., 10., 5.), pt(10., 0., 5.)); // x=10
+        quad(pt(5., 0., 5.), pt(5., 10., 5.), pt(5., 10., 10.), pt(5., 0., 10.)); // x=5, above the ledge
+        // The y=0 and y=10 sides are hexagons: (0,0,0)(10,0,0)(10,0,5)(5,0,5)(5,0,10)(0,0,10)
+        // and its mirror at y=10.
+        let hex = [pt(0., 0., 0.), pt(10., 0., 0.), pt(10., 0., 5.), pt(5., 0., 5.), pt(5., 0., 10.), pt(0., 0., 10.)];
+        for k in 1..hex.len() - 1 {
+            tris.push([hex[0], hex[k], hex[k + 1]]);
+        }
+        let hex = [pt(0., 10., 0.), pt(0., 10., 10.), pt(5., 10., 10.), pt(5., 10., 5.), pt(10., 10., 5.), pt(10., 10., 0.)];
+        for k in 1..hex.len() - 1 {
+            tris.push([hex[0], hex[k], hex[k + 1]]);
+        }
+        let stepped = Mesh::new(tris);
+        let result = search(&stepped);
+        assert_eq!(result.accepted.len(), 2, "one extrusion per track: {result:?}");
+        let score = result.score.expect("an assembly to score");
+        assert!(score.unknown_share < 0.02, "shared faces do not make the assembly unknowable: {score:?}");
+        assert!(score.iou.expect("material") > 0.9, "the assembly explains the step: {score:?}");
     }
 }
