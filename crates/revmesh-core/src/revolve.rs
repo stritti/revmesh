@@ -301,7 +301,13 @@ fn radius_profile(
                 if !fits {
                     continue;
                 }
-                let better = best.is_none_or(|(best_slope, _, _, _)| slope.abs() < best_slope);
+                // The least slope wins — by magnitude, never signed: a descending candidate
+                // stored first would otherwise keep its negative slope as the bar and beat a
+                // constant line that fits exactly.
+                // The least slope wins — by magnitude, never signed: a descending candidate
+                // stored first would otherwise keep its negative slope as the bar and beat a
+                // constant line that fits exactly.
+                let better = best.is_none_or(|(best_slope, _, _, _)| slope.abs() < best_slope.abs());
                 if better {
                     best = Some((slope, left, right, 0.0));
                 }
@@ -520,6 +526,27 @@ mod tests {
     fn a_square_prism_is_no_revolve() {
         let mesh = synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 20.0, [0.0; 3]);
         assert!(revolve_hypotheses(&mesh, TOL).is_empty(), "no circle, no hypothesis: measurement only");
+    }
+
+    #[test]
+    fn a_downward_step_keeps_its_constant_side() {
+        // A step of 0.08 mm at height 5 leaves both rims as event clusters: the descending
+        // candidate (5.06 → 5.0) fits the constant readings within `tol`, and when the first
+        // passing candidate's slope is negative the least-slope bar must still compare by
+        // magnitude — the constant line (5.0 → 5.0) wins, not a taper across the interval.
+        let lower = synth::prism(&circle(5.06), &[], 5.0, [0.0; 3]);
+        let upper = synth::prism(&circle(5.0), &[], 5.0, [0.0, 0.0, 5.0]);
+        let mesh = Mesh::new([lower.triangles, upper.triangles].concat());
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert_eq!(found.profile.len(), 4, "the step is two knots at one height: {found:?}");
+        assert!(
+            (found.profile[2].1 - 5.0).abs() <= TOL && (found.profile[3].1 - 5.0).abs() <= TOL,
+            "the constant 5 mm side above the step, not a taper from 5.06: {found:?}"
+        );
+        assert!((found.profile[0].1 - 5.06).abs() <= TOL && (found.profile[1].1 - 5.06).abs() <= TOL, "{found:?}");
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the tiny-stepped shaft: {score:?}");
     }
 
     #[test]
