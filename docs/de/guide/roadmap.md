@@ -39,7 +39,7 @@ Erkenner bleiben der schnelle Pfad.
 | 4 | P0 | 12.3–12.4 / RM-047, 048 (erweitert 005/006, 020/021, 041) | Lokale Feature-Vorschläge, kleine deterministische iterative Suche, gültige vollständige oder explizit partielle Pläne | Bisheriger Dispatch nimmt 2/70 Residuenstücke und konvertiert kein zusätzliches Teil; unabhängig von Hüllkörpern testen und nützliche gültige Teilpläne erhalten — die erste begrenzte Greedy-Schleife ist nativ (`revmesh_core::search`, nur Messung); der gestufte Host-Rebuild und der Corpus-Vergleich bleiben offen |
 | 5 | P1 | 12.5 / RM-049 (erweitert 027) | Dünnwand-/Shell-Hypothesen, nativer Writer und Edittests | Achsenparalleler Shell-Detektor erkennt bisher nur; dünnwandige Boxen benötigen ereignisbezogene Schnitte und Flächenpaare |
 | 6 | P1 | 12.6 / RM-050 (erweitert 039) | Begrenzte Beam Search und Feature-Umsortierung | Erst ausbauen, wenn Rang 4 gültige Kombinationen verfehlt; Zusatznutzen gegenüber Greedy Search messen — native Ablation fertig (Roadmap 12.6): `revmesh_core::beam` (`beam_search`, `compare`; nur Messung, nicht im Importpfad des Plugins), breitenbegrenzte Zustände, gerankt nach gemessenem Occupancy-IoU, Breite eins ist exakt die Greedy-Suche; berichtet Zusatz-IoU, Laufzeiten, gesampelte Felder, Unions und Spitzen-Feld-Bytes; Feature-Umsortierung und die korpusweite Ablation bleiben offen |
-| 7 | P1 | 12.7 / RM-051 | Externer Vergleich: CADFit, StepCAD, MeshToFeatures; komplexere Blind-Fixtures | Gleicher Korpus, tatsächliche Host-Rebuilds und Edits, separate Lizenz- und Ressourcenbedingungen; keine Plugin-Abhängigkeit |
+| 7 | P1 | 12.7 / RM-051 | Externer Vergleich: CADFit, StepCAD, MeshToFeatures; komplexere Blind-Fixtures | Gleicher Korpus, tatsächliche Host-Rebuilds und Edits, separate Lizenz- und Ressourcenbedingungen; keine Plugin-Abhängigkeit — Protokoll fertig (Roadmap 12.7): identischer Fixture-Track `cargo xtask fixtures` (rotierte/tessellierte Varianten, Dünnwand-Negativfälle, Edit-Aufgaben; CI-geprüftes Manifest), gemessener Lauf `scripts/reference-bench.py` (`revmesh.reference-results/1`), gepinnte Rechte in `research/external-references.md`; die externen Werkzeuge zu laufen und die Metriken zu veröffentlichen bleibt offen |
 | 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Gezielte klassische Korrekturen und inkrementelle Geometry IR | Parallel nur bei gemessenen Blockern oder Regressionen: z. B. konische Bohrerspitzen, gemischte Ränder, lokale Kontur-/Fit-Hypothesen; blockierten Closed-Piece-Dispatch nicht pauschal ausbauen |
 | 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Mehrkörper, allgemeine Loft-/Sweep-/Revolve-Teilfeatures; Blech-Machbarkeit | Querschnittsverläufe wiederverwenden; Host-Proben und Editierbarkeit vor Ausgabe; nur nach gemessenem Nutzen priorisieren |
 | 10 | P2/P3 | 9.1–9.3, 10.8, 12.9 / RM-010–017, 031–032, 043–044 | Scan-Robustheit, externe typisierte KI-Vorschläge, differenzierbare Verfeinerung | Unabhängige Scan-Evidenz, explizite Zustimmung zu externen Daten, kein Modelltraining oder Netzwerk im Plugin |
@@ -645,7 +645,12 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        Occupancy-`IoU` (Breite eins ist exakt die Greedy-Suche), mit Zusatz-`IoU`, beiden
        Laufzeiten und den gemessenen Kosten des Beams. Feature-Umsortierung und der
        korpusweite Vergleich bleiben offen.
-    7. Externe Referenzvergleiche und lizenzierte, vielfältigere Benchmark-Sätze (RM-051).
+    7. Externe Referenzvergleiche und lizenzierte, vielfältigere Benchmark-Sätze (RM-051) —
+       das Protokoll steht: der identische Fixture-Track `cargo xtask fixtures`
+       (`research/reference-fixtures.json`, generiert, CI-geprüft), der gemessene Lauf
+       `scripts/reference-bench.py` (`revmesh.reference-results/1`) und die gepinnten
+       Rechte/Versionen in `research/external-references.md`. Die externen Referenzen selbst
+       zu laufen und die Metriken zu veröffentlichen bleibt offen.
     8. Verallgemeinerte Sweep-Features aus verfolgten Querschnitten, sofern unterstützt und gemessen (RM-052).
     9. Optionaler externer gelernter Kandidatengenerator (erweitert RM-031/032; keine KI in WASM).
 

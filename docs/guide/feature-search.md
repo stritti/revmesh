@@ -193,6 +193,14 @@ measurement is a foundation, not proof of editability.
 
 ## 4. Experimental comparisons (RM-051, RM-052)
 
+The comparison protocol is in place ([research/external-references.md](https://github.com/stritti/revmesh/blob/main/research/external-references.md)):
+the identical fixture track (`cargo xtask fixtures` — twelve parts of generated CAD with known
+dimensions and one edit task each, rotated and tessellated variants, thin-wall negatives;
+manifest `research/reference-fixtures.json`, generated, CI-checked) and the measured run
+(`scripts/reference-bench.py` — wall time, exit status and the output's volume against the
+ground truth per fixture, negatives counted apart; schema `revmesh.reference-results/1`).
+The tools stay external and pinned per run; nothing is vendored.
+
 | Approach | What to test | Boundary |
 |---|---|---|
 | [CADFit paper](https://proceedings.mlr.press/v306/nehme26a.html) / [code](https://github.com/ghadinehme/CADFit) | Iterative geometry-scored fitting of CAD programs; compare proposal/search ideas | External research; repo CC BY-NC-4.0, patent notice; no code port without clearance |

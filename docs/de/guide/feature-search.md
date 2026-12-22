@@ -208,6 +208,14 @@ Surface-/Core-Share-Messung bildet die Grundlage, beweist aber keine Editierbark
 
 ## 4. Experimentelle Vergleiche (RM-051, RM-052)
 
+Das Vergleichsprotokoll steht ([research/external-references.md](https://github.com/stritti/revmesh/blob/main/research/external-references.md)):
+der identische Fixture-Track (`cargo xtask fixtures` — zwölf Teile generierten CADs mit
+bekannten Abmessungen und je einer Edit-Aufgabe, rotierte und tessellierte Varianten,
+Dünnwand-Negativfälle; Manifest `research/reference-fixtures.json`, generiert, CI-geprüft) und
+der gemessene Lauf (`scripts/reference-bench.py` — Wandzeit, Exit-Status und die Ausgabevolume
+gegen den Sollwert je Teil, Negativfälle separat gezählt; Schema `revmesh.reference-results/1`).
+Die Werkzeuge bleiben extern und pro Lauf gepinnt; nichts wird vendoriert.
+
 | Ansatz | Was testen? | Grenze |
 |---|---|---|
 | [CADFit-Paper](https://proceedings.mlr.press/v306/nehme26a.html) / [Code](https://github.com/ghadinehme/CADFit) | Iterativer geometriebewerteter Fit von CAD-Programmen; Vorschläge und Suche vergleichen | Externe Forschung; Repo CC BY-NC-4.0, Patenthinweis; keine Codeportierung ohne Freigabe |
