@@ -45,7 +45,7 @@ pub const MAX_PROPOSALS: usize = 64;
 pub const MIN_TRACK_IOU: f64 = 0.95;
 
 /// The grid the search samples its candidates on: bounded, like every field the scorer takes.
-const SEARCH_GRID: [usize; 3] = [64, 64, 64];
+pub(crate) const SEARCH_GRID: [usize; 3] = [64, 64, 64];
 
 /// One typed feature proposal: a straight extrusion of the track's representative profile over
 /// the track's interval, with the evidence the search measured for it.
@@ -158,31 +158,46 @@ pub struct SearchResult {
 pub fn search(mesh: &Mesh) -> SearchResult {
     let mut accepted: Vec<Proposal> = Vec::new();
     let mut rejected: Vec<((f64, f64), Option<f64>)> = Vec::new();
-    for axis in Axis::ALL {
-        let scan = sections::levels(mesh, axis);
-        for track in sections::track(&scan) {
-            if accepted.len() + rejected.len() >= MAX_PROPOSALS {
-                break;
-            }
-            if let Some(proposal) = propose(mesh, axis, &track) {
-                if proposal.worst_level() < MIN_TRACK_IOU {
-                    rejected.push(((proposal.from, proposal.to), Some(proposal.worst_level())));
-                    continue;
-                }
-                let box_overlap = |a: &Proposal, b: &Proposal| {
-                    let (a, b) = (a.aabb(), b.aabb());
-                    (0..3).all(|axis| a.min[axis] < b.max[axis] && b.min[axis] < a.max[axis])
-                };
-                if accepted.iter().any(|taken| box_overlap(&proposal, taken)) {
-                    rejected.push(((proposal.from, proposal.to), None));
-                    continue;
-                }
-                accepted.push(proposal);
-            }
+    for proposal in candidates(mesh) {
+        if proposal.worst_level() < MIN_TRACK_IOU {
+            rejected.push(((proposal.from, proposal.to), Some(proposal.worst_level())));
+            continue;
         }
+        if accepted.iter().any(|taken| aabb_overlap(&proposal, taken)) {
+            rejected.push(((proposal.from, proposal.to), None));
+            continue;
+        }
+        accepted.push(proposal);
     }
     let score = assembly_score(mesh, &accepted);
     SearchResult { accepted, rejected, score }
+}
+
+/// Every proposal the tracks carry, in the deterministic order the greedy walks them too (axis
+/// order, then track order), capped at [`MAX_PROPOSALS`]: the budget bounds greedy and beam
+/// alike. The profile gate ([`MIN_TRACK_IOU`]) is **not** applied here — the greedy reports a
+/// failing candidate as a rejection with its worst level, and the beam drops it itself.
+pub(crate) fn candidates(mesh: &Mesh) -> Vec<Proposal> {
+    let mut candidates: Vec<Proposal> = Vec::new();
+    for axis in Axis::ALL {
+        let scan = sections::levels(mesh, axis);
+        for track in sections::track(&scan) {
+            if candidates.len() >= MAX_PROPOSALS {
+                break;
+            }
+            if let Some(proposal) = propose(mesh, axis, &track) {
+                candidates.push(proposal);
+            }
+        }
+    }
+    candidates
+}
+
+/// Whether two proposals' bounding boxes overlap: double material is not progress, and
+/// overlapping assemblies cancel by parity — coincident surfaces XOR.
+pub(crate) fn aabb_overlap(a: &Proposal, b: &Proposal) -> bool {
+    let (a, b) = (a.aabb(), b.aabb());
+    (0..3).all(|axis| a.min[axis] < b.max[axis] && b.min[axis] < a.max[axis])
 }
 
 /// One track's proposal: its representative profile validated by the track's own per-level
