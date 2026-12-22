@@ -23,6 +23,10 @@
 //! - `design-format [--from solidcraft/<N>]`: fails while revmesh writes another design format than
 //!   the pinned SolidCraft saves (`plugin-test` runs this gate first); with `--from`, proves a
 //!   format bump rebuilds every fixture the same (see `design_format`).
+//! - `fixtures [--check]`: generates the external-reference fixture track (RM-051, roadmap
+//!   12.7) into `target/reference-fixtures/` and the committed manifest
+//!   `research/reference-fixtures.json` (generated, never edited); `--check` fails while the
+//!   manifest is stale. `scripts/reference-bench.py` runs a tool over the track.
 //! - `skills`: checks that the agent skills mirrors (`.github/skills/`, `.claude/skills/`,
 //!   `.vibe/skills/`) are byte-for-byte copies of the canonical `.agents/skills/`; `skills --sync`
 //!   rewrites the mirrors from it.
@@ -36,6 +40,7 @@ use std::process::{Command, ExitCode};
 use revmesh_core::Locale;
 
 mod design_format;
+mod fixtures;
 
 /// One shippable package: its component crate and its package folder under `plugin/`.
 struct Package {
@@ -58,8 +63,11 @@ fn main() -> ExitCode {
         "check" => check(&root),
         "design-format" => design_format_task(&root),
         "skills" => skills(&root, std::env::args().nth(2).as_deref() == Some("--sync")),
+        "fixtures" => fixtures::fixtures_task(&root, std::env::args().nth(2).as_deref() == Some("--check")),
         _ => {
-            eprintln!("usage: cargo xtask <component|dist|plugin-test|check|design-format [--from solidcraft/<N>]|skills [--sync]>");
+            eprintln!(
+                "usage: cargo xtask <component|dist|plugin-test|check|design-format [--from solidcraft/<N>]|fixtures [--check]|skills [--sync]>"
+            );
             return ExitCode::from(2);
         }
     };

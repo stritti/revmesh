@@ -1,0 +1,293 @@
+{
+  "description": "Generated CAD with known dimensions and one edit task per part: the identical fixture track for external reference comparisons (RM-051, roadmap 12.7). Rotated and tessellated variants pin generality; thin-wall negatives pin honesty. Regenerate with `cargo xtask fixtures`, measure a tool with `scripts/reference-bench.py`.",
+  "dir": "target/reference-fixtures",
+  "fixtures": [
+    {
+      "edit": {
+        "from": 20.0,
+        "op": "extrude_height",
+        "parameter": "z",
+        "to": 25.0
+      },
+      "file": "box.stl",
+      "ground_truth": {
+        "dimensions": {
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "box",
+        "triangles": 12,
+        "volume_mm3": 24000.0
+      },
+      "name": "box",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 10.0,
+        "op": "change_hole_diameter",
+        "parameter": "hole_d",
+        "to": 12.0
+      },
+      "file": "plate-one-hole.stl",
+      "ground_truth": {
+        "dimensions": {
+          "holes": [
+            {
+              "d": 10.0,
+              "x": 30.0,
+              "y": 20.0
+            }
+          ],
+          "x": 60.0,
+          "y": 40.0,
+          "z": 6.0
+        },
+        "kind": "plate_with_hole",
+        "triangles": 80,
+        "volume_mm3": 13940.779881161898
+      },
+      "name": "plate-one-hole",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 5.0,
+        "op": "extrude_step",
+        "parameter": "step_z",
+        "to": 7.0
+      },
+      "file": "stepped-box.stl",
+      "ground_truth": {
+        "dimensions": {
+          "base": {
+            "x": 10.0,
+            "y": 10.0,
+            "z": 5.0
+          },
+          "step": {
+            "x": 5.0,
+            "y": 10.0,
+            "z": 5.0
+          }
+        },
+        "kind": "stepped_box",
+        "triangles": 20,
+        "volume_mm3": 750.0
+      },
+      "name": "stepped-box",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 2.0,
+        "op": "change_wall_thickness",
+        "parameter": "wall",
+        "to": 3.0
+      },
+      "file": "square-tube.stl",
+      "ground_truth": {
+        "dimensions": {
+          "wall": 2.0,
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "square_tube",
+        "triangles": 32,
+        "volume_mm3": 5280.0
+      },
+      "name": "square-tube",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 2.0,
+        "op": "change_floor_thickness",
+        "parameter": "floor",
+        "to": 3.0
+      },
+      "file": "tray-floor2-wall2.stl",
+      "ground_truth": {
+        "dimensions": {
+          "floor": 2.0,
+          "wall": 2.0,
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "tray",
+        "triangles": 36,
+        "volume_mm3": 7152.0
+      },
+      "name": "tray-floor2-wall2",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 10.0,
+        "op": "extrude_height",
+        "parameter": "z",
+        "to": 14.0
+      },
+      "file": "l-prism.stl",
+      "ground_truth": {
+        "dimensions": {
+          "notch": {
+            "x": 8.0,
+            "y": 8.0
+          },
+          "x": 12.0,
+          "y": 10.0,
+          "z": 10.0
+        },
+        "kind": "l_prism",
+        "triangles": 20,
+        "volume_mm3": 560.0
+      },
+      "name": "l-prism",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 2.0,
+        "op": "change_wall_thickness",
+        "parameter": "wall",
+        "to": 3.0
+      },
+      "file": "octagon-tube.stl",
+      "ground_truth": {
+        "dimensions": {
+          "outer_radius": 20.0,
+          "wall": 2.0,
+          "z": 20.0
+        },
+        "kind": "octagon_tube",
+        "triangles": 64,
+        "volume_mm3": 4633.251254354367
+      },
+      "name": "octagon-tube",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 0.4,
+        "op": "change_wall_thickness",
+        "parameter": "wall",
+        "to": 2.0
+      },
+      "file": "thin-wall-tube-neg.stl",
+      "ground_truth": {
+        "dimensions": {
+          "wall": 0.4,
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "square_tube",
+        "triangles": 32,
+        "volume_mm3": 1107.1999999999996
+      },
+      "name": "thin-wall-tube-neg",
+      "negative": true
+    },
+    {
+      "edit": {
+        "from": 0.4,
+        "op": "change_floor_thickness",
+        "parameter": "floor",
+        "to": 2.0
+      },
+      "file": "thin-floor-tray-neg.stl",
+      "ground_truth": {
+        "dimensions": {
+          "floor": 0.4,
+          "wall": 2.0,
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "tray",
+        "triangles": 36,
+        "volume_mm3": 5654.399999999999
+      },
+      "name": "thin-floor-tray-neg",
+      "negative": true
+    },
+    {
+      "edit": {
+        "from": 20.0,
+        "op": "extrude_height",
+        "parameter": "z",
+        "to": 25.0
+      },
+      "file": "box-rotated-30.stl",
+      "ground_truth": {
+        "dimensions": {
+          "rotated_about_z_deg": 30.0,
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "box",
+        "triangles": 12,
+        "volume_mm3": 24000.0
+      },
+      "name": "box-rotated-30",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 20.0,
+        "op": "extrude_height",
+        "parameter": "z",
+        "to": 25.0
+      },
+      "file": "box-tessellated.stl",
+      "ground_truth": {
+        "dimensions": {
+          "subdivided": true,
+          "x": 40.0,
+          "y": 30.0,
+          "z": 20.0
+        },
+        "kind": "box",
+        "triangles": 48,
+        "volume_mm3": 24000.0
+      },
+      "name": "box-tessellated",
+      "negative": false
+    },
+    {
+      "edit": {
+        "from": 10.0,
+        "op": "change_hole_diameter",
+        "parameter": "hole_d",
+        "to": 12.0
+      },
+      "file": "plate-one-hole-rotated-30.stl",
+      "ground_truth": {
+        "dimensions": {
+          "holes": [
+            {
+              "d": 10.0,
+              "x": 30.0,
+              "y": 20.0
+            }
+          ],
+          "rotated_about_z_deg": 30.0,
+          "x": 60.0,
+          "y": 40.0,
+          "z": 6.0
+        },
+        "kind": "plate_with_hole",
+        "triangles": 80,
+        "volume_mm3": 13940.779881161898
+      },
+      "name": "plate-one-hole-rotated-30",
+      "negative": false
+    }
+  ],
+  "schema": "revmesh.reference-fixtures/1"
+}
