@@ -508,15 +508,14 @@ pub fn revolve(axis: crate::recognize::Axis, center: P2, profile: &[(f64, f64)],
             let ((h0, r0), (h1, r1)) = (pair[0], pair[1]);
             for k in 0..segments {
                 let (a0, a1) = (angle(k), angle(k + 1));
+                // The band's outward direction needs the midpoint inside the turn: `a0` and the
+                // wrapped `a1` straddle the seam on the last segment, so their midpoint points
+                // opposite the band. The unwrapped `step * (k + 0.5)` never wraps — `k` runs to
+                // `segments - 1` — and the wrapped angles keep closing the vertices bit-exactly.
+                #[allow(clippy::cast_precision_loss)] // a segment index
+                let mid = step * (k as f64 + 0.5);
                 let flip = if inward { -1.0 } else { 1.0 };
-                quad(
-                    triangles,
-                    point(h0, a0, r0),
-                    point(h0, a1, r0),
-                    point(h1, a1, r1),
-                    point(h1, a0, r1),
-                    radial(a0.midpoint(a1)).map(|c| c * flip),
-                );
+                quad(triangles, point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1), point(h1, a0, r1), radial(mid).map(|c| c * flip));
             }
         }
     };
@@ -1237,4 +1236,31 @@ pub fn stepped_l_step_corner(r: f64, segments: usize, offset: Vec3) -> Mesh {
         t.push(t1);
     }
     Mesh::new(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::recognize::Axis;
+
+    /// The mesh's signed volume: positive when every closed surface faces outward, shrunken by
+    /// every inverted band.
+    fn signed_volume(mesh: &Mesh) -> f64 {
+        mesh.triangles.iter().map(|tri| crate::mesh::dot(tri[0], crate::mesh::cross(tri[1], tri[2])) / 6.0).sum()
+    }
+
+    #[test]
+    fn the_seam_band_keeps_its_winding() {
+        // The last segment's angles straddle the wrap: their midpoint points opposite the
+        // band, so a wrapped-seam normal inverts the closing outer (and bore) band and shrinks
+        // the signed volume by more than one per cent (1547.87 instead of 1569.67).
+        let solid = revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (20.0, 5.0)], None, 96);
+        let expected = std::f64::consts::PI * 5.0 * 5.0 * 20.0;
+        let volume = signed_volume(&solid);
+        assert!((volume - expected).abs() / expected < 1e-3, "signed volume {volume} instead of {expected}");
+        let tube = revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (20.0, 5.0)], Some(&[(0.0, 2.0), (20.0, 2.0)]), 96);
+        let expected = std::f64::consts::PI * (5.0 * 5.0 - 2.0 * 2.0) * 20.0;
+        let volume = signed_volume(&tube);
+        assert!((volume - expected).abs() / expected < 1e-3, "signed bore volume {volume} instead of {expected}");
+    }
 }

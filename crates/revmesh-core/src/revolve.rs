@@ -119,14 +119,15 @@ fn circle_of(loop_points: &[P2], tol: f64) -> Option<(P2, f64)> {
     centre
 }
 
-/// The contiguous runs of levels whose sections are coaxial circles (a disc or a ring): a gap, a
-/// non-circular loop, a third circle or a wandering centre breaks the run. Each run carries its
-/// levels' `(height, outer, bore)` readings, bounded by its events.
+/// The contiguous runs of levels whose sections are coaxial circles (a disc or a ring): a gap,
+/// a discontinuous sample (the scan discarded events around it — the interval is unknown, not
+/// measured), a non-circular loop, a third circle or a wandering centre breaks the run. Each
+/// run carries its levels' `(height, outer, bore)` readings, bounded by its events.
 fn circular_runs(scan: &[Section], tol: f64) -> Vec<(f64, f64, Vec<Level>)> {
-    let mut runs: Vec<Vec<Level>> = Vec::new();
+    let mut runs: Vec<Vec<Level>> = vec![Vec::new()];
     for section in scan {
         let mut circles: Vec<(P2, f64)> = Vec::new();
-        let mut circular = !section.open && !section.loops.is_empty();
+        let mut circular = !section.open && !section.loops.is_empty() && !section.discontinuous;
         for loop_points in &section.loops {
             let Some(circle) = circle_of(loop_points, tol) else {
                 circular = false;
@@ -139,21 +140,22 @@ fn circular_runs(scan: &[Section], tol: f64) -> Vec<(f64, f64, Vec<Level>)> {
             continue;
         }
         circles.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let reference = runs.iter().rev().find_map(|run| run.last().map(|level| level.outer.0));
-        let centre = match reference {
-            // The whole run revolves around one axis: every level's centre agrees.
-            Some(reference)
-                if circles.iter().all(|(centre, _)| (centre[0] - reference[0]).abs() <= tol && (centre[1] - reference[1]).abs() <= tol) =>
-            {
-                [circles[0].0[0], circles[0].0[1]]
-            }
-            Some(_) | None => [circles[0].0[0], circles[0].0[1]],
-        };
-        let bore = circles.get(1).map(|circle| circle.1);
-        match runs.last_mut() {
-            Some(run) if !run.is_empty() => run.push(Level { height: section.height, outer: (centre, circles[0].1), bore }),
-            _ => runs.push(vec![Level { height: section.height, outer: (centre, circles[0].1), bore }]),
+        // The level's circles share one centre — a bore is coaxial with its outer circle on
+        // every level, including the first, where no run history can check it.
+        let centre = circles[0].0;
+        let coaxial = circles.iter().all(|(known, _)| (known[0] - centre[0]).abs() <= tol && (known[1] - centre[1]).abs() <= tol);
+        // A centre that wanders ends the run: two coaxial cylinders joined by a laterally
+        // translating loft are two solids of revolution, not one — keeping them in one run
+        // measures every radius against the first centre and loses both.
+        let agrees = runs
+            .last()
+            .and_then(|run| run.last())
+            .is_none_or(|level| (level.outer.0[0] - centre[0]).abs() <= tol && (level.outer.0[1] - centre[1]).abs() <= tol);
+        if !coaxial || !agrees {
+            runs.push(Vec::new());
         }
+        let bore = circles.get(1).map(|circle| circle.1);
+        runs.last_mut().expect("a run just pushed").push(Level { height: section.height, outer: (centre, circles[0].1), bore });
     }
     runs.into_iter()
         .filter(|run| run.len() >= 2)
@@ -193,10 +195,8 @@ fn hypothesise(
         // A bore that starts or ends inside the run is not measured by this slice.
         return None;
     };
-    for (outer_knot, bore_knot) in outer.iter().zip(bore.as_deref().unwrap_or(&[])) {
-        if bore_knot.1 >= outer_knot.1 {
-            return None;
-        }
+    if bore.as_deref().is_some_and(|bore| !bore_within(&outer, bore)) {
+        return None;
     }
     if outer.iter().any(|knot| knot.1 <= tol) {
         return None;
@@ -204,6 +204,43 @@ fn hypothesise(
     let solid = synth::revolve(axis, centre, &outer, bore.as_deref(), SEGMENTS);
     let score = solid_score(mesh, &solid);
     Some(RevolveHypothesis { axis, center: centre, from, to, profile: outer, bore, score })
+}
+
+/// Every radius the piecewise-linear `profile` takes at `height`: two at a step's height, one
+/// elsewhere, the clamped end radius outside the profile's span.
+fn profile_values(profile: &[(f64, f64)], height: f64) -> Vec<f64> {
+    let mut values: Vec<f64> =
+        profile.iter().filter(|(knot_height, _)| (*knot_height - height).abs() <= 1e-9).map(|&(_, radius)| radius).collect();
+    if values.is_empty() {
+        if height < profile[0].0 || height > profile[profile.len() - 1].0 {
+            let index = if height < profile[0].0 { 0 } else { profile.len() - 1 };
+            values.push(profile[index].1);
+        } else {
+            let (left, right) = profile
+                .windows(2)
+                .map(|pair| (pair[0], pair[1]))
+                .find(|&((h0, _), (h1, _))| h0 < height && height < h1)
+                .expect("an interior height lies between two knots");
+            values.push(left.1 + (right.1 - left.1) * (height - left.0) / (right.0 - left.0));
+        }
+    }
+    values.sort_by(f64::total_cmp);
+    values
+}
+
+/// Whether the `bore` profile stays strictly inside the `outer` profile at matching heights: the
+/// profiles are compared piecewise-linear at the union of their knot heights — both sides of a
+/// step included — never by pairing knots per index, which compares radii at unrelated heights
+/// when the two profiles step at different places.
+fn bore_within(outer: &[(f64, f64)], bore: &[(f64, f64)]) -> bool {
+    let mut heights: Vec<f64> = outer.iter().chain(bore).map(|&(height, _)| height).collect();
+    heights.sort_by(f64::total_cmp);
+    heights.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+    heights.iter().all(|&height| {
+        profile_values(bore, height)
+            .iter()
+            .all(|&bore_radius| profile_values(outer, height).iter().all(|&outer_radius| bore_radius < outer_radius))
+    })
 }
 
 /// The radius profile over `[from, to]`: one line per event interval, anchored by the radius
@@ -227,7 +264,20 @@ fn radius_profile(
     tol: f64,
 ) -> Option<Vec<(f64, f64)>> {
     let bounds: Vec<f64> = events.iter().copied().filter(|&event| event > from - 1e-9 && event < to + 1e-9).collect();
-    let clusters: Vec<Vec<f64>> = bounds.iter().map(|&event| event_clusters(mesh, axis, centre, event, bore, tol)).collect();
+    let mut clusters: Vec<Vec<f64>> = bounds.iter().map(|&event| event_clusters(mesh, axis, centre, event, bore, tol)).collect();
+    // A feature whose steps sit at other heights than the outer wall's has no vertices of its
+    // own at those events — a constant bore across the outer wall's steps, a straight outer
+    // wall across the bore's. The section's fitted radius at the event is a measurement too,
+    // so it joins the vertex clusters as an anchor candidate; the fit still refuses any line
+    // the interior readings contradict.
+    for (cluster, &event) in clusters.iter_mut().zip(&bounds) {
+        if let Some(radius) = levels.iter().find(|level| (level.height - event).abs() <= 1e-9).map(radius_of)
+            && radius > tol
+            && !cluster.iter().any(|&known| (known - radius).abs() <= tol)
+        {
+            cluster.push(radius);
+        }
+    }
     let mut knots: Vec<(f64, f64)> = Vec::new();
     for (left_index, pair) in bounds.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
@@ -321,7 +371,7 @@ fn solid_score(mesh: &Mesh, solid: &Mesh) -> Option<ResidualScore> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mesh::{Mesh, Vec3};
+    use crate::mesh::Mesh;
     use crate::recognize::Axis;
     use crate::synth;
 
@@ -332,50 +382,68 @@ mod tests {
         synth::faceted_ellipse(&crate::recognize::EllipseSpec { centre: [0.0, 0.0], a: radius, b: radius, angle: 0.0 }, SEGMENTS)
     }
 
-    /// A cone frustum from `r0` at `h0` to `r1` at `h1`: built independently of the synth
-    /// builder the hypothesis rebuilds with, so the test measures detection, not self-agreement.
-    fn cone(r0: f64, r1: f64, h0: f64, h1: f64) -> Mesh {
-        let point = |height: f64, angle: f64, radius: f64| [radius * angle.cos(), radius * angle.sin(), height];
+    /// A solid of revolution built independently of the synth builder the hypothesis rebuilds
+    /// with, so the tests measure detection, not self-agreement: outer and bore profiles of
+    /// `(height, radius)` knots, piecewise-linear, tessellated with an unwrapped seam midpoint.
+    #[allow(clippy::cast_precision_loss)] // a segment count
+    fn revolved_fixture(outer: &[(f64, f64)], bore: Option<&[(f64, f64)]>) -> Mesh {
         // The seam closes bit-exactly: the angle after the last segment is the first one again.
         let angle = |k: usize| if k == SEGMENTS { 0.0 } else { 2.0 * std::f64::consts::PI * k as f64 / SEGMENTS as f64 };
+        let mid = |k: usize| std::f64::consts::PI * (2 * k + 1) as f64 / SEGMENTS as f64;
+        let point = |height: f64, angle: f64, radius: f64| [radius * angle.cos(), radius * angle.sin(), height];
+        let orient = |tri: [[f64; 3]; 3], outward: [f64; 3]| {
+            let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
+            if crate::mesh::dot(n, outward) >= 0.0 { tri } else { [tri[0], tri[2], tri[1]] }
+        };
         let mut triangles: Vec<[[f64; 3]; 3]> = Vec::new();
-        for k in 0..SEGMENTS {
-            let (a0, a1) = (angle(k), angle(k + 1));
-            let quad = [point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1), point(h1, a0, r1)];
-            let outward = [f64::midpoint(a0, a1), 0.0];
-            for tri in [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]] {
-                let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
-                let radial = [outward[0].cos(), outward[0].sin(), 0.0];
-                if crate::mesh::dot(n, radial) >= 0.0 {
-                    triangles.push(tri);
-                } else {
-                    triangles.push([tri[0], tri[2], tri[1]]);
+        let wall = |triangles: &mut Vec<[[f64; 3]; 3]>, knots: &[(f64, f64)], inward: bool| {
+            for pair in knots.windows(2) {
+                let ((h0, r0), (h1, r1)) = (pair[0], pair[1]);
+                for k in 0..SEGMENTS {
+                    let (a0, a1) = (angle(k), angle(k + 1));
+                    let outward = [mid(k).cos() * if inward { -1.0 } else { 1.0 }, mid(k).sin() * if inward { -1.0 } else { 1.0 }, 0.0];
+                    for tri in [
+                        [point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1)],
+                        [point(h0, a0, r0), point(h1, a1, r1), point(h1, a0, r1)],
+                    ] {
+                        triangles.push(orient(tri, outward));
+                    }
                 }
             }
-            // bottom disc
-            let hub = point(h0, 0.0, 0.0);
-            let tri = [hub, point(h0, a0, r0), point(h0, a1, r0)];
-            let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
-            let down = [0.0, 0.0, -1.0];
-            if crate::mesh::dot(n, down) >= 0.0 {
-                triangles.push(tri);
-            } else {
-                triangles.push([tri[0], tri[2], tri[1]]);
-            }
-            // top annulus/disc
-            let tri = [point(h1, a0, r1), point(h1, a1, r1), hub_at(h1)];
-            let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
-            if crate::mesh::dot(n, [0.0, 0.0, 1.0]) >= 0.0 {
-                triangles.push(tri);
-            } else {
-                triangles.push([tri[0], tri[2], tri[1]]);
-            }
+        };
+        wall(&mut triangles, outer, false);
+        if let Some(bore) = bore {
+            wall(&mut triangles, bore, true);
         }
+        let cap = |triangles: &mut Vec<[[f64; 3]; 3]>, height: f64, up: f64, outer_r: f64, inner_r: f64| {
+            let outward = [0.0, 0.0, up];
+            for k in 0..SEGMENTS {
+                let (a0, a1) = (angle(k), angle(k + 1));
+                let tris = if inner_r > 0.0 {
+                    [
+                        [point(height, a0, inner_r), point(height, a1, inner_r), point(height, a1, outer_r)],
+                        [point(height, a0, inner_r), point(height, a1, outer_r), point(height, a0, outer_r)],
+                    ]
+                    .to_vec()
+                } else {
+                    vec![[point(height, 0.0, 0.0), point(height, a0, outer_r), point(height, a1, outer_r)]]
+                };
+                for tri in tris {
+                    triangles.push(orient(tri, outward));
+                }
+            }
+        };
+        let (h0, r0) = outer[0];
+        let (h1, r1) = outer[outer.len() - 1];
+        let bore_at = |end: usize| bore.map_or(0.0, |knots| knots[end].1);
+        cap(&mut triangles, h0, -1.0, r0, bore_at(0));
+        cap(&mut triangles, h1, 1.0, r1, bore_at(bore.map_or(0, |knots| knots.len() - 1)));
         Mesh::new(triangles)
     }
 
-    fn hub_at(height: f64) -> Vec3 {
-        [0.0, 0.0, height]
+    /// A cone frustum from `r0` at `h0` to `r1` at `h1`.
+    fn cone(r0: f64, r1: f64, h0: f64, h1: f64) -> Mesh {
+        revolved_fixture(&[(h0, r0), (h1, r1)], None)
     }
 
     #[test]
@@ -458,5 +526,91 @@ mod tests {
     fn the_measurements_are_deterministic() {
         let mesh = cone(5.0, 7.0, 0.0, 20.0);
         assert_eq!(revolve_hypotheses(&mesh, TOL), revolve_hypotheses(&mesh, TOL));
+    }
+
+    #[test]
+    fn a_wandering_centre_splits_the_run() {
+        // Two cylinders that revolve around different axes: keeping them in one run
+        // measures every radius against the first centre and loses both portions. The portions
+        // sit at disjoint heights so no shared event plane pollutes the other's clusters; each
+        // rebuild is scored against the whole two-part mesh, so the score is evidence of the
+        // portion, not a whole-mesh IoU.
+        let lower = synth::prism(&circle(5.0), &[], 10.0, [0.0; 3]);
+        let upper = synth::prism(&circle(5.0), &[], 10.0, [10.0, 0.0, 12.0]);
+        let mesh = Mesh::new([lower.triangles, upper.triangles].concat());
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found: Vec<&RevolveHypothesis> = hypotheses.iter().filter(|h| h.axis == Axis::Z).collect();
+        assert_eq!(found.len(), 2, "two portions, not one wandering revolve: {hypotheses:?}");
+        let centres: Vec<P2> = found.iter().map(|h| h.center).collect();
+        assert!(
+            centres.iter().any(|c| c[0].abs() <= TOL && c[1].abs() <= TOL)
+                && centres.iter().any(|c| (c[0] - 10.0).abs() <= TOL && c[1].abs() <= TOL),
+            "each portion revolves around its own axis: {hypotheses:?}"
+        );
+        for hypothesis in found {
+            assert!(
+                hypothesis.profile.iter().all(|&(_, radius)| (radius - 5.0).abs() <= TOL),
+                "each portion is a constant 5 mm revolve: {hypothesis:?}"
+            );
+            assert!(hypothesis.score.is_some(), "each portion's rebuild is scored: {hypothesis:?}");
+        }
+    }
+
+    #[test]
+    fn an_off_axis_bore_is_no_revolve() {
+        // A bore must be coaxial with its outer circle on every level, including the first,
+        // where no run history can check it.
+        let mut hole = circle(2.0);
+        for point in &mut hole {
+            point[0] += 2.0;
+            point[1] += 1.0;
+        }
+        let mesh = synth::prism(&circle(5.0), &[hole], 20.0, [0.0; 3]);
+        assert!(
+            !revolve_hypotheses(&mesh, TOL).iter().any(|h| h.axis == Axis::Z),
+            "an off-axis bore is refused, never guessed: {:?}",
+            revolve_hypotheses(&mesh, TOL)
+        );
+    }
+
+    #[test]
+    fn a_discontinuous_sample_splits_the_run() {
+        // A sample whose events the level budget discarded vouches for nothing around it: the
+        // run must end there, as a track already does, instead of bridging an unknown gap.
+        let section = |height: f64, discontinuous: bool| Section {
+            axis: Axis::Z,
+            height,
+            loops: vec![circle(5.0)],
+            at_event: false,
+            open: false,
+            discontinuous,
+        };
+        let scan = vec![section(0.0, false), section(5.0, false), section(10.0, true), section(15.0, false), section(20.0, false)];
+        let runs = circular_runs(&scan, TOL);
+        assert_eq!(runs.len(), 2, "an unknown interval is not measured continuity: {runs:?}");
+    }
+
+    #[test]
+    fn bore_radii_are_compared_at_matching_heights() {
+        // The outer wall steps at 5, 10 and 15 mm while the bore steps at 15 mm: pairing knots
+        // per index compares the outer knot (10, 7) with the bore knot (15, 8) and rejects a
+        // valid tube; the profiles must be compared at their common heights instead.
+        let outer = [(0.0, 5.0), (5.0, 6.0), (10.0, 7.0), (15.0, 10.0), (25.0, 10.0)];
+        let bore = [(0.0, 2.0), (15.0, 2.0), (15.0, 8.0), (25.0, 8.0)];
+        assert!(bore_within(&outer, &bore), "the bore is strictly inside at every height");
+        let poking = [(0.0, 2.0), (15.0, 2.0), (15.0, 8.0), (25.0, 12.0)];
+        assert!(!bore_within(&outer, &poking), "a bore above the outer wall is refused");
+    }
+
+    #[test]
+    fn a_bore_stepping_apart_from_the_outer_wall_is_still_a_tube() {
+        let outer = [(0.0, 5.0), (5.0, 6.0), (10.0, 7.0), (15.0, 10.0), (25.0, 10.0)];
+        let bore = [(0.0, 2.0), (15.0, 2.0), (15.0, 8.0), (25.0, 8.0)];
+        let mesh = revolved_fixture(&outer, Some(&bore));
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert!(found.bore.is_some(), "the tube's bore profile: {found:?}");
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the tube: {score:?}");
     }
 }
