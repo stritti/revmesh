@@ -463,6 +463,112 @@ pub fn prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Mesh {
     Mesh::new(triangles)
 }
 
+/// A solid of revolution around the world `axis` through `center` (in the axis's profile
+/// frame): the outer `profile`'s knots `(height, radius)` — piecewise-linear, every radius
+/// positive, two knots at one height a step — and an optional coaxial `bore` of the same kind
+/// spanning the same interval. `segments` facets per turn, as a CAD exporter meshes a revolve.
+/// The caps are annuli when a bore is given, discs otherwise. Measurement-side builder (RM-052):
+/// the recognisers do not use it, the revolve hypotheses rebuild with it to be scored.
+///
+/// # Panics
+///
+/// Panics when `segments` exceeds `u32::MAX` — a facet count no caller passes.
+#[must_use]
+pub fn revolve(axis: crate::recognize::Axis, center: P2, profile: &[(f64, f64)], bore: Option<&[(f64, f64)]>, segments: usize) -> Mesh {
+    #[allow(clippy::cast_precision_loss)] // a segment count
+    let step = 2.0 * PI / segments as f64;
+    // The seam must close bit-exactly: the angle after the last segment is the first one again,
+    // never `segments * step` (whose sine is a rounding step away from zero, and whose points
+    // would not match the first segment's — the mesh would not close edge for edge).
+    let angle = |k: usize| if k == segments { 0.0 } else { step * f64::from(u32::try_from(k).expect("a segment index")) };
+    let frame = axis.profile_axes();
+    let signs = [axis.profile_sign(0), axis.profile_sign(1)];
+    let point = |height: f64, angle: f64, radius: f64| {
+        let (u, v) = (center[0] + radius * angle.cos(), center[1] + radius * angle.sin());
+        let mut world = [0.0; 3];
+        world[frame[0]] = signs[0] * u;
+        world[frame[1]] = signs[1] * v;
+        world[axis.index()] = height;
+        world
+    };
+    let radial = |angle: f64| {
+        let mut world = [0.0; 3];
+        world[frame[0]] = signs[0] * angle.cos();
+        world[frame[1]] = signs[1] * angle.sin();
+        world
+    };
+    let along = |height: f64, sign: f64| {
+        let mut world = [0.0; 3];
+        world[axis.index()] = sign * height;
+        world
+    };
+    let mut triangles: Vec<Triangle> = Vec::new();
+    let band = |triangles: &mut Vec<Triangle>, knots: &[(f64, f64)], inward: bool| {
+        for pair in knots.windows(2) {
+            let ((h0, r0), (h1, r1)) = (pair[0], pair[1]);
+            for k in 0..segments {
+                let (a0, a1) = (angle(k), angle(k + 1));
+                let flip = if inward { -1.0 } else { 1.0 };
+                quad(
+                    triangles,
+                    point(h0, a0, r0),
+                    point(h0, a1, r0),
+                    point(h1, a1, r1),
+                    point(h1, a0, r1),
+                    radial(a0.midpoint(a1)).map(|c| c * flip),
+                );
+            }
+        }
+    };
+    band(&mut triangles, profile, false);
+    if let Some(bore) = bore {
+        band(&mut triangles, bore, true);
+    }
+    let cap = |triangles: &mut Vec<Triangle>, height: f64, outward: Vec3, outer: f64, inner: f64| {
+        for k in 0..segments {
+            let (a0, a1) = (angle(k), angle(k + 1));
+            if inner > 0.0 {
+                quad(
+                    triangles,
+                    point(height, a0, inner),
+                    point(height, a1, inner),
+                    point(height, a1, outer),
+                    point(height, a0, outer),
+                    outward,
+                );
+            } else {
+                let hub = point(height, 0.0, 0.0);
+                let (p0, p1, p2) = (point(height, a0, outer), point(height, a1, outer), hub);
+                let n = crate::mesh::cross(crate::mesh::sub(p1, p0), crate::mesh::sub(hub, p0));
+                if crate::mesh::dot(n, outward) >= 0.0 {
+                    triangles.push([p0, p1, p2]);
+                } else {
+                    triangles.push([p0, p2, p1]);
+                }
+            }
+        }
+    };
+    let first = |knots: &[(f64, f64)]| knots.first().map(|&(h, r)| (h, r));
+    let last = |knots: &[(f64, f64)]| knots.last().map(|&(h, r)| (h, r));
+    let (Some((h0, r0)), Some((h1, r1))) = (first(profile), last(profile)) else {
+        return Mesh::new(triangles);
+    };
+    let inner_at = |height: f64| {
+        bore.and_then(|knots| {
+            if (knots[0].0 - height).abs() <= 1e-9 {
+                Some(knots[0].1)
+            } else if (knots[knots.len() - 1].0 - height).abs() <= 1e-9 {
+                Some(knots[knots.len() - 1].1)
+            } else {
+                None
+            }
+        })
+    };
+    cap(&mut triangles, h0, along(1.0, -1.0), r0, inner_at(h0).unwrap_or(0.0));
+    cap(&mut triangles, h1, along(1.0, 1.0), r1, inner_at(h1).unwrap_or(0.0));
+    Mesh::new(triangles)
+}
+
 /// A quad as two triangles facing `outward` (the desired unit normal's direction).
 fn quad(out: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, outward: Vec3) {
     let n = crate::mesh::cross(crate::mesh::sub(b, a), crate::mesh::sub(c, a));

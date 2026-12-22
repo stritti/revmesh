@@ -602,7 +602,13 @@ The older priority inventory is superseded, not a second plan.
        `scripts/reference-bench.py` (`revmesh.reference-results/1`), and the pinned
        rights/versions in `research/external-references.md`. Running the external references
        themselves and publishing the metrics remain.
-    8. Generalised swept features from tracked sections, if supported and measured (RM-052).
+    8. Generalised swept features from tracked sections, if supported and measured (RM-052) —
+       the first slice is native (`revmesh_core::revolve`; measurement only, not in the
+       plugin's import path): revolve hypotheses from the tracked sections — a contiguous run
+       of circular levels, the radius profile piecewise-linear between events and anchored by
+       the mesh's vertex clusters at each event, an optional coaxial bore, and the native
+       rebuild (`synth::revolve`) scored by the occupancy scorer. Writing the revolve feature,
+       curved-path sweeps, multi-section lofts and dominant-plane/cylinder frames remain.
     9. Optional external learned candidate generator (extends RM-031/032; no AI inside WASM).
 
 The historical in-place converter (7.7, [issue #70](https://github.com/stritti/revmesh/issues/70))

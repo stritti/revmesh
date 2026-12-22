@@ -1,0 +1,462 @@
+//! Revolve hypotheses (RM-052, roadmap 12.8): a solid of revolution measured from the adaptive
+//! tracked sections — the first generalisation of the two-cap detectors (RM-028's loft,
+//! RM-029's straight sweep) past ruled two-section shapes. Along a world axis, every section of
+//! a revolved part is one circle (or a ring: a circle around a coaxial bore circle); between two
+//! consecutive events the radius changes linearly, so the sampled radii of one event interval
+//! lie on one line — a cylinder is a constant line, a cone a slope, a step two knots at one
+//! height. The hypothesis states the axis, the centre, the piecewise-linear radius profile
+//! (and the bore's, when every level shows one), and rebuilds natively through
+//! [`crate::synth::revolve`] to be scored against the mesh by the occupancy scorer.
+//!
+//! Measurement only: the hypothesis is evidence, never acceptance; without a staged host
+//! rebuild the outcome contract counts it `unchecked` (roadmap 12.4). Writing a revolve feature,
+//! the fidelity and edit tests, curved-path sweeps and multi-section lofts stay open in
+//! RM-052 — this slice proves the correspondence and the topology on the sections it measures.
+
+use crate::geom2d::P2;
+use crate::mesh::Mesh;
+use crate::occupancy::{self, ResidualScore, SampleField};
+use crate::recognize::Axis;
+use crate::search;
+use crate::sections::{self, Primitive, Section};
+use crate::synth;
+
+/// The facets per turn the native rebuild tessellates, as a CAD exporter meshes a revolve.
+const SEGMENTS: usize = 96;
+
+/// The grid the hypothesis scores its rebuild on: bounded, like every field the scorer takes.
+const SCORE_GRID: [usize; 3] = [64, 64, 64];
+
+/// A typed revolve hypothesis: one contiguous interval of circular sections along a world axis,
+/// its measured radius profile, and its native rebuild's measured score against the mesh. The
+/// score is evidence, never acceptance — the outcome contract counts the hypothesis
+/// `unchecked` until a staged host rebuild verifies it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RevolveHypothesis {
+    /// The world axis the part revolves around.
+    pub axis: Axis,
+    /// The revolution axis's position, in the axis's profile frame.
+    pub center: P2,
+    /// The interval's first event, in millimetres along the axis.
+    pub from: f64,
+    /// The interval's last event, in millimetres along the axis.
+    pub to: f64,
+    /// The outer radius profile's knots `(height, radius)`: piecewise-linear between events,
+    /// two knots at one height a step, every radius positive.
+    pub profile: Vec<(f64, f64)>,
+    /// The bore profile's knots, `None` when every level is a solid disc.
+    pub bore: Option<Vec<(f64, f64)>>,
+    /// The native rebuild's measured score against the mesh.
+    pub score: Option<ResidualScore>,
+}
+
+/// The revolve hypotheses of `mesh` (see the module docs): every contiguous run of levels whose
+/// sections are one circle, or one circle around a coaxial bore circle, becomes one
+/// hypothesis; the radii must follow one line per event interval within `tol`, and the rebuild
+/// is scored against the mesh. Deterministic and bounded: the adaptive scan's level budget and
+/// the scorer's cell budget bound the cost.
+#[must_use]
+pub fn revolve_hypotheses(mesh: &Mesh, tol: f64) -> Vec<RevolveHypothesis> {
+    let mut hypotheses = Vec::new();
+    for axis in Axis::ALL {
+        let scan = sections::levels(mesh, axis);
+        let events = sections::events(mesh, axis);
+        for (from, to, levels) in circular_runs(&scan, tol) {
+            let Some(planned) = hypothesise(mesh, axis, &events, from, to, &levels, tol) else {
+                continue;
+            };
+            hypotheses.push(planned);
+        }
+    }
+    hypotheses
+}
+
+/// One level's circles: the loops as fitted circles — `None` for any loop that is not exactly
+/// one full circle, or when a level's circles are not coaxial within `tol`.
+#[derive(Debug, Clone, Copy)]
+struct Level {
+    height: f64,
+    /// The largest circle's centre (the run's reference centre) and radius.
+    outer: (P2, f64),
+    /// The smaller circle's radius, when the level is a ring.
+    bore: Option<f64>,
+}
+
+/// The fitted circle of one loop, when the loop is exactly one full circle within `tol`.
+fn circle_of(loop_points: &[P2], tol: f64) -> Option<(P2, f64)> {
+    // A degenerate closing line (both ends the same point) is the fit's seam artefact, not a
+    // primitive of the loop's shape: it must not split a circle into two primitives. A level
+    // cut exactly through a cap may stitch the cap's fan chords into the loop, splitting the
+    // fit into several arcs — they are arcs of one circle, so they still count; a polygon's
+    // lines never do.
+    let primitives: Vec<Primitive> = sections::fit(loop_points)
+        .into_iter()
+        .filter(|primitive| match primitive {
+            Primitive::Line { a, b } => (a[0] - b[0]).abs() > tol || (a[1] - b[1]).abs() > tol,
+            Primitive::Arc { .. } => true,
+        })
+        .collect();
+    let mut centre: Option<(P2, f64)> = None;
+    for primitive in &primitives {
+        let Primitive::Arc { center, radius, .. } = primitive else {
+            return None;
+        };
+        if *radius <= tol {
+            return None;
+        }
+        match centre {
+            None => centre = Some((*center, *radius)),
+            Some((known_centre, known_radius)) => {
+                let same = (center[0] - known_centre[0]).abs() <= tol
+                    && (center[1] - known_centre[1]).abs() <= tol
+                    && (radius - known_radius).abs() <= tol;
+                if !same {
+                    return None;
+                }
+            }
+        }
+    }
+    centre
+}
+
+/// The contiguous runs of levels whose sections are coaxial circles (a disc or a ring): a gap, a
+/// non-circular loop, a third circle or a wandering centre breaks the run. Each run carries its
+/// levels' `(height, outer, bore)` readings, bounded by its events.
+fn circular_runs(scan: &[Section], tol: f64) -> Vec<(f64, f64, Vec<Level>)> {
+    let mut runs: Vec<Vec<Level>> = Vec::new();
+    for section in scan {
+        let mut circles: Vec<(P2, f64)> = Vec::new();
+        let mut circular = !section.open && !section.loops.is_empty();
+        for loop_points in &section.loops {
+            let Some(circle) = circle_of(loop_points, tol) else {
+                circular = false;
+                break;
+            };
+            circles.push(circle);
+        }
+        if !circular || circles.len() > 2 {
+            runs.push(Vec::new());
+            continue;
+        }
+        circles.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let reference = runs.iter().rev().find_map(|run| run.last().map(|level| level.outer.0));
+        let centre = match reference {
+            // The whole run revolves around one axis: every level's centre agrees.
+            Some(reference)
+                if circles.iter().all(|(centre, _)| (centre[0] - reference[0]).abs() <= tol && (centre[1] - reference[1]).abs() <= tol) =>
+            {
+                [circles[0].0[0], circles[0].0[1]]
+            }
+            Some(_) | None => [circles[0].0[0], circles[0].0[1]],
+        };
+        let bore = circles.get(1).map(|circle| circle.1);
+        match runs.last_mut() {
+            Some(run) if !run.is_empty() => run.push(Level { height: section.height, outer: (centre, circles[0].1), bore }),
+            _ => runs.push(vec![Level { height: section.height, outer: (centre, circles[0].1), bore }]),
+        }
+    }
+    runs.into_iter()
+        .filter(|run| run.len() >= 2)
+        .map(|run| {
+            let heights: Vec<f64> = run.iter().map(|level| level.height).collect();
+            (heights[0], heights[heights.len() - 1], run)
+        })
+        .collect()
+}
+
+/// Builds one run's hypothesis: the radius profile from one line per event interval (the
+/// sampled radii of an interval lie on it within `tol`), the same for the bore, and the native
+/// rebuild's score. `None` when a reading contradicts its interval's line, a radius is not
+/// positive, or the bore is not smaller than the outer circle — refused, never guessed.
+fn hypothesise(
+    mesh: &Mesh,
+    axis: Axis,
+    events: &[f64],
+    run_from: f64,
+    run_to: f64,
+    levels: &[Level],
+    tol: f64,
+) -> Option<RevolveHypothesis> {
+    let (from, to) = search::bounded_interval(events, run_from, run_to);
+    if to <= from {
+        return None;
+    }
+    let centre = levels[0].outer.0;
+    let outer = radius_profile(mesh, axis, centre, events, from, to, levels, |level| level.outer.1, false, tol)?;
+    let all_bored = levels.iter().all(|level| level.bore.is_some());
+    let no_bore = levels.iter().all(|level| level.bore.is_none());
+    let bore = if all_bored {
+        Some(radius_profile(mesh, axis, centre, events, from, to, levels, |level| level.bore.unwrap_or_default(), true, tol)?)
+    } else if no_bore {
+        None
+    } else {
+        // A bore that starts or ends inside the run is not measured by this slice.
+        return None;
+    };
+    for (outer_knot, bore_knot) in outer.iter().zip(bore.as_deref().unwrap_or(&[])) {
+        if bore_knot.1 >= outer_knot.1 {
+            return None;
+        }
+    }
+    if outer.iter().any(|knot| knot.1 <= tol) {
+        return None;
+    }
+    let solid = synth::revolve(axis, centre, &outer, bore.as_deref(), SEGMENTS);
+    let score = solid_score(mesh, &solid);
+    Some(RevolveHypothesis { axis, center: centre, from, to, profile: outer, bore, score })
+}
+
+/// The radius profile over `[from, to]`: one line per event interval, anchored by the radius
+/// clusters of the mesh's own vertices at the bounding events — a cap's rim, a step's two rims —
+/// and verified against every interior sample: each sampled radius must lie within `tol` of the
+/// interval's line. The clusters at an event carry the profile's jump: two clusters are a step,
+/// one is a smooth continuation; the passing line decides which cluster is the interval's side.
+/// `bore` selects the smaller clusters (the bore's rims sit below the outer ones). `None` when
+/// no candidate line fits the samples or a radius is not positive — refused, never guessed.
+#[allow(clippy::too_many_arguments)] // one profile measurement: mesh, frame, interval, samples, selector, side
+fn radius_profile(
+    mesh: &Mesh,
+    axis: Axis,
+    centre: P2,
+    events: &[f64],
+    from: f64,
+    to: f64,
+    levels: &[Level],
+    radius_of: fn(&Level) -> f64,
+    bore: bool,
+    tol: f64,
+) -> Option<Vec<(f64, f64)>> {
+    let bounds: Vec<f64> = events.iter().copied().filter(|&event| event > from - 1e-9 && event < to + 1e-9).collect();
+    let clusters: Vec<Vec<f64>> = bounds.iter().map(|&event| event_clusters(mesh, axis, centre, event, bore, tol)).collect();
+    let mut knots: Vec<(f64, f64)> = Vec::new();
+    for (left_index, pair) in bounds.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let right_index = left_index + 1;
+        let readings: Vec<(f64, f64)> = levels
+            .iter()
+            .filter(|level| level.height > a + 1e-9 && level.height < b - 1e-9)
+            .map(|level| (level.height, radius_of(level)))
+            .collect();
+        let mut best: Option<(f64, f64, f64, f64)> = None;
+        for &left in &clusters[left_index] {
+            for &right in &clusters[right_index] {
+                if left <= tol || right <= tol {
+                    continue;
+                }
+                let slope = (right - left) / (b - a);
+                let fits = readings.iter().all(|&(height, radius)| {
+                    let line = left + slope * (height - a);
+                    (line - radius).abs() <= tol
+                });
+                if !fits {
+                    continue;
+                }
+                let better = best.is_none_or(|(best_slope, _, _, _)| slope.abs() < best_slope);
+                if better {
+                    best = Some((slope, left, right, 0.0));
+                }
+            }
+        }
+        let (_, left, right, _) = best?;
+        let new_knot = knots.last().is_none_or(|&(height, radius)| (height - a).abs() > 1e-9 || (radius - left).abs() > tol);
+        if new_knot {
+            knots.push((a, left));
+        }
+        knots.push((b, right));
+    }
+    if knots.iter().any(|&(_, radius)| radius <= tol) {
+        return None;
+    }
+    Some(knots)
+}
+
+/// The radius clusters of the mesh's vertices within `tol` of the plane `event`: their
+/// distances from the revolution axis, deduplicated within `tol`, descending. `bore` keeps the
+/// two smallest clusters (the bore's rims sit below the outer part's), else the two largest.
+fn event_clusters(mesh: &Mesh, axis: Axis, centre: P2, event: f64, bore: bool, tol: f64) -> Vec<f64> {
+    let index = axis.index();
+    let frame = axis.profile_axes();
+    let signs = [axis.profile_sign(0), axis.profile_sign(1)];
+    let mut radii: Vec<f64> = Vec::new();
+    for vertex in mesh.triangles.iter().flatten() {
+        if (vertex[index] - event).abs() > tol {
+            continue;
+        }
+        let u = vertex[frame[0]] * signs[0] - centre[0];
+        let v = vertex[frame[1]] * signs[1] - centre[1];
+        let radius = (u * u + v * v).sqrt();
+        if radius <= tol {
+            continue;
+        }
+        if !radii.iter().any(|&known| (known - radius).abs() <= tol) {
+            radii.push(radius);
+        }
+    }
+    radii.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    if bore {
+        radii.reverse();
+        radii.truncate(2);
+        radii.reverse();
+    } else {
+        radii.truncate(2);
+    }
+    radii
+}
+
+/// One closed solid's measured score against the mesh: both sampled on one shared domain,
+/// compared by the occupancy scorer. `None` when the mesh has no bounds — there is nothing
+/// honest to compare then.
+fn solid_score(mesh: &Mesh, solid: &Mesh) -> Option<ResidualScore> {
+    let target = mesh.bounds()?;
+    let solid_bounds = solid.bounds()?;
+    let domain = crate::mesh::Aabb {
+        min: [target.min[0].min(solid_bounds.min[0]), target.min[1].min(solid_bounds.min[1]), target.min[2].min(solid_bounds.min[2])],
+        max: [target.max[0].max(solid_bounds.max[0]), target.max[1].max(solid_bounds.max[1]), target.max[2].max(solid_bounds.max[2])],
+    };
+    let target_field = SampleField::sample(mesh, domain, SCORE_GRID);
+    let solid_field = SampleField::sample(solid, domain, SCORE_GRID);
+    occupancy::score(&target_field, &solid_field)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::{Mesh, Vec3};
+    use crate::recognize::Axis;
+    use crate::synth;
+
+    const TOL: f64 = 0.05;
+    const SEGMENTS: usize = 32;
+
+    fn circle(radius: f64) -> Vec<P2> {
+        synth::faceted_ellipse(&crate::recognize::EllipseSpec { centre: [0.0, 0.0], a: radius, b: radius, angle: 0.0 }, SEGMENTS)
+    }
+
+    /// A cone frustum from `r0` at `h0` to `r1` at `h1`: built independently of the synth
+    /// builder the hypothesis rebuilds with, so the test measures detection, not self-agreement.
+    fn cone(r0: f64, r1: f64, h0: f64, h1: f64) -> Mesh {
+        let point = |height: f64, angle: f64, radius: f64| [radius * angle.cos(), radius * angle.sin(), height];
+        // The seam closes bit-exactly: the angle after the last segment is the first one again.
+        let angle = |k: usize| if k == SEGMENTS { 0.0 } else { 2.0 * std::f64::consts::PI * k as f64 / SEGMENTS as f64 };
+        let mut triangles: Vec<[[f64; 3]; 3]> = Vec::new();
+        for k in 0..SEGMENTS {
+            let (a0, a1) = (angle(k), angle(k + 1));
+            let quad = [point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1), point(h1, a0, r1)];
+            let outward = [f64::midpoint(a0, a1), 0.0];
+            for tri in [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]] {
+                let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
+                let radial = [outward[0].cos(), outward[0].sin(), 0.0];
+                if crate::mesh::dot(n, radial) >= 0.0 {
+                    triangles.push(tri);
+                } else {
+                    triangles.push([tri[0], tri[2], tri[1]]);
+                }
+            }
+            // bottom disc
+            let hub = point(h0, 0.0, 0.0);
+            let tri = [hub, point(h0, a0, r0), point(h0, a1, r0)];
+            let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
+            let down = [0.0, 0.0, -1.0];
+            if crate::mesh::dot(n, down) >= 0.0 {
+                triangles.push(tri);
+            } else {
+                triangles.push([tri[0], tri[2], tri[1]]);
+            }
+            // top annulus/disc
+            let tri = [point(h1, a0, r1), point(h1, a1, r1), hub_at(h1)];
+            let n = crate::mesh::cross(crate::mesh::sub(tri[1], tri[0]), crate::mesh::sub(tri[2], tri[0]));
+            if crate::mesh::dot(n, [0.0, 0.0, 1.0]) >= 0.0 {
+                triangles.push(tri);
+            } else {
+                triangles.push([tri[0], tri[2], tri[1]]);
+            }
+        }
+        Mesh::new(triangles)
+    }
+
+    fn hub_at(height: f64) -> Vec3 {
+        [0.0, 0.0, height]
+    }
+
+    #[test]
+    fn a_cylinder_is_one_constant_profile() {
+        let mesh = synth::prism(&circle(5.0), &[], 20.0, [0.0; 3]);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert!((found.from - 0.0).abs() < TOL && (found.to - 20.0).abs() < TOL, "{found:?}");
+        assert_eq!(found.profile.len(), 2, "one constant interval: {found:?}");
+        assert!((found.profile[0].0 - 0.0).abs() < TOL && (found.profile[1].0 - 20.0).abs() < TOL, "{found:?}");
+        assert!(found.profile.iter().all(|&(_, radius)| (radius - 5.0).abs() < TOL), "a constant radius line: {found:?}");
+        assert!(found.bore.is_none(), "a solid disc: {found:?}");
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the cylinder: {score:?}");
+    }
+
+    #[test]
+    fn a_cone_is_one_sloped_profile() {
+        let mesh = cone(5.0, 7.0, 0.0, 20.0);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        let slope = (found.profile[1].1 - found.profile[0].1) / (found.profile[1].0 - found.profile[0].0);
+        assert!((slope - 0.1).abs() < TOL, "5→7 mm over 20 mm: {found:?}");
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the cone: {score:?}");
+    }
+
+    #[test]
+    fn a_stepped_shaft_is_knots_at_one_height() {
+        let lower = synth::prism(&circle(5.0), &[], 10.0, [0.0; 3]);
+        let upper = synth::prism(&circle(7.0), &[], 10.0, [0.0, 0.0, 10.0]);
+        let mut tris = lower.triangles;
+        tris.extend(upper.triangles);
+        let mesh = Mesh::new(tris);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert_eq!(found.profile.len(), 4, "the step is two knots at one height: {found:?}");
+        assert!((found.profile[1].0 - found.profile[2].0).abs() < 1e-9, "the step's knots share their height: {found:?}");
+        assert!(
+            (found.profile[0].1 - 5.0).abs() < TOL
+                && (found.profile[1].1 - 5.0).abs() < TOL
+                && (found.profile[2].1 - 7.0).abs() < TOL
+                && (found.profile[3].1 - 7.0).abs() < TOL,
+            "5 mm below the step, 7 mm above: {found:?}"
+        );
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the stepped shaft: {score:?}");
+    }
+
+    #[test]
+    fn a_bored_cylinder_carries_its_bore() {
+        let mesh = synth::prism(&circle(5.0), std::slice::from_ref(&circle(2.0)), 20.0, [0.0; 3]);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        let bore = found.bore.clone().expect("the ring's inner circle: {found:?}");
+        assert_eq!(bore.len(), 2, "{found:?}");
+        assert!(bore.iter().all(|&(_, radius)| (radius - 2.0).abs() < TOL), "the ring's inner circle: {found:?}");
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the tube: {score:?}");
+    }
+
+    #[test]
+    fn a_cylinder_along_x_is_measured_on_its_own_axis() {
+        let upright = synth::prism(&circle(5.0), &[], 20.0, [0.0; 3]);
+        let lying = Mesh::new(upright.triangles.iter().map(|t| t.map(|p| [p[2], p[1], -p[0]])).collect());
+        let hypotheses = revolve_hypotheses(&lying, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::X).cloned().expect("an X revolve hypothesis");
+        assert!(found.profile.len() == 2 && found.profile.iter().all(|&(_, radius)| (radius - 5.0).abs() < TOL), "{found:?}");
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the lying cylinder: {score:?}");
+    }
+
+    #[test]
+    fn a_square_prism_is_no_revolve() {
+        let mesh = synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 20.0, [0.0; 3]);
+        assert!(revolve_hypotheses(&mesh, TOL).is_empty(), "no circle, no hypothesis: measurement only");
+    }
+
+    #[test]
+    fn the_measurements_are_deterministic() {
+        let mesh = cone(5.0, 7.0, 0.0, 20.0);
+        assert_eq!(revolve_hypotheses(&mesh, TOL), revolve_hypotheses(&mesh, TOL));
+    }
+}

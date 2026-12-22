@@ -117,6 +117,16 @@ concentric profiles suggest revolve, paired inside/outside walls suggest shell. 
 similar pixels with an editable feature. For shell, estimate wall thickness, openings and base
 depth from coherent opposing surfaces; verify the native shell or equivalent editable plan.
 
+Revolve is measured natively (`revmesh_core::revolve`, RM-052, measurement only): along every
+world axis, each contiguous run of levels whose sections are one circle — or one circle around
+a coaxial bore circle — becomes a typed hypothesis. The radius profile is piecewise-linear
+between events, anchored by the radius clusters of the mesh's own vertices at each event (a
+cap's rim, a step's two rims) and verified against every sampled level; the passing line with
+the least slope decides a step's side. The native rebuild (`synth::revolve`, with a bit-exact
+seam) is scored against the mesh by the occupancy scorer — evidence, never acceptance, and
+`unchecked` without a staged host rebuild. Writing the revolve feature, curved-path sweeps and
+multi-section lofts stay open in RM-052.
+
 Shell and thin walls are measured natively now (`revmesh_core::shell`, RM-049, measurement
 only): `shell_hypotheses` re-reads the part event-aware from the adaptive sections — every
 stable track whose single cavity is its outline's constant-offset inset (edge-interior samples

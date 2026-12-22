@@ -651,7 +651,14 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        `scripts/reference-bench.py` (`revmesh.reference-results/1`) und die gepinnten
        Rechte/Versionen in `research/external-references.md`. Die externen Referenzen selbst
        zu laufen und die Metriken zu veröffentlichen bleibt offen.
-    8. Verallgemeinerte Sweep-Features aus verfolgten Querschnitten, sofern unterstützt und gemessen (RM-052).
+    8. Verallgemeinerte Sweep-Features aus verfolgten Querschnitten, sofern unterstützt und
+       gemessen (RM-052) — der erste Schnitt ist nativ (`revmesh_core::revolve`; nur Messung,
+       nicht im Importpfad des Plugins): Revolve-Hypothesen aus den verfolgten Querschnitten —
+       ein durchgehender Lauf kreisförmiger Ebenen, das Radiusprofil stückweise linear zwischen
+       Ereignissen und verankert über die Vertex-Cluster des Meshs an jedem Ereignis, eine
+       optionale koaxiale Bohrung und der native Rebuild (`synth::revolve`), bewertet durch den
+       Occupancy-Scorer. Das Revolve-Feature schreiben, gekrümmte Sweep-Pfade, mehrschnittige
+       Lofts und Hauptebenen-/Zylinder-Frames bleiben offen.
     9. Optionaler externer gelernter Kandidatengenerator (erweitert RM-031/032; keine KI in WASM).
 
 Der historische In-Place-Konverter (7.7, [Issue #70](https://github.com/stritti/revmesh/issues/70))
