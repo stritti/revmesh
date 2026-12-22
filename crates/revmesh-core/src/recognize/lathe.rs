@@ -1235,7 +1235,7 @@ mod tests {
         assert!(recognize_lathe(&mesh, 1e-3).is_none());
     }
 
-    /// `lathe-holes.stl` (SolidCraft 0.68.0 from `tests/data/lathe-holes-source.json`): an Ø30 x 3
+    /// `lathe-holes.stl` (SolidCraft 0.69.1 from `tests/data/lathe-holes-source.json`): an Ø30 x 3
     /// flange, an Ø16 hub 9 high with an Ø9 bore and a 0.8 chamfer, four Ø3.4 bolt holes on a
     /// 23 mm circle and an Ø3 cross hole through the hub at 45° (issue #290).
     fn lathe_holes_mesh() -> Mesh {

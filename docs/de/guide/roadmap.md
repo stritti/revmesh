@@ -1,7 +1,7 @@
 # Roadmap
 
 **Aktuelle Baseline:** [v0.13.0](https://github.com/stritti/revmesh/releases/tag/v0.13.0), veröffentlicht am
-20.12.2026, SolidCraft 0.68.0 (`solidcraft/96`). Der folgende verbindliche Plan ersetzt die frühere
+20.12.2026, SolidCraft 0.69.1 (`solidcraft/96`). Der folgende verbindliche Plan ersetzt die frühere
 Umsetzungsreihenfolge; stabile Punktnummern und Release-Nachweise bleiben erhalten. Abgeschlossene
 Slices tragen ihren Release-Tag, nach dem Release gemergte Arbeit ist **unreleased**.
 Das [Strategiepapier vom 2. Dezember (PDF)](/downloads/reverse-engineering-strategy.de.pdf)
@@ -566,7 +566,7 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        Kantenmulden 23/26; Korpus unverändert. Offen: Kugeln, die auf eine Bohrung treffen
        (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf einem Zylinder liegt.
        Fasen und Rundungen am Taschenboden und an der Hohlraumdecke (v0.13.0, #333, #338)
-       sind mit Fixtures beim Neuaufbau und nach Maßänderungen in SolidCraft 0.68.0 geprüft.
+       sind mit Fixtures beim Neuaufbau und nach Maßänderungen in SolidCraft 0.69.1 geprüft.
        Die nächsten `cuts.inside`-Blocker bleiben offen.
     4. Übergangsunterdrückung: Rolling-Ball-Streifen mit konstantem Radius (Zylinder, Torus,
        Kugelecken) über Krümmung und Tangentialität finden, zu einem scharfen Kern entfernen, den
