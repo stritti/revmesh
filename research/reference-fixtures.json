@@ -73,7 +73,7 @@
           }
         },
         "kind": "stepped_box",
-        "triangles": 24,
+        "triangles": 20,
         "volume_mm3": 750.0
       },
       "name": "stepped-box",

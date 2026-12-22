@@ -256,11 +256,36 @@ fn plate_mesh() -> Mesh {
     synth::plate(&spec, 16, [0.0; 3])
 }
 
-/// A stepped part: a 10×10 base over Z=0–5 under a 5×10 block over Z=5–10, aligned at X=0.
+/// A stepped part: a 10×10 base over Z=0–5 under a 5×10 block over Z=5–10, aligned at X=0 —
+/// one closed surface, the union's exterior: concatenated closed prisms would keep
+/// oppositely oriented internal faces at Z=5 and non-manifold shared edges, demanding a
+/// repair before any honest measurement.
 fn stepped_mesh() -> Mesh {
-    let base = synth::prism(&rect(10.0, 10.0), &[], 5.0, [0.0; 3]);
-    let step = synth::prism(&rect(5.0, 10.0), &[], 5.0, [0.0, 0.0, 5.0]);
-    join(base, step)
+    let pt = |x: f64, y: f64, z: f64| [x, y, z];
+    let mut tris: Vec<Triangle> = Vec::new();
+    let mut quad = |p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3| {
+        tris.push([p0, p1, p2]);
+        tris.push([p0, p2, p3]);
+    };
+    quad(pt(0.0, 0.0, 0.0), pt(0.0, 10.0, 0.0), pt(10.0, 10.0, 0.0), pt(10.0, 0.0, 0.0)); // bottom
+    quad(pt(5.0, 0.0, 5.0), pt(10.0, 0.0, 5.0), pt(10.0, 10.0, 5.0), pt(5.0, 10.0, 5.0)); // ledge
+    quad(pt(0.0, 0.0, 10.0), pt(5.0, 0.0, 10.0), pt(5.0, 10.0, 10.0), pt(0.0, 10.0, 10.0)); // top
+    quad(pt(0.0, 0.0, 0.0), pt(0.0, 0.0, 10.0), pt(0.0, 10.0, 10.0), pt(0.0, 10.0, 0.0)); // x=0
+    quad(pt(10.0, 0.0, 0.0), pt(10.0, 10.0, 0.0), pt(10.0, 10.0, 5.0), pt(10.0, 0.0, 5.0)); // x=10
+    quad(pt(5.0, 0.0, 5.0), pt(5.0, 10.0, 5.0), pt(5.0, 10.0, 10.0), pt(5.0, 0.0, 10.0)); // x=5, above the ledge
+    // The y=0 and y=10 sides are hexagons, fanned from their first corner.
+    let hex = [pt(0.0, 0.0, 0.0), pt(10.0, 0.0, 0.0), pt(10.0, 0.0, 5.0), pt(5.0, 0.0, 5.0), pt(5.0, 0.0, 10.0), pt(0.0, 0.0, 10.0)];
+    fan(&mut tris, &hex);
+    let hex = [pt(0.0, 10.0, 0.0), pt(0.0, 10.0, 10.0), pt(5.0, 10.0, 10.0), pt(5.0, 10.0, 5.0), pt(10.0, 10.0, 5.0), pt(10.0, 10.0, 0.0)];
+    fan(&mut tris, &hex);
+    Mesh::new(tris)
+}
+
+/// Fans a convex hexagon into four triangles from its first corner.
+fn fan(tris: &mut Vec<Triangle>, hex: &[Vec3]) {
+    for k in 1..hex.len() - 1 {
+        tris.push([hex[0], hex[k], hex[k + 1]]);
+    }
 }
 
 /// A square tube: 40×30 over Z=0–20 with a `wall`-thick constant-offset cavity.
@@ -301,12 +326,6 @@ fn octagon_mesh() -> Mesh {
     };
     let inner = 20.0 - 2.0 / (std::f64::consts::PI / 8.0).cos();
     synth::prism(&octagon(20.0), &[octagon(inner)], 20.0, [0.0; 3])
-}
-
-/// Two closed solids in one mesh: the volumes add, the parts stay separate.
-fn join(mut first: Mesh, second: Mesh) -> Mesh {
-    first.triangles.extend(second.triangles);
-    first
 }
 
 /// The mesh rotated about Z by `degrees`: the geometry is unchanged, the axis alignment is gone.

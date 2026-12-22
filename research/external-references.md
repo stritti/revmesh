@@ -19,9 +19,11 @@ CAD with known dimensions and one edit task each:
 | negatives | square tube with 0.4 mm walls, tray with 0.4 mm floor | honesty: the ground truth is the refusal — a tool that claims a clean editable shell there fails the negative |
 
 The edit task is the comparison's real question: a rebuilt design is only editable if the
-edit applies to the stated parameter and the rebuild stays within the volume gate. The
-per-task edit checks live with the host-side rebuild (RM-047's remaining staged rebuild); on
-this track they are stated, not executed.
+edit applies to the stated parameter and the rebuild stays within the volume gate. The bench's
+output contract is the **unedited** rebuild — it scores against the fixture's own ground
+truth, so an edited rebuild (the edit changes the volume) is out of this bench's contract;
+the per-task edit checks live with the host-side rebuild (RM-047's remaining staged rebuild),
+on this track they are stated, not executed.
 
 ## The measured run
 
