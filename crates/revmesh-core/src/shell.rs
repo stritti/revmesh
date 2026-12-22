@@ -25,7 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::geom2d::{P2, signed_area};
+use crate::geom2d::P2;
 use crate::mesh::Mesh;
 use crate::occupancy::ResidualScore;
 use crate::recognize::Axis;
@@ -230,21 +230,32 @@ fn scan_shells(mesh: &Mesh, floor: f64, tol: f64) -> ShellScan {
             let island = middle
                 .loops
                 .iter()
-                .any(|l| !same_area(l, &outline) && !same_area(l, cavity) && l.iter().all(|&p| search::winding_inside(p, cavity)));
+                .any(|l| !same_loop(l, &outline) && !same_loop(l, cavity) && l.iter().all(|&p| search::winding_inside(p, cavity)));
             if island {
                 continue;
             }
-            // The cavity must be the outline's constant-offset inset: every corner of one
-            // boundary sits one thickness from the other, within tol.
+            // The cavity must be the outline's constant-offset inset: every non-corner-adjacent
+            // sample of either boundary sits one thickness from the other, within tol.
             let Some(thickness) = constant_offset(&outline, cavity, tol) else { continue };
-            // The material interval: the levels whose profile carries the outline, bounded by
-            // the events that carry them.
-            let has_outline = |s: &Section| !s.open && s.loops.iter().any(|l| same_area(l, &outline));
-            let heights: Vec<f64> = scan.iter().filter(|s| has_outline(s)).map(|s| s.height).collect();
-            if heights.is_empty() {
+            // The material interval is the track's own contiguous region: the run of scan levels
+            // around the middle that carry the outline profile, bounded by the events that carry
+            // them. A gap or an unstitchable level breaks the run — two identical tubes
+            // separated along the axis are two shells, never one interval spanning the gap.
+            let has_outline = |s: &Section| !s.open && s.loops.iter().any(|l| same_loop(l, &outline));
+            let Some(mid) = scan.iter().position(|s| (s.height - middle.height).abs() <= f64::EPSILON) else { continue };
+            if !has_outline(&scan[mid]) {
                 continue;
             }
-            let (from, to) = search::bounded_interval(&events, heights[0], heights[heights.len() - 1]);
+            let mut lo = mid;
+            while lo > 0 && has_outline(&scan[lo - 1]) {
+                lo -= 1;
+            }
+            let mut hi = mid;
+            while hi + 1 < scan.len() && has_outline(&scan[hi + 1]) {
+                hi += 1;
+            }
+            let region = &scan[lo..=hi];
+            let (from, to) = search::bounded_interval(&events, region[0].height, region[region.len() - 1].height);
             if to <= from {
                 continue;
             }
@@ -252,11 +263,13 @@ fn scan_shells(mesh: &Mesh, floor: f64, tol: f64) -> ShellScan {
                 thin.push(ThinWall { axis, from, to, thickness });
                 continue;
             }
-            // The cavity interval: the levels whose profile carries the cavity, bounded by the
-            // events that carry them — event-aware, so a sampled middle stands for the whole
-            // event-bounded interval.
-            let has_cavity = |s: &Section| !s.open && s.loops.iter().any(|l| same_area(l, cavity));
-            let cavity_heights: Vec<f64> = scan.iter().filter(|s| has_cavity(s)).map(|s| s.height).collect();
+            // The cavity interval: the levels of the same region whose profile carries the
+            // cavity loop — matched by geometric identity, not area: a near-miss outline (a
+            // 996x996 cavity in a 1000x1000 outline) is the outline, never the cavity. Bounded
+            // by the events that carry them — event-aware, so a sampled middle stands for the
+            // whole event-bounded interval.
+            let has_cavity = |s: &Section| !s.open && s.loops.iter().any(|l| same_loop(l, cavity));
+            let cavity_heights: Vec<f64> = region.iter().filter(|s| has_cavity(s)).map(|s| s.height).collect();
             if cavity_heights.is_empty() {
                 continue;
             }
@@ -269,7 +282,7 @@ fn scan_shells(mesh: &Mesh, floor: f64, tol: f64) -> ShellScan {
             if cavity_to <= cavity_from {
                 continue;
             }
-            let Some(planned) = plan_hypothesis(mesh, axis, &scan, &outline, cavity, from, to, cavity_from, cavity_to, thickness, tol)
+            let Some(planned) = plan_hypothesis(mesh, axis, region, &outline, cavity, from, to, cavity_from, cavity_to, thickness, tol)
             else {
                 continue;
             };
@@ -297,8 +310,8 @@ fn plan_hypothesis(
     thickness: f64,
     tol: f64,
 ) -> Option<ShellHypothesis> {
-    let has_cavity = |s: &Section| !s.open && s.loops.iter().any(|l| same_area(l, cavity));
-    let has_outline = |s: &Section| !s.open && s.loops.iter().any(|l| same_area(l, outline));
+    let has_cavity = |s: &Section| !s.open && s.loops.iter().any(|l| same_loop(l, cavity));
+    let has_outline = |s: &Section| !s.open && s.loops.iter().any(|l| same_loop(l, outline));
     let plate = |s: &Section| has_outline(s) && !has_cavity(s);
     let piece = |lo: f64, hi: f64, keep: &dyn Fn(&Section) -> bool, holes: Vec<Vec<P2>>| -> Option<Proposal> {
         let per_level = sub_check(scan, lo, hi, keep)?;
@@ -320,9 +333,15 @@ fn plan_hypothesis(
 }
 
 /// The per-level extrusion check of one plan piece: the scan sections in `[lo, hi]` that `keep`
-/// matches, as a track of their own. `None` when no level matches — an unmeasured piece is an
-/// unproposed one, never a guessed profile.
+/// matches, as a track of their own. Every level strictly inside the interval must match — a
+/// gap or a mismatched profile inside a piece is refused, never silently dropped from its
+/// evidence (the boundary events may legitimately show the neighbouring piece's profile, so
+/// only they are exempt). `None` when no level matches or an interior level disagrees — an
+/// unmeasured piece is an unproposed one, never a guessed profile.
 fn sub_check(scan: &[Section], lo: f64, hi: f64, keep: &dyn Fn(&Section) -> bool) -> Option<Vec<(f64, f64)>> {
+    if scan.iter().any(|s| s.height > lo + 1e-9 && s.height < hi - 1e-9 && !keep(s)) {
+        return None;
+    }
     let sections: Vec<Section> = scan.iter().filter(|s| s.height >= lo - 1e-9 && s.height <= hi + 1e-9 && keep(s)).cloned().collect();
     if sections.is_empty() {
         return None;
@@ -332,20 +351,55 @@ fn sub_check(scan: &[Section], lo: f64, hi: f64, keep: &dyn Fn(&Section) -> bool
     sections::extrusion_check(&Track { from, to, sections })
 }
 
-/// Whether two loops carry the same profile area (within a percent, like the section tracks).
-fn same_area(a: &[P2], b: &[P2]) -> bool {
-    let (a, b) = (signed_area(a).abs(), signed_area(b).abs());
-    (a - b).abs() <= 0.01 * a.max(b).max(1.0)
+/// Whether two loops are the same geometry: their micrometre-rounded corner sets, sorted, are
+/// equal. The stitching's traversal order and winding are artefacts; the coordinates are not —
+/// and an area tolerance cannot tell a 996x996 cavity from its 1000x1000 outline (0.8% apart),
+/// so the shell layers match profiles by identity, never by area.
+fn same_loop(a: &[P2], b: &[P2]) -> bool {
+    loop_signature(a) == loop_signature(b)
 }
 
-/// The constant offset between an outline and its cavity: every edge-interior sample of either
-/// boundary within `tol` of one thickness from the other boundary. Corners are excluded — a
-/// true inset's corners sit diagonally (`t·√2`) from the other boundary's corners, so
-/// corner-to-corner distances are never constant. `None` when the offsets disagree or the
-/// thickness is zero — a cavity that is not a uniform inset of its outline is not a shell.
+/// A loop's canonical signature: its corners micrometre-rounded, collinear points dropped and
+/// the rest sorted — order and winding dropped, geometry kept. The collinear points must go:
+/// the wall triangulations' diagonals cross each cut plane at a height-dependent point, so the
+/// same straight wall stitches to different point sets at different levels.
+fn loop_signature(ring: &[P2]) -> Vec<[i64; 2]> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    let mut rounded: Vec<[i64; 2]> = ring.iter().map(|p| [(p[0] * 1000.0).round() as i64, (p[1] * 1000.0).round() as i64]).collect();
+    while rounded.len() > 1 && rounded[0] == rounded[rounded.len() - 1] {
+        rounded.pop();
+    }
+    rounded.dedup();
+    let mut corners = Vec::new();
+    for k in 0..rounded.len() {
+        let n = rounded.len();
+        let (a, b, c) = (rounded[(k + n - 1) % n], rounded[k], rounded[(k + 1) % n]);
+        let (first, second) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        let cross = first[0] * second[1] - first[1] * second[0];
+        let dot = first[0] * second[0] + first[1] * second[1];
+        if cross != 0 || dot < 0 {
+            corners.push(b);
+        }
+    }
+    corners.sort_unstable();
+    corners
+}
+
+/// The constant offset between an outline and its cavity: every sample of either boundary
+/// whose perpendicular foot lies inside an edge of the other sits within `tol` of one
+/// thickness. Samples whose foot falls outside every opposing edge are corner-adjacent —
+/// their nearest point is the other boundary's corner, at the diagonal (`t·√2`) of a true
+/// inset — and are skipped, not measured. `None` when the offsets disagree, a side has no
+/// measurable sample, or the thickness is zero — a cavity that is not a uniform inset of its
+/// outline is not a shell.
 fn constant_offset(outline: &[P2], cavity: &[P2], tol: f64) -> Option<f64> {
-    let mut distances: Vec<f64> = edge_samples(cavity).iter().map(|p| boundary_distance(*p, outline)).collect();
-    distances.extend(edge_samples(outline).iter().map(|p| boundary_distance(*p, cavity)));
+    let cavity_side: Vec<f64> = edge_samples(cavity).iter().filter_map(|p| boundary_distance(*p, outline)).collect();
+    let outline_side: Vec<f64> = edge_samples(outline).iter().filter_map(|p| boundary_distance(*p, cavity)).collect();
+    if cavity_side.is_empty() || outline_side.is_empty() {
+        return None;
+    }
+    let mut distances = cavity_side;
+    distances.extend(outline_side);
     let (lo, hi) = distances.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), &d| (lo.min(d), hi.max(d)));
     if hi - lo > tol || hi <= 0.0 {
         return None;
@@ -365,19 +419,27 @@ fn edge_samples(ring: &[P2]) -> Vec<P2> {
         .collect()
 }
 
-/// The shortest distance from `p` to the closed `ring`'s boundary.
-fn boundary_distance(point: P2, ring: &[P2]) -> f64 {
+/// The perpendicular distance from `p` to the closed `ring`'s boundary, counting only edges
+/// whose projection of `p` falls strictly inside the edge: `None` when no edge accepts the
+/// foot, because `p` then faces a corner and its nearest boundary point is the corner itself —
+/// the diagonal of a true offset, never its thickness.
+fn boundary_distance(point: P2, ring: &[P2]) -> Option<f64> {
     (0..ring.len())
-        .map(|k| {
+        .filter_map(|k| {
             let (start, end) = (ring[k], ring[(k + 1) % ring.len()]);
             let delta = [end[0] - start[0], end[1] - start[1]];
             let length = delta[0] * delta[0] + delta[1] * delta[1];
-            let share = if length > 0.0 { ((point[0] - start[0]) * delta[0] + (point[1] - start[1]) * delta[1]) / length } else { 0.0 };
-            let share = share.clamp(0.0, 1.0);
+            if length <= 0.0 {
+                return None;
+            }
+            let share = ((point[0] - start[0]) * delta[0] + (point[1] - start[1]) * delta[1]) / length;
+            if share <= 0.0 || share >= 1.0 {
+                return None;
+            }
             let foot = [start[0] + share * delta[0], start[1] + share * delta[1]];
-            ((point[0] - foot[0]) * (point[0] - foot[0]) + (point[1] - foot[1]) * (point[1] - foot[1])).sqrt()
+            Some(((point[0] - foot[0]) * (point[0] - foot[0]) + (point[1] - foot[1]) * (point[1] - foot[1])).sqrt())
         })
-        .fold(f64::INFINITY, f64::min)
+        .fold(None::<f64>, |best, d| Some(best.map_or(d, |b| b.min(d))))
 }
 
 #[cfg(test)]
@@ -586,6 +648,61 @@ mod tests {
         let mesh = Mesh::new(tris);
         assert!(shell_hypotheses(&mesh, 1.0, TOL).is_empty(), "an island in the cavity is no shell: measurement only");
         assert!(thin_walls(&mesh, 1.0, TOL).is_empty(), "the walls are thick; the island is residual, not thin");
+    }
+
+    /// Two identical tubes separated along Z: each is its own contiguous material region —
+    /// no hypothesis may span the gap and fill material that is not there.
+    #[test]
+    fn separated_tubes_are_two_shells_not_one_spanning_the_gap() {
+        let hole = vec![[2.0, 2.0], [38.0, 2.0], [38.0, 28.0], [2.0, 28.0]];
+        let tube = prism(&rect(40.0, 30.0), std::slice::from_ref(&hole), 10.0, [0.0, 0.0, 0.0]);
+        let second = prism(&rect(40.0, 30.0), &[hole], 10.0, [0.0, 0.0, 20.0]);
+        let mut tris = tube.triangles;
+        tris.extend(second.triangles);
+        let mesh = Mesh::new(tris);
+        let hypotheses = shell_hypotheses(&mesh, 1.0, TOL);
+        let z: Vec<ShellHypothesis> = hypotheses.iter().filter(|h| h.axis == Axis::Z).cloned().collect();
+        assert_eq!(z.len(), 2, "one hypothesis per contiguous tube: {hypotheses:?}");
+        assert!((z[0].from - 0.0).abs() < TOL && (z[0].to - 10.0).abs() < TOL, "{z:?}");
+        assert!((z[1].from - 20.0).abs() < TOL && (z[1].to - 30.0).abs() < TOL, "{z:?}");
+        assert!(z.iter().all(|h| h.open == [true, true]), "both tubes are open: {z:?}");
+        for h in &z {
+            let score = h.score.expect("an assembled plan to score");
+            assert!(score.excess.expect("material") < 0.02, "no invented material: {score:?}");
+            assert!(score.missing.expect("material") > 0.4, "the other tube stays residual: {score:?}");
+        }
+    }
+
+    /// A tessellated 10x10 tube with a 6x6 cavity: the stitched loops carry short collinear
+    /// segments, so corner-adjacent samples see the cavity corner diagonally. The measurement
+    /// skips them instead of rejecting the uniform 2 mm wall — even at a 1 µm tolerance.
+    #[test]
+    fn corner_adjacent_samples_do_not_reject_a_uniform_wall() {
+        let outline = vec![[0.0, 0.0], [5.0, 0.0], [10.0, 0.0], [10.0, 5.0], [10.0, 10.0], [5.0, 10.0], [0.0, 10.0], [0.0, 5.0]];
+        let cavity = vec![[2.0, 2.0], [5.0, 2.0], [8.0, 2.0], [8.0, 5.0], [8.0, 8.0], [5.0, 8.0], [2.0, 8.0], [2.0, 5.0]];
+        let mesh = prism(&outline, &[cavity], 10.0, [0.0; 3]);
+        let hypotheses = shell_hypotheses(&mesh, 1.0, 0.001);
+        let shell = along_axis(&hypotheses, Axis::Z);
+        assert!((shell.thickness - 2.0).abs() < 0.001, "the uniform wall survives a 1 µm tolerance: {}", shell.thickness);
+        let score = shell.score.expect("an assembled plan to score");
+        assert!(score.iou.expect("material") > 0.9, "the plan explains the tube: {score:?}");
+    }
+
+    /// A 996x996 cavity inside a 1000x1000 outline: the two profiles differ by 0.8% in area, so
+    /// an area tolerance mistakes the outline itself for the cavity. Geometric identity does
+    /// not: the solid floor and lid are plates, and the box stays closed.
+    #[test]
+    fn a_near_miss_cavity_is_never_mistaken_for_the_outline() {
+        let outer = prism(&rect(1000.0, 1000.0), &[], 1000.0, [0.0; 3]);
+        let inner = prism(&rect(996.0, 996.0), &[], 996.0, [2.0, 2.0, 2.0]);
+        let mut tris = outer.triangles;
+        tris.extend(inner.triangles.iter().map(|t| [t[0], t[2], t[1]]));
+        let mesh = Mesh::new(tris);
+        let hypotheses = shell_hypotheses(&mesh, 1.0, TOL);
+        let shell = along_axis(&hypotheses, Axis::Z);
+        assert!((shell.thickness - 2.0).abs() < TOL, "thickness {}", shell.thickness);
+        assert_eq!(shell.open, [false, false], "the near-miss cavity still has a floor and a lid: {shell:?}");
+        assert_eq!(shell.plan.len(), 3, "floor, ring, lid: {shell:?}");
     }
 
     #[test]

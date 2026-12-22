@@ -122,13 +122,17 @@ Plan verifizieren.
 Schalen und dünne Wände werden inzwischen nativ gemessen (`revmesh_core::shell`, RM-049, nur
 Messung): `shell_hypotheses` liest das Teil ereignisbewusst aus den adaptiven Schnitten neu —
 jeder stabile Track, dessen einzelne Kavität die konstante Innenverschiebung seiner Kontur ist
-(Kanten-interne Stichproben, innerhalb einer Toleranz; Ecken liegen in einer echten Verschiebung
-diagonal), wird eine typisierte Hypothese: die gemessene Wandstärke, welche Enden offen sind (die
+(Kanten-interne Stichproben, deren rechtwinkliger Projektionsfuß in einer gegenüberliegenden
+Kante liegt, innerhalb einer Toleranz; Ecknahe Stichproben liegen in einer echten Verschiebung
+diagonal und werden übersprungen), wird eine typisierte Hypothese: die gemessene Wandstärke, welche Enden offen sind (die
 Kavität reicht dort bis ans Materialende) und der gleichwertige editierbare Plan — je geschlossenem
 Ende eine Bodenplatte plus der Ring, jedes Stück eine typisierte Extrusionsvorschlag, geprüft über
 den eigenen Profilvergleich pro Ebene und bewertet gegen das Mesh durch den Occupancy-Scorer. Der
 Plan ist Evidenz, nie Akzeptanz: ohne gestuften Host-Rebuild zählt der Outcome-Contract ihn
-`unchecked`. Wände unter einer vom Aufrufer gewählten Mindeststärke benennt `thin_walls` als
+`unchecked`. Jede Hypothese bleibt auf ihrer eigenen durchgehenden Materialregion (zwei getrennte
+Rohre sind zwei Schalen, nie ein Intervall über die Lücke) und matcht Profile über geometrische
+Identität statt Fläche (eine 996×996-Kavität in einer 1000×1000-Kontur ist die Kontur, nie die
+Kavität). Wände unter einer vom Aufrufer gewählten Mindeststärke benennt `thin_walls` als
 negative Evidenz statt einer Hypothese; eine ungleichmäßige Kavität oder eine Insel in der Kavität
 lehnt die Hypothese ab — Restmaterial, keine Schale. Der achsenausgerichtete Ebenenregions-Detektor
 (RM-027) bleibt als Surface-IR-Schicht; die Hypothesen-Schicht misst zusätzlich Verschiebungspaare,
