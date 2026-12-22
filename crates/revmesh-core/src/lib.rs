@@ -19,6 +19,7 @@
 //! (MIT licensed); see `NOTICE` at the repository root.
 
 pub mod ablation;
+pub mod beam;
 pub mod blend;
 pub mod budget;
 pub mod check;

@@ -80,10 +80,16 @@ measured scores; the outcome contract still counts it `unchecked` until a staged
 verifies it. The staged rebuild, the fast-path comparison on the fixed regression corpus and
 the fresh holdout, and the WASM budget of the integrated search remain open in RM-047.
 
-A later ablation (RM-050) may compare a beam of width three with greedy search and a bounded
-proposal count (e.g. 16 per iteration). These are experimental settings. Use deterministic
-ordering, caps and the existing Budget; do not make a host call per sample or per speculative
-proposal. A bit mask for 131,072 binary samples takes 16 KiB; 256 masks take 4 MiB before unknown
+The ablation (RM-050) is implemented natively (`revmesh_core::beam`, measurement only): a
+bounded beam keeps the best `width` partial assemblies per step, ranked by their measured
+occupancy `IoU` — at width one it is exactly the greedy search, so it is deterministic in
+ordering, tie-break and budget, with no regression: the greedy stays the default. `compare`
+reports the beam's marginal `IoU` over the greedy on the same mesh, both run times, and the
+beam's measured cost (occupancy fields sampled, unions taken, field bytes alive at once). On
+an adversarial L-with-loose-solid part the beam's skipped-L branch explains what the greedy's
+bounding-box refusal leaves residual; on a plain box the marginal benefit is zero. Use
+deterministic ordering, caps and the existing Budget; do not make a host call per sample or per
+speculative proposal. A bit mask for 131,072 binary samples takes 16 KiB; 256 masks take 4 MiB before unknown
 masks, weights, geometry, runtime and serialization. Measure actual memory, time and host calls
 on native and WASM; preserve reserve for safe fallback.
 

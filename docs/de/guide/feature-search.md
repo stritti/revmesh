@@ -85,8 +85,15 @@ anderer Bereiche bevorzugt reduzieren, kurze Auswahl im Host prüfen. Nach jedem
 Schritt Restfehler neu berechnen. Bestes **verifiziertes** Ergebnis behalten, nicht den letzten
 oder besten Rasterkandidaten. Bei Stillstand, Abbruch oder Budgetende zurückspringen oder stoppen.
 
-Eine spätere Ablation (RM-050) kann Beam-Suche mit Breite drei und beispielsweise 16 Vorschlägen
-pro Runde gegen Greedy vergleichen. Das sind Versuchsparameter. Deterministische Reihenfolge,
+Die Ablation (RM-050) ist nativ implementiert (`revmesh_core::beam`, nur Messung): ein
+begrenzter Beam behält pro Schritt die besten `width` teilweisen Montagen, gerankt nach ihrem
+gemessenen Occupancy-`IoU` — bei Breite eins ist er exakt die Greedy-Suche, also deterministisch
+in Reihenfolge, Tie-Break und Budget, ohne Regression: Greedy bleibt der Standard. `compare`
+berichtet den Zusatz-`IoU` des Beams über Greedy auf demselben Mesh, beide Laufzeiten und die
+gemessenen Kosten des Beams (gesampelte Occupancy-Felder, Union-Operationen, gleichzeitig
+lebende Feld-Bytes). Auf einem adversariellen L-Teil mit losem Solid im Ausschnitt erklärt der
+Skip-L-Zweig des Beams, was die Bounding-Box-Verweigerung der Greedy-Suche als Restmaterial
+liegen lässt; auf einem schlichten Quader ist der Zusatznutzen null. Deterministische Reihenfolge,
 Obergrenzen und vorhandenes Budget verwenden; kein Host-Aufruf pro Stichprobe oder spekulativem
 Vorschlag. Eine Bitmaske mit 131.072 binären Stichproben benötigt 16 KiB; 256 Masken 4 MiB
 ohne Unbekannt-Masken, Gewichte, Geometrie, Laufzeitumgebung und Serialisierung.
