@@ -583,7 +583,13 @@ The older priority inventory is superseded, not a second plan.
        (RM-047) — the first bounded greedy loop is `revmesh_core::search` (measurement only, not
        in the plugin's import path); the staged host rebuild and the corpus comparison remain.
     4. Graded valid partial results, reference preservation and separate editability measures (RM-048). The contract is `revmesh.outcome/1` (`revmesh_core::outcome`): one classification of full / complete hybrid / local partial / approximate / mesh / unchecked with the evidence it was decided on, in the report and the corpus accounting alike, plus the sealed evaluation track `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, aggregate only).
-    5. Thin-wall and shell hypotheses with native or equivalent editable plans (RM-049).
+    5. Thin-wall and shell hypotheses with native or equivalent editable plans (RM-049) —
+       the native layer is `revmesh_core::shell` (`shell_hypotheses`, `thin_walls`; measurement only, not in the plugin's import path): event-aware paired
+       surfaces from the adaptive sections, a typed hypothesis with the measured thickness, the
+       open ends and the equivalent plan of floor plates plus ring — each piece gated on its own
+       per-level profile check and scored by the occupancy scorer; walls below a caller's floor
+       are negative evidence. The host-side shell rebuild with wall/base edits and the plugin
+       wiring remain.
     6. Bounded beam search and feature ordering, only if greedy search leaves a measured gap (RM-050).
     7. External reference comparisons and licensed, more diverse benchmark tracks (RM-051).
     8. Generalised swept features from tracked sections, if supported and measured (RM-052).

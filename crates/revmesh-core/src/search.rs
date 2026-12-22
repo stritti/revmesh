@@ -193,29 +193,40 @@ pub fn search(mesh: &Mesh) -> SearchResult {
 fn propose(mesh: &Mesh, axis: Axis, track: &Track) -> Option<Proposal> {
     let middle = track.sections.get(track.sections.len() / 2)?;
     let per_level = sections::extrusion_check(track)?;
-    let mut loops = middle.loops.clone();
+    let loops = middle.loops.clone();
     if loops.is_empty() || track.to <= track.from {
         return None;
     }
-    // The interval runs event to event, but a track endpoint that already is an event is kept
-    // exactly: the junction level of a constant interval matches the constant profile, so
-    // extending it would swallow the neighbouring interval the per-level check never sampled.
-    // Only a midpoint endpoint — the sample of a stable interval's middle — extends to its
-    // bounding events.
     let events = sections::events(mesh, axis);
-    let is_event = |height: f64| events.iter().any(|&e| (e - height).abs() <= f64::EPSILON);
-    let from =
-        if is_event(track.from) { track.from } else { events.iter().rev().find(|&&e| e <= track.from).copied().unwrap_or(track.from) };
-    let to = if is_event(track.to) { track.to } else { events.iter().find(|&&e| e > track.to).copied().unwrap_or(track.to) };
+    let (from, to) = bounded_interval(&events, track.from, track.to);
     if to <= from {
         return None;
     }
-    // The outline is the profile's largest loop; the loops it contains directly are its holes.
-    // Nesting decides: a loop inside the outline is a hole only when no other contained loop
-    // holds it — an island inside a hole stays the search's residual (proposing it as a second
-    // hole inside the first would tessellate a ring the triangulator cannot bridge, and its
-    // material is not the outline's to claim). A loop outside the outline is another solid's
-    // profile, not this one's.
+    let (outline, holes) = profile_parts(&loops)?;
+    Some(Proposal { axis, from, to, outline, holes, per_level })
+}
+
+/// The interval a stable track's samples stand for, bounded by the axis's events: a track
+/// endpoint that already is an event stays exactly — the junction level of a constant interval
+/// matches the constant profile, so extending it would swallow the neighbouring interval the
+/// per-level check never sampled. Only a midpoint endpoint — the sample of a stable interval's
+/// middle — extends to its bounding events.
+pub(crate) fn bounded_interval(events: &[f64], from: f64, to: f64) -> (f64, f64) {
+    let is_event = |height: f64| events.iter().any(|&e| (e - height).abs() <= f64::EPSILON);
+    let from = if is_event(from) { from } else { events.iter().rev().find(|&&e| e <= from).copied().unwrap_or(from) };
+    let to = if is_event(to) { to } else { events.iter().find(|&&e| e > to).copied().unwrap_or(to) };
+    (from, to)
+}
+
+/// Splits a section's loops into its outline and its immediate holes. The outline is the
+/// profile's largest loop; the loops it contains directly are its holes. Nesting decides: a
+/// loop inside the outline is a hole only when no other contained loop holds it — an island
+/// inside a hole stays the search's residual (proposing it as a second hole inside the first
+/// would tessellate a ring the triangulator cannot bridge, and its material is not the
+/// outline's to claim). A loop outside the outline is another solid's profile, not this one's.
+/// `None` when there is no loop at all.
+pub(crate) fn profile_parts(loops: &[Vec<P2>]) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
+    let mut loops = loops.to_vec();
     loops.sort_by(|a, b| {
         crate::geom2d::signed_area(a).abs().partial_cmp(&crate::geom2d::signed_area(b).abs()).unwrap_or(std::cmp::Ordering::Equal)
     });
@@ -231,13 +242,13 @@ fn propose(mesh: &Mesh, axis: Axis, track: &Track) -> Option<Proposal> {
             holes.push(hole.clone());
         }
     }
-    Some(Proposal { axis, from, to, outline, holes, per_level })
+    Some((outline, holes))
 }
 
 /// Whether `p` lies inside the closed `ring` by the winding number: positive crossings of a ray
 /// to the right mean inside, zero means outside (the ray crosses the ring an even number of
 /// times then).
-fn winding_inside(p: P2, ring: &[P2]) -> bool {
+pub(crate) fn winding_inside(p: P2, ring: &[P2]) -> bool {
     let mut crossings = 0usize;
     let closing = [ring[ring.len() - 1], ring[0]];
     let mut edges = ring.windows(2).map(|pair| [pair[0], pair[1]]).collect::<Vec<_>>();
@@ -261,7 +272,7 @@ fn winding_inside(p: P2, ring: &[P2]) -> bool {
 /// welds those edges to an incidence of four, which the scorer's closedness check distrusts as
 /// one uncertain component. Each proposal's own solid is closed, so its field is trusted alone.
 /// `None` when nothing was accepted — there is no honest assembly to score then.
-fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<ResidualScore> {
+pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<ResidualScore> {
     if accepted.is_empty() {
         return None;
     }

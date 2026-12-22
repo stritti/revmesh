@@ -111,6 +111,25 @@ concentric profiles suggest revolve, paired inside/outside walls suggest shell. 
 similar pixels with an editable feature. For shell, estimate wall thickness, openings and base
 depth from coherent opposing surfaces; verify the native shell or equivalent editable plan.
 
+Shell and thin walls are measured natively now (`revmesh_core::shell`, RM-049, measurement
+only): `shell_hypotheses` re-reads the part event-aware from the adaptive sections — every
+stable track whose single cavity is its outline's constant-offset inset (edge-interior samples
+whose perpendicular foot falls inside an opposing edge, within a tolerance; corner-adjacent
+samples sit diagonally in a true inset and are skipped) becomes a typed hypothesis: the
+measured thickness, which ends are open (the cavity reaching the material's end there), and the
+equivalent editable plan — one floor plate per closed end plus the ring, each piece a typed
+extrusion proposal gated on its own per-level profile check and scored against the mesh by the
+occupancy scorer — each bounded to its own contiguous material region (two separated tubes are
+two shells, never one interval spanning the gap) and matched by geometric loop identity, not
+area (a 996×996 cavity in a 1000×1000 outline is the outline, never the cavity). The plan is
+evidence, never acceptance: without a staged host rebuild the
+outcome contract counts it `unchecked`. Walls below a caller's floor are stated by
+`thin_walls` as negative evidence instead of a hypothesis; an uneven cavity or an island inside
+the cavity refuses the hypothesis — the residual, not a shell. The axis-aligned plane-region
+detector (RM-027) stays as the surface-IR layer; the hypothesis layer also measures offset
+pairs the plane detector cannot see (a round-cornered octagon shell, for instance). The wall
+and base edits on a rebuilt host design and the plugin wiring remain open in RM-049.
+
 ### Exploratory result on real parts
 
 [Reproducible script, pinned inputs and raw output](https://github.com/stritti/revmesh/tree/main/research/section-probe)
