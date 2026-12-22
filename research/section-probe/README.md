@@ -22,5 +22,5 @@ Rust/WASM implementation. This complements rather than replaces the project's ex
 recognizers: it tests direct cross-sectional discretization without needing a closed residual mesh.
 
 Data: https://github.com/stritti/revmesh/blob/v0.13.0/corpus/printables-holdout.json
-Baseline: https://github.com/stritti/revmesh/blob/v0.13.0/baseline.json (SolidCraft 0.68.0)
+Baseline: https://github.com/stritti/revmesh/blob/v0.13.0/baseline.json (SolidCraft 0.69.1)
 

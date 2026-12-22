@@ -122,7 +122,7 @@ The treatment's mirror — the rim where a cavity's **ceiling** meets its walls 
 no change to the mechanism. Probes: the pocket-floor fixtures mirrored (z -> 20 - z), the
 cavity opening on the bottom face with its treated rim at z = 12, once a 45° chamfer, once a
 quarter round. Both read `combined` with one cut and one `cut_edges` entry (z = 12, r = 2,
-the round concave), and both rebuild exact in SolidCraft 0.68.0 (chamfer 0.0000 mm, round
+the round concave), and both rebuild exact in SolidCraft 0.69.1 (chamfer 0.0000 mm, round
 0.0161 mm deviation, surface share 1.0 each — the mirror image of the floor fixtures' numbers).
 The band's hypotheses run both ways round the level, the round's mirrored centres and the
 signed volume terms cover the hanging band, and the concave probe lands on the material side
@@ -133,7 +133,7 @@ either way: the mechanism is direction-general, pinned by
 ## Update 2026-12-20: the tilted/rotational floor class, measured
 
 The piece dispatch's next order — tilted floors, then rotational sub-pieces — probed on
-synthetic watertight parts (exact CSG booleans, `manifold3d`), SolidCraft 0.68.0, main `5cc4c00`:
+synthetic watertight parts (exact CSG booleans, `manifold3d`), SolidCraft 0.69.1, main `5cc4c00`:
 
 | Probe | Reading | Blocker |
 |---|---|---|
@@ -178,7 +178,7 @@ RM-033's curved cuts extend from balls to cones, per the order above:
   host refuses a zero *base* radius (`the cone's radius must be positive`), so the degenerate
   end must be the top.
 
-| Fixture | Recognition | Rebuild (SolidCraft 0.68.0) |
+| Fixture | Recognition | Rebuild (SolidCraft 0.69.1) |
 |---|---|---|
 | `cone-recess-pocket.stl` (60 × 60 × 20, 40 × 40 × 12 pocket, cone 3 deep to its apex at (30, 30, 5) through an R5 rim in the floor) | `combined`, 1 cut (the pocket), 1 curved cut (conical, apex (30, 30, 5), half-angle atan(5/3), height 3, volume 25π) | **ok, surface share 1.0** |
 

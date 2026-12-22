@@ -5,7 +5,7 @@ Vorgeschlagener zweiter Rekonstruktionspfad, noch keine verfügbare Plugin-Funkt
 
 ## Warum ein anderer Ansatz?
 
-Die Release-Baseline unter SolidCraft 0.68.0 enthält 108 Teile:
+Die Release-Baseline unter SolidCraft 0.69.1 enthält 108 Teile:
 
 | Korpus | Vollständig | Teilweise | Mesh |
 |---|---:|---:|---:|
