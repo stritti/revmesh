@@ -38,7 +38,9 @@ pub struct BeamResult {
     pub fields_sampled: usize,
     /// The field unions the beam took: one per state expansion that added a candidate.
     pub unions: usize,
-    /// The occupancy field bytes alive at once at the beam's peak — its dominant memory.
+    /// The occupancy field bytes alive at once at the beam's measured high-water mark — the
+    /// target, the candidate cache and the live states' fields, counted as they are held: its
+    /// dominant memory, never a width-based estimate.
     pub peak_field_bytes: usize,
 }
 
@@ -114,13 +116,27 @@ fn beam_with_costs(mesh: &Mesh, width: usize) -> BeamResult {
         candidates.iter().map(|candidate| SampleField::sample(&candidate.solid(), domain, SEARCH_GRID)).collect();
     let field_bytes = target.grid()[0] * target.grid()[1] * target.grid()[2] * std::mem::size_of::<Occupancy>();
     let mut unions = 0usize;
+    // The occupancy buffers alive at once: the target, the candidate cache, and the fields the
+    // states hold — counted as they are actually held, so the peak is a high-water mark, never
+    // a width-based estimate (a width above the reachable state count must not overstate it).
+    let mut peak_alive = 1 + fields.len();
+    let mut states_alive = 0usize;
     let mut states = vec![BeamState { chosen: Vec::new(), field: None, iou: None }];
     for (index, candidate) in candidates.iter().enumerate() {
         let mut next: Vec<BeamState> = Vec::with_capacity(states.len() + 1);
+        let mut next_alive = 0usize;
         for state in &states {
             next.push(BeamState { chosen: state.chosen.clone(), field: state.field.clone(), iou: state.iou });
+            if state.field.is_some() {
+                next_alive += 1;
+                peak_alive = peak_alive.max(1 + fields.len() + states_alive + next_alive);
+            }
             if state.chosen.iter().any(|&taken| search::aabb_overlap(candidate, &candidates[taken])) {
                 continue;
+            }
+            // During the union the inputs and its result are all alive: one transient buffer.
+            if state.field.is_some() {
+                peak_alive = peak_alive.max(1 + fields.len() + states_alive + next_alive + 1);
             }
             let field = match &state.field {
                 Some(field) => {
@@ -129,17 +145,28 @@ fn beam_with_costs(mesh: &Mesh, width: usize) -> BeamResult {
                 }
                 None => fields[index].clone(),
             };
+            next_alive += 1;
             let iou = occupancy::score(&target, &field).and_then(|score| score.iou);
             let mut chosen = state.chosen.clone();
             chosen.push(index);
             next.push(BeamState { chosen, field: Some(field), iou });
+            peak_alive = peak_alive.max(1 + fields.len() + states_alive + next_alive);
         }
+        // Width one preserves the greedy acceptance rule: a non-overlapping candidate is
+        // accepted regardless of its score — even when it adds no occupied cell (a solid below
+        // the grid's resolution ties the skip branch's `IoU` and must still be kept, exactly as
+        // the greedy keeps it). Wider beams rank by the measured score, preferring the branch
+        // that accepted more on a tie, then the lexicographically smaller assembly.
         next.sort_by(|a, b| {
+            if width == 1 {
+                return b.chosen.len().cmp(&a.chosen.len()).then_with(|| a.chosen.cmp(&b.chosen));
+            }
             let (left, right) = (a.iou.unwrap_or(f64::NEG_INFINITY), b.iou.unwrap_or(f64::NEG_INFINITY));
-            right.total_cmp(&left).then_with(|| a.chosen.cmp(&b.chosen))
+            right.total_cmp(&left).then_with(|| b.chosen.len().cmp(&a.chosen.len())).then_with(|| a.chosen.cmp(&b.chosen))
         });
         next.truncate(width);
         states = next;
+        states_alive = states.iter().filter(|state| state.field.is_some()).count();
     }
     let best = states
         .into_iter()
@@ -150,7 +177,7 @@ fn beam_with_costs(mesh: &Mesh, width: usize) -> BeamResult {
         .unwrap_or(BeamState { chosen: Vec::new(), field: None, iou: None });
     let accepted: Vec<Proposal> = best.chosen.iter().map(|&index| candidates[index].clone()).collect();
     let score = best.field.as_ref().and_then(|field| occupancy::score(&target, field));
-    BeamResult { accepted, score, fields_sampled: 1 + fields.len(), unions, peak_field_bytes: field_bytes * (2 + fields.len() + width) }
+    BeamResult { accepted, score, fields_sampled: 1 + fields.len(), unions, peak_field_bytes: field_bytes * peak_alive }
 }
 
 /// An empty beam's result: nothing proposed, nothing scored, nothing measured.
@@ -230,6 +257,42 @@ mod tests {
         assert!(first.fields_sampled <= 1 + crate::search::MAX_PROPOSALS, "one field per candidate at most");
         assert!(first.unions <= DEFAULT_BEAM_WIDTH * crate::search::MAX_PROPOSALS, "one union per state and candidate at most");
         assert!(first.peak_field_bytes > 0, "the memory is reported");
+    }
+
+    /// A solid below the sampling grid's resolution adds no occupied cell, so the skip and the
+    /// add branch tie on `IoU` — width one must still accept it, exactly as the greedy accepts
+    /// every non-overlapping candidate regardless of its score.
+    #[test]
+    fn a_sub_cell_proposal_is_accepted_at_width_one() {
+        let mut tris = block(20.0, 20.0, 10.0, [0.0; 3]).triangles;
+        tris.extend(block(0.1, 0.1, 0.1, [30.0, 30.0, 0.0]).triangles);
+        let mesh = Mesh::new(tris);
+        let greedy = search::search(&mesh);
+        assert!(
+            greedy.accepted.iter().any(|proposal| proposal.aabb().min[0] > 29.0),
+            "the greedy accepts the tiny far solid: {:?}",
+            greedy.accepted
+        );
+        let beam = beam_search(&mesh, 1);
+        assert_eq!(beam.accepted, greedy.accepted, "width one keeps it too, score-blind like the greedy");
+    }
+
+    /// The peak memory is a high-water mark of live fields, not a width-based estimate: a
+    /// wider beam holds more live fields, and a width above the reachable state count does not
+    /// overstate it.
+    #[test]
+    fn the_peak_memory_counts_live_fields_not_width() {
+        let mesh = l_with_loose_solid();
+        assert!(
+            beam_search(&mesh, 3).peak_field_bytes > beam_search(&mesh, 1).peak_field_bytes,
+            "a wider beam holds more live state fields"
+        );
+        let part = block(20.0, 20.0, 10.0, [0.0; 3]);
+        assert_eq!(
+            beam_search(&part, 10).peak_field_bytes,
+            beam_search(&part, 3).peak_field_bytes,
+            "a width above the reachable state count does not overstate memory"
+        );
     }
 
     #[test]
