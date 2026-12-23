@@ -14,7 +14,7 @@
 //! RM-052 — this slice proves the correspondence and the topology on the sections it measures.
 
 use crate::geom2d::P2;
-use crate::mesh::Mesh;
+use crate::mesh::{Mesh, Vec3};
 use crate::occupancy::{self, ResidualScore, SampleField};
 use crate::recognize::Axis;
 use crate::search;
@@ -61,14 +61,66 @@ pub fn revolve_hypotheses(mesh: &Mesh, tol: f64) -> Vec<RevolveHypothesis> {
     for axis in Axis::ALL {
         let scan = sections::levels(mesh, axis);
         let events = sections::events(mesh, axis);
+        // The plane index is built once per axis: every event's anchors binary-search it
+        // instead of rescanning the mesh, so a densely banded part's many events cost one
+        // sort, not a scan each.
+        let planes = PlaneIndex::new(mesh, axis);
         for (from, to, levels) in circular_runs(&scan, tol) {
-            let Some(planned) = hypothesise(mesh, axis, &events, from, to, &levels, tol) else {
+            let Some(planned) = hypothesise(mesh, &planes, axis, &events, from, to, &levels, tol) else {
                 continue;
             };
             hypotheses.push(planned);
         }
     }
     hypotheses
+}
+
+/// The mesh's vertices grouped by their coordinate along one axis: the micrometre-deduplicated
+/// planes, each with its vertices, sorted for a binary search. Built once per axis and reused
+/// by every event's anchor search — rebuilding it per anchor made a densely banded part's
+/// profile measurement cost a mesh scan per event.
+struct PlaneIndex {
+    axis: Axis,
+    planes: Vec<f64>,
+    vertices: Vec<Vec<Vec3>>,
+}
+
+impl PlaneIndex {
+    /// Groups every vertex occurrence by plane, sorted by coordinate, deduplicated within a
+    /// micrometre.
+    fn new(mesh: &Mesh, axis: Axis) -> Self {
+        let index = axis.index();
+        let mut occurrences: Vec<(f64, Vec3)> = mesh.triangles.iter().flatten().map(|vertex| (vertex[index], *vertex)).collect();
+        occurrences.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut planes: Vec<f64> = Vec::new();
+        let mut vertices: Vec<Vec<Vec3>> = Vec::new();
+        for (coordinate, vertex) in occurrences {
+            match (planes.last_mut(), vertices.last_mut()) {
+                (Some(last_plane), Some(plane_vertices)) if (*last_plane - coordinate).abs() <= 1e-6 => {
+                    plane_vertices.push(vertex);
+                }
+                _ => {
+                    planes.push(coordinate);
+                    vertices.push(vec![vertex]);
+                }
+            }
+        }
+        Self { axis, planes, vertices }
+    }
+
+    /// The vertices of the plane nearest `event`, `None` when the nearest plane is farther
+    /// than `tol`. A binary search between the two neighbours around `event` finds it.
+    fn vertices_near(&self, event: f64, tol: f64) -> Option<&[Vec3]> {
+        let after = self.planes.partition_point(|&plane| plane < event);
+        let best = [after.wrapping_sub(1), after, after + 1]
+            .into_iter()
+            .filter(|&index| index < self.planes.len())
+            .min_by(|&a, &b| (self.planes[a] - event).abs().total_cmp(&(self.planes[b] - event).abs()))?;
+        if (self.planes[best] - event).abs() > tol {
+            return None;
+        }
+        Some(&self.vertices[best])
+    }
 }
 
 /// One level's circles: the loops as fitted circles — `None` for any loop that is not exactly
@@ -214,8 +266,10 @@ fn circular_runs(scan: &[Section], tol: f64) -> Vec<(f64, f64, Vec<Level>)> {
 /// sampled radii of an interval lie on it within `tol`), the same for the bore, and the native
 /// rebuild's score. `None` when a reading contradicts its interval's line, a radius is not
 /// positive, or the bore is not smaller than the outer circle — refused, never guessed.
+#[allow(clippy::too_many_arguments)] // one hypothesis: mesh, index, axis, interval, samples, tolerance
 fn hypothesise(
     mesh: &Mesh,
+    planes: &PlaneIndex,
     axis: Axis,
     events: &[f64],
     run_from: f64,
@@ -228,11 +282,11 @@ fn hypothesise(
         return None;
     }
     let centre = levels[0].outer.0;
-    let outer = radius_profile(mesh, axis, centre, events, from, to, levels, |level| level.outer.1, false, tol)?;
+    let outer = radius_profile(planes, centre, events, from, to, levels, |level| level.outer.1, false, tol)?;
     let all_bored = levels.iter().all(|level| level.bore.is_some());
     let no_bore = levels.iter().all(|level| level.bore.is_none());
     let bore = if all_bored {
-        Some(radius_profile(mesh, axis, centre, events, from, to, levels, |level| level.bore.unwrap_or_default(), true, tol)?)
+        Some(radius_profile(planes, centre, events, from, to, levels, |level| level.bore.unwrap_or_default(), true, tol)?)
     } else if no_bore {
         None
     } else {
@@ -301,10 +355,9 @@ fn bore_within(outer: &[(f64, f64)], bore: &[(f64, f64)]) -> bool {
 /// one is a smooth continuation; the passing line decides which cluster is the interval's side.
 /// `bore` selects the smaller clusters (the bore's rims sit below the outer ones). `None` when
 /// no candidate line fits the samples or a radius is not positive — refused, never guessed.
-#[allow(clippy::too_many_arguments)] // one profile measurement: mesh, frame, interval, samples, selector, side
+#[allow(clippy::too_many_arguments)] // one profile measurement: index, interval, samples, selector, side
 fn radius_profile(
-    mesh: &Mesh,
-    axis: Axis,
+    planes: &PlaneIndex,
     centre: P2,
     events: &[f64],
     from: f64,
@@ -315,7 +368,7 @@ fn radius_profile(
     tol: f64,
 ) -> Option<Vec<(f64, f64)>> {
     let bounds: Vec<f64> = events.iter().copied().filter(|&event| event > from - 1e-9 && event < to + 1e-9).collect();
-    let mut clusters: Vec<Vec<f64>> = bounds.iter().map(|&event| event_clusters(mesh, axis, centre, event, bore, tol)).collect();
+    let mut clusters: Vec<Vec<f64>> = bounds.iter().map(|&event| event_clusters(planes, centre, event, bore, tol)).collect();
     // A feature whose steps sit at other heights than the outer wall's has no vertices of its
     // own at those events — a constant bore across the outer wall's steps, a straight outer
     // wall across the bore's. The section's fitted radius at the event is a measurement too,
@@ -380,28 +433,14 @@ fn radius_profile(
 /// belong to their own event plane — the plane whose micrometre-rounded coordinate is nearest
 /// — never to a `tol`-wide window around `event`, which would pool the rim radii of two
 /// events closer than `tol` and let their heights be exchanged.
-fn event_clusters(mesh: &Mesh, axis: Axis, centre: P2, event: f64, bore: bool, tol: f64) -> Vec<f64> {
-    let index = axis.index();
-    let frame = axis.profile_axes();
-    let signs = [axis.profile_sign(0), axis.profile_sign(1)];
-    let mut planes: Vec<f64> = Vec::new();
-    for vertex in mesh.triangles.iter().flatten() {
-        let coordinate = vertex[index];
-        if !planes.iter().any(|&plane| (plane - coordinate).abs() <= 1e-6) {
-            planes.push(coordinate);
-        }
-    }
-    let Some(&plane) = planes.iter().min_by(|a, b| (*a - event).abs().total_cmp(&(*b - event).abs())) else {
+fn event_clusters(planes: &PlaneIndex, centre: P2, event: f64, bore: bool, tol: f64) -> Vec<f64> {
+    let frame = planes.axis.profile_axes();
+    let signs = [planes.axis.profile_sign(0), planes.axis.profile_sign(1)];
+    let Some(vertices) = planes.vertices_near(event, tol) else {
         return Vec::new();
     };
-    if (plane - event).abs() > tol {
-        return Vec::new();
-    }
     let mut radii: Vec<f64> = Vec::new();
-    for vertex in mesh.triangles.iter().flatten() {
-        if (vertex[index] - plane).abs() > 1e-6 {
-            continue;
-        }
+    for vertex in vertices {
         let u = vertex[frame[0]] * signs[0] - centre[0];
         let v = vertex[frame[1]] * signs[1] - centre[1];
         let radius = (u * u + v * v).sqrt();
@@ -648,6 +687,31 @@ mod tests {
         );
         let score = found.score.expect("a scored rebuild");
         assert!(score.iou.expect("material") > 0.9, "the rebuild is the shared-shoulder tube: {score:?}");
+    }
+
+    #[test]
+    fn a_many_banded_shaft_is_measured() {
+        // Sixty bands of alternating 5 and 6 mm radii: every band boundary is an event whose
+        // anchors are searched twice (outer profile) — with the plane index that is one binary
+        // search per event, not a mesh scan per anchor. The measured profile carries both
+        // knots of each of the sixty steps.
+        let band_radius = |band: i32| if band % 2 == 0 { 5.0 } else { 6.0 };
+        let mut knots = vec![(0.0, band_radius(0))];
+        for band in 1..60 {
+            knots.push((f64::from(band), band_radius(band - 1)));
+            knots.push((f64::from(band), band_radius(band)));
+        }
+        knots.push((60.0, band_radius(59)));
+        let mesh = revolved_fixture(&knots, None);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert_eq!(found.profile.len(), 120, "every band boundary is two knots: {found:?}");
+        assert!(
+            found.profile.iter().all(|&(_, radius)| (radius - 5.0).abs() <= TOL || (radius - 6.0).abs() <= TOL),
+            "the radii alternate 5 and 6 mm: {found:?}"
+        );
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the banded shaft: {score:?}");
     }
 
     #[test]
