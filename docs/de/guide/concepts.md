@@ -14,7 +14,7 @@ enthält Release-Nachweise, [Geometriegeleitete Feature-Suche](/de/guide/feature
 v0.13.0, gemessene Grenzen und nächste Experimente. Zahlen in den ursprünglichen Konzeptbeschreibungen
 beziehen sich auf die Recherche vom Dezember 2026, nicht den aktuellen Korpus.
 
-SolidCraft 0.69.1 / solidcraft/96 ist der Pin von v0.13.0. Ein Feature im Dokumentschema beweist
+SolidCraft 0.70.0 / solidcraft/96 ist der Pin von v0.13.0. Ein Feature im Dokumentschema beweist
 keinen funktionierenden Rebuild oder Parameter-Edit. Vor Integration tatsächliche Host-Probes
 (RM-007/040) prüfen; beliebige Freiformflächen bleiben außerhalb des validierten Erkennungsumfangs.
 
