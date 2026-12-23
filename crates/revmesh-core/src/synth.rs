@@ -515,7 +515,13 @@ pub fn revolve(axis: crate::recognize::Axis, center: P2, profile: &[(f64, f64)],
                 #[allow(clippy::cast_precision_loss)] // a segment index
                 let mid = step * (k as f64 + 0.5);
                 let flip = if inward { -1.0 } else { 1.0 };
-                quad(triangles, point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1), point(h1, a0, r1), radial(mid).map(|c| c * flip));
+                // Two knots at one height make the band a horizontal shoulder: its triangles
+                // are orthogonal to every radial direction, so the radial normal would never
+                // apply the inward flip and wind a bore shoulder like an outer one. The
+                // shoulder's outward direction is axial — toward the side the material left:
+                // away from the larger radius for an outer step, flipped for a bore's.
+                let normal = if (h1 - h0).abs() <= 1e-9 { along(1.0, flip * (r0 - r1).signum()) } else { radial(mid).map(|c| c * flip) };
+                quad(triangles, point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1), point(h1, a0, r1), normal);
             }
         }
     };
@@ -1262,5 +1268,22 @@ mod tests {
         let expected = std::f64::consts::PI * (5.0 * 5.0 - 2.0 * 2.0) * 20.0;
         let volume = signed_volume(&tube);
         assert!((volume - expected).abs() / expected < 1e-3, "signed bore volume {volume} instead of {expected}");
+    }
+
+    #[test]
+    fn shoulders_face_the_material() {
+        // Two knots at one height make a horizontal shoulder whose triangles are orthogonal
+        // to every radial direction: a radial normal never applied the inward flip and wound
+        // the bore shoulder like an outer one. A bore stepping 2 → 4 leaves the material below
+        // (the shoulder faces +Z); an outer wall stepping 5 → 7 leaves it above (−Z).
+        let bore_step =
+            revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (20.0, 5.0)], Some(&[(0.0, 2.0), (10.0, 2.0), (10.0, 4.0), (20.0, 4.0)]), 96);
+        let expected = std::f64::consts::PI * (5.0 * 5.0 - 2.0 * 2.0) * 10.0 + std::f64::consts::PI * (5.0 * 5.0 - 4.0 * 4.0) * 10.0;
+        let volume = signed_volume(&bore_step);
+        assert!((volume - expected).abs() / expected < 1e-3, "bore shoulder volume {volume} instead of {expected}");
+        let outer_step = revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (10.0, 5.0), (10.0, 7.0), (20.0, 7.0)], None, 96);
+        let expected = std::f64::consts::PI * 5.0 * 5.0 * 10.0 + std::f64::consts::PI * 7.0 * 7.0 * 10.0;
+        let volume = signed_volume(&outer_step);
+        assert!((volume - expected).abs() / expected < 1e-3, "outer shoulder volume {volume} instead of {expected}");
     }
 }

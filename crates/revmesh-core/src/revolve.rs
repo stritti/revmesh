@@ -84,12 +84,19 @@ struct Level {
 
 /// The fitted circle of one loop, when the loop is exactly one full circle within `tol`.
 fn circle_of(loop_points: &[P2], tol: f64) -> Option<(P2, f64)> {
+    // The section reader stitches a wall triangle's diagonal into the loop as a point exactly
+    // on the chord between two rim vertices; fitting those interior points with the rim biases
+    // the measured radius inward (a 32-facet radius-25 cylinder reads ≈ 24.94). Points exactly
+    // on the segment between their neighbours — nanometre-exact, as the intersections are —
+    // carry no shape of their own, so they collapse before the fit. A genuine fine tessellation
+    // keeps its sagitta (micrometres to millimetres) and stays.
+    let points = collapse_collinear(loop_points);
     // A degenerate closing line (both ends the same point) is the fit's seam artefact, not a
     // primitive of the loop's shape: it must not split a circle into two primitives. A level
     // cut exactly through a cap may stitch the cap's fan chords into the loop, splitting the
     // fit into several arcs — they are arcs of one circle, so they still count; a polygon's
     // lines never do.
-    let primitives: Vec<Primitive> = sections::fit(loop_points)
+    let primitives: Vec<Primitive> = sections::fit(&points)
         .into_iter()
         .filter(|primitive| match primitive {
             Primitive::Line { a, b } => (a[0] - b[0]).abs() > tol || (a[1] - b[1]).abs() > tol,
@@ -116,7 +123,40 @@ fn circle_of(loop_points: &[P2], tol: f64) -> Option<(P2, f64)> {
             }
         }
     }
-    centre
+    let (centre, radius) = centre?;
+    // The fitter's own tolerance is a percentage of the loop's extent, which can exceed the
+    // caller's: an ellipse of semiaxes 5 and 4.95 fits as one circle at `tol = 0.001`. The
+    // caller's threshold is the evidence, so every point's radial residual must meet it.
+    if points.iter().any(|point| (((point[0] - centre[0]).powi(2) + (point[1] - centre[1]).powi(2)).sqrt() - radius).abs() > tol) {
+        return None;
+    }
+    Some((centre, radius))
+}
+
+/// Drops every point that lies exactly on the segment between its cyclic neighbours: the
+/// section reader's chord intersections, at nanometre exactness, not a tessellation's sagitta.
+/// The loop is closed — the last point's neighbours are the second-to-last and the first — so
+/// an interior point may sit at either end, and a duplicated closing point is dropped first.
+fn collapse_collinear(points: &[P2]) -> Vec<P2> {
+    let len_in = points.len();
+    let closed =
+        len_in >= 2 && (points[0][0] - points[len_in - 1][0]).abs() <= 1e-9 && (points[0][1] - points[len_in - 1][1]).abs() <= 1e-9;
+    let ring: &[P2] = if closed { &points[..len_in - 1] } else { points };
+    let len = ring.len();
+    if len < 3 {
+        return ring.to_vec();
+    }
+    let sagitta = |index: usize| {
+        let (a, point, b) = (ring[(index + len - 1) % len], ring[index], ring[(index + 1) % len]);
+        let ab = [b[0] - a[0], b[1] - a[1]];
+        let ap = [point[0] - a[0], point[1] - a[1]];
+        let length = (ab[0] * ab[0] + ab[1] * ab[1]).sqrt();
+        if length <= 1e-9 {
+            return f64::INFINITY;
+        }
+        (ab[0] * ap[1] - ab[1] * ap[0]).abs() / length
+    };
+    ring.iter().enumerate().filter(|(index, _)| sagitta(*index) > 1e-9).map(|(_, point)| *point).collect()
 }
 
 /// The contiguous runs of levels whose sections are coaxial circles (a disc or a ring): a gap,
@@ -146,10 +186,14 @@ fn circular_runs(scan: &[Section], tol: f64) -> Vec<(f64, f64, Vec<Level>)> {
         let coaxial = circles.iter().all(|(known, _)| (known[0] - centre[0]).abs() <= tol && (known[1] - centre[1]).abs() <= tol);
         // A centre that wanders ends the run: two coaxial cylinders joined by a laterally
         // translating loft are two solids of revolution, not one — keeping them in one run
-        // measures every radius against the first centre and loses both.
+        // measures every radius against the first centre and loses both. Every level is
+        // compared against the run's fixed reference centre — its first level's — never
+        // against the immediately preceding one: a centre drifting by less than `tol` per
+        // sample would otherwise accumulate an arbitrary displacement inside one run while
+        // the rebuild keeps revolving around the first centre.
         let agrees = runs
             .last()
-            .and_then(|run| run.last())
+            .and_then(|run| run.first())
             .is_none_or(|level| (level.outer.0[0] - centre[0]).abs() <= tol && (level.outer.0[1] - centre[1]).abs() <= tol);
         if !coaxial || !agrees {
             runs.push(Vec::new());
@@ -304,9 +348,6 @@ fn radius_profile(
                 // The least slope wins — by magnitude, never signed: a descending candidate
                 // stored first would otherwise keep its negative slope as the bar and beat a
                 // constant line that fits exactly.
-                // The least slope wins — by magnitude, never signed: a descending candidate
-                // stored first would otherwise keep its negative slope as the bar and beat a
-                // constant line that fits exactly.
                 let better = best.is_none_or(|(best_slope, _, _, _)| slope.abs() < best_slope.abs());
                 if better {
                     best = Some((slope, left, right, 0.0));
@@ -326,16 +367,32 @@ fn radius_profile(
     Some(knots)
 }
 
-/// The radius clusters of the mesh's vertices within `tol` of the plane `event`: their
-/// distances from the revolution axis, deduplicated within `tol`, descending. `bore` keeps the
-/// two smallest clusters (the bore's rims sit below the outer part's), else the two largest.
+/// The radius clusters of the mesh's vertices on the plane `event`: their distances from the
+/// revolution axis, deduplicated within `tol`, descending. `bore` keeps the two smallest
+/// clusters (the bore's rims sit below the outer part's), else the two largest. The vertices
+/// belong to their own event plane — the plane whose micrometre-rounded coordinate is nearest
+/// — never to a `tol`-wide window around `event`, which would pool the rim radii of two
+/// events closer than `tol` and let their heights be exchanged.
 fn event_clusters(mesh: &Mesh, axis: Axis, centre: P2, event: f64, bore: bool, tol: f64) -> Vec<f64> {
     let index = axis.index();
     let frame = axis.profile_axes();
     let signs = [axis.profile_sign(0), axis.profile_sign(1)];
+    let mut planes: Vec<f64> = Vec::new();
+    for vertex in mesh.triangles.iter().flatten() {
+        let coordinate = vertex[index];
+        if !planes.iter().any(|&plane| (plane - coordinate).abs() <= 1e-6) {
+            planes.push(coordinate);
+        }
+    }
+    let Some(&plane) = planes.iter().min_by(|a, b| (*a - event).abs().total_cmp(&(*b - event).abs())) else {
+        return Vec::new();
+    };
+    if (plane - event).abs() > tol {
+        return Vec::new();
+    }
     let mut radii: Vec<f64> = Vec::new();
     for vertex in mesh.triangles.iter().flatten() {
-        if (vertex[index] - event).abs() > tol {
+        if (vertex[index] - plane).abs() > 1e-6 {
             continue;
         }
         let u = vertex[frame[0]] * signs[0] - centre[0];
@@ -553,6 +610,79 @@ mod tests {
     fn the_measurements_are_deterministic() {
         let mesh = cone(5.0, 7.0, 0.0, 20.0);
         assert_eq!(revolve_hypotheses(&mesh, TOL), revolve_hypotheses(&mesh, TOL));
+    }
+
+    #[test]
+    fn a_slowly_drifting_centre_never_spans_one_run() {
+        // Centres advancing 0.02 mm per level stay within `tol` of their predecessor but not
+        // of the run's fixed reference centre: comparing against the previous level only
+        // would let one run accumulate an arbitrary displacement (0.02 × 400 = 8 mm) while
+        // the rebuild keeps revolving around the first centre.
+        let scan: Vec<Section> = (0..401)
+            .map(|k| {
+                let drift = 0.02 * f64::from(k);
+                let loops = vec![circle(5.0).iter().map(|point| [point[0] + drift, point[1]]).collect()];
+                Section { axis: Axis::Z, height: f64::from(k), loops, at_event: false, open: false, discontinuous: false }
+            })
+            .collect();
+        let runs = circular_runs(&scan, TOL);
+        assert!(runs.len() > 100, "a drifting loft is many small runs, not one: {} runs", runs.len());
+        for (_, _, levels) in &runs {
+            let first = levels[0].outer.0;
+            assert!(
+                levels.iter().all(|level| (level.outer.0[0] - first[0]).abs() <= TOL && (level.outer.0[1] - first[1]).abs() <= TOL),
+                "no run may drift past the tolerance: {levels:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_ellipse_within_the_fitters_tolerance_is_refused() {
+        // The fitter's own tolerance is a percentage of the loop's extent: an ellipse of
+        // semiaxes 5 and 4.95 mm fits as one circle with a 0.0257 mm residual, far above a
+        // caller's 0.001 mm threshold. The caller's threshold is the evidence.
+        let ellipse: Vec<P2> = (0..32)
+            .map(|k| {
+                let angle = 2.0 * std::f64::consts::PI * f64::from(k) / 32.0;
+                [5.0 * angle.cos(), 4.95 * angle.sin()]
+            })
+            .collect();
+        assert!(circle_of(&ellipse, 0.001).is_none(), "a 0.0257 mm residual is not a circle at 0.001 mm");
+        assert!(circle_of(&circle(5.0), 0.001).is_some(), "a true circle meets the strict threshold");
+    }
+
+    #[test]
+    fn a_large_faceted_cylinder_keeps_its_rim_radius() {
+        // An intermediate section of a tessellated cylinder carries the polygon's rim vertices
+        // and the wall triangles' diagonal intersections on the chords: fitting all of them
+        // biased a radius-25, 32-facet cylinder's reading to ≈ 24.94 and refused it at
+        // `tol = 0.05`. The chord intersections collapse; the rim radius is measured.
+        let mesh = synth::prism(&circle(25.0), &[], 20.0, [0.0; 3]);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert!(
+            found.profile.iter().all(|&(_, radius)| (radius - 25.0).abs() <= TOL),
+            "the rim radius, not the chord-biased fit: {found:?}"
+        );
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the large cylinder: {score:?}");
+    }
+
+    #[test]
+    fn events_closer_than_tol_keep_their_own_anchors() {
+        // Events 0 and 0.02 mm are closer than `tol`: a `tol`-wide window around each pools
+        // both rims' radii into each event's candidates, and the profile comes back with the
+        // taper reversed (0, 10) → (0.02, 5). Anchors belong to their own event plane.
+        let mesh = revolved_fixture(&[(0.0, 5.0), (0.02, 10.0), (20.0, 10.0)], None);
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        assert_eq!(found.profile.len(), 3, "one taper, then one constant interval: {found:?}");
+        assert!(
+            (found.profile[0].1 - 5.0).abs() <= TOL && (found.profile[1].1 - 10.0).abs() <= TOL && (found.profile[2].1 - 10.0).abs() <= TOL,
+            "the taper rises 5 → 10 at its own event: {found:?}"
+        );
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the shouldered solid: {score:?}");
     }
 
     #[test]
