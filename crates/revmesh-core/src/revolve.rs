@@ -250,8 +250,9 @@ fn hypothesise(
     Some(RevolveHypothesis { axis, center: centre, from, to, profile: outer, bore, score })
 }
 
-/// Every radius the piecewise-linear `profile` takes at `height`: two at a step's height, one
-/// elsewhere, the clamped end radius outside the profile's span.
+/// Every radius the piecewise-linear `profile` takes at `height`, in side order: two at a
+/// step's height — the interval ending there first (the lower side), the interval starting
+/// there second (the upper side) — one elsewhere, the clamped end radius outside the span.
 fn profile_values(profile: &[(f64, f64)], height: f64) -> Vec<f64> {
     let mut values: Vec<f64> =
         profile.iter().filter(|(knot_height, _)| (*knot_height - height).abs() <= 1e-9).map(|&(_, radius)| radius).collect();
@@ -268,22 +269,28 @@ fn profile_values(profile: &[(f64, f64)], height: f64) -> Vec<f64> {
             values.push(left.1 + (right.1 - left.1) * (height - left.0) / (right.0 - left.0));
         }
     }
-    values.sort_by(f64::total_cmp);
     values
 }
 
-/// Whether the `bore` profile stays strictly inside the `outer` profile at matching heights: the
-/// profiles are compared piecewise-linear at the union of their knot heights — both sides of a
-/// step included — never by pairing knots per index, which compares radii at unrelated heights
-/// when the two profiles step at different places.
+/// Whether the `bore` profile stays strictly inside the `outer` profile at matching heights:
+/// the profiles are compared piecewise-linear at the union of their knot heights, both sides
+/// of a step included — never by pairing knots per index, which compares radii at unrelated
+/// heights when the two profiles step at different places. A height where both profiles step
+/// compares the corresponding sides — the lower bore radius against the lower outer radius,
+/// the upper against the upper — never every bore side against every outer side: a shoulder
+/// the wall and the bore take together leaves the lower bore strictly inside the lower wall
+/// and the upper bore strictly inside the upper wall, and that tube is valid.
 fn bore_within(outer: &[(f64, f64)], bore: &[(f64, f64)]) -> bool {
     let mut heights: Vec<f64> = outer.iter().chain(bore).map(|&(height, _)| height).collect();
     heights.sort_by(f64::total_cmp);
     heights.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
     heights.iter().all(|&height| {
-        profile_values(bore, height)
-            .iter()
-            .all(|&bore_radius| profile_values(outer, height).iter().all(|&outer_radius| bore_radius < outer_radius))
+        let outer_values = profile_values(outer, height);
+        let bore_values = profile_values(bore, height);
+        // A profile that does not step at this height stays on one radius: its side clamps
+        // to the other's, so a smooth bore is checked against both sides of an outer step.
+        (0..outer_values.len().max(bore_values.len()))
+            .all(|side| bore_values[side.min(bore_values.len() - 1)] < outer_values[side.min(outer_values.len() - 1)])
     })
 }
 
@@ -368,8 +375,8 @@ fn radius_profile(
 }
 
 /// The radius clusters of the mesh's vertices on the plane `event`: their distances from the
-/// revolution axis, deduplicated within `tol`, descending. `bore` keeps the two smallest
-/// clusters (the bore's rims sit below the outer part's), else the two largest. The vertices
+/// revolution axis, deduplicated within `tol`, descending. `bore` keeps the four smallest
+/// clusters (the bore's rims sit below the outer part's), else the four largest. The vertices
 /// belong to their own event plane — the plane whose micrometre-rounded coordinate is nearest
 /// — never to a `tol`-wide window around `event`, which would pool the rim radii of two
 /// events closer than `tol` and let their heights be exchanged.
@@ -406,12 +413,16 @@ fn event_clusters(mesh: &Mesh, axis: Axis, centre: P2, event: f64, bore: bool, t
         }
     }
     radii.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    // Up to four clusters: a shoulder the wall and the bore take together leaves both
+    // features' rims on one event plane — two sides each — and a set of two would cut a true
+    // rim (the bore's upper side) in favour of the other feature's lower one. The fit refuses
+    // every spurious candidate; the set only has to carry the true ones.
     if bore {
         radii.reverse();
-        radii.truncate(2);
+        radii.truncate(4);
         radii.reverse();
     } else {
-        radii.truncate(2);
+        radii.truncate(4);
     }
     radii
 }
@@ -604,6 +615,39 @@ mod tests {
         assert!((found.profile[0].1 - 5.06).abs() <= TOL && (found.profile[1].1 - 5.06).abs() <= TOL, "{found:?}");
         let score = found.score.expect("a scored rebuild");
         assert!(score.iou.expect("material") > 0.9, "the rebuild is the tiny-stepped shaft: {score:?}");
+    }
+
+    #[test]
+    fn a_shoulder_the_bore_takes_with_the_wall_is_still_a_tube() {
+        // The wall steps 5 → 10 and the bore 2 → 8 at the same height: checking every bore
+        // side against every outer side compared the upper bore radius 8 with the lower outer
+        // radius 5 and rejected a valid tube. The corresponding sides compare: 2 < 5 below
+        // the shoulder, 8 < 10 above it.
+        let outer = [(0.0, 5.0), (10.0, 5.0), (10.0, 10.0), (20.0, 10.0)];
+        let bore = [(0.0, 2.0), (10.0, 2.0), (10.0, 8.0), (20.0, 8.0)];
+        assert!(bore_within(&outer, &bore), "a shared shoulder keeps its wall thickness on both sides");
+        let poking_above = [(0.0, 2.0), (10.0, 2.0), (10.0, 12.0), (20.0, 12.0)];
+        assert!(!bore_within(&outer, &poking_above), "a bore above the upper wall is refused");
+        let poking_below = [(0.0, 6.0), (10.0, 6.0), (10.0, 8.0), (20.0, 8.0)];
+        assert!(!bore_within(&outer, &poking_below), "a bore above the lower wall is refused");
+        // A smooth bore is checked against both sides of an outer step: 3 fits inside 5 below
+        // but not inside 2 above.
+        let outer_step_down = [(0.0, 5.0), (10.0, 5.0), (10.0, 2.0), (20.0, 2.0)];
+        let smooth = [(0.0, 3.0), (20.0, 3.0)];
+        assert!(!bore_within(&outer_step_down, &smooth), "the upper side of an outer step must check a clamped bore");
+        // The whole mesh: both features' rims sit on the shared event plane, so the anchor
+        // clusters must carry all four — the bore's upper rim included.
+        let mesh = revolved_fixture(&outer, Some(&bore));
+        let hypotheses = revolve_hypotheses(&mesh, TOL);
+        let found = hypotheses.iter().find(|h| h.axis == Axis::Z).cloned().expect("a Z revolve hypothesis");
+        let bore_profile = found.bore.clone().expect("the tube's bore profile: {found:?}");
+        assert!(
+            bore_profile.iter().any(|&(_, radius)| (radius - 2.0).abs() <= TOL)
+                && bore_profile.iter().any(|&(_, radius)| (radius - 8.0).abs() <= TOL),
+            "the bore steps 2 → 8 with the wall: {found:?}"
+        );
+        let score = found.score.expect("a scored rebuild");
+        assert!(score.iou.expect("material") > 0.9, "the rebuild is the shared-shoulder tube: {score:?}");
     }
 
     #[test]
