@@ -1,7 +1,7 @@
 # Roadmap
 
 **Current baseline:** [v0.13.0](https://github.com/stritti/revmesh/releases/tag/v0.13.0), released 2026-12-20,
-SolidCraft 0.69.1 (`solidcraft/96`). The canonical plan below replaces the earlier execution order;
+SolidCraft 0.70.0 (`solidcraft/96`). The canonical plan below replaces the earlier execution order;
 stable item numbers and release evidence are retained. Completed slices carry their release tag;
 work merged after the release is marked **unreleased**. The [December 2 strategy paper (PDF)](/downloads/reverse-engineering-strategy.en.pdf)
 is a historical snapshot, not the current plan.
@@ -521,7 +521,7 @@ The older priority inventory is superseded, not a second plan.
        edge dimples 23/26; corpus unchanged. Open: balls meeting a bore (ball-end holes,
        spherical seats), whose rim lies on a cylinder.
        Pocket-floor and cavity-ceiling chamfers and fillets (v0.13.0, #333, #338) have fixtures
-       checked for rebuild and after dimension edits in SolidCraft 0.69.1. The remaining
+       checked for rebuild and after dimension edits in SolidCraft 0.70.0. The remaining
        `cuts.inside` blockers are still open.
     4. blend suppression: constant-radius rolling-ball strips (cylinder, torus, sphere corners)
        found by curvature and tangency, removed to a sharp core that the existing readers recognise,

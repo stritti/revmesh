@@ -1,7 +1,7 @@
 # Reverse-engineering implementation backlog
 
 Plan of record: [prioritized roadmap](../docs/guide/roadmap.md), updated after v0.13.0
-(2026-12-20, commit `091bddd6b26165ad46ce686ba09d98955c1ffaee`, SolidCraft 0.69.1).
+(2026-12-20, commit `091bddd6b26165ad46ce686ba09d98955c1ffaee`, SolidCraft 0.70.0).
 Stable IDs are retained for dependencies and release evidence. RM-045–052 implement roadmap 12;
 earlier IDs remain ordered numerically, not a second priority schedule. See
 [feature search](../docs/guide/feature-search.md) for rationale, experiment and result definitions.
