@@ -83,7 +83,7 @@ def render(tris: np.ndarray) -> Image.Image:
     light = np.array([0.35, 0.45, 0.82])
     light /= np.linalg.norm(light)
     view_normals = normals @ rot.T
-    shade = 0.35 + 0.69 * np.clip(view_normals @ light, 0, 1)
+    shade = 0.35 + 0.70 * np.clip(view_normals @ light, 0, 1)
 
     zbuf = np.full((h, w), -np.inf)
     rgb = np.zeros((h, w, 3))
