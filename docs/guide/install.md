@@ -30,7 +30,7 @@ it in one command (CI job `example-cli`). Or unpack the zip into the per-user pl
 
 | revmesh | SolidCraft target and CI CLI | Design format |
 |---|---|---|
-| 0.13.0 | 0.70.0 | `solidcraft/96` |
+| 0.13.0 | 0.71.0 | `solidcraft/96` |
 | 0.12.0 | 0.67.1 | `solidcraft/95` |
 
 The plugin interface comes from the listed SolidCraft target for each release. Plugin support
