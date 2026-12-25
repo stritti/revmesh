@@ -870,7 +870,7 @@ mod tests {
         assert!(value("blend_chamfer_2_2").is_some_and(|v| v.contains("0.5")), "{:?}", design.params);
     }
 
-    /// `rim-rounds-uneven.stl` (SolidCraft 0.71.0 from `tests/data/rim-rounds-uneven-source.json`,
+    /// `rim-rounds-uneven.stl` (SolidCraft 0.72.1 from `tests/data/rim-rounds-uneven-source.json`,
     /// blind part box-029 of seed 499983750): a 58.1 x 32.3 x 15 box, two vertical edges rounded,
     /// three through holes, two with rounded top rims. SolidCraft spaces the rims' torus strips
     /// unevenly in one sector (a step 3.6 times the median); the ring core spreads its sharp
@@ -903,7 +903,7 @@ mod tests {
         assert!(!without.ring_blends);
     }
 
-    /// `lathe-rim-chamfer.stl` (SolidCraft 0.71.0 from `tests/data/lathe-rim-chamfer-source.json`,
+    /// `lathe-rim-chamfer.stl` (SolidCraft 0.72.1 from `tests/data/lathe-rim-chamfer-source.json`,
     /// blind part lathe-014 of seed 499983750): an Ø7.2 x 10.6 pin on an Ø39.4 x 5.7 disc along Y,
     /// the disc's outer rim chamfered 0.8. With the chamfer as a ring blend the core was read as a
     /// profile that SolidCraft cannot chamfer 0.8 at the pick point; the lathe, tried before the

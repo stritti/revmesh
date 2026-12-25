@@ -68,7 +68,7 @@ when set), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Applicatio
 
 | revmesh | SolidCraft target and CI CLI | Design format |
 |---|---|---|
-| 0.13.0 | 0.71.0 | `solidcraft/96` |
+| 0.13.0 | 0.72.1 | `solidcraft/96` |
 | 0.12.0 | 0.67.1 | `solidcraft/95` |
 
 The vendored plugin interface comes from the SolidCraft target listed for each release.
@@ -271,7 +271,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
-[`docs/plugins.md` at the pinned tag `v0.71.0`](https://github.com/tangency-labs/solidcraft/blob/v0.71.0/docs/plugins.md)
+[`docs/plugins.md` at the pinned tag `v0.72.1`](https://github.com/tangency-labs/solidcraft/blob/v0.72.1/docs/plugins.md)
 and [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md).
 
 ## Contributing

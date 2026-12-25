@@ -417,7 +417,7 @@ fn pushed_off_corners(
         let clear = |x: [f64; 2], y: [f64; 2], own_side: bool| clear_both(x, y, false, own_side);
         // The moved corner `x`, on the side from `from` run on past `v`, snapped to the grid.
         // Snapping takes it off that side's line, which would then pass `v`, on the part's edge,
-        // a hair's breadth away, which SolidCraft 0.71's boolean cannot close (the nylock spacer
+        // a hair's breadth away, which SolidCraft 0.72's boolean cannot close (the nylock spacer
         // tool): `v` stays then as a corner bending the side by that hair.
         let onto_grid = |x: [f64; 2], from: [f64; 2]| {
             let y = x.map(snap_mm);

@@ -5,7 +5,7 @@ This is a proposed second path, not a feature already available in the plugin.
 
 ## Why change the approach?
 
-The release baseline on SolidCraft 0.71.0 contains 108 parts:
+The release baseline on SolidCraft 0.72.1 contains 108 parts:
 
 | Set | Full | Partial | Mesh |
 |---|---:|---:|---:|
