@@ -126,6 +126,16 @@ Shell. Ähnliche Pixel sind noch kein editierbares Feature. Bei Shell Wandstärk
 Bodentiefe aus kohärenten Gegenflächen schätzen; native Shell oder gleichwertigen editierbaren
 Plan verifizieren.
 
+Rotation wird nativ gemessen (`revmesh_core::revolve`, RM-052, nur Messung): entlang jeder
+Weltachse wird jeder durchgehende Lauf von Ebenen, deren Querschnitte ein Kreis sind — oder ein
+Kreis um eine koaxiale Bohrungskreis — eine typisierte Hypothese. Das Radiusprofil ist
+stückweise linear zwischen Ereignissen, verankert über die Radius-Cluster der Mesh-Vertices an
+jedem Ereignis (der Deckelring, die zwei Ringe einer Stufe) und geprüft gegen jede gesampelte
+Ebene; die beste Gerade mit der kleinsten Steigung entscheidet die Seite einer Stufe. Der native
+Rebuild (`synth::revolve`, mit bit-exakter Naht) wird gegen das Mesh durch den Occupancy-Scorer
+bewertet — Evidenz, nie Akzeptanz, und ohne gestuften Host-Rebuild `unchecked`. Das
+Revolve-Feature schreiben, gekrümmte Sweep-Pfade und mehrschnittige Lofts bleiben in RM-052 offen.
+
 Schalen und dünne Wände werden inzwischen nativ gemessen (`revmesh_core::shell`, RM-049, nur
 Messung): `shell_hypotheses` liest das Teil ereignisbewusst aus den adaptiven Schnitten neu —
 jeder stabile Track, dessen einzelne Kavität die konstante Innenverschiebung seiner Kontur ist

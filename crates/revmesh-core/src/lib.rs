@@ -48,6 +48,7 @@ pub mod probe;
 pub mod reason;
 pub mod recognize;
 pub mod report;
+pub mod revolve;
 pub mod ring_core;
 pub mod search;
 pub mod sections;

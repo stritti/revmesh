@@ -698,7 +698,8 @@
       "outcome": "mesh",
       "curved_pct": 6.0,
       "area": 14147.3,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "core_share": 0.83
     },
     "arduino-uno-mounting-plate.stl": {
       "result": "mesh",

@@ -463,6 +463,117 @@ pub fn prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Mesh {
     Mesh::new(triangles)
 }
 
+/// A solid of revolution around the world `axis` through `center` (in the axis's profile
+/// frame): the outer `profile`'s knots `(height, radius)` — piecewise-linear, every radius
+/// positive, two knots at one height a step — and an optional coaxial `bore` of the same kind
+/// spanning the same interval. `segments` facets per turn, as a CAD exporter meshes a revolve.
+/// The caps are annuli when a bore is given, discs otherwise. Measurement-side builder (RM-052):
+/// the recognisers do not use it, the revolve hypotheses rebuild with it to be scored.
+///
+/// # Panics
+///
+/// Panics when `segments` exceeds `u32::MAX` — a facet count no caller passes.
+#[must_use]
+pub fn revolve(axis: crate::recognize::Axis, center: P2, profile: &[(f64, f64)], bore: Option<&[(f64, f64)]>, segments: usize) -> Mesh {
+    #[allow(clippy::cast_precision_loss)] // a segment count
+    let step = 2.0 * PI / segments as f64;
+    // The seam must close bit-exactly: the angle after the last segment is the first one again,
+    // never `segments * step` (whose sine is a rounding step away from zero, and whose points
+    // would not match the first segment's — the mesh would not close edge for edge).
+    let angle = |k: usize| if k == segments { 0.0 } else { step * f64::from(u32::try_from(k).expect("a segment index")) };
+    let frame = axis.profile_axes();
+    let signs = [axis.profile_sign(0), axis.profile_sign(1)];
+    let point = |height: f64, angle: f64, radius: f64| {
+        let (u, v) = (center[0] + radius * angle.cos(), center[1] + radius * angle.sin());
+        let mut world = [0.0; 3];
+        world[frame[0]] = signs[0] * u;
+        world[frame[1]] = signs[1] * v;
+        world[axis.index()] = height;
+        world
+    };
+    let radial = |angle: f64| {
+        let mut world = [0.0; 3];
+        world[frame[0]] = signs[0] * angle.cos();
+        world[frame[1]] = signs[1] * angle.sin();
+        world
+    };
+    let along = |height: f64, sign: f64| {
+        let mut world = [0.0; 3];
+        world[axis.index()] = sign * height;
+        world
+    };
+    let mut triangles: Vec<Triangle> = Vec::new();
+    let band = |triangles: &mut Vec<Triangle>, knots: &[(f64, f64)], inward: bool| {
+        for pair in knots.windows(2) {
+            let ((h0, r0), (h1, r1)) = (pair[0], pair[1]);
+            for k in 0..segments {
+                let (a0, a1) = (angle(k), angle(k + 1));
+                // The band's outward direction needs the midpoint inside the turn: `a0` and the
+                // wrapped `a1` straddle the seam on the last segment, so their midpoint points
+                // opposite the band. The unwrapped `step * (k + 0.5)` never wraps — `k` runs to
+                // `segments - 1` — and the wrapped angles keep closing the vertices bit-exactly.
+                #[allow(clippy::cast_precision_loss)] // a segment index
+                let mid = step * (k as f64 + 0.5);
+                let flip = if inward { -1.0 } else { 1.0 };
+                // Two knots at one height make the band a horizontal shoulder: its triangles
+                // are orthogonal to every radial direction, so the radial normal would never
+                // apply the inward flip and wind a bore shoulder like an outer one. The
+                // shoulder's outward direction is axial — toward the side the material left:
+                // away from the larger radius for an outer step, flipped for a bore's.
+                let normal = if (h1 - h0).abs() <= 1e-9 { along(1.0, flip * (r0 - r1).signum()) } else { radial(mid).map(|c| c * flip) };
+                quad(triangles, point(h0, a0, r0), point(h0, a1, r0), point(h1, a1, r1), point(h1, a0, r1), normal);
+            }
+        }
+    };
+    band(&mut triangles, profile, false);
+    if let Some(bore) = bore {
+        band(&mut triangles, bore, true);
+    }
+    let cap = |triangles: &mut Vec<Triangle>, height: f64, outward: Vec3, outer: f64, inner: f64| {
+        for k in 0..segments {
+            let (a0, a1) = (angle(k), angle(k + 1));
+            if inner > 0.0 {
+                quad(
+                    triangles,
+                    point(height, a0, inner),
+                    point(height, a1, inner),
+                    point(height, a1, outer),
+                    point(height, a0, outer),
+                    outward,
+                );
+            } else {
+                let hub = point(height, 0.0, 0.0);
+                let (p0, p1, p2) = (point(height, a0, outer), point(height, a1, outer), hub);
+                let n = crate::mesh::cross(crate::mesh::sub(p1, p0), crate::mesh::sub(hub, p0));
+                if crate::mesh::dot(n, outward) >= 0.0 {
+                    triangles.push([p0, p1, p2]);
+                } else {
+                    triangles.push([p0, p2, p1]);
+                }
+            }
+        }
+    };
+    let first = |knots: &[(f64, f64)]| knots.first().map(|&(h, r)| (h, r));
+    let last = |knots: &[(f64, f64)]| knots.last().map(|&(h, r)| (h, r));
+    let (Some((h0, r0)), Some((h1, r1))) = (first(profile), last(profile)) else {
+        return Mesh::new(triangles);
+    };
+    let inner_at = |height: f64| {
+        bore.and_then(|knots| {
+            if (knots[0].0 - height).abs() <= 1e-9 {
+                Some(knots[0].1)
+            } else if (knots[knots.len() - 1].0 - height).abs() <= 1e-9 {
+                Some(knots[knots.len() - 1].1)
+            } else {
+                None
+            }
+        })
+    };
+    cap(&mut triangles, h0, along(1.0, -1.0), r0, inner_at(h0).unwrap_or(0.0));
+    cap(&mut triangles, h1, along(1.0, 1.0), r1, inner_at(h1).unwrap_or(0.0));
+    Mesh::new(triangles)
+}
+
 /// A quad as two triangles facing `outward` (the desired unit normal's direction).
 fn quad(out: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3, outward: Vec3) {
     let n = crate::mesh::cross(crate::mesh::sub(b, a), crate::mesh::sub(c, a));
@@ -1131,4 +1242,48 @@ pub fn stepped_l_step_corner(r: f64, segments: usize, offset: Vec3) -> Mesh {
         t.push(t1);
     }
     Mesh::new(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::recognize::Axis;
+
+    /// The mesh's signed volume: positive when every closed surface faces outward, shrunken by
+    /// every inverted band.
+    fn signed_volume(mesh: &Mesh) -> f64 {
+        mesh.triangles.iter().map(|tri| crate::mesh::dot(tri[0], crate::mesh::cross(tri[1], tri[2])) / 6.0).sum()
+    }
+
+    #[test]
+    fn the_seam_band_keeps_its_winding() {
+        // The last segment's angles straddle the wrap: their midpoint points opposite the
+        // band, so a wrapped-seam normal inverts the closing outer (and bore) band and shrinks
+        // the signed volume by more than one per cent (1547.87 instead of 1569.67).
+        let solid = revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (20.0, 5.0)], None, 96);
+        let expected = std::f64::consts::PI * 5.0 * 5.0 * 20.0;
+        let volume = signed_volume(&solid);
+        assert!((volume - expected).abs() / expected < 1e-3, "signed volume {volume} instead of {expected}");
+        let tube = revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (20.0, 5.0)], Some(&[(0.0, 2.0), (20.0, 2.0)]), 96);
+        let expected = std::f64::consts::PI * (5.0 * 5.0 - 2.0 * 2.0) * 20.0;
+        let volume = signed_volume(&tube);
+        assert!((volume - expected).abs() / expected < 1e-3, "signed bore volume {volume} instead of {expected}");
+    }
+
+    #[test]
+    fn shoulders_face_the_material() {
+        // Two knots at one height make a horizontal shoulder whose triangles are orthogonal
+        // to every radial direction: a radial normal never applied the inward flip and wound
+        // the bore shoulder like an outer one. A bore stepping 2 → 4 leaves the material below
+        // (the shoulder faces +Z); an outer wall stepping 5 → 7 leaves it above (−Z).
+        let bore_step =
+            revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (20.0, 5.0)], Some(&[(0.0, 2.0), (10.0, 2.0), (10.0, 4.0), (20.0, 4.0)]), 96);
+        let expected = std::f64::consts::PI * (5.0 * 5.0 - 2.0 * 2.0) * 10.0 + std::f64::consts::PI * (5.0 * 5.0 - 4.0 * 4.0) * 10.0;
+        let volume = signed_volume(&bore_step);
+        assert!((volume - expected).abs() / expected < 1e-3, "bore shoulder volume {volume} instead of {expected}");
+        let outer_step = revolve(Axis::Z, [0.0, 0.0], &[(0.0, 5.0), (10.0, 5.0), (10.0, 7.0), (20.0, 7.0)], None, 96);
+        let expected = std::f64::consts::PI * 5.0 * 5.0 * 10.0 + std::f64::consts::PI * 7.0 * 7.0 * 10.0;
+        let volume = signed_volume(&outer_step);
+        assert!((volume - expected).abs() / expected < 1e-3, "outer shoulder volume {volume} instead of {expected}");
+    }
 }
