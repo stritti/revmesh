@@ -4341,7 +4341,7 @@ fn blind_round_slots_meet_at_their_ends() {
 }
 
 /// Two R5 round slots along X one behind the other (x = 8 to 18 and 24 to 34, both breaking out
-/// of the bottom of a 44 x 24 x 12 block, SolidCraft 0.70.0 from
+/// of the bottom of a 44 x 24 x 12 block, SolidCraft 0.71.0 from
 /// `tests/data/round-slots-coaxial-source.json`): each end meets only the nearest end facing
 /// back, so the bridge between them stays, in whatever order the facets come.
 #[test]
