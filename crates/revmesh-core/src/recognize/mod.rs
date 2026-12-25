@@ -43,6 +43,7 @@ pub use spec::{
     ProfileSpec, SideBossSpec, SlotSpec, SplineSide, TopEdgeFillet, Wall,
 };
 pub use stack::{Band, Chamfer, HoleGeom, StackSpec};
+pub(crate) use to_design::search_design;
 
 use std::borrow::Cow;
 use std::collections::HashMap;

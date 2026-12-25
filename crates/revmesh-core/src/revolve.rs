@@ -189,7 +189,7 @@ fn circle_of(loop_points: &[P2], tol: f64) -> Option<(P2, f64)> {
 /// section reader's chord intersections, at nanometre exactness, not a tessellation's sagitta.
 /// The loop is closed — the last point's neighbours are the second-to-last and the first — so
 /// an interior point may sit at either end, and a duplicated closing point is dropped first.
-fn collapse_collinear(points: &[P2]) -> Vec<P2> {
+pub(crate) fn collapse_collinear(points: &[P2]) -> Vec<P2> {
     let len_in = points.len();
     let closed =
         len_in >= 2 && (points[0][0] - points[len_in - 1][0]).abs() <= 1e-9 && (points[0][1] - points[len_in - 1][1]).abs() <= 1e-9;

@@ -30,6 +30,7 @@
 //! integrated search remain open in RM-047 — they need the host and the plugin's import path,
 //! not this native module.
 
+use crate::design::Design;
 use crate::geom2d::P2;
 use crate::mesh::Mesh;
 use crate::occupancy::{self, ResidualScore, SampleField};
@@ -97,12 +98,23 @@ impl Proposal {
         crate::mesh::Aabb { min: lo, max: hi }
     }
 
+    /// The proposal's volume: its profile's area (the outline minus its holes) over its
+    /// interval — the parametric volume of what the design extrudes, no tessellation needed.
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        let profile = crate::geom2d::signed_area(&self.outline).abs()
+            - self.holes.iter().map(|hole| crate::geom2d::signed_area(hole).abs()).sum::<f64>();
+        profile * (self.to - self.from)
+    }
+
     /// The proposal's solid: its profile extruded over its interval, in world coordinates —
     /// the shared prism tessellator, mapped from the axis's profile frame. The rings are
     /// canonicalised to counter-clockwise first: the stitching's winding is its artefact, not
-    /// the profile's, and the tessellator expects both outline and holes that way.
+    /// the profile's, and the tessellator expects both outline and holes that way. `None` when
+    /// the profile is no simple polygon with holes — a noisy section's zigzag is no extrusion
+    /// to propose on trust.
     #[must_use]
-    pub fn solid(&self) -> Mesh {
+    pub fn solid(&self) -> Option<Mesh> {
         let ccw = |ring: &[P2]| -> Vec<P2> {
             let mut ring = ring.to_vec();
             if crate::geom2d::signed_area(&ring) < 0.0 {
@@ -113,10 +125,10 @@ impl Proposal {
         let outline = ccw(&self.outline);
         let holes: Vec<Vec<P2>> = self.holes.iter().map(|h| ccw(h)).collect();
         let height = self.to - self.from;
-        let prism = crate::synth::prism(&outline, &holes, height, [0.0, 0.0, self.from]);
+        let prism = crate::synth::try_prism(&outline, &holes, height, [0.0, 0.0, self.from])?;
         let axes = self.axis.profile_axes();
         let signs = [self.axis.profile_sign(0), self.axis.profile_sign(1)];
-        Mesh::new(
+        Some(Mesh::new(
             prism
                 .triangles
                 .iter()
@@ -130,7 +142,7 @@ impl Proposal {
                     })
                 })
                 .collect(),
-        )
+        ))
     }
 }
 
@@ -149,6 +161,17 @@ pub struct SearchResult {
     /// The weighted comparison of the assembled solids against the mesh, `None` when nothing
     /// was accepted (no honest comparison exists then).
     pub score: Option<ResidualScore>,
+}
+
+impl SearchResult {
+    /// The accepted assembly as one parametric history — the staged host rebuild's design
+    /// (RM-047): per proposal a dimensioned sketch of its outline and holes and an extrusion
+    /// over its interval, the first a new body, each further one joining it. `None` when
+    /// nothing was accepted or a loop carries no shape of its own: refused, never guessed.
+    #[must_use]
+    pub fn to_design(&self, name: &str) -> Option<Design> {
+        crate::recognize::search_design(self, name)
+    }
 }
 
 /// Searches `mesh` for typed extrusion features (see the module docs). Deterministic and
@@ -218,7 +241,11 @@ fn propose(mesh: &Mesh, axis: Axis, track: &Track) -> Option<Proposal> {
         return None;
     }
     let (outline, holes) = profile_parts(&loops)?;
-    Some(Proposal { axis, from, to, outline, holes, per_level })
+    let proposal = Proposal { axis, from, to, outline, holes, per_level };
+    // A profile that cannot tessellate is no extrusion to propose on trust: a noisy section's
+    // zigzag is not a solid over the interval — the track stays unexplained.
+    proposal.solid()?;
+    Some(proposal)
 }
 
 /// The interval a stable track's samples stand for, bounded by the axis's events: a track
@@ -302,14 +329,19 @@ pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<Resid
     }
     let domain = crate::mesh::Aabb { min, max };
     let target_field = SampleField::sample(mesh, domain, SEARCH_GRID);
-    let candidate_field =
-        accepted.iter().map(|proposal| SampleField::sample(&proposal.solid(), domain, SEARCH_GRID)).reduce(|a, b| a.union(&b))?;
+    let candidate_field = accepted
+        .iter()
+        .map(|proposal| proposal.solid().map(|solid| SampleField::sample(&solid, domain, SEARCH_GRID)))
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
+        .reduce(|a, b| a.union(&b))?;
     occupancy::score(&target_field, &candidate_field)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::design::{Operation, Profiles};
     use crate::mesh::Mesh;
     use crate::recognize::{Axis, HoleSpec, PlateSpec};
     use crate::synth;
@@ -438,6 +470,89 @@ mod tests {
         }
         let result = search(&stack);
         assert!(result.accepted.len() + result.rejected.len() <= MAX_PROPOSALS, "the budget holds: {result:?}");
+    }
+
+    /// The accepted assembly as a parametric history (RM-047's staged rebuild): one sketch and
+    /// one extrusion per proposal, the first a new body, each further one joining it — the
+    /// greedy accepts only disjoint solids.
+    #[test]
+    fn the_assembly_becomes_a_parametric_design() {
+        let result = search(&block(20.0, 20.0, 10.0, [0.0; 3]));
+        let design = result.to_design("part").expect("one accepted proposal writes a design");
+        let kinds: Vec<&'static str> = design
+            .features
+            .iter()
+            .map(|f| match f.kind {
+                crate::design::FeatureKind::Sketch { .. } => "sketch",
+                crate::design::FeatureKind::Extrude { .. } => "extrude",
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(kinds, ["sketch", "extrude"], "a sketch then its extrusion: {kinds:?}");
+        assert!(design.params.iter().any(|p| p.name == "extrude_1_len"), "the length is a parameter");
+        assert!(design.params.iter().any(|p| p.name == "extrude_1_0"), "the start is a parameter");
+        for feature in &design.features {
+            if let crate::design::FeatureKind::Extrude { profiles, operation, .. } = &feature.kind {
+                assert_eq!(*profiles, Profiles::All, "a hole-free profile extrudes as a whole");
+                assert_eq!(*operation, Operation::NewBody, "the first proposal makes the body");
+            }
+        }
+    }
+
+    /// A stepped part's two disjoint extrusions join into one body: the second proposal joins
+    /// the first, never a new body — and the join of disjoint solids fuses no coincident faces
+    /// (the greedy refused the overlaps).
+    #[test]
+    fn a_stepped_assembly_joins_into_one_body() {
+        let stepped = Mesh::new(
+            block(10.0, 10.0, 5.0, [0.0, 0.0, 0.0])
+                .triangles
+                .iter()
+                .chain(block(5.0, 5.0, 5.0, [2.5, 2.5, 5.0]).triangles.iter())
+                .copied()
+                .collect(),
+        );
+        let result = search(&stepped);
+        let design = result.to_design("part").expect("two accepted proposals write a design");
+        let operations: Vec<Operation> = design
+            .features
+            .iter()
+            .filter_map(|f| match &f.kind {
+                crate::design::FeatureKind::Extrude { operation, .. } => Some(*operation),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(operations, [Operation::NewBody, Operation::Join], "the second extrusion joins the first: {operations:?}");
+        assert!(design.params.iter().any(|p| p.name == "extrude_2_0"), "the second proposal's start is its own parameter");
+    }
+
+    /// A hole travels into the design as the profile's inner loop: the extrusion takes the
+    /// outline's curves only (`Profiles::Curves`), so the loops inside it are its holes.
+    #[test]
+    fn a_hole_becomes_the_profiles_inner_loop() {
+        let plate = synth::plate(&plate_with_hole(), 16, [0.0; 3]);
+        let result = search(&plate);
+        let design = result.to_design("part").expect("the plate writes a design");
+        let profiles = design
+            .features
+            .iter()
+            .filter_map(|f| match &f.kind {
+                crate::design::FeatureKind::Extrude { profiles, .. } => Some(profiles.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(profiles.len(), 1, "one extrusion: {profiles:?}");
+        match &profiles[0] {
+            Profiles::Curves { loops } => assert_eq!(loops.len(), 1, "the outline is the profile, its hole rides inside: {loops:?}"),
+            Profiles::All => panic!("the hole must scope the extrusion to the outline's curves"),
+        }
+    }
+
+    /// Nothing accepted writes no design — the mesh keeps the part, never a guessed one.
+    #[test]
+    fn an_empty_search_writes_no_design() {
+        let empty = SearchResult { accepted: Vec::new(), rejected: Vec::new(), score: None };
+        assert!(empty.to_design("part").is_none(), "no accepted proposal, no design");
     }
 
     #[test]

@@ -72,6 +72,7 @@
   "summary.lathe": "A Ø {d} x {h} mm part turned about {axis}",
   "summary.chamfer": "a {w} x {h} mm chamfer on its top",
   "summary.combined": "A {x} x {y} x {z} mm part of outlines extruded along {axes}",
+  "summary.search": "A part of {n} outlines extruded along {axes} (feature search)",
   "summary.with": "{plate} with {parts}",
   "summary.list": "{rest} and {last}",
   "summary.outline": "a {n}-sided outline",

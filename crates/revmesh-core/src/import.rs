@@ -10,6 +10,11 @@ use crate::recognize::{Axis, Prism, Recognition, recognize_with_budget};
 use crate::report::{LossItem, LossKind, LossReport};
 
 /// Volume changes from smoothing facets below this fraction are not worth a line in the report.
+/// The search's whole-model gates (RM-047, roadmap 12.3): the weighted `IoU` its accepted
+/// assembly must reach against the mesh, and the missing and excess material it may leave. A
+/// part the search only partly assembles is no whole-part recognition — the mesh keeps it.
+const SEARCH_IOU: f64 = 0.99;
+const SEARCH_ERROR: f64 = 0.01;
 const SMOOTHING_NOTE: f64 = 1e-4;
 
 /// Millimetres per inch, for a file the user says is in inches.
@@ -326,6 +331,19 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             result
         }
         Err(reason) => {
+            // RM-047 (roadmap 12.3): the bounded search's staged host rebuild. Where every fast
+            // path refused, the typed feature search may still assemble the whole part: its
+            // accepted extrusion proposals are written as one parametric history and flow
+            // through the same staged self-check as any recognised design below — the check's
+            // host rebuild is what verifies the outcome, and its failure falls back to the mesh
+            // like any other. Charged to the same budget: after exhaustion or cancellation no
+            // further pass runs. A whole-part attempt, so `whole_only` does not gate it.
+            if !budget.cancelled()
+                && budget.spend(1)
+                && let Some(result) = search_result(&crate::search::search(mesh), mesh, locale)
+            {
+                return result;
+            }
             if !options.whole_only
                 && let Some(partial) = crate::partial::recognize_partially(mesh)
                 && let Some(result) = partial_result(mesh, partial, &reason, &body, locale)
@@ -464,6 +482,36 @@ const DEVIATION_LIST: usize = 800;
 /// part's history, then per opening `Unrecognised<n>Mesh` (the plug as a mesh body),
 /// `Unrecognised<n>Solid` (turned into a solid) and `Unrecognised<n>` (cut from the part). `None`
 /// when the result misses the mesh's volume by more than [`crate::check::MAX_VOLUME_ERROR`].
+/// The search's assembly as an import result (RM-047's staged host rebuild): one parametric
+/// design of the accepted proposals, the volume deviation of the assembly against the mesh, and
+/// the outcome starting as a full attempt with no evidence the import cannot measure — the
+/// staged self-check fills the host rebuild in (or fails back to the mesh). `None` when the
+/// assembly does not cover the mesh within the whole-model gates or the design refuses to
+/// write: the part keeps its fallback.
+fn search_result(found: &crate::search::SearchResult, mesh: &Mesh, locale: Locale) -> Option<ImportResult> {
+    let score = found.score.as_ref()?;
+    let (iou, missing, excess) = (score.iou?, score.missing?, score.excess?);
+    if iou < SEARCH_IOU || missing > SEARCH_ERROR || excess > SEARCH_ERROR {
+        return None;
+    }
+    let design = found.to_design("")?;
+    let volume = found.accepted.iter().map(crate::search::Proposal::volume).sum::<f64>();
+    let change = volume / mesh.volume() - 1.0;
+    let count = found.accepted.len();
+    let mut axes: Vec<char> = Vec::new();
+    for proposal in &found.accepted {
+        if !axes.contains(&proposal.axis.letter()) {
+            axes.push(proposal.axis.letter());
+        }
+    }
+    let axes = axes.iter().collect::<String>();
+    let summary = locale.format("summary.search", &[("n", &count), ("axes", &axes)]);
+    let mut report = LossReport::new(summary);
+    report.details.metrics.volume_error = Some(change);
+    report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
+    Some(ImportResult { design, report, ring_blends: false })
+}
+
 fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, body: &str, locale: Locale) -> Option<ImportResult> {
     let (mut design, summary, volume) = recognised_design(&partial.recognition, locale);
     let volume = volume - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
@@ -644,6 +692,31 @@ mod tests {
     use super::*;
     use crate::recognize::recognize;
     use crate::report::Severity;
+
+    /// RM-047 (roadmap 12.3): the staged host rebuild through the plugin gate. Two disjoint
+    /// boxes are no prism, stack, boolean of extrusions or partial part — every fast path
+    /// refuses — but the bounded search assembles them: the import writes their two
+    /// extrusions as one parametric history, reported as the feature search's, starting as a
+    /// full attempt whose verification is the staged self-check's host rebuild.
+    #[test]
+    fn two_disjoint_boxes_become_the_searches_design() {
+        let part = Mesh::new(
+            crate::synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3])
+                .triangles
+                .iter()
+                .chain(crate::synth::prism(&[[0.0, 0.0], [5.0, 0.0], [5.0, 5.0], [0.0, 5.0]], &[], 5.0, [30.0, 0.0, 0.0]).triangles.iter())
+                .copied()
+                .collect(),
+        );
+        let result = import_mesh(&part, "posts.stl", &ImportOptions::default());
+        assert!(!design_has_mesh_body(&result.design), "the search assembles the posts: {:?}", result.report);
+        let extrusions = result.design.features.iter().filter(|f| matches!(f.kind, crate::design::FeatureKind::Extrude { .. })).count();
+        assert_eq!(extrusions, 2, "one extrusion per post: {:?}", result.design.features.len());
+        assert!(result.report.summary.contains("feature search"), "the report names the search: {}", result.report.summary);
+        let outcome = result.report.details.outcome.expect("an outcome");
+        assert_eq!(outcome.attempt, crate::outcome::Attempt::Full, "a whole-part attempt: {outcome:?}");
+        assert_eq!(outcome.evidence.host_rebuild, None, "no evidence the import cannot measure: {outcome:?}");
+    }
 
     #[test]
     fn the_unrecognised_reason_is_in_the_package_language() {

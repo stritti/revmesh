@@ -444,9 +444,17 @@ fn expand_spline(pts: &[P2], segments: usize) -> Vec<P2> {
 /// ear or no bridge to a hole).
 #[must_use]
 pub fn prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Mesh {
+    try_prism(outline, holes, z, offset).expect("a simple profile always extrudes")
+}
+
+/// [`prism`] for rings read from a mesh: `None` when the profile is no simple polygon with
+/// holes (a noisy section's zigzag has no ear to clip), instead of a panic. The outline runs
+/// counter-clockwise, as do the holes.
+#[must_use]
+pub fn try_prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Option<Mesh> {
     let at = |p: P2, h: f64| [p[0] + offset[0], p[1] + offset[1], h + offset[2]];
     let mut triangles: Vec<Triangle> = Vec::new();
-    for [a, b, c] in triangulate(outline, holes) {
+    for [a, b, c] in try_triangulate(outline, holes)? {
         triangles.push([at(a, z), at(b, z), at(c, z)]);
         triangles.push([at(a, 0.0), at(c, 0.0), at(b, 0.0)]);
     }
@@ -460,7 +468,7 @@ pub fn prism(outline: &[P2], holes: &[Vec<P2>], z: f64, offset: Vec3) -> Mesh {
             triangles.push([at(a, 0.0), at(b, z), at(a, z)]);
         }
     }
-    Mesh::new(triangles)
+    Some(Mesh::new(triangles))
 }
 
 /// A solid of revolution around the world `axis` through `center` (in the axis's profile

@@ -72,6 +72,7 @@
   "summary.lathe": "Ein Ø {d} x {h} mm Drehteil um {axis}",
   "summary.chamfer": "einer {w} x {h} mm Fase oben",
   "summary.combined": "Ein {x} x {y} x {z} mm Teil aus Konturen, extrudiert entlang {axes}",
+  "summary.search": "Ein Teil aus {n} Konturen, extrudiert entlang {axes} (Feature-Suche)",
   "summary.with": "{plate} mit {parts}",
   "summary.list": "{rest} und {last}",
   "summary.outline": "einer {n}-eckigen Kontur",

@@ -40,10 +40,16 @@ mit Kontur und Löchern, Intervall von Event zu Event, Per-Level-Check als Evide
 wenn sich sein Profil nicht wiederholt (`IoU` < 0,95 irgendwo) oder sein Solid ein genommenes
 überlappen würde (koinzidente Flächen heben sich per Parität auf — doppeltes Material ist kein
 Fortschritt), und die angenommene Montage wird vom Occupancy-Scorer gegen das Mesh bewertet. Das
-Ergebnis trägt Vorschläge und gemessene Scores; der Outcome-Contract zählt es weiter als
-`unchecked`, bis ein gestufter Host-Rebuild es verifiziert. Der gestufte Rebuild, der
-Fast-Pfad-Vergleich auf der festen Regressions-Corpus und dem frischen Holdout sowie das
-WASM-Budget der integrierten Suche bleiben in RM-047 offen.
+Ergebnis trägt Vorschläge und gemessene Scores. Der gestufte Host-Rebuild ist verdrahtet
+(RM-047): Wo jeder Fast-Pfad verweigert und die angenommene Montage das Mesh innerhalb der
+Ganzmodell-Gates abdeckt (gewichtete IoU ≥ 0,99, weder fehlendes noch überschüssiges Material
+über 1 %), schreibt der Import die Montage als eine parametrische Historie — je Vorschlag eine
+dimensierte Skizze der Kontur samt Löcher, eine Extrusion über sein Intervall, die erste ein
+neuer Körper, jede weitere ihm beigefügt — und das Design durchläuft denselben gestuften
+Self-Check wie jedes erkannte Design, dessen Host-Rebuild den Outcome verifiziert; ein
+fehlgeschlagener Check fällt wie jeder andere auf das Mesh zurück. Der Fast-Pfad-Vergleich auf
+der festen Regressions-Corpus und dem frischen Holdout sowie das WASM-Budget der integrierten
+Suche bleiben in RM-047 offen.
 
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
 
