@@ -2,12 +2,12 @@
 
 SolidCrafts Dokumentenformat ist intern und hat kein veröffentlichtes Schema. Diese Seite hält fest, worauf
 revmesh sich verlässt, gelernt aus Konstruktionen, die SolidCraft als JSON gespeichert hat (verifiziert gegen
-0.71.0) und aus handgeschriebenen Dateien, die darin geöffnet wurden. Prüfe es mit jedem SolidCraft-Release
+0.72.1) und aus handgeschriebenen Dateien, die darin geöffnet wurden. Prüfe es mit jedem SolidCraft-Release
 erneut.
 
 ## Version
 
-`"format": "solidcraft/100"`: SolidCraft 0.71.0 speichert selbst `solidcraft/100`, und revmesh schreibt genau
+`"format": "solidcraft/101"`: SolidCraft 0.72.1 speichert selbst `solidcraft/101`, und revmesh schreibt genau
 dieses Format. Ein älteres Format ließe sich weiterhin öffnen, aber SolidCraft wendet dann bei jedem Import
 seine Upgrade-Schritte an, und diese markieren die Features mit Altlast-Flags (`least_face_piece_order` an
 jedem Feature, `mirror_outward` an jeder Bohrung), die die importierte Historie auf das Verhalten eines
@@ -56,7 +56,7 @@ Der Sprung von 89 auf 90 (SolidCraft 0.65.0) hat alle Fixture-Designs identisch 
 gespeicherte geflippte Align-Features (`flip_moves_only`), die revmesh nicht schreibt, und die übrigen
 Änderungen sind neue optionale Felder, die revmesh nicht schreibt.
 
-Der Sprung von 92 auf 93 (SolidCraft 0.71.0) hat alle
+Der Sprung von 92 auf 93 (SolidCraft 0.72.1) hat alle
 Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from solidcraft/92`); v93 hat keine
 Upgrade-Schritte, sondern nur neue optionale Felder und neue Feature-Arten (Rebuild Surface, Living
 Hinge, 3D-Skizzen-Constraints, `auto_base` bei Plane at Angle, BOM-Link-Unterdrückung, Move-Einträge
@@ -66,7 +66,7 @@ im Modell-Cache, Midsurface-`tolerance`, `shown_pick`), die revmesh nicht schrei
 
 ```json
 {
-  "format": "solidcraft/100", "name": "", "units": "mm",
+  "format": "solidcraft/101", "name": "", "units": "mm",
   "params": [ ... ], "features": [ ... ],
   "next_id": 5, "reserved_body_names": ["Body1"], "next_component_color_index": 0
 }
@@ -119,7 +119,7 @@ treibender Seite, getrieben von `outline_<a>_<i>_len` (`<a>` der Achsen-Buchstab
 längsten schrägen Seite, getrieben von `outline_<a>_<i>_angle`, sodass ein kombiniertes Teil in SolidCraft
 ebenso Seite für Seite neu bemaßt und neu gewinkelt wird. Die erste Extrusion erzeugt den Body
 (`operation: "new_body"`), jede weitere hat `operation: "intersect"` ohne `body_names` und ohne Ziele:
-SolidCraft schneidet den bestehenden Body, koinzidente Flächen eingeschlossen, wie `solidcraft-cli 0.71.0`
+SolidCraft schneidet den bestehenden Body, koinzidente Flächen eingeschlossen, wie `solidcraft-cli 0.72.1`
 ihn baut. Ein `move` bringt den Body dann dorthin, wo er ist, seine Translation entlang der Achse jeder
 Kontur `extrude_<a>_0`. Ändert man `extrude_x_len` von 60 auf 50 bei `plugin/revmesh/tests/combined.stl`,
 baut es auf 32.500 mm³ neu, wie gerechnet, und `extrude_z_0 = 10` hebt das Teil um 10 mm an.
@@ -211,7 +211,7 @@ wie die Kontur einer Platte bemaßt: eine `Length` pro treibender Seite seiner K
 `outline_<k>_<i>_len`, und eine `Angle` an ihrer längsten schrägen Seite, getrieben von
 `outline_<k>_<i>_angle` (Öffnungen durch das Band mit `cutout_<n>_<i>_len`/`_angle`, über die Bänder
 nummeriert). SolidCraft fusioniert Bänder, die sich Fläche an Fläche treffen, zu einem Body
-(`solidcraft-cli 0.71.0`); mesh2cad überlappt sie um 0.02 mm für OpenCascades Fuse, was SolidCraft nicht
+(`solidcraft-cli 0.72.1`); mesh2cad überlappt sie um 0.02 mm für OpenCascades Fuse, was SolidCraft nicht
 braucht. `plugin/revmesh/tests/stack.stl` (eine Basis, ein L und ein Rhombus) baut auf 34.296 mm³ entlang Z
 und, gedreht, entlang Y neu; `extrude_z1_len = 15` baut auf 46.296 mm³, die Bänder darüber um 5 mm angehoben.
 Runde Öffnungen im Schnitt jedes Bands sind Bohrungen durch den ganzen Stapel: ein `Hole<n>` pro Bohrung,
@@ -411,18 +411,18 @@ alle senkrechten Kanten scharf) und `boss-rounds.stl` (eine 30 x 20 x 4-Platte m
 Oberkanten und einem Ø10 x 6-Zapfen mit 1 mm gerundeter Oberkante) und `pocket-rims.stl` (ein
 40 x 40 x 10-Block mit einer 24 x 24 x 6-Tasche von oben um eine 8 x 8-Insel, Taschenrand und
 Oberkanten der Insel 1 mm gefast, geschrieben von revmeshs eigenem Design-Writer) baut SolidCraft
-0.71.0 aus `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds,pocket-rims}-source.json` mit
+0.72.1 aus `crates/revmesh-core/tests/data/{pinched-notches,boss-rounds,pocket-rims}-source.json` mit
 `solidcraft-cli run --in <Quelle> --out <stl>` (Standardqualität). `lathe-holes.stl` (ein Ø30 x 3-Flansch,
 eine Ø16-Nabe, 9 hoch, mit Ø9-Bohrung und 0,8 mm Fase, vier Ø3,4-Bohrungen auf einem 23-mm-Lochkreis
-und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.71.0 ebenso aus
+und eine Ø3-Querbohrung unter 45° durch die Nabe) baut SolidCraft 0.72.1 ebenso aus
 `crates/revmesh-core/tests/data/lathe-holes-source.json`. `round-slots.stl` (ein 50 x 30 x 14-Block mit einem
 blinden R5-Rundschlitz entlang X von x = 8 bis 34, der unten austritt, und einer blinden R4-Rille
 entlang Y von y = 6 bis 24, die oben austritt: Abtragsvolumen mit gekrümmter Decke oder gekrümmtem
-Boden, Roadmap 11.3) baut SolidCraft 0.71.0 ebenso aus
+Boden, Roadmap 11.3) baut SolidCraft 0.72.1 ebenso aus
 `crates/revmesh-core/tests/data/round-slots-source.json`. `dimples.stl` (ein 40 x 30 x 12-Block mit einer R4-Mulde,
 2 tief, in der Oberseite, einer R3-Mulde, 1,5 tief, im Boden einer 16 x 18 x 4-Tasche und einem
 R3-Kugelschnitt mittig auf einer senkrechten Kante: Kugelschnitte, Roadmap 11.3) baut SolidCraft
-0.71.0 ebenso aus `crates/revmesh-core/tests/data/dimples-source.json`.
+0.72.1 ebenso aus `crates/revmesh-core/tests/data/dimples-source.json`.
 
 ## Kantennamen: nötig für robuste Verrundungen
 
@@ -444,7 +444,7 @@ Extrusion) und `F2:start` (auf der Skizzen-Ebene), daher nennt eine rundum verru
 ## Verifiziert
 
 `crates/revmesh-core/tests/data/plate-with-hole.json` (geschrieben von `PlateSpec::to_design`) öffnete in
-SolidCraft 0.71.0 fehlerfrei: Volumen 16.452.05 mm³, von Hand gerechnet (70 × 40 × 6 abzüglich einer 8 mm
+SolidCraft 0.72.1 fehlerfrei: Volumen 16.452.05 mm³, von Hand gerechnet (70 × 40 × 6 abzüglich einer 8 mm
 Bohrung abzüglich vier 3 mm Ecken-Verrundungen). `base_x = 100`, `hole_1_x = 50` und `hole_1_d = 12` bauen
 auf 23.275.06 mm³ neu, ebenfalls wie gerechnet, ohne Warnungen.
 
@@ -468,11 +468,11 @@ einem vierseitigen Ring stößt (eine halbrunde Seite an einem Rechteck): Die Ta
 Durchmesser des Bogens, daher ist sie abgeleitet. Eine konkave Bogen-Seite (eine Kerbe) läuft im Uhrzeigersinn
 von ihrer Ecke zur nächsten, und ihre `arc`-Kurve wird mit vertauschten Endpunkten ausgegeben, sodass der gegen
 den Uhrzeigersinn laufende Bogen von `a` nach `b` die Kerbe ist. Das L-Winkelstück aus `plugin/revmesh/tests/l-bracket.stl`
-importiert in `solidcraft-cli 0.71.0` auf 6.118.29 mm³, wie gerechnet; `outline_fillet_r = 4`, `hole_1_d = 8`,
+importiert in `solidcraft-cli 0.72.1` auf 6.118.29 mm³, wie gerechnet; `outline_fillet_r = 4`, `hole_1_d = 8`,
 `hole_2_x = 50` und `base_z = 8` bauen jede Feature fehlerfrei auf 9.461.81 mm³ neu, ebenfalls wie gerechnet.
 Eine elliptische Kontur ist eine `ellipse`-Kurve wie in Ellipsen-Skizzen, ohne Seiten zu bemaßen: `ellipse_a`,
 `ellipse_b` und `ellipse_angle` sind die gesamten Parameter der Kontur. `plugin/revmesh/tests/ellipse.stl`
-(Halbachsen 40 x 25 mm um 20° gedreht, 6 mm dick) importiert in `solidcraft-cli 0.71.0` auf 18.849.556 mm³, und
+(Halbachsen 40 x 25 mm um 20° gedreht, 6 mm dick) importiert in `solidcraft-cli 0.72.1` auf 18.849.556 mm³, und
 `ellipse_a = 50`, `ellipse_b = 30` und `ellipse_angle = 45` bauten jede Feature fehlerfrei neu.
 
 Da revmesh ein Teil dort lässt, wo es in der Datei ist, bleiben Skizze und Extrusion am Ursprung und ein
@@ -482,7 +482,7 @@ Da revmesh ein Teil dort lässt, wo es in der Datei ist, bleiben Skizze und Extr
 Profilebene, Roadmap 8.1), ebenso bei einem Stapel, und bei einem kombinierten Teil entlang jeder
 Achse um die `extrude_<a>_0` ihrer Kontur oder die `base_c<a> - base_<a> / 2` der Box. Bohrungen und
 Verrundungs-Picks sind in Weltkoordinaten, an diesen Grundparametern verankert (Roadmap 8.1): eine
-mittige Bohrung ist die Mitte der Basis, alles andere ihr Abstand zur näheren Kante. In `solidcraft-cli 0.71.0` baut `plate-holes.stl` mit
+mittige Bohrung ist die Mitte der Basis, alles andere ihr Abstand zur näheren Kante. In `solidcraft-cli 0.72.1` baut `plate-holes.stl` mit
 `base_cx = 50`, `base_x = 90`, `base_z0 = 5`, `fillet_r = 5` und `hole_2_x = 70` fehlerfrei und ohne Warnungen auf
 20.978.79 mm³ neu, und das L-Winkelstück (in der Datei bei (20, 10)) mit `extrude_0 = 4`, `extrude_len = 8` und
 `outline_fillet_r = 4` auf 9.706.85 mm³, beides wie gerechnet.
@@ -492,7 +492,7 @@ eines Reihen-Musters ist ein Zahlenvektor, kein Ausdruck, daher wird eine Reihe 
 X oder Y verläuft, als einzelne `hole`-Features geschrieben. Die erste
 Bohrung eines Lochkreises liegt bei `[cx + r * cos(angle), cy + r * sin(angle), top]` als Ausdrücke und der
 Ursprung ihres Musters bei `[cx, cy, 0]`. `plate-patterns.stl` (ein 2 x 2 Gitter, eine Reihe aus drei, ein
-Lochkreis aus sechs um eine einzelne Bohrung) importiert in `solidcraft-cli 0.71.0` auf 55.995.49 mm³, wie
+Lochkreis aus sechs um eine einzelne Bohrung) importiert in `solidcraft-cli 0.72.1` auf 55.995.49 mm³, wie
 gerechnet; mit `hole_grid_1_nx = 3`, `hole_grid_1_pitch_x = 50`, `hole_row_1_n = 4`, `hole_circle_1_n = 8`,
 `hole_circle_1_r = 18` und `hole_circle_1_angle = 0` baut es fehlerfrei und ohne Warnungen auf 55.566.66 mm³ mit
 fünf weiteren Bohrungen neu, ebenfalls wie gerechnet.
@@ -511,7 +511,7 @@ flachem Boden. Mit `hole_1_d = 7`, `hole_1_depth = 6`, `hole_3_x = 40`, `hole_3_
 
 In einer polygonalen Kontur kommt die Verrundung vor die Bohrungen: Die Verrundung einer Innenecke fügt Material
 hinzu, und eine davor gebohrte Bohrung würde Leere bohren. `l-inside-hole.stl` (5 mm Ecken, eine 0.4 mm Bohrung
-bei (16, 16) in diesem Material) baut in `solidcraft-cli 0.71.0` auf 6.267.07 mm³ neu, wie gerechnet, mit
+bei (16, 16) in diesem Material) baut in `solidcraft-cli 0.72.1` auf 6.267.07 mm³ neu, wie gerechnet, mit
 7 zylindrischen Flächen (sechs Verrundungen und die Bohrung) und ohne Feature-Fehler. Die Historie des Rechtecks
 behält ihre verifizierte Reihenfolge (Bohrungen, dann Verrundung): Seine Ecken sind alles Außenecken, die nur
 Material wegnehmen.

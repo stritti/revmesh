@@ -935,7 +935,7 @@ fn rounded_side_bosses_keep_their_gap() {
 
 #[test]
 fn a_boss_meshed_coarser_than_its_rounded_footprint_is_read() {
-    // `boss-rounds.stl` (SolidCraft 0.71.0): a 30 x 20 x 4 plate, its top edges rounded, with a
+    // `boss-rounds.stl` (SolidCraft 0.72.1): a 30 x 20 x 4 plate, its top edges rounded, with a
     // 10 mm boss 6 high, its top edge rounded. Once the blend steps took the rounds off, the
     // boss's footprint and top rim are the round's fine corners and its wall is the cylinder's
     // coarser facets: their middles bow in by their own chords, the top's polygon falls short of
