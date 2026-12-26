@@ -417,6 +417,36 @@ fn a_removal_piece_in_a_pocket_is_no_boss() {
     assert_eq!(cuts.len(), 3, "{cuts:?}");
 }
 
+fn z_cut_islands(lo: f64, hi: f64, from: f64, to: f64, islands: Vec<Vec<P2>>) -> Cut {
+    Cut { axis: Axis::Z, outline: vec![[lo, lo], [hi, lo], [hi, hi], [lo, hi]], from, to, islands }
+}
+
+/// A containment trim merges cuts with different island sets when no outline crosses the
+/// other's islands: the wide cut [0,10]² with island [2,3]² over 0..5 and the island-free
+/// [6,8]² over 0..8 leave the wide one's boss standing and trim the narrow one to 5..8.
+#[test]
+fn a_containment_trim_allows_different_islands_when_no_island_is_crossed() {
+    let island = vec![[2.0, 2.0], [3.0, 2.0], [3.0, 3.0], [2.0, 3.0]];
+    let mut cuts = vec![z_cut_islands(0.0, 10.0, 0.0, 5.0, vec![island]), z_cut_islands(6.0, 8.0, 0.0, 8.0, vec![])];
+    merge_same_axis(&mut cuts, TOL);
+    assert_eq!(cuts.len(), 2, "{cuts:?}");
+    let wide = cuts.iter().find(|c| (c.from - 0.0).abs() < TOL && (c.to - 5.0).abs() < TOL).expect("wide kept");
+    assert_eq!(wide.islands.len(), 1, "{cuts:?}");
+    let narrow = cuts.iter().find(|c| c.islands.is_empty()).expect("narrow trimmed");
+    assert_eq!((narrow.from, narrow.to), (5.0, 8.0), "{cuts:?}");
+}
+
+/// Two same-area readings over different spans with different island sets never merge over both
+/// spans — that would erase one cut's boss.
+#[test]
+fn same_area_cuts_with_different_islands_do_not_span_merge() {
+    let island = vec![[2.0, 2.0], [3.0, 2.0], [3.0, 3.0], [2.0, 3.0]];
+    let mut cuts = vec![z_cut_islands(0.0, 10.0, 0.0, 5.0, vec![island]), z_cut_islands(0.0, 10.0, 3.0, 8.0, vec![])];
+    merge_same_axis(&mut cuts, TOL);
+    assert_eq!(cuts.len(), 2, "{cuts:?}");
+    assert_eq!(cuts.iter().map(|c| (c.from, c.to)).collect::<Vec<_>>(), vec![(0.0, 5.0), (3.0, 8.0)]);
+}
+
 #[test]
 fn one_removal_volume_read_twice_is_one_cut() {
     // A slot's two walls read as one cut each, from either end: one cut over both spans.

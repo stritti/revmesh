@@ -51,13 +51,25 @@ pub(super) fn same_islands(a: &[Vec<P2>], b: &[Vec<P2>], tol: f64) -> bool {
     true
 }
 
+/// Whether one cut's outline crosses another's islands (a containment merge between them would
+/// erase the boss): an island's ring is a corner inside the other's outline, out of its islands,
+/// or sides crossing — the same test as [`outlines_overlap`], with the island as the outline.
+pub(super) fn islands_cross(a: &Cut, b: &Cut, tol: f64) -> bool {
+    let ring_as_cut = |r: &[P2], c: &Cut| Cut { axis: c.axis, outline: r.to_vec(), from: c.from, to: c.to, islands: Vec::new() };
+    a.islands.iter().any(|r| outlines_overlap(&ring_as_cut(r, a), b, tol))
+        || b.islands.iter().any(|r| outlines_overlap(&ring_as_cut(r, b), a, tol))
+}
+
 /// Cuts along one axis that the pieces read twice or nested (roadmap 11.3): two pieces of one
 /// removal volume read as one cut each (a slot's two walls), or a deeper pocket inside a wider
 /// one from the same face. Where one cut's area lies within the other's, the union of the two
 /// prisms is the wider cut over its span plus the narrower one over the rest of its own: the
 /// narrower is dropped when its span lies within the wider's, else trimmed to the part beyond
-/// it; two cuts with the same area are one over both spans. Cuts leaving different islands never
-/// merge (see [`same_islands`]): a boss standing in one slab of the volume is no part of another.
+/// it; two cuts with the same area are one over both spans. Two readings of one volume merge
+/// over both spans only when their island sets are the same (see [`same_islands`]) — merging
+/// spans would erase one cut's boss. A containment trim keeps both cuts' islands on their own
+/// spans and is allowed with different island sets, as long as neither outline crosses the
+/// other's islands (see [`islands_cross`]).
 pub(super) fn merge_same_axis(cuts: &mut Vec<Cut>, tol: f64) {
     let mut changed = true;
     let mut rounds = 0;
@@ -66,7 +78,7 @@ pub(super) fn merge_same_axis(cuts: &mut Vec<Cut>, tol: f64) {
         rounds += 1;
         'pairs: for i in 0..cuts.len() {
             for j in 0..cuts.len() {
-                if i == j || cuts[i].axis != cuts[j].axis || !same_islands(&cuts[i].islands, &cuts[j].islands, tol) {
+                if i == j || cuts[i].axis != cuts[j].axis {
                     continue;
                 }
                 let (a, b) = (&cuts[i], &cuts[j]);
@@ -76,6 +88,15 @@ pub(super) fn merge_same_axis(cuts: &mut Vec<Cut>, tol: f64) {
                 }
                 let same = within_cut(a, b, tol);
                 if !same && !outlines_overlap(a, b, tol) {
+                    continue;
+                }
+                // A span merge keeps only one island set; a containment trim keeps both. Neither
+                // may erase a boss: different island sets are fine for a trim only when no
+                // outline crosses the other's islands.
+                if same && !same_islands(&a.islands, &b.islands, tol) {
+                    continue;
+                }
+                if !same && islands_cross(a, b, tol) {
                     continue;
                 }
                 if same {
