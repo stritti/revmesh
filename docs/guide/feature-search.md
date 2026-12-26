@@ -87,8 +87,11 @@ acceptance policy (`search::accepted_assembly`) is shared with the classificatio
 search-only part counts as the search's — the corpus measures its rebuild, edits and runtime
 like any recognised part; it runs only on a topologically sound mesh (an open mesh's unknown
 regions are the scorer's excluded unknowns — an assembly over one would discard geometry no
-gate sees), it is charged to the import's budget, and the cancellation is polled at the
-search's own bounded intervals (per axis, per track, per sampled solid). The fast-path
+gate sees), the proposals' exact volume must match the mesh (`check::volume_matches` — the
+sampled gates alone would miss thin residual material between the grid's centres, an island
+thinner than the spacing inside a proposal's hole), it is charged to the import's budget, and
+the cancellation is polled at the search's own bounded intervals (per axis, per track, per
+sampled solid). The fast-path
 comparison on the fixed regression corpus and the fresh holdout, and the WASM budget of the
 integrated search remain open in RM-047.
 

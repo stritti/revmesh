@@ -705,6 +705,35 @@ mod tests {
         assert!(!result.report.summary.contains("feature search"), "no search summary for an open mesh: {}", result.report.summary);
     }
 
+    /// RM-047 review: the exact volume gate. A ring (a 10×10 plate with a centred 9×9 hole)
+    /// plus a thin island inside the hole — thinner than the occupancy grid's spacing, nested
+    /// so `profile_parts` leaves it residual and its own track's bounding box is blocked by
+    /// the ring's proposal — samples flawlessly: no grid centre sees the island, so the
+    /// scored gates pass while the assembly discards about 4% of the source volume. The
+    /// proposals' exact parametric volume refuses it; the part keeps its mesh.
+    #[test]
+    fn a_thin_residual_island_sinks_the_searches_assembly() {
+        let ring = crate::synth::prism(
+            &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+            &[vec![[0.5, 0.5], [9.5, 0.5], [9.5, 9.5], [0.5, 9.5]]],
+            10.0,
+            [0.0; 3],
+        );
+        let island = crate::synth::prism(&[[5.1, 1.0], [5.2, 1.0], [5.2, 9.0], [5.1, 9.0]], &[], 10.0, [0.0; 3]);
+        let part = Mesh::new(ring.triangles.iter().chain(island.triangles.iter()).copied().collect());
+        let result = import_mesh(&part, "ring-island.stl", &ImportOptions::default());
+        assert!(
+            !result.report.summary.contains("feature search"),
+            "the island's volume refuses the assembly, whatever the grid sampled: {}",
+            result.report.summary
+        );
+        assert!(
+            design_is_mesh_body(&result.design) || design_has_mesh_body(&result.design),
+            "the part keeps its mesh: {:?}",
+            result.report
+        );
+    }
+
     /// RM-047 review: a cancellation observed during the search stops the import as
     /// `Cancelled`, not after the whole scan ran to the fuel limit — the budget is polled at
     /// the search's own bounded intervals (per axis, per track, per sampled solid).

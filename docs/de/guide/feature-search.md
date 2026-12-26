@@ -52,9 +52,11 @@ fehlgeschlagener Check fällt wie jeder andere auf das Mesh zurück. Die Akzepta
 Teil zählt als deren — der Corpus misst seinen Rebuild, seine Edits und Laufzeit wie bei jedem
 erkannten Teil. Sie läuft nur auf einem topologisch sauberen Mesh (die unbekannten Regionen
 eines offenen Mesh sind die vom Scorer ausgeschlossenen Unbekannten — eine Montage darüber
-würde Geometrie verwerfen, die kein Gate sieht), wird dem Import-Budget belastet, und die
-Abbruch-Anfrage wird an den eigenen begrenzten Intervallen der Suche abgefragt (je Achse, je
-Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich auf der festen Regressions-Corpus und
+würde Geometrie verwerfen, die kein Gate sieht), muss das exakte Volumen der Proposals zum
+Mesh passen (`check::volume_matches` — die gesampelten Gates allein würden dünnes Restmaterial
+zwischen den Grid-Zentren verfehlen, eine Insel dünner als der Abstand innerhalb eines
+Proposal-Lochs), wird dem Import-Budget belastet, und die Abbruch-Anfrage wird an den eigenen
+begrenzten Intervallen der Suche abgefragt (je Achse, je Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich auf der festen Regressions-Corpus und
 dem frischen Holdout sowie das WASM-Budget der integrierten Suche bleiben in RM-047 offen.
 
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)

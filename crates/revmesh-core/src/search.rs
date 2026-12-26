@@ -188,7 +188,9 @@ pub const ASSEMBLY_ERROR: f64 = 0.01;
 /// non-manifold mesh's uncertain regions are the scorer's unknowns, excluded from the
 /// material errors, so an assembly over one would discard geometry the gates never see — and
 /// only when it covers the mesh within the whole-model gates ([`ASSEMBLY_IOU`],
-/// [`ASSEMBLY_ERROR`]). Charged to the caller's budget like the graded pass (one unit), with
+/// [`ASSEMBLY_ERROR`]) and the proposals' exact volume matches the mesh (`check::volume_matches`)
+/// — the sampled gates alone would miss thin residual material between the grid's centres.
+/// Charged to the caller's budget like the graded pass (one unit), with
 /// the cancellation polled through the search's own bounded intervals. `None` otherwise: a
 /// refused part keeps its fallback, never a guessed design.
 #[must_use]
@@ -203,6 +205,15 @@ pub fn accepted_assembly(mesh: &Mesh, budget: &mut crate::budget::Budget) -> Opt
     let score = found.score.as_ref()?;
     let (iou, missing, excess) = (score.iou?, score.missing?, score.excess?);
     if iou < ASSEMBLY_IOU || missing > ASSEMBLY_ERROR || excess > ASSEMBLY_ERROR {
+        return None;
+    }
+    // The exact volume gate (the same `check::volume_matches` every recognised kind passes):
+    // the occupancy gates sample the mesh on a grid, and thin material between the sample
+    // centres — a residual island thinner than the grid spacing inside a proposal's hole —
+    // leaves the scored assembly flawless while the design would discard it. The proposals'
+    // own parametric volume is exact, so the gate is.
+    let volume = found.accepted.iter().map(Proposal::volume).sum::<f64>();
+    if !crate::check::volume_matches(volume, mesh.volume()) {
         return None;
     }
     Some(found)
