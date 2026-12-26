@@ -245,7 +245,18 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
         let kept = |i: usize| !in_step[i] && !wall_taken_skip[i];
         let mut facets_skip: Vec<([Vec3; 3], Vec3)> = Vec::with_capacity((0..facets.len()).filter(|&i| kept(i)).count());
         facets_skip.extend(facets.iter().enumerate().filter(|(i, _)| kept(*i)).map(|(_, f)| *f));
-        let at = Attempt { mesh, bores: &bores, chamfers: &chamfers, cones: &cones, tapers: &tapers, walls: &walls_skip, curved: &curved, bounds, size, tol };
+        let at = Attempt {
+            mesh,
+            bores: &bores,
+            chamfers: &chamfers,
+            cones: &cones,
+            tapers: &tapers,
+            walls: &walls_skip,
+            curved: &curved,
+            bounds,
+            size,
+            tol,
+        };
         match try_attempts(&at, &facets_skip, &step_bands, false) {
             Ok(out) => return Ok(out),
             Err(why) => step_refusal = Some(why),
@@ -267,7 +278,18 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     // Drop the full-sized scratch array before enriching the refusal: holding it while
     // `into_tilted_detail` allocates another facet array can exceed the 128 MiB WASM limit.
     let plain = {
-        let at = Attempt { mesh, bores: &bores, chamfers: &chamfers, cones: &cones, tapers: &tapers, walls: &walls_full, curved: &curved, bounds, size, tol };
+        let at = Attempt {
+            mesh,
+            bores: &bores,
+            chamfers: &chamfers,
+            cones: &cones,
+            tapers: &tapers,
+            walls: &walls_full,
+            curved: &curved,
+            bounds,
+            size,
+            tol,
+        };
         let result = try_attempts(&at, &facets_full, &[], true);
         drop(facets_full);
         result
