@@ -17,7 +17,7 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   # The SolidCraft release whose plugin interface and test runner the plugin is checked against.
-  SOLIDCRAFT_VERSION: 0.72.1
+  SOLIDCRAFT_VERSION: 0.73.0
   # release-please bumps the version in Cargo.toml and its sync-lockfile job commits the
   # matching Cargo.lock in a follow-up push, so on release branches the first CI run must
   # be allowed to update the lockfile instead of asserting it is unchanged.
@@ -185,7 +185,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-audit
       - run: cargo audit
@@ -271,7 +271,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup component add llvm-tools-preview
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-llvm-cov
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
