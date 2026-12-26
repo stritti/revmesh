@@ -392,8 +392,9 @@ pub(super) fn absorb_boss(facets: &[&Facet], tol: f64, cuts: &mut Vec<Cut>) -> b
 /// (the silhouette of its end facets in the axis's profile coordinates, counter-clockwise) and
 /// its span along that axis — `None` when the piece is no such boss: its closed signed volume
 /// must be positive (its facets face out of the solid), its walls parallel to one axis with one
-/// footprint ring, its ends flat along the axis at the span's levels, and the footprint strictly
-/// inside some cut's outline along that axis (out of its islands).
+/// footprint ring, its ends flat along the axis at the span's final levels, and the footprint
+/// strictly inside some cut's outline along that axis (out of its islands) whose span overlaps
+/// the boss's.
 pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(Axis, Vec<P2>, f64, f64)> {
     let piece: Vec<Facet> = facets.iter().map(|f| **f).collect();
     if piece_volume(&piece)? <= 0.0 {
@@ -402,19 +403,23 @@ pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(
     let deep = |r: &[P2], p: P2| inside_or_on(r, p, 0.0) && (0..r.len()).all(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) > tol);
     for axis in [Axis::X, Axis::Y, Axis::Z] {
         let b = axis.index();
+        // The complete axial bounds first: an end facet must lie at one of the final levels, not
+        // at an intermediate ledge of a stepped boss whose later walls extend the span.
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
-        let mut ends: Vec<[P2; 3]> = Vec::new();
-        let mut has_wall = false;
-        let mut ends_ok = true;
-        for (t, n) in &piece {
+        for (t, _) in &piece {
             for p in t {
                 lo = lo.min(p[b]);
                 hi = hi.max(p[b]);
             }
+        }
+        let mut ends: Vec<[P2; 3]> = Vec::new();
+        let mut has_wall = false;
+        let mut ends_ok = true;
+        for (t, n) in &piece {
             if n[b].abs() >= 1.0 - PARALLEL {
-                // An end of the boss: flat along the axis, at the span's level. Its silhouette is
-                // the footprint the island carries.
+                // An end of the boss: flat along the axis, at one of the final span's levels. Its
+                // silhouette is the footprint the island carries.
                 if !t.iter().all(|p| (p[b] - lo).abs() <= tol || (p[b] - hi).abs() <= tol) {
                     ends_ok = false;
                     break;
@@ -444,9 +449,14 @@ pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(
             continue;
         }
         // The footprint must lie strictly inside some cut's outline along this axis, out of its
-        // islands.
-        let contained =
-            |c: &Cut| c.axis == axis && ring.iter().all(|&p| deep(&c.outline, p) && !c.islands.iter().any(|i| inside_or_on(i, p, tol)));
+        // islands — and that cut's span must overlap the boss's, so the axis chosen is one whose
+        // slabs can actually hold the boss (an unrelated cut elsewhere must not claim it).
+        let contained = |c: &Cut| {
+            c.axis == axis
+                && c.from < hi - tol
+                && c.to > lo + tol
+                && ring.iter().all(|&p| deep(&c.outline, p) && !c.islands.iter().any(|i| inside_or_on(i, p, tol)))
+        };
         if !cuts.iter().any(contained) {
             continue;
         }

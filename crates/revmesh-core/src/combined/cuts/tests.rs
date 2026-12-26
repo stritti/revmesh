@@ -1,6 +1,6 @@
 use super::super::silhouette::{P2, area2};
 use super::merge::{merge_same_axis, outlines_overlap, same_islands};
-use super::pieces::drop_folds;
+use super::pieces::{absorb_boss, boss_island, drop_folds};
 use super::sections::{mesh_section, prism_section};
 use super::slabs::{SlabRead, along_ring, bridges, edge_parts, grown, holds_none, open_cut, slabs_read};
 use super::*;
@@ -378,6 +378,78 @@ fn same_islands_matches_rings_in_any_order_even_with_equal_corner_keys() {
     assert!(same_islands(&ab, &ab, TOL));
     assert!(!same_islands(std::slice::from_ref(&a), std::slice::from_ref(&b), TOL));
     assert!(!same_islands(&ab, std::slice::from_ref(&a), TOL));
+}
+
+/// A cut whose outline contains the boss's projection but whose span does not overlap the
+/// boss's must not decide the boss's axis: the boss is absorbed along the pocket that actually
+/// holds it (here Z), not along the unrelated X cut elsewhere.
+#[test]
+fn a_boss_is_absorbed_along_the_axis_whose_span_overlaps_it() {
+    let mut piece: Vec<Facet> = Vec::new();
+    boss(8.0, 12.0, 8.0, 12.0, 3.0, 8.0, &mut piece);
+    let refs: Vec<&Facet> = piece.iter().collect();
+    // An X cut over 0..2 whose YZ outline [0,20]² contains the boss's X-profile, and the Z
+    // pocket over 2..20 that actually holds the boss.
+    let x_cut =
+        Cut { axis: Axis::X, outline: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]], from: 0.0, to: 2.0, islands: vec![] };
+    let z_cut =
+        Cut { axis: Axis::Z, outline: vec![[4.0, 4.0], [16.0, 4.0], [16.0, 16.0], [4.0, 16.0]], from: 2.0, to: 20.0, islands: vec![] };
+    let (axis, _ring, lo, hi) = boss_island(&refs, TOL, &[x_cut.clone(), z_cut.clone()]).expect("a boss");
+    assert_eq!((axis, lo, hi), (Axis::Z, 3.0, 8.0));
+    let mut cuts = vec![x_cut, z_cut];
+    assert!(absorb_boss(&refs, TOL, &mut cuts), "{cuts:?}");
+    let spans: Vec<(Axis, f64, f64, usize)> = cuts.iter().map(|c| (c.axis, c.from, c.to, c.islands.len())).collect();
+    assert_eq!(spans, vec![(Axis::X, 0.0, 2.0, 0), (Axis::Z, 2.0, 3.0, 0), (Axis::Z, 3.0, 8.0, 1), (Axis::Z, 8.0, 20.0, 0)], "{cuts:?}");
+}
+
+/// A flat quad at height `z`, facing `n`.
+fn quad(a: P2, b: P2, c: P2, d: P2, z: f64, n: Vec3) -> [Facet; 2] {
+    let (p, q, r, s) = ([a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z], [d[0], d[1], z]);
+    [([p, q, r], n), ([p, r, s], n)]
+}
+
+/// A stepped boss (footprint [8,12]² over z 3..5, [9,11]² over z 5..8) is no boss, whatever
+/// order its facets arrive in: the ledge at the intermediate level z 5 is not an end of the
+/// complete span 3..8, so the piece is left to the rest instead of being absorbed with the
+/// base's footprint throughout.
+#[test]
+fn a_stepped_boss_is_no_boss_in_any_facet_order() {
+    let lower_walls = [
+        wall([8.0, 12.0], [8.0, 8.0], 3.0, 5.0, [-1.0, 0.0, 0.0]),
+        wall([12.0, 8.0], [12.0, 12.0], 3.0, 5.0, [1.0, 0.0, 0.0]),
+        wall([8.0, 8.0], [12.0, 8.0], 3.0, 5.0, [0.0, -1.0, 0.0]),
+        wall([12.0, 12.0], [8.0, 12.0], 3.0, 5.0, [0.0, 1.0, 0.0]),
+    ];
+    // The ledge at z 5: the exposed ring between the two footprints, facing up.
+    let ledge = [
+        quad([8.0, 8.0], [12.0, 8.0], [11.0, 9.0], [9.0, 9.0], 5.0, [0.0, 0.0, 1.0]),
+        quad([12.0, 8.0], [12.0, 12.0], [11.0, 11.0], [11.0, 9.0], 5.0, [0.0, 0.0, 1.0]),
+        quad([12.0, 12.0], [8.0, 12.0], [9.0, 11.0], [11.0, 11.0], 5.0, [0.0, 0.0, 1.0]),
+        quad([8.0, 12.0], [8.0, 8.0], [9.0, 9.0], [9.0, 11.0], 5.0, [0.0, 0.0, 1.0]),
+    ];
+    let upper_walls = [
+        wall([9.0, 11.0], [9.0, 9.0], 5.0, 8.0, [-1.0, 0.0, 0.0]),
+        wall([11.0, 9.0], [11.0, 11.0], 5.0, 8.0, [1.0, 0.0, 0.0]),
+        wall([9.0, 9.0], [11.0, 9.0], 5.0, 8.0, [0.0, -1.0, 0.0]),
+        wall([11.0, 11.0], [9.0, 11.0], 5.0, 8.0, [0.0, 1.0, 0.0]),
+    ];
+    let top = quad([9.0, 9.0], [11.0, 9.0], [11.0, 11.0], [9.0, 11.0], 8.0, [0.0, 0.0, 1.0]);
+    let pocket = square_cut(4.0, 16.0, 2.0, 20.0);
+    // Ledge before the upper walls (the order that fooled the incremental check), and after.
+    for order in 0..2 {
+        let mut piece: Vec<Facet> = Vec::new();
+        piece.extend(lower_walls.iter().flat_map(|w| w.iter().copied()));
+        if order == 0 {
+            piece.extend(ledge.iter().flat_map(|w| w.iter().copied()));
+            piece.extend(upper_walls.iter().flat_map(|w| w.iter().copied()));
+        } else {
+            piece.extend(upper_walls.iter().flat_map(|w| w.iter().copied()));
+            piece.extend(ledge.iter().flat_map(|w| w.iter().copied()));
+        }
+        piece.extend(top.iter().copied());
+        let refs: Vec<&Facet> = piece.iter().collect();
+        assert!(boss_island(&refs, TOL, std::slice::from_ref(&pocket)).is_none(), "order={order}");
+    }
 }
 
 #[test]
