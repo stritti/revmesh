@@ -564,7 +564,18 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        Blinde Seeds 101/202/303 (alle vier Familien) gehen von 327 → 403 von 474, keins verloren,
        alle in SolidCraft 0.67.1 nachgebaut: Mulden 25/25, Mulden im Taschenboden 28/28,
        Kantenmulden 23/26; Korpus unverändert. Offen: Kugeln, die auf eine Bohrung treffen
-       (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf einem Zylinder liegt.
+       (Kugelkopf-Sacklöcher, Kugelsitze), deren Rand auf einem Zylinder liegt. Siebter Schritt
+       (#326): ein Übrigbleibsel, das Material begrenzt, nicht Entfernung — sein geschlossenes
+       signiertes Volumen positiv, seine Facetten zeigen aus dem Festkörper hinaus — ist ein Boss
+       oder eine Rippe, die in einem Schnittvolumen steht, und wird als Insel dieses Schnitts
+       absorbiert: der Schnitt teilt sich entlang seiner Achse an den Enden des Stücks, und die
+       Grundfläche des Stücks (die Silhouette seiner Enden) ist die Insel der Scheibe, die es
+       überspannt; Schnitte mit verschiedenen Inseln verschmelzen nie. Gemessen am Korpus
+       (101 Teile, typical/holdout/prusa): 0 Flips, 0 Regressionen — die Bosse des Korpus
+       verschweißen mit ihrem Taschenboden, und der Scheibenleser liest sie bereits; der neue
+       Leser deckt den unverschweißten Fall ab (ein behandelter Bodenrand, als Band beiseitegelegt
+       zwischen Boss und Boden), gepinnt durch Unit-Tests am Schnittleser und hinter dem
+       `bosses`-Ablationsschalter.
        Fasen und Rundungen am Taschenboden und an der Hohlraumdecke (v0.13.0, #333, #338)
        sind mit Fixtures beim Neuaufbau und nach Maßänderungen in SolidCraft 0.68.0 geprüft.
        Die nächsten `cuts.inside`-Blocker bleiben offen.

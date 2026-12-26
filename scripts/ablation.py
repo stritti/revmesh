@@ -36,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FULL = {"plate", "profile", "combined", "stack", "lathe"}
-MECHANISMS = ["slabs", "curved_cuts", "cells", "ring_blends", "sharp_core", "pinched_notches", "lathe", "lathe_holes", "plugs"]
+MECHANISMS = ["slabs", "curved_cuts", "cells", "ring_blends", "sharp_core", "pinched_notches", "lathe", "lathe_holes", "plugs", "bosses"]
 STAGES = ["faces", "planes", "silhouettes", "cuts", "extrusions", "volume", "holes_and_arcs", "edge_bands", "final_volume", "recognised"]
 EXAMPLE = ROOT / "target" / "release" / "examples" / "recognition_rate"
 
