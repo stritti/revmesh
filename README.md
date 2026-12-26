@@ -278,7 +278,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
-[`docs/plugins.md` at the pinned tag `v0.73.0`](https://github.com/tangency-labs/solidcraft/blob/v0.73.0/docs/plugins.md)
+[`docs/plugins.md` at the pinned tag `v0.74.0`](https://github.com/tangency-labs/solidcraft/blob/v0.74.0/docs/plugins.md)
 and [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md).
 
 ## Contributing
