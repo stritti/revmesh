@@ -519,7 +519,16 @@ The older priority inventory is superseded, not a second plan.
        mouth is no opening. Blind seeds 101/202/303 (all four families) go 327 → 403 of 474,
        none lost, all rebuilt in SolidCraft 0.67.1: dimples 25/25, pocket-floor dimples 28/28,
        edge dimples 23/26; corpus unchanged. Open: balls meeting a bore (ball-end holes,
-       spherical seats), whose rim lies on a cylinder.
+       spherical seats), whose rim lies on a cylinder. Seventh step (#326): a leftover piece
+       that bounds material, not removal — its closed signed volume positive, its facets facing
+       out of the solid — is a boss or pad standing in a cut's volume and is absorbed as an island
+       of that cut: the cut splits along its axis at the piece's ends and the piece's footprint
+       (the silhouette of its ends) is the island of the slab it spans; cuts leaving different
+       islands never merge. Measured on the corpus (101 parts, typical/holdout/prusa): 0 flips,
+       0 regressions — the corpus's bosses weld to their pocket floor and the slab reader already
+       reads them; the new reader covers the unwelded case (a treated floor rim set aside as a
+       band between boss and floor), pinned by unit tests at the cut reader and behind the
+       `bosses` ablation switch.
        Pocket-floor and cavity-ceiling chamfers and fillets (v0.13.0, #333, #338) have fixtures
        checked for rebuild and after dimension edits in SolidCraft 0.72.1. The remaining
        `cuts.inside` blockers are still open.
