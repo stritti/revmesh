@@ -68,7 +68,7 @@ when set), `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Applicatio
 
 | revmesh | SolidCraft target and CI CLI | Design format |
 |---|---|---|
-| 0.13.0 | 0.73.0 | `solidcraft/96` |
+| 0.13.0 | 0.68.0 | `solidcraft/96` |
 | 0.12.0 | 0.67.1 | `solidcraft/95` |
 
 The vendored plugin interface comes from the SolidCraft target listed for each release.

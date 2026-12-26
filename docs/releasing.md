@@ -19,7 +19,7 @@ hand — **Actions → release-please → Run workflow** with input `tag` (e.g. 
 re-running the failed `publish-plugin` job; the `release: published` event run is a no-op when
 the assets are already attached. A release that is already published and immutable cannot be
 backfilled and its tag cannot be reused — that is why `v0.3.0` and `v0.4.0` have no zips; the
-Workshop listing must point at a release that has assets (today: `v0.2.0`).
+Workshop listing must point at a release that has assets (today: `v0.13.0`).
 
 The SolidCraft Workshop listing (`solidcraft-workshop.json` at the root) is published from this
 repository: bump its `version` and the package `asset` name with every release, so the listing

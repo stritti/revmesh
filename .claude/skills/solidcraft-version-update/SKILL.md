@@ -31,8 +31,9 @@ gh api -X POST repos/stritti/revmesh/actions/workflows/solidcraft-version.yml/di
 
 ## 2. Review what it changed
 
-1. **History must stay history.** The workflow replaces the old version number in every file, also
-   where it names a past state. Find those lines and restore them:
+1. **History must stay history.** The workflow replaces the old version number everywhere
+   except in `research/`, `solidcraft-workshop.json` and the lines its `history` pattern matches. Look
+   for lines about a past state that it missed, restore them and extend the pattern:
 
    ```sh
    git diff origin/main...HEAD -- '*.md' '*.rs' ':!.agents' ':!.claude' ':!.github' ':!.vibe' | grep '^-.*[0-9]\.[0-9]'

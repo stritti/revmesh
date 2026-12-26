@@ -20,7 +20,7 @@ abgeschlossen werden — **Actions → release-please → Run workflow** mit Ein
 `release: published`-Event ist ein No-Op, sobald die Assets angehängt sind. Ein bereits
 veröffentlichter und immutable Release kann nicht nachgetragen werden und sein Tag nicht wiederverwendet
 werden — deshalb haben `v0.3.0` und `v0.4.0` keine Zips; das Workshop-Listing muss auf einen Release
-mit Assets zeigen (heute: `v0.2.0`).
+mit Assets zeigen (heute: `v0.13.0`).
 
 Das SolidCraft-Workshop-Listing (`solidcraft-workshop.json` im Root) wird aus diesem Repository
 veröffentlicht: `version` und der Package-`asset`-Name müssen bei jedem Release mitgezogen werden,

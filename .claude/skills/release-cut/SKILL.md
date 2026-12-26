@@ -17,7 +17,7 @@ the maintainer decides that.** Prepare, report, and wait for the go-ahead.
 
 - Title `chore: release x.y.z`, branch `release-please--branches--main--components--revmesh`. The version comes
   from there; never choose or guess it.
-- `CI ok` green on its latest commit, and the `recognition rate` job too (it is not part of `CI ok`).
+- `CI ok` green on its latest commit.
 - Its changelog lists what was merged. PRs are squash-merged and the PR title becomes the commit, so
   a missing entry means a wrong title. `refactor`, `test`, `ci` and `chore` are hidden on purpose.
 - `Cargo.lock` follows the version (the `sync-lockfile` job pushes it).
@@ -39,7 +39,7 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
    git show $REV:crates/revmesh-core/src/design/mod.rs | grep 'pub const FORMAT'
    ```
 
-   Check the older rows the same way: the automatic SolidCraft update rewrites version numbers in them.
+   Check the older rows the same way.
 3. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`.
 
 release-please updates its PR after this one is merged; check step 1 again on the new commit.
@@ -52,7 +52,8 @@ gh api repos/stritti/revmesh/releases/latest --jq '.tag_name, .draft, .assets[].
 
 Expected: the new tag, `false`, and `revmesh-x.y.z.zip`, `revmesh-x.y.z-de.zip`, `SHA256SUMS.txt`.
 
-Then `solidcraft-workshop.json`: `version` and the package `asset` name move to the release, only once
+Then `solidcraft-workshop.json`: `version`, the package `asset` name and
+`min_app_version` (the SolidCraft version CI pins at the release tag) move to the release, only once
 the zip exists. Compare it at every release; it has been left behind before.
 
 ## Problems

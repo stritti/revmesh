@@ -56,7 +56,7 @@ fixture design identically (`cargo xtask design-format --from solidcraft/89`); v
 step marks saved flipped Align features (`flip_moves_only`), which revmesh does not write, and its
 other changes are new optional fields that revmesh does not write.
 
-The bump from 92 to 93 (SolidCraft 0.73.0) rebuilt every
+The bump from 92 to 93 (SolidCraft 0.66.0) rebuilt every
 fixture design identically (`cargo xtask design-format --from solidcraft/92`); v93 has no upgrade
 steps, only new optional fields and new feature kinds (Rebuild Surface, living hinge, 3D sketch
 constraints, plane-at-angle `auto_base`, BOM link suppression, model-cache move records,

@@ -13,7 +13,7 @@ for release evidence and [Geometry-guided feature search](/guide/feature-search)
 baseline, measured limitations and next experiments. Counts within the original concept
 descriptions refer to the December 2026 survey, not current corpus measurements.
 
-SolidCraft 0.73.0 / solidcraft/96 is the v0.13.0 pin. A supported feature in the document schema
+SolidCraft 0.68.0 / solidcraft/96 is the v0.13.0 pin. A supported feature in the document schema
 does not establish that a recognised plan can rebuild or survive parameter edits. Check actual
 host probes (RM-007/040) before integration; arbitrary freeform patches remain outside the
 validated recognition envelope.

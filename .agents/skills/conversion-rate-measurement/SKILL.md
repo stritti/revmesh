@@ -78,8 +78,7 @@ comparison looks right.
 
 Commit both files in the PR that changes them. Both are generated: never edit them by hand.
 
-CI's `recognition rate` job checks both files but is **not** among the `needs` of `CI ok`, the only
-required check: a PR can be mergeable while its corpus results are stale. Look at that job itself.
+CI's `recognition rate` job checks both files and is part of the required check `CI ok`.
 
 ## 3. Judge a mechanism (optional, long)
 

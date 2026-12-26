@@ -56,7 +56,7 @@ Der Sprung von 89 auf 90 (SolidCraft 0.65.0) hat alle Fixture-Designs identisch 
 gespeicherte geflippte Align-Features (`flip_moves_only`), die revmesh nicht schreibt, und die übrigen
 Änderungen sind neue optionale Felder, die revmesh nicht schreibt.
 
-Der Sprung von 92 auf 93 (SolidCraft 0.73.0) hat alle
+Der Sprung von 92 auf 93 (SolidCraft 0.66.0) hat alle
 Fixture-Designs identisch neu gebaut (`cargo xtask design-format --from solidcraft/92`); v93 hat keine
 Upgrade-Schritte, sondern nur neue optionale Felder und neue Feature-Arten (Rebuild Surface, Living
 Hinge, 3D-Skizzen-Constraints, `auto_base` bei Plane at Angle, BOM-Link-Unterdrückung, Move-Einträge
