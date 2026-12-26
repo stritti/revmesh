@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.14.0](https://github.com/stritti/revmesh/compare/v0.13.0...v0.14.0) (2026-12-26)
+
+
+### Features
+
+* **core:** adaptive direct sections (roadmap 12.2, RM-046) ([#350](https://github.com/stritti/revmesh/issues/350)) ([b89b19f](https://github.com/stritti/revmesh/commit/b89b19f14ff550c5dba4e552abd180aab25d7ac4))
+* **core:** bounded beam search with a measured greedy comparison (roadmap 12.6, RM-050) ([#354](https://github.com/stritti/revmesh/issues/354)) ([b9b9825](https://github.com/stritti/revmesh/commit/b9b9825018ad06afea7327658755f77fe9346013))
+* **core:** event-aware shell hypotheses with equivalent plans and thin-wall negatives (roadmap 12.5, RM-049) ([#352](https://github.com/stritti/revmesh/issues/352)) ([c1b9870](https://github.com/stritti/revmesh/commit/c1b9870c0f89ad2884de683d2ecb516e466d1ded))
+* **core:** revolve hypotheses from tracked sections with a native rebuild (roadmap 12.8, RM-052) ([#356](https://github.com/stritti/revmesh/issues/356)) ([14982ce](https://github.com/stritti/revmesh/commit/14982ce7af5709695f5b9db98f48f500ef7112d1))
+* **core:** the search's staged host rebuild through the plugin gate (roadmap 12.3, RM-047) ([#361](https://github.com/stritti/revmesh/issues/361)) ([c5362c9](https://github.com/stritti/revmesh/commit/c5362c964a1e01b69879eddf1189ec19de856502))
+* **core:** typed extrusion proposals and a bounded greedy search (roadmap 12.3, RM-047) ([#351](https://github.com/stritti/revmesh/issues/351)) ([bb93bc9](https://github.com/stritti/revmesh/commit/bb93bc9e79d2d01a81cad56ea6202d298ac62d0b))
+* **core:** verified partial result contract and sealed evaluation track (roadmap 12.4, RM-048) ([#347](https://github.com/stritti/revmesh/issues/347)) ([8e70693](https://github.com/stritti/revmesh/commit/8e7069379b2e801e15b527e3cecbab4763c5d6e5))
+* **core:** weighted occupancy and signed residual scorer (roadmap 12.1, RM-045) ([#348](https://github.com/stritti/revmesh/issues/348)) ([638b590](https://github.com/stritti/revmesh/commit/638b5900f92c419c6ad364ba34987d9786d27001))
+* **xtask:** the external-reference comparison protocol: identical fixture track, measured bench, pinned rights (roadmap 12.7, RM-051) ([#355](https://github.com/stritti/revmesh/issues/355)) ([f892ad0](https://github.com/stritti/revmesh/commit/f892ad07156f791471d1f144c6bd2dfbf00b9e27))
+
+
+### Documentation
+
+* prioritize geometry-guided reconstruction and verified partial results (roadmap 12) ([#345](https://github.com/stritti/revmesh/issues/345)) ([19ec948](https://github.com/stritti/revmesh/commit/19ec9481e1d9f56cf1e04ea0d4a5d9ef0b2ab9b9))
+* **skills:** add six skills for recurring project work ([#367](https://github.com/stritti/revmesh/issues/367)) ([ba2e8c8](https://github.com/stritti/revmesh/commit/ba2e8c87d5c46b1b45fdf488ccf2ad12302e3f35))
+* **skills:** roadmap 12, the outcome contract and the sealed track in the skills ([#349](https://github.com/stritti/revmesh/issues/349)) ([370d4ea](https://github.com/stritti/revmesh/commit/370d4eac9c6254ab971b325331ab7a910a278732))
+
 ## [0.13.0](https://github.com/stritti/revmesh/compare/v0.12.0...v0.13.0) (2026-12-20)
 
 
