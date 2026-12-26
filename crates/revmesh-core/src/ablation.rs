@@ -30,11 +30,14 @@ pub enum Mechanism {
     LatheHoles,
     /// Roadmap 8.2: unknown openings and a top-edge cap plugged from the mesh's own facets.
     Plugs,
+    /// Roadmap 11.3 (RM-033, #326): a leftover piece that bounds material, not removal — a boss
+    /// or pad standing inside a cut's volume — absorbed as an island of that cut.
+    Bosses,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 9] = [
+    pub const ALL: [Mechanism; 10] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -44,6 +47,7 @@ impl Mechanism {
         Mechanism::Lathe,
         Mechanism::LatheHoles,
         Mechanism::Plugs,
+        Mechanism::Bosses,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -59,6 +63,7 @@ impl Mechanism {
             Mechanism::Lathe => "lathe",
             Mechanism::LatheHoles => "lathe_holes",
             Mechanism::Plugs => "plugs",
+            Mechanism::Bosses => "bosses",
         }
     }
 
