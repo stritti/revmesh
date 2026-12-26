@@ -268,6 +268,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 | [`roadmap-maintenance`](.agents/skills/roadmap-maintenance/SKILL.md) | keeping the roadmap current — release tags on done items, prioritised open points, EN/DE in sync — on every roadmap-touching change and every release |
 | [`github-pr-review-loop`](.agents/skills/github-pr-review-loop/SKILL.md) | running the PR review loop automatically for every new PR: fix review comments, resolve threads, watch merge conflicts and new PRs, keep the pipeline green |
 | [`solidcraft-plugin-landscape`](.agents/skills/solidcraft-plugin-landscape/SKILL.md) | re-auditing the SolidCraft plugin ecosystem (tharje.github.io/solidcraft-plugins and the plugins' GitHub repos) for learnings for revmesh — on a cadence and on triggers, snapshots under `research/plugin-landscape/` |
+| [`rust-toolchain-bump`](.agents/skills/rust-toolchain-bump/SKILL.md) | handling a bump of the pinned Rust toolchain (Dependabot `rust-toolchain` PRs): reproduce the new clippy/rustc lints locally, fix them generically in the code, keep CI green |
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
