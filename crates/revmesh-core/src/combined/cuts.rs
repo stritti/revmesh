@@ -141,6 +141,11 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         facets.iter().map(|(t, n)| (t.map(|p| [p[0] + cx.corner[0], p[1] + cx.corner[1], p[2] + cx.corner[2]]), *n)).collect::<Vec<Facet>>()
     };
     for facets in rest {
+        // Roadmap 11.3 (#326): a material piece standing inside one of the cuts found so far is
+        // absorbed as its island (see [`absorb_boss`]); tried first, before any removal reading.
+        if crate::ablation::on(crate::ablation::Mechanism::Bosses) && absorb_boss(&facets, tol, &mut cuts) {
+            continue;
+        }
         // A piece every facet of which the cuts found so far bound (an end face the exporter's
         // triangulation split into pieces of its own) needs no cut of its own.
         if !cuts.is_empty() && bounds(&facets, &cuts.iter().collect::<Vec<_>>(), size, tol, cx.material) {
@@ -162,7 +167,7 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
         if crate::ablation::on(crate::ablation::Mechanism::CurvedCuts)
             && let Some(k) = crate::kinematic::classify_kinematic(&piece, tol)
             && matches!(k, crate::kinematic::KinematicSurface::Spherical { .. } | crate::kinematic::KinematicSurface::Conical { .. })
-            && let Some(vol) = piece_volume(&piece)
+            && let Some(vol) = piece_volume(&piece).map(f64::abs)
         {
             curved.push(crate::recognize::CurvedCut { surface: k, volume: vol });
             continue;
@@ -222,9 +227,11 @@ pub(super) fn find_cuts(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) ->
     Ok((cuts, curved, noise))
 }
 
-/// The volume the piece's surface encloses when closed at its rim: the signed volume of its
-/// triangles plus a fan from each rim loop to that loop's centroid. `None` when the rim does
-/// not close into loops (a corner joining other than two rim edges).
+/// The signed volume the piece's surface encloses when closed at its rim: the signed volume of
+/// its triangles plus a fan from each rim loop to that loop's centroid. Positive when the
+/// facets face out of the enclosed solid (the piece bounds material — a boss, not a removal),
+/// negative when they face into it (a removal volume). `None` when the rim does not close into
+/// loops (a corner joining other than two rim edges).
 fn piece_volume(facets: &[Facet]) -> Option<f64> {
     use crate::mesh::{cross, dot};
     use crate::surface::corner_key;
@@ -319,7 +326,7 @@ fn piece_volume(facets: &[Facet]) -> Option<f64> {
     if walked != next.len() {
         return None;
     }
-    Some(vol.abs())
+    Some(vol)
 }
 
 /// Whether the piece is export noise: a needle, across its longest extent narrower than
@@ -546,12 +553,25 @@ fn meet_open_runs(cuts: &mut [Cut], open: &[(usize, Option<bool>)], size: Vec3, 
     }
 }
 
+/// Whether two cuts leave the same islands standing (roadmap 11.3): same count, each ring the
+/// same, whatever order they were read in. Cuts with different islands are no two readings of
+/// one removal volume — one carries a boss the other spans past — so they never merge.
+fn same_islands(a: &[Vec<P2>], b: &[Vec<P2>], tol: f64) -> bool {
+    let by_corner = |r: &Vec<P2>| corner(r);
+    let mut a: Vec<&Vec<P2>> = a.iter().collect();
+    let mut b: Vec<&Vec<P2>> = b.iter().collect();
+    a.sort_by(|x, y| by_corner(x).total_cmp(&by_corner(y)));
+    b.sort_by(|x, y| by_corner(x).total_cmp(&by_corner(y)));
+    a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| same_ring(x, y, tol))
+}
+
 /// Cuts along one axis that the pieces read twice or nested (roadmap 11.3): two pieces of one
 /// removal volume read as one cut each (a slot's two walls), or a deeper pocket inside a wider
 /// one from the same face. Where one cut's area lies within the other's, the union of the two
 /// prisms is the wider cut over its span plus the narrower one over the rest of its own: the
 /// narrower is dropped when its span lies within the wider's, else trimmed to the part beyond
-/// it; two cuts with the same area are one over both spans.
+/// it; two cuts with the same area are one over both spans. Cuts leaving different islands never
+/// merge (see [`same_islands`]): a boss standing in one slab of the volume is no part of another.
 fn merge_same_axis(cuts: &mut Vec<Cut>, tol: f64) {
     let mut changed = true;
     let mut rounds = 0;
@@ -560,7 +580,7 @@ fn merge_same_axis(cuts: &mut Vec<Cut>, tol: f64) {
         rounds += 1;
         'pairs: for i in 0..cuts.len() {
             for j in 0..cuts.len() {
-                if i == j || cuts[i].axis != cuts[j].axis {
+                if i == j || cuts[i].axis != cuts[j].axis || !same_islands(&cuts[i].islands, &cuts[j].islands, tol) {
                     continue;
                 }
                 let (a, b) = (&cuts[i], &cuts[j]);
@@ -654,6 +674,9 @@ fn read_pieces<'a>(inside: &'a [Facet], size: Vec3, tol: f64, cx: &Context) -> P
     for piece in pieces(inside, tol) {
         let (facets, folds) = drop_folds(piece.iter().map(|&i| &inside[i]).collect(), tol);
         noise.extend(folds.iter().map(|(t, _)| *t));
+        // Roadmap 11.3 (#326): a piece whose closed signed volume is positive bounds material,
+        // not removal (a boss or pad standing in a cut's volume) — no straight cut reads it, so
+        // it goes to the rest for [`absorb_boss`] instead of being misread as a removal.
         let best = best_cut(&facets, size, tol, cx);
         if let Some(found) = &best {
             let open = open_run(&facets, found[0].axis);
@@ -685,6 +708,94 @@ fn whole_inside(inside: &[Facet], size: Vec3, tol: f64, cx: &Context) -> Option<
         .filter(|_| crate::ablation::on(crate::ablation::Mechanism::Slabs))
         .filter_map(|axis| slabs(&all, axis, size, tol, &banded, &[]))
         .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best })
+}
+
+/// Roadmap 11.3 (#326): absorb a boss piece into the cut it stands in (see [`boss_island`]):
+/// the cut splits along its axis at the piece's ends and the piece's footprint becomes an
+/// island of the slab it spans. `false` when the piece is no such boss.
+fn absorb_boss(facets: &[&Facet], tol: f64, cuts: &mut Vec<Cut>) -> bool {
+    let Some((ci, ring, lo, hi)) = boss_island(facets, tol, cuts) else { return false };
+    let c = cuts[ci].clone();
+    let mut parts: Vec<Cut> = Vec::new();
+    if lo > c.from + tol {
+        parts.push(Cut { from: c.from, to: lo, ..c.clone() });
+    }
+    let mut islands = c.islands.clone();
+    islands.push(ring);
+    parts.push(Cut { from: lo.max(c.from), to: hi.min(c.to), islands, ..c.clone() });
+    if hi < c.to - tol {
+        parts.push(Cut { from: hi, to: c.to, ..c.clone() });
+    }
+    cuts.remove(ci);
+    cuts.extend(parts);
+    true
+}
+
+/// Roadmap 11.3 (#326): a rest piece that bounds material, not removal, standing inside one of
+/// the `cuts` found so far. Returns the cut's index, the piece's footprint (its walls' silhouette
+/// in the cut's profile coordinates, counter-clockwise) and the piece's span along the cut's
+/// axis — `None` when the piece is no such boss: its closed signed volume must be positive (its
+/// facets face out of the solid), it must lie within one cut's span and strictly inside its
+/// outline (out of its islands), its walls parallel to the cut's axis with one footprint ring,
+/// and its ends flat along the axis at the span's levels.
+fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(usize, Vec<P2>, f64, f64)> {
+    let piece: Vec<Facet> = facets.iter().map(|f| **f).collect();
+    if piece_volume(&piece)? <= 0.0 {
+        return None;
+    }
+    for (ci, c) in cuts.iter().enumerate() {
+        let b = c.axis.index();
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        let mut ends: Vec<[P2; 3]> = Vec::new();
+        let mut has_wall = false;
+        let mut ends_ok = true;
+        for (t, n) in &piece {
+            for p in t {
+                lo = lo.min(p[b]);
+                hi = hi.max(p[b]);
+            }
+            if n[b].abs() >= 1.0 - PARALLEL {
+                // An end of the boss: flat along the axis, at the span's level. Its silhouette is
+                // the footprint the island carries.
+                if !t.iter().all(|p| (p[b] - lo).abs() <= tol || (p[b] - hi).abs() <= tol) {
+                    ends_ok = false;
+                    break;
+                }
+                ends.push(t.map(|p| {
+                    let q = c.axis.rotate(p);
+                    [q[0], q[1]]
+                }));
+            } else if n[b].abs() < PARALLEL {
+                has_wall = true;
+            }
+        }
+        if !ends_ok || ends.is_empty() || !has_wall || hi - lo <= tol || lo < c.from - tol || hi > c.to + tol {
+            continue;
+        }
+        // The footprint must lie strictly inside the cut's outline, out of its islands.
+        let deep = |r: &[P2], p: P2| inside_or_on(r, p, 0.0) && (0..r.len()).all(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) > tol);
+        let inside_cut = |p: P2| deep(&c.outline, p) && !c.islands.iter().any(|i| inside_or_on(i, p, tol));
+        let Ok(rings) = silhouette::loops(ends, tol) else { continue };
+        if rings.len() != 1 {
+            continue;
+        }
+        let mut ring = silhouette::drop_collinear(rings.into_iter().next()?, tol);
+        if area2(&ring) < 0.0 {
+            ring.reverse();
+        }
+        let perimeter: f64 =
+            (0..ring.len()).map(|i| (ring[(i + 1) % ring.len()][0] - ring[i][0]).hypot(ring[(i + 1) % ring.len()][1] - ring[i][1])).sum();
+        if ring.len() < 3 || area2(&ring) <= 10.0 * tol * perimeter {
+            continue;
+        }
+        if !ring.iter().all(|&p| inside_cut(p)) {
+            continue;
+        }
+        ring = ring.into_iter().map(|p| p.map(snap_mm)).collect();
+        return Some((ci, ring, lo, hi));
+    }
+    None
 }
 
 fn pieces(facets: &[Facet], tol: f64) -> Vec<Vec<usize>> {
@@ -2056,7 +2167,7 @@ fn inside_or_on(ring: &[P2], p: P2, tol: f64) -> bool {
 
 #[cfg(test)]
 pub(crate) fn piece_volume_for_test(facets: &[Facet]) -> Option<f64> {
-    piece_volume(facets)
+    piece_volume(facets).map(f64::abs)
 }
 
 #[cfg(test)]
@@ -2320,6 +2431,95 @@ mod tests {
     /// A cut along Z over `from..to` whose outline is the square `lo..hi` on both sides.
     fn square_cut(lo: f64, hi: f64, from: f64, to: f64) -> Cut {
         Cut { axis: Axis::Z, outline: vec![[lo, lo], [hi, lo], [hi, hi], [lo, hi]], from, to, islands: vec![] }
+    }
+
+    #[test]
+    fn a_boss_standing_in_a_pocket_becomes_an_island_of_the_pocket_cut() {
+        // Roadmap 11.3 (#326): a deep pocket x 4..16, y 4..16, floor at z 2, open at the top
+        // z 20, reads as one Z cut over 2..20. A boss x 8..12, y 8..12 standing in it (its base
+        // at z 3 does not weld to the floor, so it is its own piece) bounds material, not
+        // removal: the pocket cut splits at the boss's span 3..8 and the boss's footprint is
+        // the island of the middle slab.
+        let mut inside: Vec<Facet> = Vec::new();
+        // The pocket's walls (facing into the void) and its floor (facing up).
+        inside.extend(wall([4.0, 4.0], [4.0, 16.0], 2.0, 20.0, [1.0, 0.0, 0.0]));
+        inside.extend(wall([16.0, 16.0], [16.0, 4.0], 2.0, 20.0, [-1.0, 0.0, 0.0]));
+        inside.extend(wall([16.0, 4.0], [4.0, 4.0], 2.0, 20.0, [0.0, 1.0, 0.0]));
+        inside.extend(wall([4.0, 16.0], [16.0, 16.0], 2.0, 20.0, [0.0, -1.0, 0.0]));
+        inside.push(([[4.0, 4.0, 2.0], [16.0, 4.0, 2.0], [16.0, 16.0, 2.0]], [0.0, 0.0, 1.0]));
+        inside.push(([[4.0, 4.0, 2.0], [16.0, 16.0, 2.0], [4.0, 16.0, 2.0]], [0.0, 0.0, 1.0]));
+        // The boss's walls (facing out of the boss) and its top.
+        inside.extend(wall([8.0, 12.0], [8.0, 8.0], 3.0, 8.0, [-1.0, 0.0, 0.0]));
+        inside.extend(wall([12.0, 8.0], [12.0, 12.0], 3.0, 8.0, [1.0, 0.0, 0.0]));
+        inside.extend(wall([8.0, 8.0], [12.0, 8.0], 3.0, 8.0, [0.0, -1.0, 0.0]));
+        inside.extend(wall([12.0, 12.0], [8.0, 12.0], 3.0, 8.0, [0.0, 1.0, 0.0]));
+        inside.push(([[8.0, 8.0, 8.0], [12.0, 8.0, 8.0], [12.0, 12.0, 8.0]], [0.0, 0.0, 1.0]));
+        inside.push(([[8.0, 8.0, 8.0], [12.0, 12.0, 8.0], [8.0, 12.0, 8.0]], [0.0, 0.0, 1.0]));
+        let rings = [(Axis::Z, vec![vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]]])];
+        let tris: Vec<[Vec3; 3]> = inside.iter().map(|(t, _)| *t).collect();
+        let cx = Context {
+            material: &|_| true,
+            round: &|_, _, _, _| false,
+            rings: &rings,
+            triangles: &tris,
+            corner: [0.0; 3],
+            volume: 5408.0,
+            band_boxes: &[],
+            bands_off_material: false,
+        };
+        let (cuts, curved, noise) = find_cuts(&inside, [20.0, 20.0, 20.0], TOL, &cx).expect("cuts");
+        assert!(curved.is_empty() && noise.is_empty(), "{curved:?} {noise:?}");
+        assert_eq!(cuts.len(), 3, "{cuts:?}");
+        for c in &cuts {
+            assert_eq!(c.axis, Axis::Z);
+            let mut outline = c.outline.clone();
+            outline.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+            assert_eq!(outline, vec![[4.0, 4.0], [4.0, 16.0], [16.0, 4.0], [16.0, 16.0]]);
+        }
+        assert_eq!((cuts[0].from, cuts[0].to, cuts[0].islands.len()), (2.0, 3.0, 0), "{cuts:?}");
+        assert_eq!((cuts[1].from, cuts[1].to), (3.0, 8.0), "{cuts:?}");
+        let mut island = cuts[1].islands[0].clone();
+        island.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+        assert_eq!(island, vec![[8.0, 8.0], [8.0, 12.0], [12.0, 8.0], [12.0, 12.0]], "{cuts:?}");
+        assert!(area2(&cuts[1].islands[0]) > 0.0, "island counter-clockwise: {:?}", cuts[1].islands);
+        assert_eq!((cuts[2].from, cuts[2].to, cuts[2].islands.len()), (8.0, 20.0, 0), "{cuts:?}");
+    }
+
+    #[test]
+    fn a_removal_piece_in_a_pocket_is_no_boss() {
+        // The same deep pocket with a second, deeper pocket in its floor (a removal piece,
+        // negative signed volume): no island, the deeper pocket is its own cut.
+        let mut inside: Vec<Facet> = Vec::new();
+        inside.extend(wall([4.0, 4.0], [4.0, 16.0], 2.0, 20.0, [1.0, 0.0, 0.0]));
+        inside.extend(wall([16.0, 16.0], [16.0, 4.0], 2.0, 20.0, [-1.0, 0.0, 0.0]));
+        inside.extend(wall([16.0, 4.0], [4.0, 4.0], 2.0, 20.0, [0.0, 1.0, 0.0]));
+        inside.extend(wall([4.0, 16.0], [16.0, 16.0], 2.0, 20.0, [0.0, -1.0, 0.0]));
+        inside.push(([[4.0, 4.0, 2.0], [16.0, 4.0, 2.0], [16.0, 16.0, 2.0]], [0.0, 0.0, 1.0]));
+        inside.push(([[4.0, 4.0, 2.0], [16.0, 16.0, 2.0], [4.0, 16.0, 2.0]], [0.0, 0.0, 1.0]));
+        // A deeper pocket x 8..12, y 8..12, floor at z 0.5 (a separate removal piece, its walls
+        // facing into its own void, its floor facing up at z 0.5).
+        inside.extend(wall([8.0, 8.0], [8.0, 12.0], 0.5, 2.0, [1.0, 0.0, 0.0]));
+        inside.extend(wall([12.0, 12.0], [12.0, 8.0], 0.5, 2.0, [-1.0, 0.0, 0.0]));
+        inside.extend(wall([12.0, 8.0], [8.0, 8.0], 0.5, 2.0, [0.0, 1.0, 0.0]));
+        inside.extend(wall([8.0, 12.0], [12.0, 12.0], 0.5, 2.0, [0.0, -1.0, 0.0]));
+        inside.push(([[8.0, 8.0, 0.5], [12.0, 8.0, 0.5], [12.0, 12.0, 0.5]], [0.0, 0.0, 1.0]));
+        inside.push(([[8.0, 8.0, 0.5], [12.0, 12.0, 0.5], [8.0, 12.0, 0.5]], [0.0, 0.0, 1.0]));
+        let rings = [(Axis::Z, vec![vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]]])];
+        let tris: Vec<[Vec3; 3]> = inside.iter().map(|(t, _)| *t).collect();
+        let cx = Context {
+            material: &|_| true,
+            round: &|_, _, _, _| false,
+            rings: &rings,
+            triangles: &tris,
+            corner: [0.0; 3],
+            volume: 5408.0,
+            band_boxes: &[],
+            bands_off_material: false,
+        };
+        let (cuts, _, _) = find_cuts(&inside, [20.0, 20.0, 20.0], TOL, &cx).expect("cuts");
+        assert!(cuts.iter().all(|c| c.islands.is_empty()), "{cuts:?}");
+        // The deeper pocket is its own cut; the wide pocket around it reads in the slabs beside it.
+        assert_eq!(cuts.len(), 3, "{cuts:?}");
     }
 
     #[test]
