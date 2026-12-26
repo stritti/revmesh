@@ -65,6 +65,9 @@ jobs:
   recognition-rate:
     name: recognition rate on the printables corpus (roadmap 8.3)
     runs-on: ubuntu-latest
+    env:
+      # Unoptimised, measuring every part takes well over an hour; the results are the same.
+      CARGO_PROFILE_DEV_OPT_LEVEL: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -311,7 +314,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [fmt, clippy, test, msrv, docs, deny, audit, zizmor, component, plugin-test, example-cli, coverage]
+    needs: [fmt, clippy, test, recognition-rate, msrv, docs, deny, audit, zizmor, component, plugin-test, example-cli, coverage]
     runs-on: ubuntu-latest
     steps:
       - name: A gate failed

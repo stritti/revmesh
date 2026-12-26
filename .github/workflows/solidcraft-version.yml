@@ -129,11 +129,17 @@ jobs:
           new_short="${LATEST%.*}"
           cur_esc="${CURRENT//./\\.}"
           short_esc="${cur_short//./\\.}"
-          git grep -l -E "${cur_esc}|${short_esc}" -- . ':(exclude)Cargo.lock' ':(exclude)*.stl' > "${RUNNER_TEMP}/files.txt" || true
+          # What names a past state must keep its version: dated research notes, the Workshop
+          # listing of the released zip, and the lines `history` matches (compatibility rows of
+          # released versions, format bumps, the release a baseline was measured on).
+          history='^\| [0-9]+\.[0-9]+\.[0-9]+ \||bump from [0-9]+ to|Sprung von [0-9]+ auf|SolidCraft [0-9.]+ (\(`|/ )solidcraft/|release baseline on|Release-Baseline unter'
+          git grep -l -E "${cur_esc}|${short_esc}" -- . ':(exclude)Cargo.lock' ':(exclude)*.stl' \
+            ':(exclude)research' ':(exclude)solidcraft-workshop.json' > "${RUNNER_TEMP}/files.txt" || true
           if [ -s "${RUNNER_TEMP}/files.txt" ]; then
-            xargs -a "${RUNNER_TEMP}/files.txt" sed -i \
+            xargs -a "${RUNNER_TEMP}/files.txt" sed -i -E \
+              -e "\#${history}#b" \
               -e "s/${cur_esc}/${LATEST}/g" \
-              -e "s/\(^\|[^0-9.]\)${short_esc}\b/\1${new_short}/g"
+              -e "s/(^|[^0-9.])${short_esc}\b/\1${new_short}/g"
           fi
           new_fmt="$(gh api "repos/${SOLIDCRAFT_REPO}/contents/crates/doc/src/format?ref=v${LATEST}" --jq '.[] | select(.type == "dir") | .name' \
             | grep -oE '^v[0-9]+$' | sed 's/^v//' | sort -n | tail -1)"
