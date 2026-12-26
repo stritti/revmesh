@@ -350,41 +350,58 @@ pub(super) fn whole_inside(inside: &[Facet], size: Vec3, tol: f64, cx: &Context)
         .fold(None, |best: Option<Vec<Cut>>, cut| if best.as_ref().is_none_or(|b| cut.len() < b.len()) { Some(cut) } else { best })
 }
 
-/// Roadmap 11.3 (#326): absorb a boss piece into the cut it stands in (see [`boss_island`]):
-/// the cut splits along its axis at the piece's ends and the piece's footprint becomes an
-/// island of the slab it spans. `false` when the piece is no such boss.
+/// Roadmap 11.3 (#326): absorb a boss piece into the cuts it stands in (see [`boss_island`]):
+/// every cut holding its footprint and overlapping its span splits at the piece's ends, and
+/// the piece's footprint becomes an island of each overlapped slab — so two bosses with
+/// overlapping spans in one pocket both land, whatever order their pieces come in. `false`
+/// when the piece is no such boss.
 pub(super) fn absorb_boss(facets: &[&Facet], tol: f64, cuts: &mut Vec<Cut>) -> bool {
-    let Some((ci, ring, lo, hi)) = boss_island(facets, tol, cuts) else { return false };
-    let c = cuts[ci].clone();
-    let mut parts: Vec<Cut> = Vec::new();
-    if lo > c.from + tol {
-        parts.push(Cut { from: c.from, to: lo, ..c.clone() });
+    let Some((axis, ring, lo, hi)) = boss_island(facets, tol, cuts) else { return false };
+    let deep = |r: &[P2], p: P2| inside_or_on(r, p, 0.0) && (0..r.len()).all(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) > tol);
+    // Apply the footprint to every cut along the boss's axis that holds it and whose span
+    // overlaps the boss, splitting each at the boss's ends: a pocket already split by another
+    // boss takes this one too, whatever order the pieces came in.
+    let mut hit = false;
+    let mut out: Vec<Cut> = Vec::new();
+    for c in cuts.drain(..) {
+        let holds = c.axis == axis
+            && c.from < hi - tol
+            && c.to > lo + tol
+            && ring.iter().all(|&p| deep(&c.outline, p) && !c.islands.iter().any(|i| inside_or_on(i, p, tol)));
+        if !holds {
+            out.push(c);
+            continue;
+        }
+        hit = true;
+        if lo > c.from + tol {
+            out.push(Cut { from: c.from, to: lo, ..c.clone() });
+        }
+        let mut islands = c.islands.clone();
+        islands.push(ring.clone());
+        out.push(Cut { from: lo.max(c.from), to: hi.min(c.to), islands, ..c.clone() });
+        if hi < c.to - tol {
+            out.push(Cut { from: hi, to: c.to, ..c.clone() });
+        }
     }
-    let mut islands = c.islands.clone();
-    islands.push(ring);
-    parts.push(Cut { from: lo.max(c.from), to: hi.min(c.to), islands, ..c.clone() });
-    if hi < c.to - tol {
-        parts.push(Cut { from: hi, to: c.to, ..c.clone() });
-    }
-    cuts.remove(ci);
-    cuts.extend(parts);
-    true
+    cuts.extend(out);
+    hit
 }
 
-/// Roadmap 11.3 (#326): a rest piece that bounds material, not removal, standing inside one of
-/// the `cuts` found so far. Returns the cut's index, the piece's footprint (its walls' silhouette
-/// in the cut's profile coordinates, counter-clockwise) and the piece's span along the cut's
-/// axis — `None` when the piece is no such boss: its closed signed volume must be positive (its
-/// facets face out of the solid), it must lie within one cut's span and strictly inside its
-/// outline (out of its islands), its walls parallel to the cut's axis with one footprint ring,
-/// and its ends flat along the axis at the span's levels.
-pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(usize, Vec<P2>, f64, f64)> {
+/// Roadmap 11.3 (#326): a rest piece that bounds material, not removal, standing inside the
+/// cuts found so far. Returns the boss's axis (the one it is prismatic along), its footprint
+/// (the silhouette of its end facets in the axis's profile coordinates, counter-clockwise) and
+/// its span along that axis — `None` when the piece is no such boss: its closed signed volume
+/// must be positive (its facets face out of the solid), its walls parallel to one axis with one
+/// footprint ring, its ends flat along the axis at the span's levels, and the footprint strictly
+/// inside some cut's outline along that axis (out of its islands).
+pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(Axis, Vec<P2>, f64, f64)> {
     let piece: Vec<Facet> = facets.iter().map(|f| **f).collect();
     if piece_volume(&piece)? <= 0.0 {
         return None;
     }
-    for (ci, c) in cuts.iter().enumerate() {
-        let b = c.axis.index();
+    let deep = |r: &[P2], p: P2| inside_or_on(r, p, 0.0) && (0..r.len()).all(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) > tol);
+    for axis in [Axis::X, Axis::Y, Axis::Z] {
+        let b = axis.index();
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
         let mut ends: Vec<[P2; 3]> = Vec::new();
@@ -403,19 +420,16 @@ pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(
                     break;
                 }
                 ends.push(t.map(|p| {
-                    let q = c.axis.rotate(p);
+                    let q = axis.rotate(p);
                     [q[0], q[1]]
                 }));
             } else if n[b].abs() < PARALLEL {
                 has_wall = true;
             }
         }
-        if !ends_ok || ends.is_empty() || !has_wall || hi - lo <= tol || lo < c.from - tol || hi > c.to + tol {
+        if !ends_ok || ends.is_empty() || !has_wall || hi - lo <= tol {
             continue;
         }
-        // The footprint must lie strictly inside the cut's outline, out of its islands.
-        let deep = |r: &[P2], p: P2| inside_or_on(r, p, 0.0) && (0..r.len()).all(|i| segment_distance(p, r[i], r[(i + 1) % r.len()]) > tol);
-        let inside_cut = |p: P2| deep(&c.outline, p) && !c.islands.iter().any(|i| inside_or_on(i, p, tol));
         let Ok(rings) = silhouette::loops(ends, tol) else { continue };
         if rings.len() != 1 {
             continue;
@@ -429,11 +443,15 @@ pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(
         if ring.len() < 3 || area2(&ring) <= 10.0 * tol * perimeter {
             continue;
         }
-        if !ring.iter().all(|&p| inside_cut(p)) {
+        // The footprint must lie strictly inside some cut's outline along this axis, out of its
+        // islands.
+        let contained =
+            |c: &Cut| c.axis == axis && ring.iter().all(|&p| deep(&c.outline, p) && !c.islands.iter().any(|i| inside_or_on(i, p, tol)));
+        if !cuts.iter().any(contained) {
             continue;
         }
         ring = ring.into_iter().map(|p| p.map(snap_mm)).collect();
-        return Some((ci, ring, lo, hi));
+        return Some((axis, ring, lo, hi));
     }
     None
 }

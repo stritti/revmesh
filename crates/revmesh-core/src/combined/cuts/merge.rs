@@ -33,12 +33,22 @@ pub(super) fn within_cut(b: &Cut, a: &Cut, tol: f64) -> bool {
 /// same, whatever order they were read in. Cuts with different islands are no two readings of
 /// one removal volume — one carries a boss the other spans past — so they never merge.
 pub(super) fn same_islands(a: &[Vec<P2>], b: &[Vec<P2>], tol: f64) -> bool {
-    let by_corner = |r: &Vec<P2>| corner(r);
-    let mut a: Vec<&Vec<P2>> = a.iter().collect();
-    let mut b: Vec<&Vec<P2>> = b.iter().collect();
-    a.sort_by(|x, y| by_corner(x).total_cmp(&by_corner(y)));
-    b.sort_by(|x, y| by_corner(x).total_cmp(&by_corner(y)));
-    a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| same_ring(x, y, tol))
+    if a.len() != b.len() {
+        return false;
+    }
+    // Order-independent ring matching: sort by a corner key is not a canonical order (two rings
+    // can share it), so each ring of `a` takes any not-yet-taken equal ring of `b`.
+    let mut taken = vec![false; b.len()];
+    'outer: for x in a {
+        for (j, y) in b.iter().enumerate() {
+            if !taken[j] && same_ring(x, y, tol) {
+                taken[j] = true;
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
 }
 
 /// Cuts along one axis that the pieces read twice or nested (roadmap 11.3): two pieces of one

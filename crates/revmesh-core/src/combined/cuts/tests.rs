@@ -1,5 +1,5 @@
 use super::super::silhouette::{P2, area2};
-use super::merge::{merge_same_axis, outlines_overlap};
+use super::merge::{merge_same_axis, outlines_overlap, same_islands};
 use super::pieces::drop_folds;
 use super::sections::{mesh_section, prism_section};
 use super::slabs::{SlabRead, along_ring, bridges, edge_parts, grown, holds_none, open_cut, slabs_read};
@@ -314,6 +314,70 @@ fn a_boss_standing_in_a_pocket_becomes_an_island_of_the_pocket_cut() {
     assert_eq!(island, vec![[8.0, 8.0], [8.0, 12.0], [12.0, 8.0], [12.0, 12.0]], "{cuts:?}");
     assert!(area2(&cuts[1].islands[0]) > 0.0, "island counter-clockwise: {:?}", cuts[1].islands);
     assert_eq!((cuts[2].from, cuts[2].to, cuts[2].islands.len()), (8.0, 20.0, 0), "{cuts:?}");
+}
+
+/// A rectangular boss's walls (facing out of it) and top, from x0..x1, y0..y1, z0..z1.
+fn boss(x0: f64, x1: f64, y0: f64, y1: f64, z0: f64, z1: f64, out: &mut Vec<Facet>) {
+    out.extend(wall([x0, y1], [x0, y0], z0, z1, [-1.0, 0.0, 0.0]));
+    out.extend(wall([x1, y0], [x1, y1], z0, z1, [1.0, 0.0, 0.0]));
+    out.extend(wall([x0, y0], [x1, y0], z0, z1, [0.0, -1.0, 0.0]));
+    out.extend(wall([x1, y1], [x0, y1], z0, z1, [0.0, 1.0, 0.0]));
+    out.push(([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1]], [0.0, 0.0, 1.0]));
+    out.push(([[x0, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0.0, 0.0, 1.0]));
+}
+
+/// One pocket holding two plan-disjoint bosses with overlapping height spans: both are
+/// absorbed whatever order their pieces come in — each overlapped slab of the pocket splits
+/// and carries the boss's footprint. Pocket x 4..16, y 4..16, floor z 2, top z 20; boss A
+/// x 6..9, y 6..9, z 3..8; boss B x 11..14, y 11..14, z 4..10.
+#[test]
+fn two_bosses_with_overlapping_spans_in_one_pocket_are_both_islands() {
+    for swap in [false, true] {
+        let mut inside: Vec<Facet> = Vec::new();
+        inside.extend(wall([4.0, 4.0], [4.0, 16.0], 2.0, 20.0, [1.0, 0.0, 0.0]));
+        inside.extend(wall([16.0, 16.0], [16.0, 4.0], 2.0, 20.0, [-1.0, 0.0, 0.0]));
+        inside.extend(wall([16.0, 4.0], [4.0, 4.0], 2.0, 20.0, [0.0, 1.0, 0.0]));
+        inside.extend(wall([4.0, 16.0], [16.0, 16.0], 2.0, 20.0, [0.0, -1.0, 0.0]));
+        inside.push(([[4.0, 4.0, 2.0], [16.0, 4.0, 2.0], [16.0, 16.0, 2.0]], [0.0, 0.0, 1.0]));
+        inside.push(([[4.0, 4.0, 2.0], [16.0, 16.0, 2.0], [4.0, 16.0, 2.0]], [0.0, 0.0, 1.0]));
+        let (first, second) = if swap {
+            ((11.0, 14.0, 11.0, 14.0, 4.0, 10.0), (6.0, 9.0, 6.0, 9.0, 3.0, 8.0))
+        } else {
+            ((6.0, 9.0, 6.0, 9.0, 3.0, 8.0), (11.0, 14.0, 11.0, 14.0, 4.0, 10.0))
+        };
+        boss(first.0, first.1, first.2, first.3, first.4, first.5, &mut inside);
+        boss(second.0, second.1, second.2, second.3, second.4, second.5, &mut inside);
+        let rings = [(Axis::Z, vec![vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]]])];
+        let tris: Vec<[Vec3; 3]> = inside.iter().map(|(t, _)| *t).collect();
+        let cx = Context {
+            material: &|_| true,
+            round: &|_, _, _, _| false,
+            rings: &rings,
+            triangles: &tris,
+            corner: [0.0; 3],
+            volume: 5408.0,
+            band_boxes: &[],
+            bands_off_material: false,
+        };
+        let (cuts, _, _) = find_cuts(&inside, [20.0, 20.0, 20.0], TOL, &cx).expect("cuts");
+        let mut spans: Vec<(f64, f64, usize)> = cuts.iter().map(|c| (c.from, c.to, c.islands.len())).collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(spans, vec![(2.0, 3.0, 0), (3.0, 4.0, 1), (4.0, 8.0, 2), (8.0, 10.0, 1), (10.0, 20.0, 0)], "swap={swap}: {cuts:?}");
+    }
+}
+
+/// Island sets match whatever order the rings were read in, even where two rings share the
+/// corner key a sort by it would use: (2,8)..(3,9) and (8,2)..(9,3) both key to 10.
+#[test]
+fn same_islands_matches_rings_in_any_order_even_with_equal_corner_keys() {
+    let a = vec![[2.0, 8.0], [3.0, 8.0], [3.0, 9.0], [2.0, 9.0]];
+    let b = vec![[8.0, 2.0], [9.0, 2.0], [9.0, 3.0], [8.0, 3.0]];
+    let ab = [a.clone(), b.clone()];
+    let ba = [b.clone(), a.clone()];
+    assert!(same_islands(&ab, &ba, TOL));
+    assert!(same_islands(&ab, &ab, TOL));
+    assert!(!same_islands(std::slice::from_ref(&a), std::slice::from_ref(&b), TOL));
+    assert!(!same_islands(&ab, std::slice::from_ref(&a), TOL));
 }
 
 #[test]
