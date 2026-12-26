@@ -5,7 +5,7 @@ duplicate them.
 
 ## Agent skills
 
-Eleven [Agent Skills](https://agentskills.io) for professional WebAssembly-in-Rust development of
+Twelve [Agent Skills](https://agentskills.io) for professional WebAssembly-in-Rust development of
 SolidCraft plugins are mirrored into the four locations skills-compatible agents scan:
 `.agents/skills/`, `.github/skills/`, `.claude/skills/`, `.vibe/skills/`. Edit `.agents/skills/`
 (the canonical copy) and run `cargo xtask skills --sync` to copy it to the other three; `cargo test`
@@ -13,7 +13,9 @@ fails while a mirror differs. Overview table: the
 [README](README.md#agent-skills) "Agent skills" section. The skills cover scaffolding a plugin,
 the `craft:plugin` WIT worlds, the wasm build/packaging pipeline, runtime limits and streaming,
 host calls and error mapping, the importer workflow, testing, the recognition know-how
-extracted from the literature (`revmesh-recognition-knowhow`), keeping the roadmap itself
+extracted from the literature (`revmesh-recognition-knowhow`), measuring any recogniser
+change on the corpus, blind fixtures and ablation before it counts (`recognition-measurement`),
+keeping the roadmap itself
 evaluated and up to date (`roadmap-maintenance`), running the GitHub PR review loop
 (`github-pr-review-loop`), and re-auditing the SolidCraft plugin landscape
 for learnings (`solidcraft-plugin-landscape`).
