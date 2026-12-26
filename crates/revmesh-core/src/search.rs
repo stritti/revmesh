@@ -174,14 +174,60 @@ impl SearchResult {
     }
 }
 
+/// The whole-model gates of the staged rebuild (RM-047, roadmap 12.3): the weighted `IoU` the
+/// accepted assembly must reach against the mesh, and the missing and excess material it may
+/// leave. A part the search only partly assembles is no whole-part recognition — the mesh
+/// keeps it.
+pub const ASSEMBLY_IOU: f64 = 0.99;
+/// The missing or excess material the accepted assembly may leave, as a fraction of the
+/// mesh's weight (`E₊`/`E₋`).
+pub const ASSEMBLY_ERROR: f64 = 0.01;
+
+/// The assembly the import accepts as a whole-part recognition (RM-047's staged rebuild): the
+/// bounded search's accepted proposals, but only on a topologically sound mesh — an open or
+/// non-manifold mesh's uncertain regions are the scorer's unknowns, excluded from the
+/// material errors, so an assembly over one would discard geometry the gates never see — and
+/// only when it covers the mesh within the whole-model gates ([`ASSEMBLY_IOU`],
+/// [`ASSEMBLY_ERROR`]). Charged to the caller's budget like the graded pass (one unit), with
+/// the cancellation polled through the search's own bounded intervals. `None` otherwise: a
+/// refused part keeps its fallback, never a guessed design.
+#[must_use]
+pub fn accepted_assembly(mesh: &Mesh, budget: &mut crate::budget::Budget) -> Option<SearchResult> {
+    if !crate::recognize::topology_ok(mesh) || budget.cancelled() || !budget.spend(1) {
+        return None;
+    }
+    let found = search_with_budget(mesh, budget);
+    if budget.cancelled() {
+        return None;
+    }
+    let score = found.score.as_ref()?;
+    let (iou, missing, excess) = (score.iou?, score.missing?, score.excess?);
+    if iou < ASSEMBLY_IOU || missing > ASSEMBLY_ERROR || excess > ASSEMBLY_ERROR {
+        return None;
+    }
+    Some(found)
+}
+
 /// Searches `mesh` for typed extrusion features (see the module docs). Deterministic and
 /// bounded: at most [`MAX_PROPOSALS`] proposals, each validated by its own track's check, the
 /// assembly scored once on the shared domain.
 #[must_use]
 pub fn search(mesh: &Mesh) -> SearchResult {
+    search_with_budget(mesh, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`search`] under the caller's budget: the cancellation is polled at every bounded interval
+/// the walk passes — per axis scan, per track, per accepted proposal's sampled solid — so a
+/// cooperative cancel is observed well before the fuel/deadline limit, not after the whole
+/// search. A cancelled walk returns what it has; the caller checks `budget.cancelled()` and
+/// discards it.
+pub fn search_with_budget(mesh: &Mesh, budget: &mut crate::budget::Budget) -> SearchResult {
     let mut accepted: Vec<Proposal> = Vec::new();
     let mut rejected: Vec<((f64, f64), Option<f64>)> = Vec::new();
-    for proposal in candidates(mesh) {
+    for proposal in candidates_with_budget(mesh, budget) {
+        if budget.cancelled() {
+            break;
+        }
         if proposal.worst_level() < MIN_TRACK_IOU {
             rejected.push(((proposal.from, proposal.to), Some(proposal.worst_level())));
             continue;
@@ -192,7 +238,7 @@ pub fn search(mesh: &Mesh) -> SearchResult {
         }
         accepted.push(proposal);
     }
-    let score = assembly_score(mesh, &accepted);
+    let score = if budget.cancelled() { None } else { assembly_score(mesh, &accepted, budget) };
     SearchResult { accepted, rejected, score }
 }
 
@@ -201,11 +247,21 @@ pub fn search(mesh: &Mesh) -> SearchResult {
 /// alike. The profile gate ([`MIN_TRACK_IOU`]) is **not** applied here — the greedy reports a
 /// failing candidate as a rejection with its worst level, and the beam drops it itself.
 pub(crate) fn candidates(mesh: &Mesh) -> Vec<Proposal> {
+    candidates_with_budget(mesh, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`candidates`] under the caller's budget: the cancellation is polled per axis and per
+/// track — every bounded unit of the scan — so the walk stops before the next level scan
+/// even starts.
+pub(crate) fn candidates_with_budget(mesh: &Mesh, budget: &mut crate::budget::Budget) -> Vec<Proposal> {
     let mut candidates: Vec<Proposal> = Vec::new();
     for axis in Axis::ALL {
+        if budget.cancelled() {
+            break;
+        }
         let scan = sections::levels(mesh, axis);
         for track in sections::track(&scan) {
-            if candidates.len() >= MAX_PROPOSALS {
+            if budget.cancelled() || candidates.len() >= MAX_PROPOSALS {
                 break;
             }
             if let Some(proposal) = propose(mesh, axis, &track) {
@@ -314,7 +370,7 @@ pub(crate) fn winding_inside(p: P2, ring: &[P2]) -> bool {
 /// welds those edges to an incidence of four, which the scorer's closedness check distrusts as
 /// one uncertain component. Each proposal's own solid is closed, so its field is trusted alone.
 /// `None` when nothing was accepted — there is no honest assembly to score then.
-pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<ResidualScore> {
+pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal], budget: &mut crate::budget::Budget) -> Option<ResidualScore> {
     if accepted.is_empty() {
         return None;
     }
@@ -329,12 +385,14 @@ pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<Resid
     }
     let domain = crate::mesh::Aabb { min, max };
     let target_field = SampleField::sample(mesh, domain, SEARCH_GRID);
-    let candidate_field = accepted
-        .iter()
-        .map(|proposal| proposal.solid().map(|solid| SampleField::sample(&solid, domain, SEARCH_GRID)))
-        .collect::<Option<Vec<_>>>()?
-        .into_iter()
-        .reduce(|a, b| a.union(&b))?;
+    let mut fields: Vec<SampleField> = Vec::with_capacity(accepted.len());
+    for proposal in accepted {
+        if budget.cancelled() {
+            return None;
+        }
+        fields.push(proposal.solid().map(|solid| SampleField::sample(&solid, domain, SEARCH_GRID))?);
+    }
+    let candidate_field = fields.into_iter().reduce(|a, b| a.union(&b))?;
     occupancy::score(&target_field, &candidate_field)
 }
 

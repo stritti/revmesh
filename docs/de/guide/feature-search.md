@@ -47,9 +47,15 @@ Ganzmodell-Gates abdeckt (gewichtete IoU ≥ 0,99, weder fehlendes noch übersch
 dimensierte Skizze der Kontur samt Löcher, eine Extrusion über sein Intervall, die erste ein
 neuer Körper, jede weitere ihm beigefügt — und das Design durchläuft denselben gestuften
 Self-Check wie jedes erkannte Design, dessen Host-Rebuild den Outcome verifiziert; ein
-fehlgeschlagener Check fällt wie jeder andere auf das Mesh zurück. Der Fast-Pfad-Vergleich auf
-der festen Regressions-Corpus und dem frischen Holdout sowie das WASM-Budget der integrierten
-Suche bleiben in RM-047 offen.
+fehlgeschlagener Check fällt wie jeder andere auf das Mesh zurück. Die Akzeptanz-Policy
+(`search::accepted_assembly`) teilt sich die Klassifikation: Ein nur von der Suche montiertes
+Teil zählt als deren — der Corpus misst seinen Rebuild, seine Edits und Laufzeit wie bei jedem
+erkannten Teil. Sie läuft nur auf einem topologisch sauberen Mesh (die unbekannten Regionen
+eines offenen Mesh sind die vom Scorer ausgeschlossenen Unbekannten — eine Montage darüber
+würde Geometrie verwerfen, die kein Gate sieht), wird dem Import-Budget belastet, und die
+Abbruch-Anfrage wird an den eigenen begrenzten Intervallen der Suche abgefragt (je Achse, je
+Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich auf der festen Regressions-Corpus und
+dem frischen Holdout sowie das WASM-Budget der integrierten Suche bleiben in RM-047 offen.
 
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
 

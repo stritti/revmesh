@@ -328,7 +328,7 @@ fn plan_hypothesis(
     if !open_high {
         plan.push(piece(cavity_to, to, &plate, vec![])?);
     }
-    let score = search::assembly_score(mesh, &plan);
+    let score = search::assembly_score(mesh, &plan, &mut crate::budget::Budget::unlimited());
     Some(ShellHypothesis { axis, from, to, thickness, open: [open_low, open_high], plan, score })
 }
 

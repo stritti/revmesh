@@ -679,6 +679,13 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
             _ => ("combined", None),
         },
         Recognition::Unrecognized { reason } => {
+            // RM-047: the staged host rebuild's acceptance policy, shared with the import — a
+            // part the search assembles within the whole-model gates on a topologically sound
+            // mesh classifies as the search's, so the corpus measures it like any recognised
+            // part (rebuild, edits, runtime), never as a mesh the search quietly took.
+            if crate::search::accepted_assembly(mesh, &mut crate::budget::Budget::unlimited()).is_some() {
+                return ("search", None);
+            }
             if let Some(partial) = crate::partial::recognize_partially(mesh) {
                 let volume = partial.recognition.volume() - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
                 if crate::check::volume_matches(volume, mesh.volume()) {
