@@ -113,8 +113,47 @@ pub fn cut(mesh: &Mesh, axis: Axis, height: f64, at_event: bool) -> Section {
 /// midpoint between each two consecutive events (the stable interval's sample). The events are
 /// capped at [`MAX_LEVELS`] by striding — the first and last always stay — and the returned scan
 /// holds at most [`MAX_LEVELS`] sections, sorted by height.
+///
+/// # Panics
+///
+/// Never in practice: the measurement probe's own budget is unbounded, so [`levels_bounded`]
+/// cannot refuse here.
 #[must_use]
 pub fn levels(mesh: &Mesh, axis: Axis) -> Vec<Section> {
+    levels_bounded(mesh, axis, usize::MAX).expect("the unbounded scan never refuses")
+}
+
+/// The cumulative point budget one bounded scan may hold ([`levels_bounded`]): the search's
+/// staged rebuild (RM-047) runs in the plugin's 128 MiB sandbox, where a mesh near the
+/// import's triangle ceiling already holds ≈ 97 MiB — a dense mesh's sections can carry a
+/// point per crossing edge per level, more than the sandbox has left. Half a million loop
+/// points is 8 MiB of coordinates, doubled while the tracks clone their sections: the scan
+/// refuses instead of trapping, and the part keeps its mesh fallback.
+pub const MAX_SCAN_POINTS: usize = 512 * 1024;
+
+/// [`levels`] with a cumulative point budget for the sandbox: `None` when the scan's sections
+/// together would carry more than `max_points` loop points — checked as each section is
+/// built, so an over-budget scan is dropped before its later levels allocate. The unbounded
+/// [`levels`] is the measurement probe's own and never refuses.
+#[must_use]
+pub fn levels_bounded(mesh: &Mesh, axis: Axis, max_points: usize) -> Option<Vec<Section>> {
+    let scan = scan_levels(mesh, axis);
+    let mut points = 0usize;
+    let mut sections: Vec<Section> = Vec::with_capacity(scan.len());
+    for (h, at_event, discontinuous) in scan {
+        let mut section = cut(mesh, axis, h, at_event);
+        section.discontinuous = discontinuous;
+        points += section.loops.iter().map(Vec::len).sum::<usize>();
+        if points > max_points {
+            return None;
+        }
+        sections.push(section);
+    }
+    Some(sections)
+}
+
+/// The level heights the scan cuts (see [`levels`]' construction), in the order they are cut.
+fn scan_levels(mesh: &Mesh, axis: Axis) -> Vec<(f64, bool, bool)> {
     let all = events(mesh, axis);
     let mut kept: Vec<(f64, usize)> = all.iter().copied().zip(0..).collect();
     // Cap the events below half the budget — the events, the mandatory last event and their
@@ -139,13 +178,7 @@ pub fn levels(mesh: &Mesh, axis: Axis) -> Vec<Section> {
         scan.push((f64::midpoint(pair[0].0, pair[1].0), false, skipped));
     }
     scan.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-    scan.into_iter()
-        .map(|(h, at_event, discontinuous)| {
-            let mut section = cut(mesh, axis, h, at_event);
-            section.discontinuous = discontinuous;
-            section
-        })
-        .collect()
+    scan
 }
 
 /// One analytically fitted contour primitive of a section loop, on the loop's original

@@ -112,8 +112,11 @@ fn beam_with_costs(mesh: &Mesh, width: usize) -> BeamResult {
     }
     let domain = Aabb { min, max };
     let target = SampleField::sample(mesh, domain, SEARCH_GRID);
-    let fields: Vec<SampleField> =
-        candidates.iter().map(|candidate| SampleField::sample(&candidate.solid(), domain, SEARCH_GRID)).collect();
+    let fields: Option<Vec<SampleField>> =
+        candidates.iter().map(|candidate| candidate.solid().map(|solid| SampleField::sample(&solid, domain, SEARCH_GRID))).collect();
+    let Some(fields) = fields else {
+        return empty_result();
+    };
     let field_bytes = target.grid()[0] * target.grid()[1] * target.grid()[2] * std::mem::size_of::<Occupancy>();
     let mut unions = 0usize;
     // The occupancy buffers alive at once: the target, the candidate cache, and the fields the

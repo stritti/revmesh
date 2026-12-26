@@ -2858,6 +2858,23 @@ fn classify_counts_partial_only_within_the_volume_gate() {
     assert_eq!((verdict, reason), ("mesh", Some("reason.hole.tapered")), "the gate rejects it: the import keeps the mesh");
 }
 
+/// RM-047: a part only the bounded search assembles classifies as the search's — the corpus
+/// measures it like any recognised part (rebuild, edits, runtime), never as a mesh the search
+/// quietly took. The classification shares the import's acceptance policy
+/// (`search::accepted_assembly`).
+#[test]
+fn a_search_assembly_classifies_as_the_searches() {
+    let part = Mesh::new(
+        crate::synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3])
+            .triangles
+            .iter()
+            .chain(crate::synth::prism(&[[0.0, 0.0], [5.0, 0.0], [5.0, 5.0], [0.0, 5.0]], &[], 5.0, [30.0, 0.0, 0.0]).triangles.iter())
+            .copied()
+            .collect(),
+    );
+    assert_eq!(classify(&part), ("search", None), "two disjoint prisms are the search's");
+}
+
 /// Roadmap 8.3 review: `classify` applies the importer's size policy (`import_mesh_owned`): above
 /// `MAX_SIMPLIFY_TRIANGLES` the mesh is kept as a mesh without recognising (`revmesh.too_large`),
 /// between the two gates it is simplified losslessly first and the simplified mesh classified —

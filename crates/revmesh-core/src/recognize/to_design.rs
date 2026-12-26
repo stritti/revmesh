@@ -1838,3 +1838,60 @@ fn pattern_hole(b: &mut DesignBuilder, ctx: &HoleCtx, p: &str, group: &HoleGroup
         }
     }
 }
+
+/// The bounded search's accepted assembly as one parametric history (RM-047's staged host
+/// rebuild): per proposal a sketch of its outline and holes on the axis's origin plane — every
+/// loop dimensioned side by side like a plate's outline, so each side re-dimensions in
+/// SolidCraft — and an extrusion over the proposal's interval, `extrude_<n>_len` from
+/// `extrude_<n>_0` along the plane's normal; the first proposal makes a new body, each further
+/// one joins it — the greedy accepts only disjoint solids, so no join ever fuses coincident
+/// faces. The section reader's chord intersections are nanometre-exact on the side between two
+/// corners, so they collapse and the sketch holds the profile's own corners. `None` when
+/// nothing was accepted, or a loop carries no shape of its own (fewer than three corners).
+pub(crate) fn search_design(search: &crate::search::SearchResult, name: &str) -> Option<Design> {
+    if search.accepted.is_empty() {
+        return None;
+    }
+    let mut b = DesignBuilder::new(name);
+    for (n, proposal) in search.accepted.iter().enumerate() {
+        let k = n + 1;
+        let outline = crate::revolve::collapse_collinear(&proposal.outline);
+        let holes: Vec<Vec<[f64; 2]>> =
+            proposal.holes.iter().map(|hole| crate::revolve::collapse_collinear(hole)).filter(|hole| hole.len() >= 3).collect();
+        if outline.len() < 3 {
+            return None;
+        }
+        b.param(Param::user(format!("extrude_{k}_len"), snap_mm(proposal.to - proposal.from)));
+        b.param(Param::user(format!("extrude_{k}_0"), snap_mm(proposal.from)));
+        let mut lens = Vec::with_capacity(holes.len() + 1);
+        let mut angles = Vec::with_capacity(holes.len() + 1);
+        let (side_lens, angle) = dimensioned_polygon_params(&mut b, &format!("outline_{k}"), &outline);
+        lens.push(side_lens);
+        angles.push(angle);
+        for (m, hole) in holes.iter().enumerate() {
+            let (side_lens, angle) = dimensioned_polygon_params(&mut b, &format!("hole_{k}_{}", m + 1), hole);
+            lens.push(side_lens);
+            angles.push(angle);
+        }
+        // The sketch's curves number their ids across the polygons in order, the outline first,
+        // so its loop is `l1..l<outline len>` — the profile the extrusion takes, the loops
+        // inside it its holes.
+        let outline_loop: Vec<String> = (1..=outline.len()).map(|i| format!("l{i}")).collect();
+        let has_holes = !holes.is_empty();
+        let polygons = [vec![outline.clone()], holes].concat();
+        let sketch = polygons_sketch_dimensioned(&polygons, &lens, &angles);
+        let sketch =
+            b.feature(format!("Sketch{k}"), vec![], FeatureKind::Sketch { plane: Plane::Origin { name: proposal.axis.plane() }, sketch });
+        b.feature(
+            format!("Extrude{k}"),
+            if n == 0 { vec!["Body1".into()] } else { vec![] },
+            FeatureKind::Extrude {
+                sketch,
+                profiles: if has_holes { Profiles::Curves { loops: vec![outline_loop] } } else { Profiles::All },
+                extent: Extent::positive(format!("extrude_{k}_len")).starting_at(format!("extrude_{k}_0")),
+                operation: if n == 0 { Operation::NewBody } else { Operation::Join },
+            },
+        );
+    }
+    Some(b.build())
+}
