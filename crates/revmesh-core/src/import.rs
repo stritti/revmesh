@@ -326,6 +326,18 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             result
         }
         Err(reason) => {
+            // RM-047 (roadmap 12.3): the bounded search's staged host rebuild. Where every fast
+            // path refused, the typed feature search may still assemble the whole part: its
+            // accepted extrusion proposals are written as one parametric history and flow
+            // through the same staged self-check as any recognised design below — the check's
+            // host rebuild is what verifies the outcome, and its failure falls back to the mesh
+            // like any other. Charged to the same budget: after exhaustion or cancellation no
+            // further pass runs. A whole-part attempt, so `whole_only` does not gate it.
+            if let Some(found) = crate::search::accepted_assembly(mesh, budget)
+                && let Some(result) = search_result(&found, mesh, locale)
+            {
+                return result;
+            }
             if !options.whole_only
                 && let Some(partial) = crate::partial::recognize_partially(mesh)
                 && let Some(result) = partial_result(mesh, partial, &reason, &body, locale)
@@ -464,6 +476,31 @@ const DEVIATION_LIST: usize = 800;
 /// part's history, then per opening `Unrecognised<n>Mesh` (the plug as a mesh body),
 /// `Unrecognised<n>Solid` (turned into a solid) and `Unrecognised<n>` (cut from the part). `None`
 /// when the result misses the mesh's volume by more than [`crate::check::MAX_VOLUME_ERROR`].
+/// The search's assembly as an import result (RM-047's staged host rebuild): one parametric
+/// design of the accepted proposals ([`crate::search::accepted_assembly`] has gated them on
+/// the topology and the whole-model coverage), the volume deviation of the assembly against
+/// the mesh, and the outcome starting as a full attempt with no evidence the import cannot
+/// measure — the staged self-check fills the host rebuild in (or fails back to the mesh).
+/// `None` when the design refuses to write: the part keeps its fallback.
+fn search_result(found: &crate::search::SearchResult, mesh: &Mesh, locale: Locale) -> Option<ImportResult> {
+    let design = found.to_design("")?;
+    let volume = found.accepted.iter().map(crate::search::Proposal::volume).sum::<f64>();
+    let change = volume / mesh.volume() - 1.0;
+    let count = found.accepted.len();
+    let mut axes: Vec<char> = Vec::new();
+    for proposal in &found.accepted {
+        if !axes.contains(&proposal.axis.letter()) {
+            axes.push(proposal.axis.letter());
+        }
+    }
+    let axes = axes.iter().collect::<String>();
+    let summary = locale.format("summary.search", &[("n", &count), ("axes", &axes)]);
+    let mut report = LossReport::new(summary);
+    report.details.metrics.volume_error = Some(change);
+    report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
+    Some(ImportResult { design, report, ring_blends: false })
+}
+
 fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, body: &str, locale: Locale) -> Option<ImportResult> {
     let (mut design, summary, volume) = recognised_design(&partial.recognition, locale);
     let volume = volume - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
@@ -644,6 +681,96 @@ mod tests {
     use super::*;
     use crate::recognize::recognize;
     use crate::report::Severity;
+
+    /// RM-047 (roadmap 12.3): the staged host rebuild through the plugin gate. Two disjoint
+    /// boxes are no prism, stack, boolean of extrusions or partial part — every fast path
+    /// refuses — but the bounded search assembles them: the import writes their two
+    /// extrusions as one parametric history, reported as the feature search's, starting as a
+    /// full attempt whose verification is the staged self-check's host rebuild.
+    /// RM-047 review: the search never runs on an open mesh. A closed box with a disconnected
+    /// open triangle stapled on would give the search a box proposal whose unknown cells the
+    /// scorer excludes — the triangle's material would be discarded without a gate seeing it.
+    /// The topology gate refuses the whole fallback: the part keeps its mesh.
+    #[test]
+    fn an_open_mesh_never_becomes_the_searches_design() {
+        let mut part = crate::synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3]);
+        // One open triangle floating beside the box: the mesh is not closed.
+        part.triangles.push([[20.0, 0.0, 0.0], [23.0, 0.0, 0.0], [21.5, 3.0, 0.0]]);
+        let result = import_mesh(&part, "leak.stl", &ImportOptions::default());
+        assert!(
+            design_is_mesh_body(&result.design) || design_has_mesh_body(&result.design),
+            "an open mesh keeps the mesh, whatever the search would assemble: {:?}",
+            result.report
+        );
+        assert!(!result.report.summary.contains("feature search"), "no search summary for an open mesh: {}", result.report.summary);
+    }
+
+    /// RM-047 review: the exact volume gate. A ring (a 10×10 plate with a centred 9×9 hole)
+    /// plus a thin island inside the hole — thinner than the occupancy grid's spacing, nested
+    /// so `profile_parts` leaves it residual and its own track's bounding box is blocked by
+    /// the ring's proposal — samples flawlessly: no grid centre sees the island, so the
+    /// scored gates pass while the assembly discards about 4% of the source volume. The
+    /// proposals' exact parametric volume refuses it; the part keeps its mesh.
+    #[test]
+    fn a_thin_residual_island_sinks_the_searches_assembly() {
+        let ring = crate::synth::prism(
+            &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+            &[vec![[0.5, 0.5], [9.5, 0.5], [9.5, 9.5], [0.5, 9.5]]],
+            10.0,
+            [0.0; 3],
+        );
+        let island = crate::synth::prism(&[[5.1, 1.0], [5.2, 1.0], [5.2, 9.0], [5.1, 9.0]], &[], 10.0, [0.0; 3]);
+        let part = Mesh::new(ring.triangles.iter().chain(island.triangles.iter()).copied().collect());
+        let result = import_mesh(&part, "ring-island.stl", &ImportOptions::default());
+        assert!(
+            !result.report.summary.contains("feature search"),
+            "the island's volume refuses the assembly, whatever the grid sampled: {}",
+            result.report.summary
+        );
+        assert!(
+            design_is_mesh_body(&result.design) || design_has_mesh_body(&result.design),
+            "the part keeps its mesh: {:?}",
+            result.report
+        );
+    }
+
+    /// RM-047 review: a cancellation observed during the search stops the import as
+    /// `Cancelled`, not after the whole scan ran to the fuel limit — the budget is polled at
+    /// the search's own bounded intervals (per axis, per track, per sampled solid).
+    #[test]
+    fn a_cancelled_search_returns_no_design() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static CANCEL: AtomicBool = AtomicBool::new(false);
+        fn cancelled() -> bool {
+            CANCEL.load(Ordering::Relaxed)
+        }
+        CANCEL.store(true, Ordering::Relaxed);
+        let part = crate::synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3]);
+        let mut budget = crate::budget::Budget::new(100, cancelled);
+        assert!(crate::search::accepted_assembly(&part, &mut budget).is_none(), "a cancelled budget accepts no assembly");
+        assert!(budget.cancelled(), "the cancellation is still observed");
+        CANCEL.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn two_disjoint_boxes_become_the_searches_design() {
+        let part = Mesh::new(
+            crate::synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3])
+                .triangles
+                .iter()
+                .chain(crate::synth::prism(&[[0.0, 0.0], [5.0, 0.0], [5.0, 5.0], [0.0, 5.0]], &[], 5.0, [30.0, 0.0, 0.0]).triangles.iter())
+                .copied()
+                .collect(),
+        );
+        let result = import_mesh(&part, "posts.stl", &ImportOptions::default());
+        assert!(!design_has_mesh_body(&result.design), "the search assembles the posts: {:?}", result.report);
+        let extrusions = result.design.features.iter().filter(|f| matches!(f.kind, crate::design::FeatureKind::Extrude { .. })).count();
+        assert_eq!(extrusions, 2, "one extrusion per post: {:?}", result.design.features.len());
+        assert!(result.report.summary.contains("feature search"), "the report names the search: {}", result.report.summary);
+        let outcome = result.report.details.outcome.expect("an outcome");
+        assert_eq!(outcome.attempt, crate::outcome::Attempt::Full, "a whole-part attempt: {outcome:?}");
+        assert_eq!(outcome.evidence.host_rebuild, None, "no evidence the import cannot measure: {outcome:?}");
+    }
 
     #[test]
     fn the_unrecognised_reason_is_in_the_package_language() {

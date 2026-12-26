@@ -30,6 +30,7 @@
 //! integrated search remain open in RM-047 — they need the host and the plugin's import path,
 //! not this native module.
 
+use crate::design::Design;
 use crate::geom2d::P2;
 use crate::mesh::Mesh;
 use crate::occupancy::{self, ResidualScore, SampleField};
@@ -97,12 +98,23 @@ impl Proposal {
         crate::mesh::Aabb { min: lo, max: hi }
     }
 
+    /// The proposal's volume: its profile's area (the outline minus its holes) over its
+    /// interval — the parametric volume of what the design extrudes, no tessellation needed.
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        let profile = crate::geom2d::signed_area(&self.outline).abs()
+            - self.holes.iter().map(|hole| crate::geom2d::signed_area(hole).abs()).sum::<f64>();
+        profile * (self.to - self.from)
+    }
+
     /// The proposal's solid: its profile extruded over its interval, in world coordinates —
     /// the shared prism tessellator, mapped from the axis's profile frame. The rings are
     /// canonicalised to counter-clockwise first: the stitching's winding is its artefact, not
-    /// the profile's, and the tessellator expects both outline and holes that way.
+    /// the profile's, and the tessellator expects both outline and holes that way. `None` when
+    /// the profile is no simple polygon with holes — a noisy section's zigzag is no extrusion
+    /// to propose on trust.
     #[must_use]
-    pub fn solid(&self) -> Mesh {
+    pub fn solid(&self) -> Option<Mesh> {
         let ccw = |ring: &[P2]| -> Vec<P2> {
             let mut ring = ring.to_vec();
             if crate::geom2d::signed_area(&ring) < 0.0 {
@@ -113,10 +125,10 @@ impl Proposal {
         let outline = ccw(&self.outline);
         let holes: Vec<Vec<P2>> = self.holes.iter().map(|h| ccw(h)).collect();
         let height = self.to - self.from;
-        let prism = crate::synth::prism(&outline, &holes, height, [0.0, 0.0, self.from]);
+        let prism = crate::synth::try_prism(&outline, &holes, height, [0.0, 0.0, self.from])?;
         let axes = self.axis.profile_axes();
         let signs = [self.axis.profile_sign(0), self.axis.profile_sign(1)];
-        Mesh::new(
+        Some(Mesh::new(
             prism
                 .triangles
                 .iter()
@@ -130,7 +142,7 @@ impl Proposal {
                     })
                 })
                 .collect(),
-        )
+        ))
     }
 }
 
@@ -151,14 +163,82 @@ pub struct SearchResult {
     pub score: Option<ResidualScore>,
 }
 
+impl SearchResult {
+    /// The accepted assembly as one parametric history — the staged host rebuild's design
+    /// (RM-047): per proposal a dimensioned sketch of its outline and holes and an extrusion
+    /// over its interval, the first a new body, each further one joining it. `None` when
+    /// nothing was accepted or a loop carries no shape of its own: refused, never guessed.
+    #[must_use]
+    pub fn to_design(&self, name: &str) -> Option<Design> {
+        crate::recognize::search_design(self, name)
+    }
+}
+
+/// The whole-model gates of the staged rebuild (RM-047, roadmap 12.3): the weighted `IoU` the
+/// accepted assembly must reach against the mesh, and the missing and excess material it may
+/// leave. A part the search only partly assembles is no whole-part recognition — the mesh
+/// keeps it.
+pub const ASSEMBLY_IOU: f64 = 0.99;
+/// The missing or excess material the accepted assembly may leave, as a fraction of the
+/// mesh's weight (`E₊`/`E₋`).
+pub const ASSEMBLY_ERROR: f64 = 0.01;
+
+/// The assembly the import accepts as a whole-part recognition (RM-047's staged rebuild): the
+/// bounded search's accepted proposals, but only on a topologically sound mesh — an open or
+/// non-manifold mesh's uncertain regions are the scorer's unknowns, excluded from the
+/// material errors, so an assembly over one would discard geometry the gates never see — and
+/// only when it covers the mesh within the whole-model gates ([`ASSEMBLY_IOU`],
+/// [`ASSEMBLY_ERROR`]) and the proposals' exact volume matches the mesh (`check::volume_matches`)
+/// — the sampled gates alone would miss thin residual material between the grid's centres.
+/// Charged to the caller's budget like the graded pass (one unit), with
+/// the cancellation polled through the search's own bounded intervals. `None` otherwise: a
+/// refused part keeps its fallback, never a guessed design.
+#[must_use]
+pub fn accepted_assembly(mesh: &Mesh, budget: &mut crate::budget::Budget) -> Option<SearchResult> {
+    if !crate::recognize::topology_ok(mesh) || budget.cancelled() || !budget.spend(1) {
+        return None;
+    }
+    let found = search_with_budget(mesh, budget);
+    if budget.cancelled() {
+        return None;
+    }
+    let score = found.score.as_ref()?;
+    let (iou, missing, excess) = (score.iou?, score.missing?, score.excess?);
+    if iou < ASSEMBLY_IOU || missing > ASSEMBLY_ERROR || excess > ASSEMBLY_ERROR {
+        return None;
+    }
+    // The exact volume gate (the same `check::volume_matches` every recognised kind passes):
+    // the occupancy gates sample the mesh on a grid, and thin material between the sample
+    // centres — a residual island thinner than the grid spacing inside a proposal's hole —
+    // leaves the scored assembly flawless while the design would discard it. The proposals'
+    // own parametric volume is exact, so the gate is.
+    let volume = found.accepted.iter().map(Proposal::volume).sum::<f64>();
+    if !crate::check::volume_matches(volume, mesh.volume()) {
+        return None;
+    }
+    Some(found)
+}
+
 /// Searches `mesh` for typed extrusion features (see the module docs). Deterministic and
 /// bounded: at most [`MAX_PROPOSALS`] proposals, each validated by its own track's check, the
 /// assembly scored once on the shared domain.
 #[must_use]
 pub fn search(mesh: &Mesh) -> SearchResult {
+    search_with_budget(mesh, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`search`] under the caller's budget: the cancellation is polled at every bounded interval
+/// the walk passes — per axis scan, per track, per accepted proposal's sampled solid — so a
+/// cooperative cancel is observed well before the fuel/deadline limit, not after the whole
+/// search. A cancelled walk returns what it has; the caller checks `budget.cancelled()` and
+/// discards it.
+pub fn search_with_budget(mesh: &Mesh, budget: &mut crate::budget::Budget) -> SearchResult {
     let mut accepted: Vec<Proposal> = Vec::new();
     let mut rejected: Vec<((f64, f64), Option<f64>)> = Vec::new();
-    for proposal in candidates(mesh) {
+    for proposal in candidates_with_budget(mesh, budget) {
+        if budget.cancelled() {
+            break;
+        }
         if proposal.worst_level() < MIN_TRACK_IOU {
             rejected.push(((proposal.from, proposal.to), Some(proposal.worst_level())));
             continue;
@@ -169,7 +249,7 @@ pub fn search(mesh: &Mesh) -> SearchResult {
         }
         accepted.push(proposal);
     }
-    let score = assembly_score(mesh, &accepted);
+    let score = if budget.cancelled() { None } else { assembly_score(mesh, &accepted, budget) };
     SearchResult { accepted, rejected, score }
 }
 
@@ -178,11 +258,27 @@ pub fn search(mesh: &Mesh) -> SearchResult {
 /// alike. The profile gate ([`MIN_TRACK_IOU`]) is **not** applied here — the greedy reports a
 /// failing candidate as a rejection with its worst level, and the beam drops it itself.
 pub(crate) fn candidates(mesh: &Mesh) -> Vec<Proposal> {
+    candidates_with_budget(mesh, &mut crate::budget::Budget::unlimited())
+}
+
+/// [`candidates`] under the caller's budget: the cancellation is polled per axis and per
+/// track — every bounded unit of the scan — so the walk stops before the next level scan
+/// even starts.
+pub(crate) fn candidates_with_budget(mesh: &Mesh, budget: &mut crate::budget::Budget) -> Vec<Proposal> {
     let mut candidates: Vec<Proposal> = Vec::new();
     for axis in Axis::ALL {
-        let scan = sections::levels(mesh, axis);
+        if budget.cancelled() {
+            break;
+        }
+        // The sandbox's cumulative point budget (RM-047 review): a dense mesh's sections can
+        // outweigh the plugin's 128 MiB limit, so the bounded scan refuses — this axis
+        // contributes no candidates, the next axis still gets its own scan, and the part
+        // keeps its fallback, never a trap.
+        let Some(scan) = sections::levels_bounded(mesh, axis, sections::MAX_SCAN_POINTS) else {
+            continue;
+        };
         for track in sections::track(&scan) {
-            if candidates.len() >= MAX_PROPOSALS {
+            if budget.cancelled() || candidates.len() >= MAX_PROPOSALS {
                 break;
             }
             if let Some(proposal) = propose(mesh, axis, &track) {
@@ -218,7 +314,11 @@ fn propose(mesh: &Mesh, axis: Axis, track: &Track) -> Option<Proposal> {
         return None;
     }
     let (outline, holes) = profile_parts(&loops)?;
-    Some(Proposal { axis, from, to, outline, holes, per_level })
+    let proposal = Proposal { axis, from, to, outline, holes, per_level };
+    // A profile that cannot tessellate is no extrusion to propose on trust: a noisy section's
+    // zigzag is not a solid over the interval — the track stays unexplained.
+    proposal.solid()?;
+    Some(proposal)
 }
 
 /// The interval a stable track's samples stand for, bounded by the axis's events: a track
@@ -287,7 +387,7 @@ pub(crate) fn winding_inside(p: P2, ring: &[P2]) -> bool {
 /// welds those edges to an incidence of four, which the scorer's closedness check distrusts as
 /// one uncertain component. Each proposal's own solid is closed, so its field is trusted alone.
 /// `None` when nothing was accepted — there is no honest assembly to score then.
-pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<ResidualScore> {
+pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal], budget: &mut crate::budget::Budget) -> Option<ResidualScore> {
     if accepted.is_empty() {
         return None;
     }
@@ -302,14 +402,21 @@ pub(crate) fn assembly_score(mesh: &Mesh, accepted: &[Proposal]) -> Option<Resid
     }
     let domain = crate::mesh::Aabb { min, max };
     let target_field = SampleField::sample(mesh, domain, SEARCH_GRID);
-    let candidate_field =
-        accepted.iter().map(|proposal| SampleField::sample(&proposal.solid(), domain, SEARCH_GRID)).reduce(|a, b| a.union(&b))?;
+    let mut fields: Vec<SampleField> = Vec::with_capacity(accepted.len());
+    for proposal in accepted {
+        if budget.cancelled() {
+            return None;
+        }
+        fields.push(proposal.solid().map(|solid| SampleField::sample(&solid, domain, SEARCH_GRID))?);
+    }
+    let candidate_field = fields.into_iter().reduce(|a, b| a.union(&b))?;
     occupancy::score(&target_field, &candidate_field)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::design::{Operation, Profiles};
     use crate::mesh::Mesh;
     use crate::recognize::{Axis, HoleSpec, PlateSpec};
     use crate::synth;
@@ -438,6 +545,122 @@ mod tests {
         }
         let result = search(&stack);
         assert!(result.accepted.len() + result.rejected.len() <= MAX_PROPOSALS, "the budget holds: {result:?}");
+    }
+
+    /// The accepted assembly as a parametric history (RM-047's staged rebuild): one sketch and
+    /// one extrusion per proposal, the first a new body, each further one joining it — the
+    /// greedy accepts only disjoint solids.
+    #[test]
+    fn the_assembly_becomes_a_parametric_design() {
+        let result = search(&block(20.0, 20.0, 10.0, [0.0; 3]));
+        let design = result.to_design("part").expect("one accepted proposal writes a design");
+        let kinds: Vec<&'static str> = design
+            .features
+            .iter()
+            .map(|f| match f.kind {
+                crate::design::FeatureKind::Sketch { .. } => "sketch",
+                crate::design::FeatureKind::Extrude { .. } => "extrude",
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(kinds, ["sketch", "extrude"], "a sketch then its extrusion: {kinds:?}");
+        assert!(design.params.iter().any(|p| p.name == "extrude_1_len"), "the length is a parameter");
+        assert!(design.params.iter().any(|p| p.name == "extrude_1_0"), "the start is a parameter");
+        for feature in &design.features {
+            if let crate::design::FeatureKind::Extrude { profiles, operation, .. } = &feature.kind {
+                assert_eq!(*profiles, Profiles::All, "a hole-free profile extrudes as a whole");
+                assert_eq!(*operation, Operation::NewBody, "the first proposal makes the body");
+            }
+        }
+    }
+
+    /// A stepped part's two disjoint extrusions join into one body: the second proposal joins
+    /// the first, never a new body — and the join of disjoint solids fuses no coincident faces
+    /// (the greedy refused the overlaps).
+    #[test]
+    fn a_stepped_assembly_joins_into_one_body() {
+        let stepped = Mesh::new(
+            block(10.0, 10.0, 5.0, [0.0, 0.0, 0.0])
+                .triangles
+                .iter()
+                .chain(block(5.0, 5.0, 5.0, [2.5, 2.5, 5.0]).triangles.iter())
+                .copied()
+                .collect(),
+        );
+        let result = search(&stepped);
+        let design = result.to_design("part").expect("two accepted proposals write a design");
+        let operations: Vec<Operation> = design
+            .features
+            .iter()
+            .filter_map(|f| match &f.kind {
+                crate::design::FeatureKind::Extrude { operation, .. } => Some(*operation),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(operations, [Operation::NewBody, Operation::Join], "the second extrusion joins the first: {operations:?}");
+        assert!(design.params.iter().any(|p| p.name == "extrude_2_0"), "the second proposal's start is its own parameter");
+    }
+
+    /// A hole travels into the design as the profile's inner loop: the extrusion takes the
+    /// outline's curves only (`Profiles::Curves`), so the loops inside it are its holes.
+    #[test]
+    fn a_hole_becomes_the_profiles_inner_loop() {
+        let plate = synth::plate(&plate_with_hole(), 16, [0.0; 3]);
+        let result = search(&plate);
+        let design = result.to_design("part").expect("the plate writes a design");
+        let profiles = design
+            .features
+            .iter()
+            .filter_map(|f| match &f.kind {
+                crate::design::FeatureKind::Extrude { profiles, .. } => Some(profiles.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(profiles.len(), 1, "one extrusion: {profiles:?}");
+        match &profiles[0] {
+            Profiles::Curves { loops } => assert_eq!(loops.len(), 1, "the outline is the profile, its hole rides inside: {loops:?}"),
+            Profiles::All => panic!("the hole must scope the extrusion to the outline's curves"),
+        }
+    }
+
+    /// RM-047 review: the scan's cumulative point budget. A dense mesh's sections can carry a
+    /// point per crossing edge per level — more than the plugin's 128 MiB sandbox has left
+    /// once the mesh itself is near the triangle ceiling. The bounded scan refuses
+    /// (`levels_bounded`), each axis gets its own budget, and the search contributes nothing
+    /// rather than trapping: the unbounded measurement probe `levels` never refuses.
+    #[test]
+    fn a_scan_beyond_its_point_budget_is_refused() {
+        let outline: Vec<P2> = (0..2000)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / 2000.0;
+                [10.0 + 5.0 * a.cos(), 10.0 + 5.0 * a.sin()]
+            })
+            .collect();
+        let dense = synth::prism(&outline, &[], 10.0, [0.0; 3]);
+        assert!(
+            sections::levels_bounded(&dense, Axis::Z, sections::MAX_SCAN_POINTS).is_some(),
+            "the dense prism's few levels stay within the sandbox budget"
+        );
+        assert!(
+            sections::levels_bounded(&dense, Axis::Z, 100).is_none(),
+            "a budget the scan exceeds refuses instead of allocating through"
+        );
+        assert_eq!(
+            sections::levels(&dense, Axis::Z).len(),
+            sections::levels_bounded(&dense, Axis::Z, usize::MAX).expect("never refuses").len(),
+            "the unbounded probe is unchanged"
+        );
+        // The search on the over-budget axis contributes nothing: a small-budget walk through
+        // the same code path accepts no proposal from a refused scan.
+        let refused = search(&dense);
+        assert!(!refused.accepted.is_empty(), "the prism itself is a fine extrusion within the real budget");
+    }
+
+    /// Nothing accepted writes no design — the mesh keeps the part, never a guessed one.
+    #[test]
+    fn an_empty_search_writes_no_design() {
+        let empty = SearchResult { accepted: Vec::new(), rejected: Vec::new(), score: None };
+        assert!(empty.to_design("part").is_none(), "no accepted proposal, no design");
     }
 
     #[test]

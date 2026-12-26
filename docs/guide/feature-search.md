@@ -76,9 +76,27 @@ outline and holes, interval event to event, per-level check as evidence), reject
 profile does not repeat (`IoU` < 0.95 somewhere) or its solid would overlap a taken one
 (coincident surfaces cancel by parity — double material is not progress), and the accepted
 assembly is scored against the mesh by the occupancy scorer. The result carries proposals and
-measured scores; the outcome contract still counts it `unchecked` until a staged host rebuild
-verifies it. The staged rebuild, the fast-path comparison on the fixed regression corpus and
-the fresh holdout, and the WASM budget of the integrated search remain open in RM-047.
+measured scores. The staged host rebuild is wired (RM-047): where every fast path refuses and
+the search's accepted assembly covers the mesh within the whole-model gates (weighted IoU ≥
+0.99, neither missing nor excess material beyond 1%), the import writes the assembly as one
+parametric history — a dimensioned sketch of the outline and its holes per proposal, an
+extrusion over its interval, the first a new body, each further one joining it — and the
+design flows through the same staged self-check as any recognised design, whose host rebuild
+is what verifies the outcome; a failed check falls back to the mesh like any other. The
+acceptance policy (`search::accepted_assembly`) is shared with the classification, so a
+search-only part counts as the search's — the corpus measures its rebuild, edits and runtime
+like any recognised part; it runs only on a topologically sound mesh (an open mesh's unknown
+regions are the scorer's excluded unknowns — an assembly over one would discard geometry no
+gate sees), the proposals' exact volume must match the mesh (`check::volume_matches` — the
+sampled gates alone would miss thin residual material between the grid's centres, an island
+thinner than the spacing inside a proposal's hole), it is charged to the import's budget, and
+the cancellation is polled at the search's own bounded intervals (per axis, per track, per
+sampled solid). Each axis's scan carries a cumulative point budget
+(`sections::MAX_SCAN_POINTS`): a dense mesh's sections can outweigh the plugin's 128 MiB
+sandbox once the mesh itself is near the triangle ceiling, so a scan over budget refuses —
+the axis contributes no candidates and the part keeps its mesh fallback, never a trap. The
+fast-path comparison on the fixed regression corpus and the fresh holdout, and the WASM
+budget of the integrated search remain open in RM-047.
 
 The ablation (RM-050) is implemented natively (`revmesh_core::beam`, measurement only): a
 bounded beam keeps the best `width` partial assemblies per step, ranked by their measured

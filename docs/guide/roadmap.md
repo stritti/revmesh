@@ -581,7 +581,11 @@ The older priority inventory is superseded, not a second plan.
        plugin's import path).
     3. Typed feature proposals and bounded iterative search with staged host validation
        (RM-047) — the first bounded greedy loop is `revmesh_core::search` (measurement only, not
-       in the plugin's import path); the staged host rebuild and the corpus comparison remain.
+       in the plugin's import path) — the staged host rebuild is wired now (RM-047): every
+       fast path refused, the import writes the search's accepted assembly as one parametric
+       history through the same staged self-check as any recognised design, gated on the
+       assembly covering the mesh (IoU ≥ 0.99, ≤ 1% missing and excess); the fast-path corpus
+       comparison and the WASM budget of the integrated search remain.
     4. Graded valid partial results, reference preservation and separate editability measures (RM-048). The contract is `revmesh.outcome/1` (`revmesh_core::outcome`): one classification of full / complete hybrid / local partial / approximate / mesh / unchecked with the evidence it was decided on, in the report and the corpus accounting alike, plus the sealed evaluation track `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, aggregate only).
     5. Thin-wall and shell hypotheses with native or equivalent editable plans (RM-049) —
        the native layer is `revmesh_core::shell` (`shell_hypotheses`, `thin_walls`; measurement only, not in the plugin's import path): event-aware paired

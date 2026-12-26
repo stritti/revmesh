@@ -370,7 +370,7 @@ fn main() -> ExitCode {
     }
     let total = rows.len();
     let parametric: usize =
-        ["plate", "profile", "combined", "stack", "lathe", "partial"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum();
+        ["plate", "profile", "combined", "stack", "lathe", "search", "partial"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum();
     let full = parametric - counts.get("partial").copied().unwrap_or(0);
     println!();
     println!(
