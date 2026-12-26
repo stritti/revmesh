@@ -2,8 +2,8 @@
   "entry": "stl",
   "file": "tetra.stl",
   "expect": {
-    "reply": {"bodies": 1, "features": 1, "loss_report": {"summary": "Kept as a mesh (4 triangles)"}},
-    "model": {"body_count": 1, "total": {"volume_mm3": 166.6666667}},
+    "reply": {"bodies": 1, "features": 2, "loss_report": {"summary": "Opened as a solid without parameters (4 faces)"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 166.6666667, "faces": 4}},
     "tolerance": 1e-6
   }
 }

@@ -23,6 +23,8 @@ export interface Part {
   reason: string | null
   /** SolidCraft's rebuild of the recognised design: ok, failed or deviates (null for a mesh). */
   rebuild: 'ok' | 'failed' | 'deviates' | null
+  /** Faces of the solid without parameters SolidCraft makes of a part kept as a mesh. */
+  solid_faces?: number
   curved_pct: number
 }
 

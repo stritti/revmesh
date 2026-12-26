@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::design::{Design, DesignBuilder, FeatureKind, MeshData, Operation};
+use crate::design::{ConvertMethod, Design, DesignBuilder, FeatureKind, MeshData, Operation};
 use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
@@ -519,7 +519,7 @@ fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, b
         design.push_feature(
             format!("{name}Solid"),
             vec![],
-            FeatureKind::MeshConvert { body: name.clone(), tolerance: PLUG_TOLERANCE.into() },
+            FeatureKind::MeshConvert { body: name.clone(), tolerance: PLUG_TOLERANCE.into(), method: ConvertMethod::Standard },
         );
         design.push_feature(
             name.clone(),

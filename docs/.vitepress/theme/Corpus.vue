@@ -20,6 +20,7 @@ const text = {
     parts: 'Parts',
     full: 'Recognised',
     partial: 'Partly',
+    solid: 'Solid without parameters',
     mesh: 'Kept as mesh',
     category: 'Kind of part',
     part: 'Part',
@@ -45,6 +46,7 @@ const text = {
       slanted: 'slanted (kept as mesh)',
       rebuild_failed: 'recognised, but SolidCraft cannot rebuild it (kept as mesh)',
       rebuild_deviates: 'recognised, but the rebuild is off the mesh',
+      solid: 'solid without parameters',
       mesh: 'mesh',
     } as Record<string, string>,
     searches: {} as Record<string, string>,
@@ -54,6 +56,7 @@ const text = {
     parts: 'Teile',
     full: 'Erkannt',
     partial: 'Teilweise',
+    solid: 'Volumenkörper ohne Parameter',
     mesh: 'Netz',
     category: 'Art des Teils',
     part: 'Teil',
@@ -79,6 +82,7 @@ const text = {
       slanted: 'schräg (bleibt Netz)',
       rebuild_failed: 'erkannt, aber SolidCraft baut es nicht nach (bleibt Netz)',
       rebuild_deviates: 'erkannt, aber der Nachbau weicht vom Netz ab',
+      solid: 'Volumenkörper ohne Parameter',
       mesh: 'Netz',
     } as Record<string, string>,
     searches: {
@@ -105,15 +109,17 @@ const licences: Record<string, [string, string]> = {
 
 // What the user gets: a design SolidCraft cannot rebuild falls back to the mesh body in the
 // plugin's self-check, one rebuilt off the mesh is only an approximation (scripts/corpus.py kind).
+// A solid SolidCraft made of the kept mesh has no parameters: not recognised, counted on its own.
 const shown = (p: Part) =>
-  p.rebuild === 'failed' ? 'rebuild_failed' : p.rebuild === 'deviates' ? 'rebuild_deviates' : p.result
-const isFull = (p: Part) => !['partial', 'mesh', 'slanted', 'approximate', 'rebuild_failed', 'rebuild_deviates'].includes(shown(p))
+  p.solid_faces ? 'solid' : p.rebuild === 'failed' ? 'rebuild_failed' : p.rebuild === 'deviates' ? 'rebuild_deviates' : p.result
+const isFull = (p: Part) => !['partial', 'mesh', 'solid', 'slanted', 'approximate', 'rebuild_failed', 'rebuild_deviates'].includes(shown(p))
 
 function counts(parts: Part[]) {
   const full = parts.filter(isFull).length
   const partial = parts.filter((p) => shown(p) === 'partial').length
   const approximate = parts.filter((p) => ['approximate', 'rebuild_deviates'].includes(shown(p))).length
-  return { total: parts.length, full, partial, approximate, mesh: parts.length - full - partial - approximate }
+  const solid = parts.filter((p) => shown(p) === 'solid').length
+  return { total: parts.length, full, partial, approximate, solid, mesh: parts.length - full - partial - approximate - solid }
 }
 
 // Sets in the order the page introduces them.
@@ -130,12 +136,12 @@ const categories = computed(() => {
     const key = part.search ?? ''
     groups.set(key, [...(groups.get(key) ?? []), part])
   }
-  return [...groups].map(([search, parts]) => ({ search, ...counts(parts), recognised: parts.filter((p) => !['mesh', 'slanted', 'rebuild_failed'].includes(shown(p))) }))
+  return [...groups].map(([search, parts]) => ({ search, ...counts(parts), recognised: parts.filter((p) => !['mesh', 'solid', 'slanted', 'rebuild_failed'].includes(shown(p))) }))
 })
 
 const parts = computed(() => data.sets[props.set ?? ''] ?? [])
 
-const resultType = (p: Part) => (isFull(p) ? 'tip' : ['partial', 'rebuild_deviates'].includes(shown(p)) ? 'warning' : 'danger')
+const resultType = (p: Part) => (isFull(p) ? 'tip' : ['partial', 'solid', 'rebuild_deviates'].includes(shown(p)) ? 'warning' : 'danger')
 const reasonText = (p: Part) => (p.reason ? (data.reasons[lang.value][p.reason] ?? p.reason) : '')
 const search = (s?: string) => (s ? (t.value.searches[s] ?? s) : '')
 const anchor = (set: string) => `#${set}`
@@ -149,6 +155,7 @@ const anchor = (set: string) => `#${set}`
         <th>{{ t.parts }}</th>
         <th>{{ t.full }}</th>
         <th>{{ t.partial }}</th>
+        <th>{{ t.solid }}</th>
         <th>{{ t.mesh }}</th>
       </tr>
     </thead>
@@ -160,6 +167,7 @@ const anchor = (set: string) => `#${set}`
         <td>{{ row.total }}</td>
         <td>{{ row.full }}</td>
         <td>{{ row.partial }}</td>
+        <td>{{ row.solid }}</td>
         <td>{{ row.mesh }}</td>
       </tr>
     </tbody>
@@ -171,6 +179,7 @@ const anchor = (set: string) => `#${set}`
         <th>{{ t.category }}</th>
         <th>{{ t.parts }}</th>
         <th>{{ t.full }}</th>
+        <th>{{ t.solid }}</th>
         <th>{{ t.mesh }}</th>
       </tr>
     </thead>
@@ -184,6 +193,7 @@ const anchor = (set: string) => `#${set}`
             ({{ row.recognised.map((p) => p.title).join(', ') }})
           </template>
         </td>
+        <td>{{ row.solid }}</td>
         <td>{{ row.mesh }}</td>
       </tr>
     </tbody>

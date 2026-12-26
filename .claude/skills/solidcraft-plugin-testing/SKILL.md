@@ -150,8 +150,8 @@ limit on required coverage. Test both importer and revmesh-convert in the pinned
 
 - Record baseline revision, fixture hashes, host version, units, tessellation and seed. Report
   each refusal/partial outcome and delta, not just aggregate recognition rate. Count outcomes
-  through the contract `revmesh.outcome/1` (`revmesh_core::outcome`, roadmap 12.4): full /
-  partial / approximate / mesh / unchecked — verified classes need measured whole-model gates and
+  through the contract `revmesh.outcome/2` (`revmesh_core::outcome`, roadmap 12.4): full /
+  partial / approximate / solid / mesh / unchecked — verified classes need measured whole-model gates and
   representative parameter edits (`--param-edits`; a rebuild whose edits failed is `unchecked`,
   not full), and the counting is recorded per part in `corpus/results.json` and aggregated by
   the sealed track (`corpus/sealed-holdout.json`, `python3 scripts/corpus.py sealed`, aggregate

@@ -5,7 +5,8 @@ imported the way the plugin imports it, and the tables are generated from that m
 (see [How this page is made](#how-this-page-is-made)). **Recognised** parts open as an editable
 design that SolidCraft rebuilds to match the mesh (checked for every part), **partly** recognised ones are editable with some features cut from the mesh's own
 facets ([Partly recognised parts](/guide/recognition#partly-recognised-parts)), and the rest open
-as a plain mesh body, unchanged.
+as a [solid without parameters](/guide/recognition#solid-fallback) where SolidCraft's own conversion
+matches the mesh, or as a plain mesh body. Neither of these counts as recognised.
 
 <Corpus view="summary" />
 

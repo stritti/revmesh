@@ -5,7 +5,8 @@ so importiert, wie das Plugin es importiert, und die Tabellen werden aus dieser 
 (siehe [Wie diese Seite entsteht](#wie-diese-seite-entsteht)). **Erkannte** Teile öffnen sich als
 bearbeitbare Konstruktion, die SolidCraft passend zum Netz nachbaut (für jedes Teil geprüft), **teilweise** erkannte sind bearbeitbar, wobei einige Features aus den
 Facetten des Netzes ausgeschnitten werden ([Teilweise erkannte Teile](/de/guide/recognition#partly-recognised-parts)),
-und der Rest öffnet sich unverändert als Netzkörper.
+und der Rest öffnet sich als [Volumenkörper ohne Parameter](/de/guide/recognition#solid-fallback), wo
+SolidCrafts eigene Umwandlung zum Netz passt, sonst als Netzkörper. Beides zählt nicht als erkannt.
 
 <Corpus view="summary" lang="de" />
 

@@ -302,6 +302,9 @@ pub enum FeatureKind {
         body: String,
         /// How far the rebuilt faces may stray from the facets, as an expression.
         tolerance: String,
+        /// How the faces are found.
+        #[serde(skip_serializing_if = "ConvertMethod::is_standard")]
+        method: ConvertMethod,
     },
     /// A boolean of whole bodies (SolidCraft's `solid.combine`): the `tools` joined to, cut from
     /// or intersected with the `target`, and used up unless `keep_tools`.
@@ -328,6 +331,25 @@ pub enum FeatureKind {
     },
 }
 
+/// How `mesh_convert` finds a mesh's faces.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConvertMethod {
+    /// Merged planar facets, and cylinders where the mesh has one cross-section; the host's
+    /// default, left out of the design.
+    #[default]
+    Standard,
+    /// Planes, cylinders, cones, spheres and tori fitted to the mesh ([`crate::solid`]).
+    Reconstruct,
+}
+
+impl ConvertMethod {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+    fn is_standard(&self) -> bool {
+        *self == Self::Standard
+    }
+}
+
 /// A mesh body, serialised in SolidCraft's layout: `positions` (flat `x, y, z` per vertex) and
 /// `triangles` (three vertex indices each).
 ///
@@ -346,13 +368,17 @@ pub struct MeshData {
     pub name: String,
     /// The mesh.
     pub mesh: Mesh,
+    /// Write every coordinate as the double it is, instead of the short single-precision form,
+    /// which reads back up to half a single-precision step off. Longer, but what SolidCraft's own
+    /// mesh import gives its conversion ([`crate::solid`]), which is that sensitive.
+    pub exact: bool,
 }
 
 impl MeshData {
     /// The body `name` made of `mesh`.
     #[must_use]
     pub fn new(name: impl Into<String>, mesh: Mesh) -> Self {
-        Self { name: name.into(), mesh }
+        Self { name: name.into(), mesh, exact: false }
     }
 }
 
@@ -408,7 +434,7 @@ impl Serialize for MeshData {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::{SerializeSeq, SerializeStruct};
 
-        struct Positions<'a>(&'a Mesh, &'a [u32]);
+        struct Positions<'a>(&'a Mesh, &'a [u32], bool);
         impl Serialize for Positions<'_> {
             #[allow(clippy::float_cmp)] // exact equality is intended: a coordinate is single-precision exactly when it survives the round trip
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -422,7 +448,7 @@ impl Serialize for MeshData {
                     }
                     written += 1;
                     for value in corner(self.0, c) {
-                        if value == f64::from(value as f32) {
+                        if !self.2 && value == f64::from(value as f32) {
                             seq.serialize_element(&(value as f32))?;
                         } else {
                             seq.serialize_element(&value)?;
@@ -446,7 +472,7 @@ impl Serialize for MeshData {
         let ids = shared_vertices(&self.mesh);
         let mut out = serializer.serialize_struct("MeshData", 3)?;
         out.serialize_field("name", &self.name)?;
-        out.serialize_field("positions", &Positions(&self.mesh, &ids))?;
+        out.serialize_field("positions", &Positions(&self.mesh, &ids, self.exact))?;
         out.serialize_field("triangles", &Indices(&ids))?;
         out.end()
     }

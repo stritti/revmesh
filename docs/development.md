@@ -137,8 +137,9 @@ when a change alters a part's result, run it and commit the file. A part counts 
 when SolidCraft rebuilds its design within `cargo xtask check`'s gate (`rebuild: "ok"`): one the app
 cannot build (`"failed"`) is the mesh body the plugin's self-check falls back to, one rebuilt off
 the mesh (`"deviates"`) only an approximation. What a part counts as is the outcome contract
-`revmesh.outcome/1` (`revmesh_core::outcome`, roadmap 12.4): `full`, `partial`, `approximate`,
-`mesh` or `unchecked` — a result whose verification did not run counts as `unchecked`, never as
+`revmesh.outcome/2` (`revmesh_core::outcome`, roadmap 12.4): `full`, `partial`, `approximate`,
+`solid` (kept as a mesh, but SolidCraft's conversion gives a checked solid without parameters,
+`solid_faces`), `mesh` or `unchecked` — a result whose verification did not run counts as `unchecked`, never as
 success or failure. The `printables` test checks the
 vendored set against it and CI's `recognition rate` job the downloaded ones; on a pull request that
 job also leaves a comment with how many parts are recognised and the change against main
