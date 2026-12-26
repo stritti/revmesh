@@ -204,7 +204,7 @@ Host-Rebuild und keine Parameteränderungen in diesem Experiment.
 ## 3. Was gilt als Erfolg? (RM-048)
 
 Vollständiges CAD bleibt das Ziel; eine nützliche verifizierte Teilrekonstruktion ist ebenfalls
-wertvoll. Die Ergebnisklassen sind der Contract `revmesh.outcome/1`
+wertvoll. Die Ergebnisklassen sind der Contract `revmesh.outcome/2`
 (`crates/revmesh-core/src/outcome.rs`, Roadmap 12.4): eine Klassifikation dessen, was ein Import
 erzeugt hat, zusammen mit der Evidenz, auf der sie beruht — im `details` des Reports und in der
 Corpus-Abrechnung. Eine Klasse wird nur behauptet, wenn ihre erforderliche Evidenz gemessen wurde;

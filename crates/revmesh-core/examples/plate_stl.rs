@@ -72,6 +72,8 @@
 //! - `empty`: `plugin/revmesh/tests/empty.stl`, an ASCII STL with no facet;
 //! - `nan`: `plugin/revmesh/tests/nan.stl`, the ASCII tetrahedron of `tests/data/tetra.stl` with
 //!   `nan` in three corners;
+//! - `two-tetras`: `plugin/revmesh/tests/two-tetras.stl`, the tetrahedron beside its copy: two bodies,
+//!   which the solid fallback (`revmesh_core::solid`) leaves a mesh;
 //! - `truncated`: `plugin/revmesh/tests/truncated.stl`, a binary STL whose header announces four
 //!   triangles but which ends ten bytes early;
 //! - `ascii-bad`: `plugin/revmesh/tests/ascii-bad.stl`, an ASCII STL whose fourth line is a
@@ -83,6 +85,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- broken > plugin/revmesh/tests/broken.stl
 //! cargo run -p revmesh-core --example plate_stl -- empty > plugin/revmesh/tests/empty.stl
 //! cargo run -p revmesh-core --example plate_stl -- nan > plugin/revmesh/tests/nan.stl
+//! cargo run -p revmesh-core --example plate_stl -- two-tetras > plugin/revmesh/tests/two-tetras.stl
 //! cargo run -p revmesh-core --example plate_stl -- truncated > plugin/revmesh/tests/truncated.stl
 //! cargo run -p revmesh-core --example plate_stl -- ascii-bad > plugin/revmesh/tests/ascii-bad.stl
 //! cargo run -p revmesh-core --example plate_stl -- obj-bad > plugin/revmesh/tests/obj-bad.obj
@@ -473,13 +476,20 @@ fn x_plate() -> (revmesh_core::mesh::Mesh, String, f64) {
     (mesh, profile.describe(), profile.volume())
 }
 
-/// Intentionally broken STL fixtures for the plugin tests' error cases, written raw — the only
+/// Fixtures made from the tetrahedron or no part at all, most of them intentionally broken for the
+/// plugin tests' error cases, written raw — the only
 /// way to change them is here, never by hand.
 fn broken(which: Option<&str>) -> Option<Vec<u8>> {
     const TETRA: &str = include_str!("../tests/data/tetra.stl");
     match which? {
         "broken" => Some(b"hello, I am not an STL file\n".to_vec()),
         "empty" => Some(b"solid empty\nendsolid empty\n".to_vec()),
+        "two-tetras" => {
+            // The solid beside its copy: two bodies, which the solid fallback leaves a mesh.
+            let mesh = stl::parse(TETRA.as_bytes()).expect("fixture parses");
+            let copy = mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 20.0, p[1], p[2]]));
+            Some(stl::write_binary(&Mesh::new(mesh.triangles.iter().copied().chain(copy).collect())))
+        }
         "nan" => Some(TETRA.replace("vertex 0 10 0", "vertex 0 nan 0").into_bytes()),
         "truncated" => {
             let tetra = Mesh {

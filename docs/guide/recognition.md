@@ -88,6 +88,21 @@ and still passes the 1% volume gate; the report says which features were cut and
 where they are in the file when the part's parameters change. Openings with square walls are
 plugged only when the part is refused even with the others plugged. SolidCraft’s native mesh conversion is a different workflow; see [Use](/guide/use).
 
+## Kept as a solid without parameters {#solid-fallback}
+
+A part nothing recognises is not always left as a mesh. Up to 10,000 triangles and for a single
+closed body, the import adds SolidCraft's own **Convert Mesh** (method *Reconstruct*) after the mesh
+in the timeline. The result opens as a solid you can model on, without sketches or dimensions;
+the report says so (code `revmesh.solid`), next to why the part was not recognised. Suppress
+`ConvertMesh1` in the timeline to get the mesh body back.
+
+The conversion can miss the part without an error, so revmesh checks it in the app's sandbox first:
+one closed body, volume and area within 1% of the mesh's, and faces, edges and facets within the
+deviation limit of a rebuild (0.4% of the part's diagonal, at least 0.1 mm), and no flat face whose
+outline touches itself, which SolidCraft can neither show nor export. Otherwise the mesh
+stays as it is. The attempt can take up to about a minute. Such a solid never counts as
+recognised.
+
 ## Not recognised yet
 
 These variants are not generally supported; constrained variants can be recognised.

@@ -44,7 +44,7 @@ use exports::craft::plugin::importer::Guest;
 use revmesh_core::format::MeshReader;
 use revmesh_core::import::{self, SelfCheck};
 use revmesh_core::mesh::Mesh;
-use revmesh_core::{ImportOptions, Locale, version};
+use revmesh_core::{ImportOptions, Locale, solid, version};
 
 /// Largest read or write the host accepts in one call.
 const CHUNK: usize = 1 << 20;
@@ -184,6 +184,21 @@ impl Guest for Importer {
             }
         } else if let Some(notice) = update {
             result.report.push(notice);
+        }
+        // A part that stays a mesh: the app's own conversion may still make a solid of it, which is
+        // used only where it matches the mesh (`revmesh_core::solid`).
+        if let Some(mesh) = mesh_back.as_ref()
+            && let Some(candidate) = solid::candidate(&result, mesh)
+        {
+            control::progress(0.65, locale.text("progress.solid"));
+            let replies = solid_replies(&candidate);
+            if control::cancelled() {
+                return Err(PluginError::Cancelled);
+            }
+            match solid::check(mesh, &replies) {
+                Ok(check) => result = solid::apply(result, candidate, &check, &options),
+                Err(reason) => log::log(log::Level::Info, &format!("the part stays a mesh, no solid: {reason}")),
+            }
         }
         // The capability probes describe the host, not the part: they ride on the final report,
         // also when the self-check fell back to the mesh body.
@@ -337,6 +352,29 @@ fn name_picked_edges(design: &mut revmesh_core::design::Design) -> Option<revmes
     evaluate::reset();
     let original = design.clone();
     (revmesh_core::edge_names::name_picked_edges(design, &replies) > 0).then_some(original)
+}
+
+/// The app's replies to the solid check's commands on the staged candidate, up to the first call
+/// that fails: the check refuses an incomplete list, so the mesh stays.
+fn solid_replies(candidate: &revmesh_core::design::Design) -> Vec<String> {
+    let mut replies = Vec::new();
+    let body = candidate.features.first().and_then(|f| f.body_names.first());
+    if stage_design(&candidate.to_json()) {
+        for command in solid::COMMANDS {
+            if control::cancelled() {
+                break;
+            }
+            match evaluate::run(command, &revmesh_core::probe::args_for(command, body.map(String::as_str))) {
+                Ok(reply) => replies.push(reply),
+                Err(error) => {
+                    log::log(log::Level::Info, &format!("the solid could not be checked: {command}: {error:?}"));
+                    break;
+                }
+            }
+        }
+        evaluate::reset();
+    }
+    replies
 }
 
 /// Stages a serialised design in 1 MiB chunks; `false` when staging failed.

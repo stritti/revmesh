@@ -55,6 +55,7 @@ pub mod sections;
 pub mod sharp_core;
 pub mod shell;
 pub(crate) mod simplify;
+pub mod solid;
 pub(crate) mod stack;
 pub mod stl;
 pub mod surface;

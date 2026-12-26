@@ -192,7 +192,7 @@ checks are the next test. No host rebuild or parameter edits were performed in t
 ## 3. What counts as success? (RM-048)
 
 Full CAD remains the goal; a useful verified partial reconstruction is also valuable.
-The outcome classes are the contract `revmesh.outcome/1` (`crates/revmesh-core/src/outcome.rs`,
+The outcome classes are the contract `revmesh.outcome/2` (`crates/revmesh-core/src/outcome.rs`,
 roadmap 12.4): one classification of what an import produced, with the evidence it was decided
 on, in the report's `details` and the corpus accounting alike. A class is only asserted when its
 required evidence was measured; anything unverified is `unchecked`, never a weaker success:

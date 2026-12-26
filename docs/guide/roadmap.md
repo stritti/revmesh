@@ -402,7 +402,10 @@ The older priority inventory is superseded, not a second plan.
     5. candidate feature graph with measured constraints and editability tests; revolve before
        advanced features, select only valid supported plans, preserve existing parameter names.
     6. distinguish exact/approximate parametric solid, partial reconstruction, faceted solid and
-       preserved mesh; residuals stay separate references unless a valid joined solid is proven.
+       preserved mesh; residuals stay separate references unless a valid joined solid is proven —
+       solid without parameters done (unreleased): a refused part goes through SolidCraft's
+       `reconstruct` conversion, is checked against the mesh in the sandbox (`revmesh_core::solid`)
+       and counted as `solid`, never as recognised.
     7. shell/loft/sweep and multi-body after validation; sheet-metal feasibility only, no inferred
        manufacturing constants without evidence; benchmark spatial indexes before adding dependencies.
     8. optional external typed MCP plan proposals in isolated documents with deterministic
@@ -586,7 +589,7 @@ The older priority inventory is superseded, not a second plan.
        history through the same staged self-check as any recognised design, gated on the
        assembly covering the mesh (IoU ≥ 0.99, ≤ 1% missing and excess); the fast-path corpus
        comparison and the WASM budget of the integrated search remain.
-    4. Graded valid partial results, reference preservation and separate editability measures (RM-048). The contract is `revmesh.outcome/1` (`revmesh_core::outcome`): one classification of full / complete hybrid / local partial / approximate / mesh / unchecked with the evidence it was decided on, in the report and the corpus accounting alike, plus the sealed evaluation track `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, aggregate only).
+    4. Graded valid partial results, reference preservation and separate editability measures (RM-048). The contract is `revmesh.outcome/2` (`revmesh_core::outcome`): one classification of full / complete hybrid / local partial / approximate / mesh / unchecked with the evidence it was decided on, in the report and the corpus accounting alike, plus the sealed evaluation track `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, aggregate only).
     5. Thin-wall and shell hypotheses with native or equivalent editable plans (RM-049) —
        the native layer is `revmesh_core::shell` (`shell_hypotheses`, `thin_walls`; measurement only, not in the plugin's import path): event-aware paired
        surfaces from the adaptive sections, a typed hypothesis with the measured thickness, the

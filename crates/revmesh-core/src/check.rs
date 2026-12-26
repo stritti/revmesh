@@ -46,6 +46,13 @@ pub const TOL_SHARE: f64 = 1e-3;
 /// Smallest deviation limit in mm (mesh2cad's `max(4 * tol, 0.1)`).
 pub const MIN_DEVIATION_LIMIT: f64 = 0.1;
 
+/// How far a rebuild of `source` may lie from it, in mm: `max(4 * tol, 0.1)` for the part's size.
+#[must_use]
+pub fn deviation_limit(source: &Mesh) -> f64 {
+    let diagonal = source.bounds().map_or(1.0, |b| length(sub(b.max, b.min)));
+    (4.0 * TOL_SHARE * diagonal).max(MIN_DEVIATION_LIMIT)
+}
+
 /// The surface deviation between two meshes: the largest and the mean distance from sampled
 /// points on each mesh to the other mesh, in mm.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -123,7 +130,7 @@ fn triangle_area(t: &[Vec3; 3]) -> f64 {
 /// A uniform grid over a mesh's triangles, for point-to-mesh distances: each cell holds the
 /// triangles whose bounding box meets it (triangles spanning too many cells are held apart and
 /// always checked).
-struct TriGrid {
+pub(crate) struct TriGrid {
     lo: Vec3,
     cell: f64,
     dims: [usize; 3],
@@ -139,7 +146,7 @@ const MAX_CELLS_PER_TRIANGLE: usize = 64;
 impl TriGrid {
     // The cell indices are bounded by GRID_ACROSS (<= 32), so the casts below cannot wrap.
     #[allow(clippy::cast_possible_wrap, clippy::cast_sign_loss, clippy::cast_lossless)]
-    fn new(mesh: &Mesh) -> Self {
+    pub(crate) fn new(mesh: &Mesh) -> Self {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
         for p in mesh.triangles.iter().flatten() {
@@ -183,7 +190,7 @@ impl TriGrid {
     /// grid's cells in rings around `p`'s cell and stopping once the rings left can only be
     /// farther than the best found.
     #[allow(clippy::cast_possible_wrap, clippy::cast_sign_loss, clippy::cast_lossless)]
-    fn distance(&self, mesh: &Mesh, p: Vec3) -> f64 {
+    pub(crate) fn distance(&self, mesh: &Mesh, p: Vec3) -> f64 {
         if mesh.triangles.is_empty() {
             return f64::INFINITY;
         }
@@ -297,16 +304,13 @@ impl RebuildCheck {
 pub fn check_rebuild(source: &Mesh, rebuilt: &Mesh) -> RebuildCheck {
     let source_volume = source.volume().abs().max(1e-9);
     let volume_error_pct = (rebuilt.volume() - source.volume()).abs() / source_volume * 100.0;
-    let diagonal = source.bounds().map_or(1.0, |b| length(sub(b.max, b.min)));
-    let tol = TOL_SHARE * diagonal;
-    let deviation_limit = (4.0 * tol).max(MIN_DEVIATION_LIMIT);
     let deviation = hausdorff(source, rebuilt, SAMPLES);
     RebuildCheck {
         volume_error_pct,
         max_deviation: deviation.max,
         source_to_rebuilt: deviation.a_to_b,
         rebuilt_to_source: deviation.b_to_a,
-        deviation_limit,
+        deviation_limit: deviation_limit(source),
     }
 }
 
@@ -320,8 +324,7 @@ pub fn surface_share(source: &Mesh, rebuilt: &Mesh) -> f64 {
     if rebuilt.triangles.is_empty() {
         return 0.0;
     }
-    let diagonal = source.bounds().map_or(1.0, |b| length(sub(b.max, b.min)));
-    let limit = (4.0 * TOL_SHARE * diagonal).max(MIN_DEVIATION_LIMIT);
+    let limit = deviation_limit(source);
     let grid = TriGrid::new(rebuilt);
     let d = sample_distances(source, rebuilt, &grid, SAMPLES);
     if d.is_empty() {

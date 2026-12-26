@@ -13,8 +13,9 @@
    omitting unsupported geometry; this is not a verified complete or hybrid reconstruction.
    Keep the source file and review the report before using the approximation.
    What the import makes of the file it decides itself: features are recognised and the part is
-   rebuilt parametrically where possible; where nothing is recognised — or the file is too large
-   for recognition — the mesh is kept as it is, and the report says why (a file too large for
+   rebuilt parametrically where possible; where nothing is recognised, the import tries to open the
+   part as a [solid without parameters](/guide/recognition#solid-fallback), and otherwise — or when
+   the file is too large for recognition — keeps the mesh as it is; the report says why (a file too large for
    recognition but small enough for the lossless facet merge is simplified first and then
    recognised, see [Limits](#limits)).
 3. Its button chooses the mesh file (`.stl`, `.obj` or `.ply`). It opens as a new, unsaved
@@ -32,7 +33,8 @@ report also lists the surface deviation per recognised face — how far the mesh
 the ideal faces (a hole's facets bow inside its true circle by their sagitta; a box rounded all
 over reports its rounded surface; a combined or stacked part reports its walls per extrusion or
 band, labelled `extrude z side 1`, `band 2 side 3`). A part that is not
-recognised arrives as a mesh body, and the report says why.
+recognised arrives as a solid without parameters where SolidCraft's conversion matches the mesh, else
+as a mesh body, and the report says why.
 
 ::: tip Try it
 Import

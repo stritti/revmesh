@@ -14,8 +14,9 @@
    oder hybride Rekonstruktion. Quelldatei behalten und Bericht prüfen.
    Was der Import aus der Datei macht, entscheidet er selbst:
    Wo möglich werden Features erkannt und das Teil parametrisch neu aufgebaut; wo nichts erkannt
-   wird — oder die Datei zu groß für die Erkennung ist — bleibt das Netz so, wie es ist, und der
-   Bericht sagt, warum (eine für die Erkennung zu große, aber für das verlustfreie
+   wird, versucht der Import, das Teil als [Volumenkörper ohne Parameter](/de/guide/recognition#solid-fallback)
+   zu öffnen; sonst — oder wenn die Datei zu groß für die Erkennung ist — bleibt das Netz so, wie es
+   ist, und der Bericht sagt, warum (eine für die Erkennung zu große, aber für das verlustfreie
    Facetten-Merging kleine genug Datei wird zuerst vereinfacht und dann erkannt, siehe
    [Grenzen](#grenzen)).
 3. Seine Schaltfläche wählt die Netzdatei (`.stl`, `.obj` oder `.ply`). Sie öffnet sich als neue,
@@ -34,7 +35,8 @@ Netzes von den idealen Flächen entfernt liegen (bei einer Bohrung wölben sich 
 Pfeilhöhe nach innen in den wahren Kreis hinein; eine rundum verrundete Box meldet ihre verrundete
 Oberfläche; ein kombiniertes oder gestapftes Teil meldet seine Wände pro Extrusion oder Band,
 beschriftet `extrude z side 1`, `band 2 side 3`). Ein Teil, das nicht erkannt wird, kommt als
-Mesh-Body an, und der Bericht sagt warum.
+Mesh-Body an — oder als Volumenkörper ohne Parameter, wo SolidCrafts Umwandlung zum Netz passt —, und
+der Bericht sagt warum.
 
 ::: tip Probiere es aus
 Importiere

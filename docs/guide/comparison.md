@@ -58,7 +58,7 @@ and rebuild.
 | | SolidCraft Convert Mesh | revmesh file import |
 |---|---|---|
 | Input and workflow | Select a mesh body in the open design and choose **Surface › Mesh › Convert Mesh** (`mesh.convert`). | Import an STL, OBJ or PLY file with revmesh. It opens a new, unsaved design. |
-| Result | **Standard** uses analytic faces where its constant-section rule applies, otherwise a faceted solid for a closed mesh. **Reconstruct** fits planes, cylinders, cones, spheres and tori; some facets may remain. | When recognition succeeds, revmesh rebuilds the part as features such as sketches, extrusions, holes and patterns with editable parameters. A part it cannot recognise can remain a mesh, with an import report explaining why. |
+| Result | **Standard** uses analytic faces where its constant-section rule applies, otherwise a faceted solid for a closed mesh. **Reconstruct** fits planes, cylinders, cones, spheres and tori; some facets may remain. | When recognition succeeds, revmesh rebuilds the part as features such as sketches, extrusions, holes and patterns with editable parameters. A part it cannot recognise becomes a [solid without parameters](/guide/recognition#solid-fallback) through **Reconstruct** where the result matches the mesh, else it remains a mesh; the import report explains why. |
 | What you can edit | Work on the resulting solid. The native command does not promise to recover the input’s sketches, feature history or driving dimensions. | Change a recovered driving dimension or pattern parameter and let SolidCraft rebuild the design. |
 
 For the [L-shaped corner plate](/guide/examples#corner-plate), revmesh documents an editable hole

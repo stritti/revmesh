@@ -93,6 +93,22 @@ bleiben, wo sie in der Datei liegen, wenn sich die Parameter des Teils ändern. 
 senkrechten Wänden werden nur verschlossen, wenn das Teil auch mit den anderen verschlossen
 abgelehnt wird. Die native SolidCraft-Netzkonvertierung ist ein anderer Workflow, siehe [Anwendung](/de/guide/use).
 
+## Als Volumenkörper ohne Parameter {#solid-fallback}
+
+Ein Teil, das nichts erkennt, bleibt nicht immer ein Netz. Bis 10.000 Dreiecke und bei einem
+einzelnen geschlossenen Körper hängt der Import in der Timeline SolidCrafts eigenes **Convert Mesh**
+(Methode *Reconstruct*) an das Netz an. Das Ergebnis öffnet sich als Volumenkörper, auf dem du
+weiterkonstruieren kannst, aber ohne Skizzen und Maße; der Bericht meldet das (Code
+`revmesh.solid`) neben dem Grund, warum das Teil nicht erkannt wurde. Unterdrücke `ConvertMesh1` in
+der Timeline, um den Netzkörper zurückzubekommen.
+
+Die Umwandlung kann das Teil ohne Fehlermeldung verfehlen, deshalb prüft revmesh sie vorher in der
+Sandbox der App: ein geschlossener Körper, Volumen und Oberfläche innerhalb von 1 % des Netzes,
+Flächen, Kanten und Facetten innerhalb der Abweichungsgrenze eines Nachbaus (0,4 % der
+Teilediagonale, mindestens 0,1 mm) und keine ebene Fläche, deren Umriss sich selbst berührt, denn
+die kann SolidCraft weder anzeigen noch exportieren. Sonst bleibt das Netz, wie es ist. Der Versuch kann bis zu etwa
+einer Minute dauern. Ein solcher Volumenkörper zählt nie als erkannt.
+
 ## Noch nicht erkannt {#not-recognised-yet}
 
 Diese Varianten sind nicht allgemein unterstützt; eingeschränkte Fälle können erkannt werden.

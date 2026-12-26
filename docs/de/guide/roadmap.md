@@ -429,7 +429,10 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
     5. Feature-Kandidatengraph mit gemessenen Constraints und Editierbarkeitstests; Revolve vor
        erweiterten Features, nur gültige unterstützte Pläne wählen, bestehende Parameternamen erhalten.
     6. exakten/angenäherten parametrischen Solid, Teilerkennung, Facetten-Solid und erhaltenes Netz
-       unterscheiden; Restflächen als separate Referenzen, sofern kein gültiger verbundener Solid nachgewiesen ist.
+       unterscheiden; Restflächen als separate Referenzen, sofern kein gültiger verbundener Solid nachgewiesen ist —
+       Volumenkörper ohne Parameter erledigt (unveröffentlicht): Ein abgelehntes Teil durchläuft
+       SolidCrafts `reconstruct`-Umwandlung, wird in der Sandbox gegen das Netz geprüft
+       (`revmesh_core::solid`) und als `solid` gezählt, nie als erkannt.
     7. Shell/Loft/Sweep und Multi-Body nach Validierung; Sheet Metal nur als Machbarkeitsstudie,
        keine unbelegten Fertigungsparameter; räumliche Indizes vor Abhängigkeitseinführung messen.
     8. optionale externe typisierte MCP-Planvorschläge in isolierten Dokumenten mit deterministischer
@@ -629,7 +632,7 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        Hülle (RM-046) — das native Werkzeug ist `revmesh_core::sections` (nur Messung, nicht im
        Importpfad des Plugins).
     3. Typisierte Feature-Vorschläge und begrenzte iterative Suche mit gestufter Host-Prüfung (RM-047).
-    4. Abgestufte gültige Teilresultate, Referenzerhalt und separate Editierbarkeitsmaße (RM-048). Der Contract ist `revmesh.outcome/1` (`revmesh_core::outcome`): eine Klassifikation in vollständig / vollständiger Hybrid / lokal / Approximation / Mesh / ungeprüft samt der Evidenz, auf der sie beruht — im Report wie in der Corpus-Abrechnung — plus der versiegelte Evaluationstrack `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, nur Aggregat).
+    4. Abgestufte gültige Teilresultate, Referenzerhalt und separate Editierbarkeitsmaße (RM-048). Der Contract ist `revmesh.outcome/2` (`revmesh_core::outcome`): eine Klassifikation in vollständig / vollständiger Hybrid / lokal / Approximation / Mesh / ungeprüft samt der Evidenz, auf der sie beruht — im Report wie in der Corpus-Abrechnung — plus der versiegelte Evaluationstrack `corpus/sealed-holdout.json` (`scripts/corpus.py sealed`, nur Aggregat).
     5. Dünnwand- und Shell-Hypothesen mit nativen oder gleichwertig bearbeitbaren Plänen
        (RM-049) — die native Schicht ist `revmesh_core::shell` (`shell_hypotheses` und
        `thin_walls`; nur Messung, nicht im Importpfad des Plugins): ereignisbewusste
