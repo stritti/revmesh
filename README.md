@@ -268,6 +268,12 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 | [`roadmap-maintenance`](.agents/skills/roadmap-maintenance/SKILL.md) | keeping the roadmap current — release tags on done items, prioritised open points, EN/DE in sync — on every roadmap-touching change and every release |
 | [`github-pr-review-loop`](.agents/skills/github-pr-review-loop/SKILL.md) | running the PR review loop automatically for every new PR: fix review comments, resolve threads, watch merge conflicts and new PRs, keep the pipeline green |
 | [`solidcraft-plugin-landscape`](.agents/skills/solidcraft-plugin-landscape/SKILL.md) | re-auditing the SolidCraft plugin ecosystem (tharje.github.io/solidcraft-plugins and the plugins' GitHub repos) for learnings for revmesh — on a cadence and on triggers, snapshots under `research/plugin-landscape/` |
+| [`conversion-rate-measurement`](.agents/skills/conversion-rate-measurement/SKILL.md) | proving what a recogniser change does to the conversion rate: base against branch on blind parts, corpus results, baseline, ablation |
+| [`recognition-blocker-diagnosis`](.agents/skills/recognition-blocker-diagnosis/SKILL.md) | finding out why parts stay a mesh or a rebuild fails, and which lever is worth building |
+| [`corpus-curation`](.agents/skills/corpus-curation/SKILL.md) | adding real STL parts to the corpora: licence, blind selection, sealed sets |
+| [`import-performance`](.agents/skills/import-performance/SKILL.md) | measuring or improving import time and memory with unchanged designs |
+| [`release-cut`](.agents/skills/release-cut/SKILL.md) | preparing and following up a release: release PR check, roadmap stamps, compatibility tables, assets |
+| [`solidcraft-version-update`](.agents/skills/solidcraft-version-update/SKILL.md) | moving to a new SolidCraft release: update PR, review of its rewrites, design format |
 | [`rust-toolchain-bump`](.agents/skills/rust-toolchain-bump/SKILL.md) | handling a bump of the pinned Rust toolchain (Dependabot `rust-toolchain` PRs): reproduce the new clippy/rustc lints locally, fix them generically in the code, keep CI green |
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
