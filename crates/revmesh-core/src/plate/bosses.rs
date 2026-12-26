@@ -86,7 +86,9 @@ pub(crate) fn strip_side_bosses(mesh: &Mesh) -> Option<(Mesh, Vec<SideBossSpec>)
         (Wall::PosY, |p| [p[0], -p[2], p[1]], |p| [p[0], p[2], -p[1]]),
         (Wall::NegY, |p| [p[0], p[2], -p[1]], |p| [p[0], -p[2], p[1]]),
     ];
-    let mut current = mesh.clone();
+    // Borrowed until a wall actually has bosses stripped: a part without side bosses (most
+    // parts) then never copies the mesh here, and the per-wall rotations are the only copies.
+    let mut current = std::borrow::Cow::Borrowed(mesh);
     let mut out = Vec::new();
     for (wall, rot, unrot) in walls {
         let rotated = Mesh::new(current.triangles.iter().map(|t| t.map(rot)).collect());
@@ -133,9 +135,11 @@ pub(crate) fn strip_side_bosses(mesh: &Mesh) -> Option<(Mesh, Vec<SideBossSpec>)
             }
             out.push(SideBossSpec { wall, at: ats[k], d: ds[k], h: snap_round(b.top - wall_at) });
         }
-        current = Mesh::new(stripped.triangles.iter().map(|t| t.map(unrot)).collect());
+        current = std::borrow::Cow::Owned(Mesh::new(stripped.triangles.iter().map(|t| t.map(unrot)).collect()));
     }
-    (!out.is_empty()).then_some((current, out))
+    // `out` non-empty means at least one wall was stripped, so `current` is already owned and
+    // `into_owned` does not copy.
+    (!out.is_empty()).then(|| (current.into_owned(), out))
 }
 
 /// More flat faces facing up at different heights than this, and a part is not looked at for

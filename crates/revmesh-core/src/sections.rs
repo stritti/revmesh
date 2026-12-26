@@ -101,8 +101,9 @@ pub fn events(mesh: &Mesh, axis: Axis) -> Vec<f64> {
 /// Cuts one section at `height` along `axis` (see [`Section`]).
 #[must_use]
 pub fn cut(mesh: &Mesh, axis: Axis, height: f64, at_event: bool) -> Section {
-    let triangles = mesh.triangles.clone().into_boxed_slice();
-    match mesh_section(&triangles, [0.0; 3], axis, height) {
+    // Borrowed, not copied: `levels` calls this per event level along each axis, and a full
+    // triangle-list clone per level would hold the mesh once per level at the 128 MiB budget.
+    match mesh_section(&mesh.triangles, [0.0; 3], axis, height) {
         Some(loops) => Section { axis, height, loops, at_event, open: false, discontinuous: false },
         None => Section { axis, height, loops: Vec::new(), at_event, open: true, discontinuous: false },
     }

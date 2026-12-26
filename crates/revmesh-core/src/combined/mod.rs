@@ -245,21 +245,8 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
         let kept = |i: usize| !in_step[i] && !wall_taken_skip[i];
         let mut facets_skip: Vec<([Vec3; 3], Vec3)> = Vec::with_capacity((0..facets.len()).filter(|&i| kept(i)).count());
         facets_skip.extend(facets.iter().enumerate().filter(|(i, _)| kept(*i)).map(|(_, f)| *f));
-        match try_attempts(
-            mesh,
-            &facets_skip,
-            &step_bands,
-            false,
-            &bores,
-            &chamfers,
-            &cones,
-            &tapers,
-            &walls_skip,
-            &curved,
-            bounds,
-            size,
-            tol,
-        ) {
+        let at = Attempt { mesh, bores: &bores, chamfers: &chamfers, cones: &cones, tapers: &tapers, walls: &walls_skip, curved: &curved, bounds, size, tol };
+        match try_attempts(&at, &facets_skip, &step_bands, false) {
             Ok(out) => return Ok(out),
             Err(why) => step_refusal = Some(why),
         }
@@ -280,8 +267,8 @@ pub(crate) fn recognize_combined_graded(mesh: &Mesh) -> Result<(CombinedSpec, Ve
     // Drop the full-sized scratch array before enriching the refusal: holding it while
     // `into_tilted_detail` allocates another facet array can exceed the 128 MiB WASM limit.
     let plain = {
-        let result =
-            try_attempts(mesh, &facets_full, &[], true, &bores, &chamfers, &cones, &tapers, &walls_full, &curved, bounds, size, tol);
+        let at = Attempt { mesh, bores: &bores, chamfers: &chamfers, cones: &cones, tapers: &tapers, walls: &walls_full, curved: &curved, bounds, size, tol };
+        let result = try_attempts(&at, &facets_full, &[], true);
         drop(facets_full);
         result
     };
@@ -357,28 +344,37 @@ fn furthest_refusal(a: Box<Refusal>, b: Box<Refusal>) -> Box<Refusal> {
     if stage(&a.reason) > stage(&b.reason) { a } else { b }
 }
 
+/// One combined recognition's shared inputs (the recognition context of #327): the mesh and the
+/// features set aside before the band attempts run — the bores, their mouth chamfers, floor
+/// tapers, cones, the curved walls and the sphere/cone patches — plus the frame every attempt
+/// reads them in. Bundled so `try_attempts`/`recognize_core` take one input, not a dozen.
+#[derive(Clone, Copy)]
+struct Attempt<'a> {
+    mesh: &'a Mesh,
+    bores: &'a [holes::Bore],
+    chamfers: &'a [[f64; 2]],
+    cones: &'a [(Axis, ([Vec3; 3], Vec3))],
+    tapers: &'a [f64],
+    walls: &'a [curves::CurvedWall],
+    curved: &'a spheres::CurvedPatches,
+    bounds: crate::mesh::Aabb,
+    size: [f64; 3],
+    tol: f64,
+}
+
 /// The band attempts over `facets`: each top/bottom band combination (roadmap 8.4) set aside, the
 /// rest as the sharp core, the silhouettes over all of `all_facets` (a band's curtain fills its
 /// silhouette out to the face, as before). With `plain`, the no-band core is tried as well — for
 /// the step path that only happens when there are no face bands but step bands to verify. The
 /// mid-height `step_bands` (roadmap 8.4/9.3) are passed through to every attempt; when none
 /// succeeds, the refusal of the attempt that got furthest ([`STAGES`]) is returned.
-#[allow(clippy::too_many_arguments)] // one recognition's inputs, one result
 fn try_attempts(
-    mesh: &Mesh,
+    at: &Attempt,
     facets: &[([Vec3; 3], Vec3)],
     step_bands: &[steps::StepBand],
     plain: bool,
-    bores: &[holes::Bore],
-    chamfers: &[[f64; 2]],
-    cones: &[(Axis, ([Vec3; 3], Vec3))],
-    tapers: &[f64],
-    walls: &[curves::CurvedWall],
-    curved: &spheres::CurvedPatches,
-    bounds: crate::mesh::Aabb,
-    size: [f64; 3],
-    tol: f64,
 ) -> Result<(CombinedSpec, Vec3), Box<Refusal>> {
+    let Attempt { size, tol, .. } = *at;
     // Only the face bands are clustered here; the mid-height step bands arrive as the parameter
     // (in the step path they were already set aside from `facets`, so they would not re-cluster).
     let clusters = steps::cluster_bands(facets, size, tol);
@@ -433,9 +429,7 @@ fn try_attempts(
         // The step bands' facets are already out of `facets` (the step path passes the filtered
         // copy), so the silhouettes see the sharp core plus the face bands' curtains only; the
         // step bands' bounding boxes are fed in below only when the attempt asks for it.
-        match recognize_core(
-            mesh, facets, &rest, tb, bb, step_bands, feed_boxes, bores, chamfers, cones, tapers, walls, curved, bounds, size, tol,
-        ) {
+        match recognize_core(at, facets, &rest, tb, bb, step_bands, feed_boxes) {
             Ok(out) => return Ok(out),
             Err(why) => {
                 refusal = Some(match refusal {
@@ -445,9 +439,7 @@ fn try_attempts(
             }
         }
     }
-    match recognize_core(
-        mesh, facets, facets, None, None, step_bands, true, bores, chamfers, cones, tapers, walls, curved, bounds, size, tol,
-    ) {
+    match recognize_core(at, facets, facets, None, None, step_bands, true) {
         Ok(out) => Ok(out),
         Err(why) => Err(match refusal {
             Some(r) => furthest_refusal(r, why),
@@ -463,25 +455,17 @@ fn try_attempts(
 /// its silhouette up to that face, and facing out of it extends the face's ring out to the
 /// crease, so every outline stays the full one. Then the bands are verified against the sharp
 /// part's top and bottom edges and carried as its [`TopEdge`] treatments.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one recognition's inputs and checks, one result
+#[allow(clippy::too_many_lines)] // one recognition's checks, one result
 fn recognize_core(
-    mesh: &Mesh,
+    at: &Attempt,
     all_facets: &[([Vec3; 3], Vec3)],
     facets: &[([Vec3; 3], Vec3)],
     top_band: Option<&edges::Band>,
     bottom_band: Option<&edges::Band>,
     step_bands: &[steps::StepBand],
     feed_step_boxes: bool,
-    bores: &[holes::Bore],
-    chamfers: &[[f64; 2]],
-    cones: &[(Axis, ([Vec3; 3], Vec3))],
-    tapers: &[f64],
-    walls: &[curves::CurvedWall],
-    curved: &spheres::CurvedPatches,
-    bounds: crate::mesh::Aabb,
-    size: [f64; 3],
-    tol: f64,
 ) -> Result<(CombinedSpec, Vec3), Box<Refusal>> {
+    let Attempt { mesh, bores, chamfers, cones, tapers, walls, curved, bounds, size, tol } = *at;
     let no_core = |reason: Reason| Box::new(Refusal { reason, core: None });
     record_tilted(facets, bounds.min);
     if facets.iter().any(|(_, n)| n.iter().all(|c| c.abs() > PARALLEL)) {
