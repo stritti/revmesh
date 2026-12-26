@@ -374,7 +374,7 @@ mod tests {
 }
 #[cfg(test)]
 mod host_replies {
-    //! The `model.edges` replies SolidCraft 0.72.1 gives for the staged cores of two blended
+    //! The `model.edges` replies SolidCraft 0.73.0 gives for the staged cores of two blended
     //! parts, recorded with `solidcraft-cli exec --in core.json model.edges '{"body": "Body1"}'`
     //! on the design [`super::unnamed_edge_core`] returns.
 
