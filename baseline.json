@@ -1322,9 +1322,9 @@
       "total": 108
     }
   },
-  "revision": "1525d9cfe9ea0fb5380b6f744838103a3c2aaa0c",
+  "revision": "5f1ca4e2d60cc57017e2dd56c050383cced43624",
   "toolchain": {
-    "channel": "1.100.1",
-    "file_sha256": "be27958155e10a73e0eebeea75594c9510634dc1fd04629d9f852f8054b38446"
+    "channel": "1.101.0",
+    "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"
   }
 }

@@ -5,7 +5,7 @@ duplicate them.
 
 ## Agent skills
 
-Seventeen [Agent Skills](https://agentskills.io) for professional WebAssembly-in-Rust development of
+Eighteen [Agent Skills](https://agentskills.io) for professional WebAssembly-in-Rust development of
 SolidCraft plugins are mirrored into the four locations skills-compatible agents scan:
 `.agents/skills/`, `.github/skills/`, `.claude/skills/`, `.vibe/skills/`. Edit `.agents/skills/`
 (the canonical copy) and run `cargo xtask skills --sync` to copy it to the other three; `cargo test`
@@ -16,11 +16,12 @@ host calls and error mapping, the importer workflow, testing, the recognition kn
 extracted from the literature (`revmesh-recognition-knowhow`), keeping the roadmap itself
 evaluated and up to date (`roadmap-maintenance`), running the GitHub PR review loop
 (`github-pr-review-loop`), re-auditing the SolidCraft plugin landscape
-for learnings (`solidcraft-plugin-landscape`), and the recurring project work: measuring the
+for learnings (`solidcraft-plugin-landscape`), the recurring project work: measuring the
 conversion rate (`conversion-rate-measurement`), diagnosing what blocks recognition
 (`recognition-blocker-diagnosis`), adding real parts to the corpora (`corpus-curation`), import time
 and memory (`import-performance`), releases (`release-cut`) and new SolidCraft versions
-(`solidcraft-version-update`).
+(`solidcraft-version-update`), and handling bumps of the pinned Rust
+toolchain (`rust-toolchain-bump`).
 
 Every SolidCraft skill opens with the same mandatory conformance gate: before any change that
 touches the plugin boundary, check it against SolidCraft's `docs/plugins.md` — [at the pinned tag

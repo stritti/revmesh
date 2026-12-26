@@ -363,7 +363,7 @@ fn slit_sheet(facets: &[&Facet], tol: f64) -> Option<f64> {
         if c > 0.0 { up += area } else { down += area }
     }
     let total = up + down;
-    (hi - lo <= tol && up > 0.0 && down > 0.0 && (up - down).abs() <= 0.01 * total).then(|| total / 2.0 * (hi - lo))
+    (hi - lo <= tol && up > 0.0 && down > 0.0 && (up - down).abs() <= 0.01 * total).then_some(total / 2.0 * (hi - lo))
 }
 
 /// The piece less the folds in its flat faces, and the folds: where a face's boundary runs along a curve, an
@@ -1165,7 +1165,7 @@ fn cut_span(ends: &[&Facet], walls: &[&Facet], axis: Axis, from: f64, to: f64, t
             .collect();
         Some(Cut { axis, outline: snap(outline), from, to, islands })
     };
-    if let Some(one) = silhouette::loops(projected.clone(), tol).ok().and_then(&cut) {
+    if let Some(one) = silhouette::loops(projected.clone(), tol).ok().and_then(cut) {
         return Some(vec![one]);
     }
     // Parts meeting at corners, with the empty wedges between them closed (pockets round a hub
@@ -1186,7 +1186,7 @@ fn cut_span(ends: &[&Facet], walls: &[&Facet], axis: Axis, from: f64, to: f64, t
         // Only round a hub: elsewhere (a stack's shelves meeting at corners) the parts are read
         // as they are, or the part is left to another recogniser.
         if let Some(one) =
-            silhouette::loops(all, tol).ok().and_then(&cut).filter(|c| c.islands.iter().any(|r| (cx.round)(axis, r, from, to)))
+            silhouette::loops(all, tol).ok().and_then(cut).filter(|c| c.islands.iter().any(|r| (cx.round)(axis, r, from, to)))
         {
             return Some(vec![one]);
         }

@@ -274,6 +274,7 @@ scan: [`.agents/skills/`](.agents/skills/), `.github/skills/`, `.claude/skills/`
 | [`import-performance`](.agents/skills/import-performance/SKILL.md) | measuring or improving import time and memory with unchanged designs |
 | [`release-cut`](.agents/skills/release-cut/SKILL.md) | preparing and following up a release: release PR check, roadmap stamps, compatibility tables, assets |
 | [`solidcraft-version-update`](.agents/skills/solidcraft-version-update/SKILL.md) | moving to a new SolidCraft release: update PR, review of its rewrites, design format |
+| [`rust-toolchain-bump`](.agents/skills/rust-toolchain-bump/SKILL.md) | handling a bump of the pinned Rust toolchain (Dependabot `rust-toolchain` PRs): reproduce the new clippy/rustc lints locally, fix them generically in the code, keep CI green |
 
 Every SolidCraft skill opens with the same mandatory conformance check: before touching the plugin
 boundary, verify compatibility and full utilization against SolidCraft's
