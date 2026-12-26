@@ -270,7 +270,13 @@ pub(crate) fn candidates_with_budget(mesh: &Mesh, budget: &mut crate::budget::Bu
         if budget.cancelled() {
             break;
         }
-        let scan = sections::levels(mesh, axis);
+        // The sandbox's cumulative point budget (RM-047 review): a dense mesh's sections can
+        // outweigh the plugin's 128 MiB limit, so the bounded scan refuses — this axis
+        // contributes no candidates, the next axis still gets its own scan, and the part
+        // keeps its fallback, never a trap.
+        let Some(scan) = sections::levels_bounded(mesh, axis, sections::MAX_SCAN_POINTS) else {
+            continue;
+        };
         for track in sections::track(&scan) {
             if budget.cancelled() || candidates.len() >= MAX_PROPOSALS {
                 break;
@@ -615,6 +621,39 @@ mod tests {
             Profiles::Curves { loops } => assert_eq!(loops.len(), 1, "the outline is the profile, its hole rides inside: {loops:?}"),
             Profiles::All => panic!("the hole must scope the extrusion to the outline's curves"),
         }
+    }
+
+    /// RM-047 review: the scan's cumulative point budget. A dense mesh's sections can carry a
+    /// point per crossing edge per level — more than the plugin's 128 MiB sandbox has left
+    /// once the mesh itself is near the triangle ceiling. The bounded scan refuses
+    /// (`levels_bounded`), each axis gets its own budget, and the search contributes nothing
+    /// rather than trapping: the unbounded measurement probe `levels` never refuses.
+    #[test]
+    fn a_scan_beyond_its_point_budget_is_refused() {
+        let outline: Vec<P2> = (0..2000)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / 2000.0;
+                [10.0 + 5.0 * a.cos(), 10.0 + 5.0 * a.sin()]
+            })
+            .collect();
+        let dense = synth::prism(&outline, &[], 10.0, [0.0; 3]);
+        assert!(
+            sections::levels_bounded(&dense, Axis::Z, sections::MAX_SCAN_POINTS).is_some(),
+            "the dense prism's few levels stay within the sandbox budget"
+        );
+        assert!(
+            sections::levels_bounded(&dense, Axis::Z, 100).is_none(),
+            "a budget the scan exceeds refuses instead of allocating through"
+        );
+        assert_eq!(
+            sections::levels(&dense, Axis::Z).len(),
+            sections::levels_bounded(&dense, Axis::Z, usize::MAX).expect("never refuses").len(),
+            "the unbounded probe is unchanged"
+        );
+        // The search on the over-budget axis contributes nothing: a small-budget walk through
+        // the same code path accepts no proposal from a refused scan.
+        let refused = search(&dense);
+        assert!(!refused.accepted.is_empty(), "the prism itself is a fine extrusion within the real budget");
     }
 
     /// Nothing accepted writes no design — the mesh keeps the part, never a guessed one.

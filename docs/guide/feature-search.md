@@ -91,9 +91,12 @@ gate sees), the proposals' exact volume must match the mesh (`check::volume_matc
 sampled gates alone would miss thin residual material between the grid's centres, an island
 thinner than the spacing inside a proposal's hole), it is charged to the import's budget, and
 the cancellation is polled at the search's own bounded intervals (per axis, per track, per
-sampled solid). The fast-path
-comparison on the fixed regression corpus and the fresh holdout, and the WASM budget of the
-integrated search remain open in RM-047.
+sampled solid). Each axis's scan carries a cumulative point budget
+(`sections::MAX_SCAN_POINTS`): a dense mesh's sections can outweigh the plugin's 128 MiB
+sandbox once the mesh itself is near the triangle ceiling, so a scan over budget refuses —
+the axis contributes no candidates and the part keeps its mesh fallback, never a trap. The
+fast-path comparison on the fixed regression corpus and the fresh holdout, and the WASM
+budget of the integrated search remain open in RM-047.
 
 The ablation (RM-050) is implemented natively (`revmesh_core::beam`, measurement only): a
 bounded beam keeps the best `width` partial assemblies per step, ranked by their measured

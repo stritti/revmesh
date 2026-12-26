@@ -55,8 +55,12 @@ eines offenen Mesh sind die vom Scorer ausgeschlossenen Unbekannten — eine Mon
 würde Geometrie verwerfen, die kein Gate sieht), muss das exakte Volumen der Proposals zum
 Mesh passen (`check::volume_matches` — die gesampelten Gates allein würden dünnes Restmaterial
 zwischen den Grid-Zentren verfehlen, eine Insel dünner als der Abstand innerhalb eines
-Proposal-Lochs), wird dem Import-Budget belastet, und die Abbruch-Anfrage wird an den eigenen
-begrenzten Intervallen der Suche abgefragt (je Achse, je Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich auf der festen Regressions-Corpus und
+Proposal-Lochs), trägt jeder Achsen-Scan ein kumulatives Punkt-Budget
+(`sections::MAX_SCAN_POINTS`): Die Sektionen eines dichten Mesh können die 128-MiB-Sandbox des
+Plugins überwiegen, sobald das Mesh selbst nahe der Dreiecksgrenze liegt — ein Scan über Budget
+verweigert, die Achse trägt keine Kandidaten bei, und das Teil behält seinen Mesh-Fallback statt
+zu trapen. Der Lauf wird dem Import-Budget belastet, und die Abbruch-Anfrage wird an den
+eigenen begrenzten Intervallen der Suche abgefragt (je Achse, je Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich auf der festen Regressions-Corpus und
 dem frischen Holdout sowie das WASM-Budget der integrierten Suche bleiben in RM-047 offen.
 
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
