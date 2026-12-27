@@ -9,6 +9,7 @@
 //! `edge_names` are written: without them SolidCraft re-finds fillet edges only by their pick
 //! points, which can snap to the wrong edge once a parameter moves the geometry.
 
+mod append;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -54,7 +55,7 @@ impl Design {
         let id = self.next_id;
         self.next_id += 1;
         self.reserved_body_names.extend(body_names.iter().cloned());
-        self.features.push(Feature { id, name: name.into(), suppressed: false, body_names, kind });
+        self.features.push(Feature { id, name: name.into(), suppressed: false, body_names, participants: vec![], kind });
         id
     }
 
@@ -148,6 +149,10 @@ pub struct Feature {
     /// Bodies this feature creates.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub body_names: Vec<String>,
+    /// The only bodies a solid-modifying feature works on; empty for every body it meets. Set where
+    /// the design has several bodies ([`Design::append`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub participants: Vec<String>,
     /// What the feature is.
     #[serde(flatten)]
     pub kind: FeatureKind,
@@ -703,7 +708,7 @@ impl DesignBuilder {
     pub fn feature(&mut self, name: impl Into<String>, body_names: Vec<String>, kind: FeatureKind) -> u32 {
         let id = self.features.last().map_or(1, |f| f.id + 1);
         self.bodies.extend(body_names.iter().cloned());
-        self.features.push(Feature { id, name: name.into(), suppressed: false, body_names, kind });
+        self.features.push(Feature { id, name: name.into(), suppressed: false, body_names, participants: vec![], kind });
         id
     }
 

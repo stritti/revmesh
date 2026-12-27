@@ -35,11 +35,13 @@ pub enum Mechanism {
     Bosses,
     /// Roadmap 11.4: rounds and chamfers along rims of straight and round sides (`rim_core`).
     RimBlends,
+    /// Roadmap 10.7 (RM-026): a mesh of several bodies split and recognised body by body.
+    Bodies,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 11] = [
+    pub const ALL: [Mechanism; 12] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -51,6 +53,7 @@ impl Mechanism {
         Mechanism::Plugs,
         Mechanism::Bosses,
         Mechanism::RimBlends,
+        Mechanism::Bodies,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -68,6 +71,7 @@ impl Mechanism {
             Mechanism::Plugs => "plugs",
             Mechanism::Bosses => "bosses",
             Mechanism::RimBlends => "rim_blends",
+            Mechanism::Bodies => "bodies",
         }
     }
 

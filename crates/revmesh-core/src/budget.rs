@@ -32,6 +32,13 @@ impl Budget {
         Self { work: 0, max_work, is_cancelled, ring_blends: true }
     }
 
+    /// A budget with this one's limit, cancellation and ring-blend setting, nothing spent yet: for
+    /// a part recognised on its own ([`crate::bodies`]).
+    #[must_use]
+    pub fn fresh(&self) -> Self {
+        Self { work: 0, ..*self }
+    }
+
     /// Whether the run was cancelled.
     #[must_use]
     pub fn cancelled(&self) -> bool {

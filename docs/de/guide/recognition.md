@@ -93,14 +93,27 @@ bleiben, wo sie in der Datei liegen, wenn sich die Parameter des Teils ändern. 
 senkrechten Wänden werden nur verschlossen, wenn das Teil auch mit den anderen verschlossen
 abgelehnt wird. Die native SolidCraft-Netzkonvertierung ist ein anderer Workflow, siehe [Anwendung](/de/guide/use).
 
+## Mehrere Körper in einer Datei {#several-bodies}
+
+Eine Datei mit mehreren getrennten Teilen, etwa eine Druckplatte mit Kleinteilen, eine Dose neben
+ihrem Deckel oder ein fertig gedrucktes Scharnier, wird zerlegt, und jeder Körper durchläuft die
+Erkennung für sich (Code `revmesh.bodies`). Werden alle erkannt, enthält die Konstruktion für jeden
+einen Körper (`Body1`, `Body2`, …) mit eigenen Skizzen, Features und Parametern; die Parameter
+tragen den Namen des Körpers, etwa `body2_base_x`. Körper, die nichts erkennt, werden als
+[Volumenkörper ohne Parameter](#solid-fallback) versucht. Klappt bei einem Körper beides nicht,
+bleibt die ganze Datei ein Netz.
+
+Zerlegt wird bis 100.000 Dreiecke und 32 Körper. Körper, die sich an einer Kante oder Fläche
+berühren, und Teile mit einem geschlossenen Hohlraum werden nicht zerlegt.
+
 ## Als Volumenkörper ohne Parameter {#solid-fallback}
 
-Ein Teil, das nichts erkennt, bleibt nicht immer ein Netz. Bis 10.000 Dreiecke und bei einem
-einzelnen geschlossenen Körper hängt der Import in der Timeline SolidCrafts eigenes **Convert Mesh**
+Ein Teil, das nichts erkennt, bleibt nicht immer ein Netz. Bis 10.000 Dreiecke hängt bei einem
+einzelnen geschlossenen Körper oder bei jedem von [mehreren](#several-bodies) der Import in der Timeline SolidCrafts eigenes **Convert Mesh**
 (Methode *Reconstruct*) an das Netz an. Das Ergebnis öffnet sich als Volumenkörper, auf dem du
 weiterkonstruieren kannst, aber ohne Skizzen und Maße; der Bericht meldet das (Code
 `revmesh.solid`) neben dem Grund, warum das Teil nicht erkannt wurde. Unterdrücke `ConvertMesh1` in
-der Timeline, um den Netzkörper zurückzubekommen.
+der Timeline (`Body2 ConvertMesh1` bei einem von mehreren Körpern), um den Netzkörper zurückzubekommen.
 
 Die Umwandlung kann das Teil ohne Fehlermeldung verfehlen, deshalb prüft revmesh sie vorher in der
 Sandbox der App: ein geschlossener Körper, Volumen und Oberfläche innerhalb von 1 % des Netzes,

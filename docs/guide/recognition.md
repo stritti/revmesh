@@ -88,13 +88,27 @@ and still passes the 1% volume gate; the report says which features were cut and
 where they are in the file when the part's parameters change. Openings with square walls are
 plugged only when the part is refused even with the others plugged. SolidCraft’s native mesh conversion is a different workflow; see [Use](/guide/use).
 
+## Several bodies in one file {#several-bodies}
+
+A file that holds several separate parts, such as a plate of small parts, a box beside its lid or a
+hinge printed in place, is taken apart, and every body goes through the recognition on its own
+(code `revmesh.bodies`). Where all of them are recognised, the design holds one body for each
+(`Body1`, `Body2`, …) with its own sketches, features and parameters; the parameters carry the
+body's name, such as `body2_base_x`. Bodies that nothing recognises are tried as
+[solids without parameters](#solid-fallback). If a single body is neither, the whole file stays a
+mesh.
+
+Files are taken apart up to 100,000 triangles and 32 bodies. Bodies that touch each other along an
+edge or a face, and parts with a closed cavity inside, are not taken apart.
+
 ## Kept as a solid without parameters {#solid-fallback}
 
-A part nothing recognises is not always left as a mesh. Up to 10,000 triangles and for a single
-closed body, the import adds SolidCraft's own **Convert Mesh** (method *Reconstruct*) after the mesh
+A part nothing recognises is not always left as a mesh. Up to 10,000 triangles, for a single
+closed body or for each of [several](#several-bodies), the import adds SolidCraft's own **Convert Mesh** (method *Reconstruct*) after the mesh
 in the timeline. The result opens as a solid you can model on, without sketches or dimensions;
 the report says so (code `revmesh.solid`), next to why the part was not recognised. Suppress
-`ConvertMesh1` in the timeline to get the mesh body back.
+`ConvertMesh1` in the timeline (`Body2 ConvertMesh1` for one of several bodies) to get the mesh body
+back.
 
 The conversion can miss the part without an error, so revmesh checks it in the app's sandbox first:
 one closed body, volume and area within 1% of the mesh's, and faces, edges and facets within the

@@ -41,6 +41,21 @@ main's processor time on the slowest three holdout parts (45 s instead of 35 s, 
 first two take as long as with 0.14.0 (73 s against 72 s, 47 s against 49 s). A blob that is no band is therefore given up at its first
 corner that shows it, and the sharp core is read once for the attempts with and without rims.
 
+### With files of several bodies (after #371)
+
+The corpus goes from 22 (main `d7fa658`) to 25 full: the two parts above and
+`trashistand-mechanical-keyboard-stand`, which needs both changes. Nothing got worse.
+
+The rim reading runs once per body. On 14 files of the `multi` family (seed 60417), main `d7fa658`
+rebuilds 5 in full and the merged branch 9, none lost. The four slowest of them took at most 54 s in the
+plugin, of 120 s allowed.
+
+Reading body by body also brought up a case neither change had alone: 155 facets of one body of
+`compact-weekly-pill-box`, lying over each other on their face, sent the overlay in `untangle` into
+more than a million splinter corners and the triangulation after it into hours. `untangle` now gives up where
+the facets cover more than 1.5 times the area they add up to (real folds: up to 1.06) or where the
+overlay returns more sides than the facets had.
+
 ## Still open
 
 - Two of the 47: the round of a pocket mouth on a small rounded corner whose wall was meshed freely.

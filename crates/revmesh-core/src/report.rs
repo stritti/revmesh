@@ -141,11 +141,13 @@ pub enum LossKind {
     /// Nothing was recognised, but SolidCraft's own conversion turned the kept mesh into a solid that
     /// matches it ([`crate::solid`]): a solid without sketches or dimensions.
     Solid,
+    /// The file holds several separate bodies, each imported on its own ([`crate::bodies`]).
+    Bodies,
 }
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
@@ -160,6 +162,7 @@ impl LossKind {
         Self::Noisy,
         Self::Approximate,
         Self::Solid,
+        Self::Bodies,
     ];
 
     /// The stable code SolidCraft sees (`revmesh.<kind>`).
@@ -180,6 +183,7 @@ impl LossKind {
             Self::Noisy => "revmesh.noisy",
             Self::Approximate => "revmesh.approximate",
             Self::Solid => "revmesh.solid",
+            Self::Bodies => "revmesh.bodies",
         }
     }
 
@@ -196,7 +200,8 @@ impl LossKind {
             | Self::UpdateAvailable
             | Self::Aligned
             | Self::Noisy
-            | Self::Solid => Severity::Info,
+            | Self::Solid
+            | Self::Bodies => Severity::Info,
         }
     }
 
@@ -217,6 +222,7 @@ impl LossKind {
             Self::Noisy => "report.noisy",
             Self::Approximate => "report.approximate",
             Self::Solid => "report.solid",
+            Self::Bodies => "report.bodies",
         }
     }
 }
@@ -346,6 +352,7 @@ mod tests {
                 "revmesh.noisy",
                 "revmesh.approximate",
                 "revmesh.solid",
+                "revmesh.bodies",
             ]
         );
     }

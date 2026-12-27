@@ -45,6 +45,10 @@ const CANCEL_EVERY: usize = 512;
 /// most this.
 const SPAN_EPS: f64 = 0.02;
 
+/// A fold is a small part of its face: with facets covering more than this many times the area they
+/// add up to, the image lies over itself. (Real folds measured: up to 1.06.)
+const MAX_FOLD: f64 = 1.5;
+
 /// A facet whose normal's share of a face's is this close to one lies on the face (0.8°).
 const FLAT: f64 = 1e-4;
 
@@ -736,6 +740,11 @@ pub(crate) fn untangle(
     for f in folded {
         let tris = on_face.remove(&f).unwrap_or_default();
         let n = planes[f].normal;
+        let doubled = |t: &[Vec3; 3]| cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let (net, gross) = tris.iter().map(doubled).fold((0.0, 0.0), |(net, gross), c| (net + dot(c, n), gross + length(c)));
+        if gross > MAX_FOLD * net {
+            return None;
+        }
         let helper = if n[0].abs() < 0.6 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
         let u = unit(cross(helper, n))?;
         let v = cross(n, u);
@@ -759,7 +768,13 @@ pub(crate) fn untangle(
             .map(|t| t.iter().map(|p| to2(*p)).collect())
             .collect();
         let d2 = |a: [f64; 2], b: [f64; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
-        for shape in contours.simplify_shape(FillRule::Positive) {
+        let shapes = contours.simplify_shape(FillRule::Positive);
+        // A region has no more sides than its facets had: the overlay makes splinters without end
+        // of some facets lying across each other, which would take ages to mesh.
+        if shapes.iter().flatten().map(Vec::len).sum::<usize>() > 3 * tris.len() {
+            return None;
+        }
+        for shape in shapes {
             let mut rings: Vec<Vec<[f64; 2]>> = Vec::new();
             for ring in shape {
                 let ring: Vec<[f64; 2]> = ring
@@ -1830,6 +1845,22 @@ mod tests {
         assert_eq!(core.rounds.len(), 12, "{:?}", core.rounds);
         assert!(core.rounds.iter().all(|r| (r.radius - 2.0).abs() < 1e-3 && !r.concave), "{:?}", core.rounds);
         assert_eq!(core.corners, 8);
+    }
+
+    /// Three facets over a 10 x 10 face, their inner corner `x` beyond the side at 0 (folded over
+    /// for `x > 0`): a small fold is undone, a surface lying over itself is given up.
+    #[test]
+    fn a_small_fold_is_undone_and_a_large_one_given_up() {
+        let folded = |x: f64| {
+            let [a, b, c, d] = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
+            let e = [-x, 5.0, 0.0];
+            let face = Face { normal: [0.0, 0.0, 1.0], offset: 0.0 };
+            untangle(vec![[a, b, e], [b, c, e], [c, d, e], [d, a, e]], &[face], &[0], &|_| vec![0])
+        };
+        let area = |tris: Vec<[Vec3; 3]>| tris.iter().map(|t| cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] / 2.0).sum::<f64>();
+        assert!((area(folded(-5.0).expect("no fold")) - 100.0).abs() < 1e-6);
+        assert!((area(folded(0.5).expect("a small fold")) - 100.0).abs() < 1e-6);
+        assert!(folded(20.0).is_none());
     }
 
     #[test]

@@ -98,14 +98,14 @@
       "printables-holdout": {
         "anycubic-v-slot-dust-cover-kit-for-kobra-2-max-kob.stl": {
           "area": 17749.9,
-          "blocker": "reason.combined.silhouette_not_one",
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.face.several_outlines",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "silhouettes",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "bodies",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "beer-crate-battery-holder-aa-aaa-boxes.stl": {
           "area": 39403.5,
@@ -611,14 +611,14 @@
         },
         "trashistand-mechanical-keyboard-stand.stl": {
           "area": 31749.6,
-          "blocker": "reason.combined.silhouette_not_one",
+          "blocker": null,
           "curved_pct": 0.8,
-          "outcome": "mesh",
-          "reason": "reason.face.several_outlines",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "silhouettes",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "bodies",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ultimate-card-box-v4.stl": {
           "area": 38468.1,
@@ -921,10 +921,11 @@
           "blocker": "reason.combined.inside",
           "core_share": 0.567,
           "curved_pct": 1.8,
-          "outcome": "mesh",
+          "outcome": "solid",
           "reason": "reason.combined.inside",
           "rebuild": null,
           "result": "mesh",
+          "solid_faces": 148,
           "stage": "cuts",
           "surface_share": 0.0
         },
@@ -1256,9 +1257,10 @@
     },
     "summary": {
       "by_result": {
+        "bodies": 2,
         "combined": 10,
         "lathe": 1,
-        "mesh": 84,
+        "mesh": 82,
         "plate": 5,
         "profile": 7,
         "stack": 1
@@ -1270,9 +1272,10 @@
           "profile": 2
         },
         "printables-holdout": {
+          "bodies": 2,
           "combined": 2,
           "lathe": 1,
-          "mesh": 44,
+          "mesh": 42,
           "plate": 1,
           "profile": 1,
           "stack": 1
@@ -1299,7 +1302,7 @@
         "reason.combined.volume": 1,
         "reason.cutout.not_through": 3,
         "reason.face.no_top_outline": 5,
-        "reason.face.several_outlines": 7,
+        "reason.face.several_outlines": 5,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 6,
@@ -1309,7 +1312,7 @@
       },
       "solidcraft_rebuild": {
         "failed": 1,
-        "ok": 23
+        "ok": 25
       },
       "surface_share": {
         "printables-checked": {
@@ -1317,8 +1320,8 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.0732,
-          "mean": 0.1
+          "area_weighted": 0.101,
+          "mean": 0.14
         },
         "printables-typical": {
           "area_weighted": 0.1671,
@@ -1332,7 +1335,7 @@
       "total": 108
     }
   },
-  "revision": "0fa60ddce65c3f64321a3e161a5f537be0643a80",
+  "revision": "91e8767d778f23627deab4b8f05ed4faaa45c2b6",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

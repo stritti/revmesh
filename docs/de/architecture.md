@@ -132,6 +132,14 @@ der Antwort und die Fallback-Richtlinie liegen in `revmesh_core::import` (`SelfC
 nativ getestet; das Plugin stagt und führt nur aus. Mesh-Modus-Importe werden nicht geprüft: Die
 Konstruktion ist das Netz, und das doppelte Halten ihres JSON würde das Speicherbudget oben sprengen.
 
+Ein Netz aus mehreren geschlossenen Körpern (höchstens 32, und 100.000 Dreiecke), das als Ganzes nicht
+erkannt wird, wird zerlegt (`revmesh_core::bodies`): Jeder Körper durchläuft den Import für sich, und
+die Konstruktionen werden zusammengefügt (`Design::append`), mit neuen Feature-IDs, Parameter- und
+Körpernamen. Jedes Feature, das Material ändert, wirkt nur auf seinen eigenen Körper (`participants`),
+sonst träfe ein Schnitt auch die Nachbarn. Sind alle Körper erkannt, gilt das Teil als erkannt;
+übrige gehen mit den anderen in den folgenden Rückfall auf Volumenkörper, jeder gegen sein eigenes
+Netz geprüft; sonst bleibt die Datei ein Netz.
+
 Ein Netzkörper aus einem geschlossenen Stück mit höchstens 10.000 Dreiecken bekommt einen weiteren
 Versuch (`revmesh_core::solid`): Die Konstruktion mit einem `mesh_convert` (`method: "reconstruct"`)
 nach dem Netz wird gestaget, `document.inspect`, `inspect.measure`, `model.faces` und `model.edges`

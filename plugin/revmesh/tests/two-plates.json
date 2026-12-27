@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "two-plates.stl",
+  "expect": {
+    "reply": {"bodies": 2, "features": 8, "loss_report": {"summary": "2 bodies: 2 × A 40 x 20 x 60 mm plate with a 4-sided outline and 1 hole"}},
+    "model": {"body_count": 2, "total": {"volume_mm3": 92607.079934}},
+    "tolerance": 1e-4
+  }
+}

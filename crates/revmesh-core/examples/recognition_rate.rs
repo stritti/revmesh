@@ -231,15 +231,15 @@ fn solid_faces(cli: &str, path: &Path) -> Option<u64> {
         result = import::apply_self_check(result, &mesh, &name, &options, None, &SelfCheck::Failed("rebuild failed".into()));
     }
     let candidate = solid::candidate(&result, &mesh)?;
-    let body = candidate.features.first()?.body_names.first()?.clone();
     let dir = std::env::temp_dir().join(format!("revmesh-corpus-solid-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let file = |end: &str| dir.join(format!("{name}{end}"));
-    std::fs::write(file(".json"), candidate.to_json()).expect("design written");
-    let commands: Vec<_> = solid::COMMANDS
-        .iter()
-        .map(|c| {
-            let args: serde_json::Value = serde_json::from_str(&revmesh_core::probe::args_for(c, Some(&body))).expect("arguments");
+    std::fs::write(file(".json"), candidate.design.to_json()).expect("design written");
+    let commands: Vec<_> = candidate
+        .commands()
+        .into_iter()
+        .map(|(c, args)| {
+            let args: serde_json::Value = serde_json::from_str(&args).expect("arguments");
             serde_json::json!({ "command": c, "params": args })
         })
         .collect();
@@ -266,7 +266,7 @@ fn solid_faces(cli: &str, path: &Path) -> Option<u64> {
         eprintln!("{name}: no solid: a reply is over the sandbox's limit");
         return None;
     }
-    let found = match solid::check(&mesh, &replies) {
+    let found = match solid::check(&candidate, &replies) {
         Ok(found) => found,
         Err(reason) => {
             eprintln!("{name}: no solid: {reason}");
@@ -497,8 +497,10 @@ fn main() -> ExitCode {
         }
     }
     let total = rows.len();
-    let parametric: usize =
-        ["plate", "profile", "combined", "stack", "lathe", "search", "partial"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum();
+    let parametric: usize = ["plate", "profile", "combined", "stack", "lathe", "search", "bodies", "partial"]
+        .iter()
+        .map(|k| counts.get(k).copied().unwrap_or(0))
+        .sum();
     let full = parametric - counts.get("partial").copied().unwrap_or(0);
     println!();
     println!(
