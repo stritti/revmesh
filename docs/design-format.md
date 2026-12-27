@@ -398,7 +398,11 @@ Fields SolidCraft derives itself and that can be left out: `param_names`, `face_
 A part no recogniser takes as it is may be read with its blends taken out (roadmap 11.4): the
 plane–plane rounds and the rounds and chamfers round holes and bosses are mapped onto the sharp
 edges and circles they replace, the sharp core is recognised as any part is, and its design ends
-with the blends written back. Rounds of one radius (within 0.01 mm), along straight edges or
+with the blends written back. So are rounds and chamfers along any other rim of a face across an axis —
+an outline with rounded corners, a pocket's or window's mouth, a pocket's floor — whose straight
+and round sides are one band in the mesh (`revmesh_core::rim_core`). The blends come back in the
+reverse order they were taken out: first the upright corners, then the rims running round them,
+each side of a rim picked by its own point. Rounds of one radius (within 0.01 mm), along straight edges or
 round circles, share one `fillet` (`Blend1` with `blend_r`, or `Blend<g>` with `blend_r_<g>`);
 chamfers of one size share one `chamfer` (`BlendChamfer1` with `blend_chamfer`, or
 `BlendChamfer<g>` with `blend_chamfer_<g>`, and `blend_chamfer_<g>_2` as `distance2` when the two

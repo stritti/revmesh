@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "rim-blends.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 14, "loss_report": {"summary": "A 107.9 x 26.1 x 10.7 mm plate with 3 pockets"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 15503.2254}},
+    "tolerance": 1e-4
+  }
+}

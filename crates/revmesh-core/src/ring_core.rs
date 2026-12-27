@@ -833,7 +833,7 @@ mod tests {
         let mesh = fixture("ring-blends");
         let mut budget = crate::budget::Budget::unlimited();
         let found = crate::recognize::recognize_blended(&mesh, usize::MAX, &mut budget, 1e-3).expect("blended");
-        let crate::recognize::Recognition::Blended { inner, rounds, rings, volume } = &found else { panic!("{found:?}") };
+        let crate::recognize::Recognition::Blended { inner, rounds, rings, volume, .. } = &found else { panic!("{found:?}") };
         assert!(matches!(**inner, crate::recognize::Recognition::Combined { .. }), "{inner:?}");
         assert_eq!(rounds.len(), 0);
         assert_eq!(rings.len(), 4);
@@ -858,10 +858,10 @@ mod tests {
             pick: [x + 3.0, 0.0, 0.0],
         };
         let mut design = crate::design::DesignBuilder::new("t").build();
-        crate::sharp_core::push_rounds(&mut design, &[], &[ring(1.0, 1.0, 1.0, 0.0), ring(1.004, 1.004, -1.0, 10.0)]);
+        crate::sharp_core::push_blends(&mut design, &[], &[ring(1.0, 1.0, 1.0, 0.0), ring(1.004, 1.004, -1.0, 10.0)], &[], &[]);
         assert_eq!(design.params.iter().filter(|p| p.name.starts_with("blend_chamfer")).count(), 1);
         let mut design = crate::design::DesignBuilder::new("t").build();
-        crate::sharp_core::push_rounds(&mut design, &[], &[ring(1.5, 0.5, 1.0, 0.0), ring(1.5, 0.5, -1.0, 10.0)]);
+        crate::sharp_core::push_blends(&mut design, &[], &[ring(1.5, 0.5, 1.0, 0.0), ring(1.5, 0.5, -1.0, 10.0)], &[], &[]);
         // Facing up the face's width comes first; facing down the cylinder's height does.
         let value = |name: &str| design.params.iter().find(|p| p.name == name).map(|p| format!("{p:?}"));
         assert!(value("blend_chamfer_1").is_some_and(|v| v.contains("0.5")), "{:?}", design.params);

@@ -33,13 +33,15 @@ pub enum Mechanism {
     /// Roadmap 11.3 (RM-033, #326): a leftover piece that bounds material, not removal — a boss
     /// or pad standing inside a cut's volume — absorbed as an island of that cut.
     Bosses,
+    /// Roadmap 11.4: rounds and chamfers along rims of straight and round sides (`rim_core`).
+    RimBlends,
     /// Roadmap 10.7 (RM-026): a mesh of several bodies split and recognised body by body.
     Bodies,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 11] = [
+    pub const ALL: [Mechanism; 12] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -50,6 +52,7 @@ impl Mechanism {
         Mechanism::LatheHoles,
         Mechanism::Plugs,
         Mechanism::Bosses,
+        Mechanism::RimBlends,
         Mechanism::Bodies,
     ];
 
@@ -67,6 +70,7 @@ impl Mechanism {
             Mechanism::LatheHoles => "lathe_holes",
             Mechanism::Plugs => "plugs",
             Mechanism::Bosses => "bosses",
+            Mechanism::RimBlends => "rim_blends",
             Mechanism::Bodies => "bodies",
         }
     }

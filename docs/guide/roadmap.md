@@ -36,7 +36,7 @@ listed, subject to dependencies. Existing released recognisers remain the fast p
 | 5 | P1 | 12.5 / RM-049 (extends 027) | Thin-wall/shell hypotheses, native writer and edit tests | Existing axis-aligned shell detector is detection-only; thin-walled boxes need event-aware sampling and paired surfaces |
 | 6 | P1 | 12.6 / RM-050 (extends 039) | Bounded beam search and feature reordering | Only expand when rank 4 misses valid combinations; compare marginal gain against greedy search — native ablation done (roadmap 12.6): `revmesh_core::beam` (`beam_search`, `compare`; measurement only, not in the plugin's import path), width-bounded states ranked by measured occupancy IoU, width one is exactly the greedy; reports marginal IoU, run times, fields sampled, unions and peak field bytes; feature reordering and the corpus-wide ablation remain |
 | 7 | P1 | 12.7 / RM-051 | External comparison: CADFit, StepCAD, MeshToFeatures; richer blind fixtures | Same corpus, actual host rebuild and edits, separate license/compute constraints; no dependency in the plugin — protocol done (roadmap 12.7): identical fixture track `cargo xtask fixtures` (rotated/tessellated variants, thin-wall negatives, edit tasks; CI-checked manifest), measured run `scripts/reference-bench.py` (`revmesh.reference-results/1`), pinned rights in `research/external-references.md`; running the external tools and publishing the metrics remain |
-| 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Targeted classical fixes and incremental geometry IR | Parallel only for measured blockers or regressions: e.g. conical drill tips, mixed rims, local contour/fit hypotheses; do not extend the stalled closed-piece dispatch blindly |
+| 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Targeted classical fixes and incremental geometry IR | Parallel only for measured blockers or regressions: e.g. conical drill tips, mixed rims (level ones done, unreleased), local contour/fit hypotheses; do not extend the stalled closed-piece dispatch blindly |
 | 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Touching bodies and cavities (separate bodies done), general loft/sweep/revolve subfeatures; sheet-metal feasibility | Reuse cross-section tracks; host probes and editability before writing; prioritize only by measured benefit |
 | 10 | P2/P3 | 9.1–9.3, 10.8, 12.9 / RM-010–017, 031–032, 043–044 | Scan robustness, external typed AI proposals, differentiable refinement | Independent scan evidence, explicit external-data consent, no model training or network in the plugin |
 
@@ -545,7 +545,10 @@ The older priority inventory is superseded, not a second plan.
        stable edge names for the written blends done (v0.12.0, #296, #298); pinched notches and
        coarse boss walls done (v0.12.0); ring-blend fallback without the rings done
        (v0.12.0); unevenly meshed rounded hole rims in the ring core itself done (v0.13.0);
-       0 corpus flips so far; open: rings ending on other blends, slanted axes (see the current priority table)
+       rims of straight and round sides (rounded outlines, pocket and window mouths, pocket
+       floors) done (unreleased, `rim_core`, `research/rim-blends-2026-12-27.md`): three corpus
+       parts more; open: chamfers meeting in a ridge on thin walls, blends on slanted walls, slanted
+       axes (see the current priority table)
     5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and

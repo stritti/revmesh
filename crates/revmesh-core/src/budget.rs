@@ -13,8 +13,8 @@ pub struct Budget {
     work: u64,
     max_work: u64,
     is_cancelled: fn() -> bool,
-    /// Whether the rounds and chamfers round holes and bosses are taken out as ring blends
-    /// (`crate::ring_core`). Off for the rebuild fallback: a design whose ring blends the app
+    /// Whether the rounds and chamfers round holes and bosses and along other rims are taken out
+    /// (`crate::ring_core`, `crate::rim_core`). Off for the rebuild fallback: a design whose ring blends the app
     /// cannot rebuild is recognised again without them ([`Budget::leave_ring_blends`]).
     ring_blends: bool,
 }
@@ -45,7 +45,7 @@ impl Budget {
         (self.is_cancelled)()
     }
 
-    /// Leaves the ring blends to the recognisers as they are, for the rest of this run: the
+    /// Leaves the ring and rim blends to the recognisers as they are, for the rest of this run: the
     /// import's rebuild fallback after a design with ring blends failed the app's check.
     pub fn leave_ring_blends(&mut self) {
         self.ring_blends = false;

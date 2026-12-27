@@ -395,14 +395,14 @@
         },
         "kitchen-packet-organizer.stl": {
           "area": 86265.1,
-          "blocker": "reason.combined.edge_band",
+          "blocker": null,
           "curved_pct": 0.1,
-          "outcome": "partial",
-          "reason": "reason.cutout.not_through",
+          "outcome": "full",
+          "reason": null,
           "rebuild": "ok",
-          "result": "partial",
-          "stage": "edge_bands",
-          "surface_share": 0.355
+          "result": "plate",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "magnetic-miniature-painting-handle-holder-system.stl": {
           "area": 2596.2,
@@ -611,14 +611,14 @@
         },
         "trashistand-mechanical-keyboard-stand.stl": {
           "area": 31749.6,
-          "blocker": "reason.combined.silhouette_not_one",
+          "blocker": null,
           "curved_pct": 0.8,
-          "outcome": "mesh",
-          "reason": "reason.face.several_outlines",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "silhouettes",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "bodies",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ultimate-card-box-v4.stl": {
           "area": 38468.1,
@@ -726,14 +726,14 @@
         },
         "bike-wall-mount-clip.stl": {
           "area": 14345.9,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 8.2,
-          "outcome": "mesh",
-          "reason": "reason.plate.not_closed",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "faces",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "combined",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "blum-clip-mounting-plate-jig.stl": {
           "area": 10968.1,
@@ -1257,12 +1257,11 @@
     },
     "summary": {
       "by_result": {
-        "bodies": 1,
-        "combined": 9,
+        "bodies": 2,
+        "combined": 10,
         "lathe": 1,
-        "mesh": 84,
-        "partial": 1,
-        "plate": 4,
+        "mesh": 82,
+        "plate": 5,
         "profile": 7,
         "stack": 1
       },
@@ -1273,17 +1272,17 @@
           "profile": 2
         },
         "printables-holdout": {
-          "bodies": 1,
+          "bodies": 2,
           "combined": 2,
           "lathe": 1,
-          "mesh": 43,
-          "partial": 1,
+          "mesh": 42,
+          "plate": 1,
           "profile": 1,
           "stack": 1
         },
         "printables-typical": {
-          "combined": 5,
-          "mesh": 37,
+          "combined": 6,
+          "mesh": 36,
           "profile": 3
         },
         "prusa-mk3s": {
@@ -1301,19 +1300,19 @@
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.combined.volume": 1,
-        "reason.cutout.not_through": 4,
+        "reason.cutout.not_through": 3,
         "reason.face.no_top_outline": 5,
-        "reason.face.several_outlines": 6,
+        "reason.face.several_outlines": 5,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 6,
-        "reason.plate.not_closed": 14,
+        "reason.plate.not_closed": 13,
         "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
         "failed": 1,
-        "ok": 23
+        "ok": 25
       },
       "surface_share": {
         "printables-checked": {
@@ -1321,12 +1320,12 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.0519,
-          "mean": 0.1071
+          "area_weighted": 0.101,
+          "mean": 0.14
         },
         "printables-typical": {
-          "area_weighted": 0.1381,
-          "mean": 0.1778
+          "area_weighted": 0.1671,
+          "mean": 0.2
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1336,7 +1335,7 @@
       "total": 108
     }
   },
-  "revision": "539190c399aa464ea69a192abad265aff2d78fa4",
+  "revision": "91e8767d778f23627deab4b8f05ed4faaa45c2b6",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

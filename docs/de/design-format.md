@@ -393,6 +393,11 @@ Ein Teil, das kein Erkenner so nimmt, wie es ist, kann ohne seine Übergänge ge
 (Roadmap 11.4): die Rundungen zwischen Ebenen und die Rundungen und Fasen um Bohrungen und
 Zapfen werden auf die scharfen Kanten und Kreise abgebildet, die sie ersetzen, der scharfe Kern
 wird wie jedes Teil erkannt, und sein Design endet mit den zurückgeschriebenen Übergängen.
+Ebenso Rundungen und Fasen entlang jeder anderen Kante einer Fläche quer zu einer Achse — einer
+Kontur mit gerundeten Ecken, der Mündung einer Tasche oder eines Fensters, eines Taschenbodens —,
+deren gerade und runde Seiten im Netz ein Band sind (`revmesh_core::rim_core`). Die Übergänge
+kommen in umgekehrter Reihenfolge zurück: zuerst die senkrechten Ecken, dann die Kanten, die um
+sie laufen, jede Seite einer Kante über einen eigenen Punkt gewählt.
 Rundungen eines Radius (auf 0,01 mm), entlang gerader Kanten oder um Kreise, teilen sich ein
 `fillet` (`Blend1` mit `blend_r` oder `Blend<g>` mit `blend_r_<g>`); Fasen einer Größe teilen
 sich ein `chamfer` (`BlendChamfer1` mit `blend_chamfer` oder `BlendChamfer<g>` mit
