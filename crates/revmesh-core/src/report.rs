@@ -138,11 +138,14 @@ pub enum LossKind {
     /// The combined recogniser determined the sharp core but refused late (roadmap 10.6, RM-021):
     /// an approximate parametric core is written instead of the mesh.
     Approximate,
+    /// Nothing was recognised, but SolidCraft's own conversion turned the kept mesh into a solid that
+    /// matches it ([`crate::solid`]): a solid without sketches or dimensions.
+    Solid,
 }
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
@@ -156,6 +159,7 @@ impl LossKind {
         Self::Partial,
         Self::Noisy,
         Self::Approximate,
+        Self::Solid,
     ];
 
     /// The stable code SolidCraft sees (`revmesh.<kind>`).
@@ -175,6 +179,7 @@ impl LossKind {
             Self::Partial => "revmesh.partial",
             Self::Noisy => "revmesh.noisy",
             Self::Approximate => "revmesh.approximate",
+            Self::Solid => "revmesh.solid",
         }
     }
 
@@ -184,9 +189,14 @@ impl LossKind {
     pub fn severity(self) -> Severity {
         match self {
             Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial | Self::Approximate => Severity::Degraded,
-            Self::Smoothed | Self::Deviation | Self::Units | Self::Simplified | Self::UpdateAvailable | Self::Aligned | Self::Noisy => {
-                Severity::Info
-            }
+            Self::Smoothed
+            | Self::Deviation
+            | Self::Units
+            | Self::Simplified
+            | Self::UpdateAvailable
+            | Self::Aligned
+            | Self::Noisy
+            | Self::Solid => Severity::Info,
         }
     }
 
@@ -206,6 +216,7 @@ impl LossKind {
             Self::Partial => "report.partial",
             Self::Noisy => "report.noisy",
             Self::Approximate => "report.approximate",
+            Self::Solid => "report.solid",
         }
     }
 }
@@ -334,6 +345,7 @@ mod tests {
                 "revmesh.partial",
                 "revmesh.noisy",
                 "revmesh.approximate",
+                "revmesh.solid",
             ]
         );
     }

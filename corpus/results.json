@@ -96,10 +96,11 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 1.2,
       "area": 39403.5,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "solid_faces": 443
     },
     "prusa-steel-sheet-holder.stl": {
       "result": "mesh",
@@ -131,10 +132,11 @@
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.6,
       "area": 26298.2,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "solid_faces": 43
     },
     "desk-bag-hook.stl": {
       "result": "mesh",
@@ -348,10 +350,11 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.0,
       "area": 38468.1,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "solid_faces": 67
     },
     "puzzle-box-easy-to-print-hard-to-solve.stl": {
       "result": "stack",
@@ -436,11 +439,12 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.0,
       "area": 146706.7,
       "surface_share": 0.0,
-      "core_share": 1.0
+      "core_share": 1.0,
+      "solid_faces": 125
     },
     "plant-pot-traysaucer.stl": {
       "result": "mesh",
@@ -470,10 +474,11 @@
       "stage": "volume",
       "blocker": "reason.combined.volume",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.0,
       "area": 20860.3,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "solid_faces": 95
     },
     "portable-cable-organizer-winder.stl": {
       "result": "mesh",
@@ -627,10 +632,11 @@
       "stage": "holes_and_arcs",
       "blocker": "reason.combined.hole",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.7,
       "area": 35155.9,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "solid_faces": 59
     },
     "wall-mount-solution-for-mmu2s.stl": {
       "result": "mesh",
@@ -919,10 +925,11 @@
       "stage": "extrusions",
       "blocker": "reason.combined.not_two_axes",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.0,
       "area": 1490.6,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "solid_faces": 21
     },
     "reversible-hinge.stl": {
       "result": "mesh",
@@ -964,11 +971,12 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 1.2,
       "area": 17744.4,
       "surface_share": 0.0,
-      "core_share": 0.525
+      "core_share": 0.525,
+      "solid_faces": 84
     },
     "print-in-place-simple-hinge-no-supports-needed.stl": {
       "result": "mesh",
@@ -1079,11 +1087,12 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 2.8,
       "area": 4322.7,
       "surface_share": 0.0,
-      "core_share": 0.857
+      "core_share": 0.857,
+      "solid_faces": 34
     },
     "cardboard-spool-adapter.stl": {
       "result": "mesh",
@@ -1173,11 +1182,12 @@
       "stage": "edge_bands",
       "blocker": "reason.combined.edge_band",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 0.3,
       "area": 882.9,
       "surface_share": 0.0,
-      "core_share": 0.652
+      "core_share": 0.652,
+      "solid_faces": 17
     },
     "y-belt-idler.stl": {
       "result": "combined",

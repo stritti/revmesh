@@ -32,7 +32,7 @@ recogniser takes is also rebuilt in SolidCraft and compared with the mesh (the e
 counts as recognised. A design SolidCraft cannot build (`rebuild: "failed"`) is one the plugin's
 self-check replaces by the mesh body, so it counts as a mesh; one that builds off the mesh
 (`"deviates"`) counts as approximate. The example also reports the outcome contract's counting
-per part (`outcome`, roadmap 12.4: full / partial / approximate / mesh / unchecked, from
+per part (`outcome`, roadmap 12.4: full / partial / approximate / solid / mesh / unchecked, from
 `revmesh_core::outcome`), which `sealed` aggregates; `results.json` records the fields the class
 is decided on, not the class itself.
 
@@ -113,7 +113,7 @@ def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
     """One set's per-part records (`corpus/results.json`'s shape, including the outcome
     contract's own counting per part) and the same counting as a map (what the sealed track
     aggregates). The record's `outcome` is the one classification (roadmap 12.4, RM-048:
-    full / partial / approximate / mesh / unchecked), so the reported counts keep the
+    full / partial / approximate / solid / mesh / unchecked), so the reported counts keep the
     verified/unverified distinction even where the fields alone would not show it — a rebuild
     whose parameter edits failed is unchecked, not full."""
     directory = ROOT / manifest["dir"]
@@ -145,8 +145,9 @@ def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
             "area": rate["area"],
             "surface_share": rate["surface_share"],
         }
-        if "core_share" in rate:
-            results[part["file"]]["core_share"] = rate["core_share"]
+        for key in ("core_share", "solid_faces"):
+            if key in rate:
+                results[part["file"]][key] = rate[key]
     return results, outcomes
 
 
@@ -168,8 +169,8 @@ def stage_rank(result: dict | None) -> int | None:
     return STAGES.index(stage) if stage in STAGES else None
 
 
-RANK = ["mesh", "unchecked", "approximate", "partial", "full"]
-COUNTS = ("full", "partial", "approximate", "mesh", "unchecked")
+RANK = ["mesh", "solid", "unchecked", "approximate", "partial", "full"]
+COUNTS = ("full", "partial", "approximate", "solid", "mesh", "unchecked")
 
 
 def kind(record: dict) -> str:
@@ -240,7 +241,7 @@ def sealed_section(aggregates: dict[str, dict]) -> list[str]:
         label = LABELS.get(name, name)
         rows.append(
             f"| {label} | {agg['n']} | {agg['full']} | {agg['partial']} | {agg['approximate']} "
-            f"| {agg['mesh']} | {agg['unchecked']} | {show_share(agg['surface_share'], None)} |"
+            f"| {agg['solid']} | {agg['mesh']} | {agg['unchecked']} | {show_share(agg['surface_share'], None)} |"
         )
         refusals.update({f"{label}: {reason}": count for reason, count in agg["refusals"].items()})
     lines = [
@@ -248,8 +249,8 @@ def sealed_section(aggregates: dict[str, dict]) -> list[str]:
         "",
         "Picked blind, measured in aggregate only — no per-part results, so the set stays blind.",
         "",
-        "| Set | Parts | Full | Partial | Approx. | Mesh | Unchecked | Surface share (mean / area-weighted) |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Set | Parts | Full | Partial | Approx. | Solid | Mesh | Unchecked | Surface share (mean / area-weighted) |",
+        "|---|---|---|---|---|---|---|---|---|",
         *rows,
         "",
         f"<details><summary>Refusal reasons</summary>",
@@ -271,9 +272,9 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str, sealed_hea
     changed = []
     moved = []
     rows = []
-    totals = {"parts": 0, "dfull": 0, "dpartial": 0, "dapproximate": 0, "dmesh": 0, "dunchecked": 0}
-    for key in ("full", "partial", "approximate", "mesh", "unchecked"):
-        totals[key] = 0
+    totals = {"parts": 0}
+    for key in COUNTS:
+        totals[key] = totals["d" + key] = 0
     for name in sorted(set(base) | set(head), key=lambda n: list(LABELS).index(n) if n in LABELS else 99):
         now, before = head.get(name, {}), base.get(name, {})
         count = {k: sum(kind(r) == k for r in now.values()) for k in COUNTS}
@@ -283,6 +284,7 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str, sealed_hea
             f"| {count['full']}{delta(count['full'] - was['full'])} "
             f"| {count['partial']}{delta(count['partial'] - was['partial'])} "
             f"| {count['approximate']}{delta(count['approximate'] - was['approximate'])} "
+            f"| {count['solid']}{delta(count['solid'] - was['solid'])} "
             f"| {count['mesh']}{delta(count['mesh'] - was['mesh'])} "
             f"| {count['unchecked']}{delta(count['unchecked'] - was['unchecked'])} "
             f"| {show_share(surface_share(now), surface_share(before))} |"
@@ -301,13 +303,13 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str, sealed_hea
             # A rebuild that works is no change (results from before the rebuild was measured
             # have none); one that fails or deviates is.
             failed = lambda r: r.get("rebuild") if r.get("rebuild") not in (None, "ok") else None
-            if old and new and (old["result"], old["reason"], failed(old)) == (new["result"], new["reason"], failed(new)):
+            if old and new and (kind(old), old["result"], old["reason"], failed(old)) == (kind(new), new["result"], new["reason"], failed(new)):
                 continue
             better = old and new and RANK.index(kind(new)) - RANK.index(kind(old))
             mark = "⬆️" if better and better > 0 else "⬇️" if better and better < 0 else "↔️"
             show = lambda r: "—" if r is None else f"{r['result']}" + (f" (`{r['reason']}`)" if r["reason"] else "") + (
                 f", SolidCraft rebuild {r['rebuild']}" if r.get("rebuild") not in (None, "ok") else ""
-            )
+            ) + (f", solid with {r['solid_faces']} faces" if "solid_faces" in r else "")
             changed.append(f"| {mark} | {LABELS.get(name, name)} | `{file}` | {show(old)} | {show(new)} |")
     parametric = totals["full"] + totals["partial"]
     dpar = totals["dfull"] + totals["dpartial"]
@@ -318,9 +320,11 @@ def comment(base: dict, head: dict, committed: dict | None, sha: str, sealed_hea
         f"({totals['full']} fully, {totals['partial']} partly): "
         + (f"**{dpar:+d}** against main." if dpar else "no net change against main." if changed else "no change against main."),
         "",
-        "| Set | Parts | Recognised | Partly | Approx. | Mesh | Unchecked | Surface share (mean / area-weighted) |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Set | Parts | Recognised | Partly | Approx. | Solid | Mesh | Unchecked | Surface share (mean / area-weighted) |",
+        "|---|---|---|---|---|---|---|---|---|",
         *rows,
+        "",
+        "Solid: not recognised, but SolidCraft's own conversion gives a solid that matches the mesh (no parameters).",
         "",
         "Surface share: the share of each part's surface its written design reproduces parametrically, counted only "
         "where SolidCraft rebuilds the design within the fidelity gate (roadmap 11.10).",

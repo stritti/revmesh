@@ -31,6 +31,12 @@
 //! would reproduce (not counted: the default import does not write it; `null` where it does not
 //! rebuild).
 //!
+//! For a part kept as a mesh (or whose rebuild fails) `--rebuild` also tries the plugin's solid
+//! fallback (`revmesh_core::solid`): the candidate is evaluated by `solidcraft-cli`, judged by the
+//! plugin's own check and then, as the plugin cannot, exported and compared with the mesh both
+//! ways. Where both agree the part's `outcome` is `"solid"` and `solid_faces` its number of faces.
+//! A solid only the plugin's check accepts is named on stderr: it is a hole in that check.
+//!
 //! `--off slabs,lathe,…` switches recognition mechanisms off for a leave-one-out ablation run
 //! (`revmesh_core::ablation`; measurement only, the plugin has no such option). `--measure` adds
 //! the non-deterministic and the slower measurements that never go into `corpus/results.json`:
@@ -42,11 +48,14 @@
 //! slowest measurement.
 //! Flags go before the directory, in any order.
 
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use peak_alloc::PeakAlloc;
-use revmesh_core::{ImportOptions, ablation, check, format, import, import_mesh, mesh::Mesh, recognize, stl};
+use revmesh_core::import::SelfCheck;
+use revmesh_core::{ImportOptions, ablation, check, format, import, import_mesh, mesh::Mesh, recognize, solid, stl};
 
 #[global_allocator]
 static ALLOC: PeakAlloc = PeakAlloc;
@@ -62,6 +71,8 @@ struct Rebuilt {
     core_share: Option<f64>,
     /// The fidelity of the rebuild, when it built.
     fidelity: Option<check::RebuildCheck>,
+    /// The faces of the solid the plugin falls back to, for a part that stays a mesh.
+    solid_faces: Option<u64>,
     /// `[ok, of]` parameter edits that rebuild (`--measure`).
     param_edits: Option<[usize; 2]>,
 }
@@ -81,7 +92,7 @@ struct Row {
 
 /// Writes `design_json`, rebuilds it with `solidcraft-cli run` and reads the rebuilt mesh back;
 /// `None` (after a note on stderr) when SolidCraft cannot build it.
-fn run_design(cli: &str, design_json: &str, name: &str, tag: &str) -> Option<(Mesh, std::path::PathBuf)> {
+fn run_design(cli: &str, design_json: &str, name: &str, tag: &str) -> Option<(Mesh, PathBuf)> {
     // One directory per process: ablation runs measure several configurations at once.
     let dir = std::env::temp_dir().join(format!("revmesh-corpus-rebuild-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
@@ -110,7 +121,7 @@ const MAX_PARAM_EDITS: usize = 4;
 
 /// RM-024: of the design's first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 /// error after one is raised by 1 mm (`solidcraft-cli eval` with a `parameters.change` script).
-fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &std::path::Path) -> [usize; 2] {
+fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &Path) -> [usize; 2] {
     let mut ok = 0;
     let mut of = 0;
     let plain = design.params.iter().filter(|p| !p.model).filter_map(|p| Some((p, p.expr.strip_suffix(" mm")?.parse::<f64>().ok()?)));
@@ -157,7 +168,7 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source: &Mesh, verdict: &str, ed
     if built.is_none() && imported.ring_blends {
         let again = import(bytes, name, &ImportOptions { leave_ring_blends: true, ..ImportOptions::default() })
             .unwrap_or_else(|e| panic!("{name}: {e}"));
-        if !revmesh_core::import::design_is_mesh_body(&again.design)
+        if !import::design_is_mesh_body(&again.design)
             && let Some(found) = run_design(cli, &again.design.to_json_pretty(), name, "-no-rings")
         {
             eprintln!("{name}: rebuilt without its ring blends");
@@ -188,7 +199,14 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source: &Mesh, verdict: &str, ed
         check::surface_share(source, &rebuilt)
     };
     let param_edits = (edits && ok).then(|| param_edits(cli, &imported.design, &design_path));
-    Rebuilt { verdict: Some(if ok { "ok" } else { "deviates" }), share, core_share: None, fidelity: Some(c), param_edits }
+    Rebuilt {
+        verdict: Some(if ok { "ok" } else { "deviates" }),
+        share,
+        core_share: None,
+        solid_faces: None,
+        fidelity: Some(c),
+        param_edits,
+    }
 }
 
 /// The share of `source` the opt-in RM-021 sharp core reproduces, when the import with
@@ -198,6 +216,105 @@ fn core_share(cli: &str, bytes: &[u8], name: &str, source: &Mesh) -> Option<f64>
     let imported = import(bytes, name, &options).ok()?;
     let (body, _) = run_design(cli, &imported.design.to_json_pretty(), name, "-core")?;
     Some(check::surface_share(source, &body))
+}
+
+/// The number of faces of the solid the plugin falls back to for a part kept as a mesh, when its
+/// check accepts one and the exported solid also passes the two-way rebuild check.
+fn solid_faces(cli: &str, path: &Path) -> Option<u64> {
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let bytes = std::fs::read(path).ok()?;
+    let mesh = format::parse(&bytes, &name).ok()?;
+    let options = ImportOptions::default();
+    let mut result = import(&bytes, &name, &options).ok()?;
+    if !import::design_is_mesh_body(&result.design) {
+        // The caller found that SolidCraft cannot rebuild it: the plugin's mesh fallback.
+        result = import::apply_self_check(result, &mesh, &name, &options, None, &SelfCheck::Failed("rebuild failed".into()));
+    }
+    let candidate = solid::candidate(&result, &mesh)?;
+    let body = candidate.features.first()?.body_names.first()?.clone();
+    let dir = std::env::temp_dir().join(format!("revmesh-corpus-solid-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = |end: &str| dir.join(format!("{name}{end}"));
+    std::fs::write(file(".json"), candidate.to_json()).expect("design written");
+    let commands: Vec<_> = solid::COMMANDS
+        .iter()
+        .map(|c| {
+            let args: serde_json::Value = serde_json::from_str(&revmesh_core::probe::args_for(c, Some(&body))).expect("arguments");
+            serde_json::json!({ "command": c, "params": args })
+        })
+        .collect();
+    std::fs::write(file(".script.json"), serde_json::json!({ "commands": commands }).to_string()).expect("script written");
+    let run = |args: &[&std::ffi::OsStr]| Command::new(cli).arg("run").args(args).output().unwrap_or_else(|e| panic!("{cli}: {e}"));
+    let (design, script, replies) = (file(".json"), file(".script.json"), file(".replies.json"));
+    let out = run(&[
+        script.as_os_str(),
+        "--in".as_ref(),
+        design.as_os_str(),
+        "--results".as_ref(),
+        "--allow-errors".as_ref(),
+        "--json-out".as_ref(),
+        replies.as_os_str(),
+    ]);
+    let read = std::fs::read_to_string(&replies).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+    let Some(replies) = read.as_ref().and_then(|v| v.as_array().or_else(|| v["results"].as_array())) else {
+        eprintln!("{name}: no solid: {}", String::from_utf8_lossy(&out.stderr).trim());
+        return None;
+    };
+    let replies: Vec<String> = replies.iter().map(ToString::to_string).collect();
+    // The app's limit on one reply in the plugin's sandbox: a call over it fails there.
+    if replies.iter().any(|r| r.len() > 1 << 20) {
+        eprintln!("{name}: no solid: a reply is over the sandbox's limit");
+        return None;
+    }
+    let found = match solid::check(&mesh, &replies) {
+        Ok(found) => found,
+        Err(reason) => {
+            eprintln!("{name}: no solid: {reason}");
+            return None;
+        }
+    };
+    let stl_path = file(".stl");
+    let out = run(&["--in".as_ref(), design.as_os_str(), "--out".as_ref(), stl_path.as_os_str(), "--quiet".as_ref()]);
+    if !out.status.success() {
+        eprintln!("{name}: SOLID CHECK MISS: accepted, but it cannot be exported: {}", String::from_utf8_lossy(&out.stderr).trim());
+        return None;
+    }
+    let c = check::check_rebuild(&mesh, &stl::parse(&std::fs::read(&stl_path).ok()?).ok()?);
+    if !c.ok() {
+        eprintln!(
+            "{name}: SOLID CHECK MISS: accepted, but volume {:.3}%, {:.3} mm (limit {:.3} mm)",
+            c.volume_error_pct, c.max_deviation, c.deviation_limit
+        );
+        return None;
+    }
+    eprintln!("{name}: solid, {} faces, {:.3} mm (exported {:.3} mm)", found.faces, found.deviation, c.max_deviation);
+    Some(found.faces)
+}
+
+/// [`solid_faces`] for every part that stays a mesh, a few at a time: SolidCraft fits a mesh's
+/// surfaces for up to a minute.
+fn measure_solids(cli: &str, files: &[PathBuf], rows: &mut [Row]) {
+    let open: Vec<usize> =
+        (0..rows.len()).filter(|&i| matches!(rows[i].verdict, "mesh" | "slanted") || rows[i].rebuilt.verdict == Some("failed")).collect();
+    let next = AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let found: Vec<(usize, Option<u64>)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut found = Vec::new();
+                    while let Some(&i) = open.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        found.push((i, solid_faces(cli, &files[i])));
+                    }
+                    found
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().expect("worker")).collect()
+    });
+    for (i, faces) in found {
+        rows[i].rebuilt.solid_faces = faces;
+    }
 }
 
 /// `x` rounded to `digits` decimals, for the JSON report.
@@ -211,6 +328,11 @@ fn round(x: f64, digits: i32) -> f64 {
 /// two-way fidelity gates, the parameter edits and the parametric surface share.
 fn outcome(verdict: &str, rebuilt: &Rebuilt) -> revmesh_core::outcome::Outcome {
     use revmesh_core::outcome::{Attempt, HostRebuild, OutcomeEvidence};
+    if rebuilt.solid_faces.is_some() {
+        let evidence =
+            OutcomeEvidence { host_rebuild: Some(HostRebuild::Rebuilt), whole_model_gates: Some(true), ..OutcomeEvidence::default() };
+        return revmesh_core::outcome::Outcome::new(Attempt::Solid, &evidence);
+    }
     let attempt = match verdict {
         "partial" => Attempt::Hybrid,
         "approximate" => Attempt::Approximate,
@@ -246,6 +368,9 @@ fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
         if let Some(core) = r.rebuilt.core_share {
             row["core_share"] = serde_json::json!(round(core, 3));
         }
+        if let Some(faces) = r.rebuilt.solid_faces {
+            row["solid_faces"] = serde_json::json!(faces);
+        }
     }
     if measure {
         row["ms"] = serde_json::json!(round(r.ms, 1));
@@ -264,7 +389,7 @@ fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
 }
 
 /// Measures one part (see the module docs).
-fn measure_part(path: &std::path::Path, cli: Option<&str>, edits: bool) -> Row {
+fn measure_part(path: &Path, cli: Option<&str>, edits: bool) -> Row {
     let name = path.file_name().expect("file name").to_string_lossy().into_owned();
     let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mesh = format::parse(&bytes, &name).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -336,6 +461,9 @@ fn main() -> ExitCode {
     let mut rows: Vec<Row> = Vec::new();
     for path in &files {
         rows.push(measure_part(path, cli.as_deref(), edits));
+    }
+    if let Some(cli) = &cli {
+        measure_solids(cli, &files, &mut rows);
     }
     if json {
         let map: serde_json::Map<String, serde_json::Value> =

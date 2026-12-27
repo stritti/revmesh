@@ -126,8 +126,9 @@ das Skript laufen lassen und die Datei mit committen. Ein Teil zählt nur als er
 SolidCraft sein Design innerhalb des Gates von `cargo xtask check` nachbaut (`rebuild: "ok"`): eines,
 das die App nicht bauen kann (`"failed"`), ist der Netzkörper, auf den der Selbsttest des Plugins
 zurückfällt, eines, das neben dem Netz landet (`"deviates"`), nur eine Näherung. Was ein Teil
-zählt, bestimmt der Ergebnis-Contract `revmesh.outcome/1` (`revmesh_core::outcome`, Roadmap 12.4):
-`full`, `partial`, `approximate`, `mesh` oder `unchecked` — ein Ergebnis, dessen Verifizierung
+zählt, bestimmt der Ergebnis-Contract `revmesh.outcome/2` (`revmesh_core::outcome`, Roadmap 12.4):
+`full`, `partial`, `approximate`, `solid` (bleibt Netz, aber SolidCrafts Umwandlung ergibt einen
+geprüften Volumenkörper ohne Parameter, `solid_faces`), `mesh` oder `unchecked` — ein Ergebnis, dessen Verifizierung
 nicht lief, zählt als `unchecked`, nie als Erfolg oder Misserfolg. Der Test `printables` prüft den eingecheckten
 Satz dagegen, der CI-Job `recognition rate` die geladenen; in einem Pull Request hinterlässt dieser
 Job außerdem einen Kommentar, wie viele Teile erkannt werden und was sich gegenüber main ändert

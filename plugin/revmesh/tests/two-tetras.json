@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "two-tetras.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 1, "loss_report": {"summary": "Kept as a mesh (8 triangles)"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 333.3333333}},
+    "tolerance": 1e-6
+  }
+}

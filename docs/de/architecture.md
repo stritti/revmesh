@@ -132,6 +132,14 @@ der Antwort und die Fallback-Richtlinie liegen in `revmesh_core::import` (`SelfC
 nativ getestet; das Plugin stagt und führt nur aus. Mesh-Modus-Importe werden nicht geprüft: Die
 Konstruktion ist das Netz, und das doppelte Halten ihres JSON würde das Speicherbudget oben sprengen.
 
+Ein Netzkörper aus einem geschlossenen Stück mit höchstens 10.000 Dreiecken bekommt einen weiteren
+Versuch (`revmesh_core::solid`): Die Konstruktion mit einem `mesh_convert` (`method: "reconstruct"`)
+nach dem Netz wird gestaget, `document.inspect`, `inspect.measure`, `model.faces` und `model.edges`
+laufen darauf, und der Volumenkörper wird nur geschrieben, wenn er ein geschlossener Körper ist, der
+in Volumen, Oberfläche und Lage zum Netz passt. Anders als oben lehnt ein Aufruf-Fehler ihn ab: Er
+wird nie ungeprüft geschrieben. Die App rechnet diese Zeit nicht auf die Frist des Plugins an, und
+Abbrechen wirkt zwischen den Befehlen, nicht während der Umwandlung, daher die Dreiecksgrenze.
+
 ## Testebenen
 
 1. `cargo test`: Unit-Tests des Core mit synthetischen Netzen und Golden Designs.

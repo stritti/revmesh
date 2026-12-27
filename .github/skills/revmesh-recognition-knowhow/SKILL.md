@@ -234,6 +234,6 @@ through closed components; unknown beats invented material), weighted IoU and th
 errors E₊/E₋ that cannot cancel (an equal-volume wrong hole must show both). A fixed grid
 cannot see sub-cell features; refinement is the search's work (RM-046/047), never the scorer's.
 Count only verified success through the outcome contract (`revmesh_core::outcome`,
-`revmesh.outcome/1`): full / complete hybrid / local partial need measured whole-model gates and
+`revmesh.outcome/2`): full / complete hybrid / local partial need measured whole-model gates and
 representative parameter edits, anything unverified counts `unchecked` — never a weaker
 success. See `docs/guide/feature-search.md` for the plan and its evidence rules.

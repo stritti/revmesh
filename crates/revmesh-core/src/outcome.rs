@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// The schema version of a serialised outcome (the version hook of `revmesh.report/1` and its
 /// successors): bump it when the outcome's shape changes.
-pub const OUTCOME_SCHEMA: &str = "revmesh.outcome/1";
+pub const OUTCOME_SCHEMA: &str = "revmesh.outcome/2";
 
 /// What the import produced, before it is verified: the attempt the contract classifies. The
 /// verification evidence decides which class it is; the attempt alone never does.
@@ -30,6 +30,9 @@ pub enum Attempt {
     LocalPartial,
     /// The opt-in approximate core (the `approximate` import option): never a verified success.
     Approximate,
+    /// The kept mesh turned into a solid by the host's own conversion (`crate::solid`): checked
+    /// against the source, but without sketches or dimensions, so never a parametric success.
+    Solid,
     /// The mesh fallback: nothing was recognised, or the rebuild failed. The source is preserved
     /// as the mesh body.
     Mesh,
@@ -132,6 +135,9 @@ pub enum OutcomeClass {
     LocalPartial,
     /// The opt-in approximation: explicitly not a verified success.
     Approximate,
+    /// A solid without parameters: the host's own conversion of the kept mesh, whole-model gates
+    /// passed. Not a recognised part.
+    Solid,
     /// The mesh fallback (or a produced design that failed its verification): the source is
     /// preserved.
     Mesh,
@@ -142,7 +148,8 @@ pub enum OutcomeClass {
 
 impl OutcomeClass {
     /// How the class counts (roadmap 12.4): full parametric counts `full`, the two verified
-    /// partial subtypes count `partial`, the approximation and the mesh count separately, and
+    /// partial subtypes count `partial`, the approximation, the solid without parameters and the
+    /// mesh count separately, and
     /// an unverified result never counts as either.
     #[must_use]
     pub fn counting(self) -> &'static str {
@@ -150,6 +157,7 @@ impl OutcomeClass {
             Self::FullParametric => "full",
             Self::CompleteHybrid | Self::LocalPartial => "partial",
             Self::Approximate => "approximate",
+            Self::Solid => "solid",
             Self::Mesh => "mesh",
             Self::Unchecked => "unchecked",
         }
@@ -165,6 +173,7 @@ impl OutcomeClass {
 /// - Without a host rebuild nothing is verified: unchecked, whatever the attempt was.
 /// - A rebuild that failed falls back to the mesh (the import policy); one that deviates is the
 ///   opt-in-style approximation, never a verified success.
+/// - A solid without parameters needs only its whole-model gates: it has no parameters to edit.
 /// - A full or hybrid result additionally needs its whole-model gates measured and passed *and*
 ///   its representative parameter edits measured and passed — a design whose gates hold but
 ///   whose edits were not measured, or failed, is not a verified parametric success and stays
@@ -203,6 +212,11 @@ pub fn classify(attempt: Attempt, evidence: &OutcomeEvidence) -> OutcomeClass {
             (Some(true), Some(false), Some(true)) => OutcomeClass::LocalPartial,
             (Some(false), _, _) | (_, Some(true), _) | (Some(true), _, Some(false)) => OutcomeClass::Mesh,
             _ => OutcomeClass::Unchecked,
+        },
+        Attempt::Solid => match gates {
+            Some(true) => OutcomeClass::Solid,
+            Some(false) => OutcomeClass::Mesh,
+            None => OutcomeClass::Unchecked,
         },
         Attempt::Approximate => OutcomeClass::Approximate,
         Attempt::Mesh => OutcomeClass::Mesh,
@@ -278,6 +292,16 @@ mod tests {
         assert_eq!(classify(Attempt::Approximate, &evidence), OutcomeClass::Approximate);
         // Also without any rebuild evidence: the approximation is chosen, never verified.
         assert_eq!(classify(Attempt::Approximate, &OutcomeEvidence::default()), OutcomeClass::Approximate);
+    }
+
+    #[test]
+    fn a_solid_needs_its_gates_and_never_counts_as_recognised() {
+        let gates = |gates| OutcomeEvidence { parameter_edits: None, ..full(gates) };
+        assert_eq!(classify(Attempt::Solid, &gates(Some(true))), OutcomeClass::Solid);
+        assert_eq!(OutcomeClass::Solid.counting(), "solid");
+        assert_eq!(classify(Attempt::Solid, &gates(Some(false))), OutcomeClass::Mesh);
+        assert_eq!(classify(Attempt::Solid, &gates(None)), OutcomeClass::Unchecked);
+        assert_eq!(classify(Attempt::Solid, &OutcomeEvidence::default()), OutcomeClass::Unchecked);
     }
 
     #[test]
@@ -374,9 +398,10 @@ mod tests {
             OutcomeClass::CompleteHybrid.counting(),
             OutcomeClass::LocalPartial.counting(),
             OutcomeClass::Approximate.counting(),
+            OutcomeClass::Solid.counting(),
             OutcomeClass::Mesh.counting(),
             OutcomeClass::Unchecked.counting(),
         ];
-        assert_eq!(counting, ["full", "partial", "partial", "approximate", "mesh", "unchecked"]);
+        assert_eq!(counting, ["full", "partial", "partial", "approximate", "solid", "mesh", "unchecked"]);
     }
 }

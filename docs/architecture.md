@@ -138,6 +138,14 @@ is written unchecked. The reply parsing and the fallback policy live in `revmesh
 imports are not checked: the design is the mesh, and holding its JSON twice would break the
 memory budget above.
 
+A mesh body of one closed piece and at most 10,000 triangles gets one more attempt
+(`revmesh_core::solid`): the design with a `mesh_convert` (`method: "reconstruct"`) after the mesh is
+staged, `document.inspect`, `inspect.measure`, `model.faces` and `model.edges` are run on it, and
+the solid is written only when it is one closed body that matches the mesh in volume, area and
+surface. Unlike above, a call error refuses the solid: it is never written unchecked. The app does
+not count this time against the plugin's deadline, and Cancel works between the commands, not
+during the conversion, hence the triangle limit.
+
 ## Testing levels
 
 1. `cargo test`: unit tests of the core with synthetic meshes, and golden designs.
