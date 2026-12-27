@@ -425,7 +425,24 @@ impl Tables<'_> {
             let (a, b) = self.span(f);
             (lo.min(a), hi.max(b))
         });
+        // The band meets level faces at its face's height only: a free-form surface touching
+        // others is no band, seen before its tables are built for every height.
+        let mut met = (f64::INFINITY, f64::NEG_INFINITY);
+        for &f in core {
+            let tri = self.facets[f].0;
+            let tk = tri.map(corner_key);
+            for i in 0..3 {
+                let j = (i + 1) % 3;
+                if self.roles[*self.along.get(&(tk[j], tk[i]))?] == Role::Face {
+                    let (a, b) = (tri[i][self.k], tri[j][self.k]);
+                    met = (met.0.min(a).min(b), met.1.max(a).max(b));
+                }
+            }
+        }
         for (h, e) in [(hi, lo), (lo, hi)] {
+            if met.0 < h - self.tol || met.1 > h + self.tol {
+                continue;
+            }
             // The steep strip of a round of radius r is at most `STEEP`·r high.
             let far = h + (e - h) * (1.0 + 2.0 * STEEP);
             let mut levels: BTreeMap<i64, (usize, f64)> = BTreeMap::new();
@@ -496,7 +513,7 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
         return None;
     }
     let crease: Vec<(Key, Key)> = walls.iter().filter(|(a, b, _)| level(a, b, c)).map(|&(a, b, _)| (a, b)).collect();
-    if crease.is_empty() || crease.iter().map(|e| e.0).collect::<HashSet<_>>().len() != crease.len() {
+    if faces.is_empty() || crease.is_empty() || crease.iter().map(|e| e.0).collect::<HashSet<_>>().len() != crease.len() {
         return None;
     }
     let plan_of = |p: Vec3| -> P2 { [p[(k + 1) % 3], p[(k + 2) % 3]] };
@@ -508,33 +525,43 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     let by_from: HashMap<Key, usize> = segs.iter().enumerate().map(|(i, s)| (s.from, i)).collect();
     let by_to: HashMap<Key, usize> = segs.iter().enumerate().map(|(i, s)| (s.to, i)).collect();
     let on_crease: HashSet<Key> = crease.iter().flat_map(|&(a, b)| [a, b]).collect();
-    let mut offsets: Vec<(Key, f64, Offset)> = Vec::with_capacity(at.len());
-    for (key, p) in &at {
-        if !on_crease.contains(key) {
-            offsets.push((*key, (p[k] - h).abs(), offset(plan[key], &segs, &by_from, &by_to)?));
-        }
-    }
-    offsets.sort_by_key(|x| x.0);
     // Every corner on the band's own side of the crease: left of it seen from the side the
-    // band's facets face.
+    // band's facets face. Measuring a corner takes a look at every crease edge: a surface that is
+    // no band is given up at the first corner that shows it.
     let up = up.signum();
-    if offsets.iter().any(|(_, _, o)| o.side * up < -fit - o.slack) {
-        return None;
-    }
+    let measure = |key: Key, w: f64| {
+        let o = offset(plan[&key], &segs, &by_from, &by_to)?;
+        (o.side * up >= -fit - o.slack).then_some((key, w, o))
+    };
+    let away: Vec<(Key, f64)> = at.iter().filter(|(key, _)| !on_crease.contains(*key)).map(|(key, p)| (*key, (p[k] - h).abs())).collect();
+    let (beside, between): (Vec<_>, Vec<_>) = away.into_iter().partition(|x| x.1 <= tol);
+    let mut offsets: Vec<(Key, f64, Offset)> = beside.into_iter().map(|(key, w)| measure(key, w)).collect::<Option<_>>()?;
     // How wide the band is at the face, and the profile every corner lies on.
-    let mut widths: Vec<f64> = offsets.iter().filter(|x| x.1 <= tol).map(|x| x.2.d).collect();
+    let mut widths: Vec<f64> = offsets.iter().map(|x| x.2.d).collect();
     widths.sort_by(f64::total_cmp);
     let wide = *widths.get(widths.len() / 2)?;
     if wide <= 2.0 * fit {
         return None;
     }
-    let fits = |g: &dyn Fn(f64, f64) -> f64| offsets.iter().all(|(_, w, o)| g(o.d, *w).min(g(o.mitre, *w)) <= fit + o.slack);
     let slope = wide.hypot(r);
     let straight = |d: f64, w: f64| ((d - wide) * r + w * wide).abs() / slope;
     let round = |d: f64, w: f64| ((r - d).hypot(r - w) - r).abs();
-    let kind = if fits(&straight) {
+    let on = |g: &dyn Fn(f64, f64) -> f64, (_, w, o): &(Key, f64, Offset)| g(o.d, *w).min(g(o.mitre, *w)) <= fit + o.slack;
+    let mut chamfer = offsets.iter().all(|x| on(&straight, x));
+    let mut fillet = (wide - r).abs() <= fit + 0.01 * r && offsets.iter().all(|x| on(&round, x));
+    for (key, w) in between {
+        if !chamfer && !fillet {
+            return None;
+        }
+        let x = measure(key, w)?;
+        chamfer = chamfer && on(&straight, &x);
+        fillet = fillet && on(&round, &x);
+        offsets.push(x);
+    }
+    offsets.sort_by_key(|x| x.0);
+    let kind = if chamfer {
         RimKind::Chamfer { level: chamfer_width(&offsets, &plan, wide, r, tol), upright: r }
-    } else if (wide - r).abs() <= fit + 0.01 * r && fits(&round) {
+    } else if fillet {
         RimKind::Round { radius: r }
     } else {
         return None;
@@ -544,7 +571,7 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
         let along = faces.iter().map(|e| plan[&e.0][i]);
         along.clone().fold(f64::NEG_INFINITY, f64::max) - along.fold(f64::INFINITY, f64::min)
     };
-    if faces.is_empty() || reach(0).hypot(reach(1)) < TIP * wide {
+    if reach(0).hypot(reach(1)) < TIP * wide {
         return None;
     }
     // Between its corners too the band follows the profile: edges joining corners far apart

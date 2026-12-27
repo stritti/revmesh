@@ -40,7 +40,7 @@ Erkenner bleiben der schnelle Pfad.
 | 5 | P1 | 12.5 / RM-049 (erweitert 027) | Dünnwand-/Shell-Hypothesen, nativer Writer und Edittests | Achsenparalleler Shell-Detektor erkennt bisher nur; dünnwandige Boxen benötigen ereignisbezogene Schnitte und Flächenpaare |
 | 6 | P1 | 12.6 / RM-050 (erweitert 039) | Begrenzte Beam Search und Feature-Umsortierung | Erst ausbauen, wenn Rang 4 gültige Kombinationen verfehlt; Zusatznutzen gegenüber Greedy Search messen — native Ablation fertig (Roadmap 12.6): `revmesh_core::beam` (`beam_search`, `compare`; nur Messung, nicht im Importpfad des Plugins), breitenbegrenzte Zustände, gerankt nach gemessenem Occupancy-IoU, Breite eins ist exakt die Greedy-Suche; berichtet Zusatz-IoU, Laufzeiten, gesampelte Felder, Unions und Spitzen-Feld-Bytes; Feature-Umsortierung und die korpusweite Ablation bleiben offen |
 | 7 | P1 | 12.7 / RM-051 | Externer Vergleich: CADFit, StepCAD, MeshToFeatures; komplexere Blind-Fixtures | Gleicher Korpus, tatsächliche Host-Rebuilds und Edits, separate Lizenz- und Ressourcenbedingungen; keine Plugin-Abhängigkeit — Protokoll fertig (Roadmap 12.7): identischer Fixture-Track `cargo xtask fixtures` (rotierte/tessellierte Varianten, Dünnwand-Negativfälle, Edit-Aufgaben; CI-geprüftes Manifest), gemessener Lauf `scripts/reference-bench.py` (`revmesh.reference-results/1`), gepinnte Rechte in `research/external-references.md`; die externen Werkzeuge zu laufen und die Metriken zu veröffentlichen bleibt offen |
-| 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Gezielte klassische Korrekturen und inkrementelle Geometry IR | Parallel nur bei gemessenen Blockern oder Regressionen: z. B. konische Bohrerspitzen, gemischte Ränder, lokale Kontur-/Fit-Hypothesen; blockierten Closed-Piece-Dispatch nicht pauschal ausbauen |
+| 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Gezielte klassische Korrekturen und inkrementelle Geometry IR | Parallel nur bei gemessenen Blockern oder Regressionen: z. B. konische Bohrerspitzen, gemischte Ränder (ebene erledigt, unveröffentlicht), lokale Kontur-/Fit-Hypothesen; blockierten Closed-Piece-Dispatch nicht pauschal ausbauen |
 | 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Mehrkörper, allgemeine Loft-/Sweep-/Revolve-Teilfeatures; Blech-Machbarkeit | Querschnittsverläufe wiederverwenden; Host-Proben und Editierbarkeit vor Ausgabe; nur nach gemessenem Nutzen priorisieren |
 | 10 | P2/P3 | 9.1–9.3, 10.8, 12.9 / RM-010–017, 031–032, 043–044 | Scan-Robustheit, externe typisierte KI-Vorschläge, differenzierbare Verfeinerung | Unabhängige Scan-Evidenz, explizite Zustimmung zu externen Daten, kein Modelltraining oder Netzwerk im Plugin |
 
@@ -593,7 +593,7 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        (v0.12.0); ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst erledigt
        (v0.13.0); Kanten aus geraden und runden Seiten (gerundete Konturen, Mündungen von Taschen
        und Fenstern, Taschenböden) erledigt (unveröffentlicht, `rim_core`,
-       `research/rim-blends-2026-12-27.md`): erstes gekipptes Korpusteil; offen: Fasen, die sich
+       `research/rim-blends-2026-12-27.md`): zwei Korpusteile mehr; offen: Fasen, die sich
        auf dünnen Wänden in einem Grat treffen, Übergänge an schrägen Wänden, schräge Achsen
        (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,

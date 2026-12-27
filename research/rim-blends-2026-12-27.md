@@ -32,7 +32,13 @@ Full means recognised and rebuilt by SolidCraft within the gate. On the fresh se
 gained and none lost: 11 of 12 `rim` parts and 3 `box` parts. A few parts of the first set ran into
 a 60 s limit on main and count there as not converted.
 
-CORPUS
+The corpus of 108 parts goes from 21 to 23 full: `kitchen-packet-organizer` (partial before) and
+`bike-wall-mount-clip` (mesh before). No part got worse and no other row changed.
+
+Large meshes that stay unrecognised take longer, because one more reading is tried: 1.3 to 1.4 times
+main's processor time on the slowest three holdout parts (45 s instead of 35 s, 25 s instead of
+18 s, 17 s instead of 13 s, native). A blob that is no band is therefore given up at its first
+corner that shows it, and the sharp core is read once for the attempts with and without rims.
 
 ## Still open
 

@@ -503,15 +503,15 @@
       "surface_share": 0.0
     },
     "kitchen-packet-organizer.stl": {
-      "result": "partial",
-      "reason": "reason.cutout.not_through",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
+      "result": "plate",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
       "rebuild": "ok",
-      "outcome": "partial",
+      "outcome": "full",
       "curved_pct": 0.1,
       "area": 86265.1,
-      "surface_share": 0.355
+      "surface_share": 1.0
     },
     "ikea-365-lid-holder-kitchen-organizer.stl": {
       "result": "mesh",
@@ -841,15 +841,15 @@
       "surface_share": 0.0
     },
     "bike-wall-mount-clip.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 8.2,
       "area": 14345.9,
-      "surface_share": 0.0
+      "surface_share": 1.0
     },
     "lego-speed-champions-wall-mount.stl": {
       "result": "mesh",

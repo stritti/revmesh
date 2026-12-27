@@ -1053,18 +1053,30 @@ pub(crate) fn recognize_blended(
     let rims = budget.ring_blends() && on(Mechanism::RimBlends);
     let ring = if budget.ring_blends() && on(Mechanism::RingBlends) { crate::ring_core::ring_core(mesh, tol, budget) } else { None };
     let (base, rings) = ring.map_or((Cow::Borrowed(mesh), Vec::new()), |ring| (Cow::Owned(ring.mesh), ring.rings));
-    let mut refused = match blended_core(mesh, &base, &rings, rims, max_rotated_triangles, budget, tol) {
+    // The sharp core comes first with and without rims: read once for both.
+    let sharp = sharp_core(&base, tol, budget);
+    let start = Base { mesh: &base, rings: &rings, sharp: sharp.as_ref() };
+    let mut refused = match blended_core(mesh, &start, rims, max_rotated_triangles, budget, tol) {
         Ok(found) => return Some(found),
         Err(refused) => refused,
     };
     if refused.rims && budget.spend(1) {
-        refused = match blended_core(mesh, &base, &rings, false, max_rotated_triangles, budget, tol) {
+        refused = match blended_core(mesh, &start, false, max_rotated_triangles, budget, tol) {
             Ok(found) => return Some(found),
             Err(refused) => refused,
         };
     }
-    drop(base);
-    if refused.rings && budget.spend(1) { blended_core(mesh, mesh, &[], false, max_rotated_triangles, budget, tol).ok() } else { None }
+    drop((base, sharp));
+    if !refused.rings || !budget.spend(1) {
+        return None;
+    }
+    let sharp = sharp_core(mesh, tol, budget);
+    blended_core(mesh, &Base { mesh, rings: &[], sharp: sharp.as_ref() }, false, max_rotated_triangles, budget, tol).ok()
+}
+
+/// [`crate::sharp_core::sharp_core`], unless switched off for a measurement.
+fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<crate::sharp_core::SharpCore> {
+    if crate::ablation::on(crate::ablation::Mechanism::SharpCore) { crate::sharp_core::sharp_core(mesh, tol, budget) } else { None }
 }
 
 /// Which blends a refused [`blended_core`] had taken out.
@@ -1073,23 +1085,29 @@ struct Refused {
     rims: bool,
 }
 
-/// [`recognize_blended`] on `base` — `mesh` with the ring blends `rings` taken out, or `mesh`
+/// What [`blended_core`] starts from: a mesh, the ring blends already taken out of it, and its
+/// sharp core.
+struct Base<'a> {
+    mesh: &'a Mesh,
+    rings: &'a [crate::ring_core::RingBlend],
+    sharp: Option<&'a crate::sharp_core::SharpCore>,
+}
+
+/// [`recognize_blended`] on `base` — `mesh` with the ring blends taken out, or `mesh`
 /// itself: the plane–plane blends of `base` taken out too, with `with_rims` those along its other
 /// rims, the core recognised and the volume of the whole checked against `mesh`'s.
 fn blended_core(
     mesh: &Mesh,
-    base: &Mesh,
-    rings: &[crate::ring_core::RingBlend],
+    base: &Base,
     with_rims: bool,
     max_rotated_triangles: usize,
     budget: &mut crate::budget::Budget,
     tol: f64,
 ) -> Result<Recognition, Refused> {
-    let sharp =
-        if crate::ablation::on(crate::ablation::Mechanism::SharpCore) { crate::sharp_core::sharp_core(base, tol, budget) } else { None };
-    let (core, rounds) = match sharp {
-        Some(core) if !core.rounds.is_empty() => (Cow::Owned(core.mesh), core.rounds),
-        _ => (Cow::Borrowed(base), Vec::new()),
+    let rings = base.rings;
+    let (core, rounds) = match base.sharp {
+        Some(core) if !core.rounds.is_empty() => (Cow::Borrowed(&core.mesh), core.rounds.clone()),
+        _ => (Cow::Borrowed(base.mesh), Vec::new()),
     };
     // What is left between faces and walls: rims whose rounded corners join straight sides.
     let rim = if with_rims { crate::rim_core::rim_core(&core, tol, budget) } else { None };
@@ -1099,11 +1117,7 @@ fn blended_core(
         return Err(refused);
     }
     // The upright corners the rims ran round are plain edge rounds now.
-    let sharp = if rims.is_empty() || !crate::ablation::on(crate::ablation::Mechanism::SharpCore) {
-        None
-    } else {
-        crate::sharp_core::sharp_core(&core, tol, budget)
-    };
+    let sharp = if rims.is_empty() { None } else { sharp_core(&core, tol, budget) };
     let (core, corners) = sharp.map_or((core, Vec::new()), |sharp| (Cow::Owned(sharp.mesh), sharp.rounds));
     let inner = recognize_inner(&core, max_rotated_triangles, budget, false);
     if !matches!(inner, Recognition::Plate { .. } | Recognition::Profile { .. } | Recognition::Combined { .. } | Recognition::Stack { .. })
