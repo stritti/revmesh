@@ -1,13 +1,14 @@
 //! Surface distances for the import report's prism and wall measurements.
 
-use super::{
-    CHORD_FACET_SPAN, P2, TopFillet, Walls, add_steps, edge_fillet_kind, face_outlines, pair_cutouts, rim_fillet, rotate_to_box_order,
-    round_radius, slot_sides_of, step_levels, tolerance,
-};
+use super::checks::slot_sides_of;
+use super::cutouts::{add_steps, pair_cutouts};
+use super::rim::{TopFillet, edge_fillet_kind, face_outlines, rim_fillet, rotate_to_box_order, round_radius, step_levels};
 use crate::mesh::{Mesh, Vec3, cross, length, sub};
 use crate::plate::faces::split_faces;
 use crate::plate::geometry::{distance, segment_distance};
 use crate::plate::outline::{OutlineShape, outline_shape};
+use crate::plate::walls::Walls;
+use crate::plate::{CHORD_FACET_SPAN, P2, tolerance};
 use crate::reason::Reason;
 use crate::recognize::{CutoutSpec, PlateSpec};
 
