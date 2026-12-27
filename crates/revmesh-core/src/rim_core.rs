@@ -560,7 +560,14 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     }
     offsets.sort_by_key(|x| x.0);
     let kind = if chamfer {
-        RimKind::Chamfer { level: chamfer_width(&offsets, &plan, wide, r, tol), upright: r }
+        let level = chamfer_width(&offsets, &plan, wide, r, tol);
+        // Distances that differ are written along the face facing up most: only along Z is that
+        // the same one all round the rim.
+        let even = (level - r).abs() <= fit + 0.01 * level.max(r);
+        if k != 2 && !even {
+            return None;
+        }
+        RimKind::Chamfer { level: if k == 2 { level } else { r }, upright: r }
     } else if fillet {
         RimKind::Round { radius: r }
     } else {
@@ -928,6 +935,24 @@ mod tests {
         let RimKind::Chamfer { level, upright } = rim.kind else { panic!("{rim:?}") };
         assert!((level - 1.0).abs() < 1e-6 && (upright - 1.5).abs() < 1e-6, "{rim:?}");
         assert!((core.mesh.volume() - 12_000.0).abs() < 1e-6);
+    }
+
+    /// A chamfer's first distance runs along whichever face looks up most: across X or Y that
+    /// changes from side to side round the rim, so two sizes there are no one feature.
+    #[test]
+    fn a_sideways_rim_is_chamfered_evenly_or_not_at_all() {
+        let chamfers = |steps: Steps, turns: usize| -> Vec<(usize, f64, f64)> {
+            let turned = |p: Vec3| [0, 1, 2].map(|i| p[(i + turns) % 3]);
+            let mesh = Mesh::new(block(&steps).triangles.into_iter().map(|t| t.map(turned)).collect());
+            let rims = core_of(&mesh).map_or(Vec::new(), |core| core.rims);
+            let size = |r: &RimBlend| if let RimKind::Chamfer { level, upright } = r.kind { Some((r.axis, level, upright)) } else { None };
+            rims.iter().filter_map(size).collect()
+        };
+        for (turns, axis) in [(1, 1), (2, 0)] {
+            assert_eq!(chamfers(vec![(1.5, 0.0), (0.0, 1.0)], turns), []);
+            let even = chamfers(vec![(1.5, 0.0), (0.0, 1.5)], turns);
+            assert!(matches!(even[..], [(k, a, b)] if k == axis && (a - 1.5).abs() < 1e-6 && (b - 1.5).abs() < 1e-6), "{even:?}");
+        }
     }
 
     #[test]

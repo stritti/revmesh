@@ -47,6 +47,9 @@ corner that shows it, and the sharp core is read once for the attempts with and 
 - Corpus parts that still stop at their edge bands: chamfers that meet in a ridge on a thin wall
   (foil box), conical through openings without a straight bore (skadis), pegs across Y (flashforge),
   blends on slanted walls and along slanted axes.
+- Chamfers with two different distances on rims across X or Y: SolidCraft measures the first
+  distance along the face facing up most, which changes from side to side there. They are left in
+  the mesh, as `ring_core` does; writing them needs one feature per orientation.
 - Four `bowl` parts of the fresh seed stop at `not_two_axes`; that is unrelated to blends.
 
 ## Tried and rejected
