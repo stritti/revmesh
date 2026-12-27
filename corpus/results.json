@@ -261,7 +261,8 @@
       "outcome": "mesh",
       "curved_pct": 0.9,
       "area": 16470.4,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "core_share": 0.623
     },
     "ethernet-port-dust-capcover-no-supports.stl": {
       "result": "mesh",
