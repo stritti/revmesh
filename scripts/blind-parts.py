@@ -21,6 +21,9 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `bowl`: a block with curved removal volumes (roadmap 11.3, the `curved_cuts` and `cells`
   mechanisms): spherical dimples in a face, dimples in a rectangular pocket's floor, ball-end
   blind holes, through holes under a spherical seat, or one dimple across a block's edge.
+- `rim`: a block whose rims each carry their own round or chamfer (roadmap 11.4): the outline
+  at the top and the bottom, up to three windows and pockets at their mouths, the pockets at
+  their floors, with sharp or rounded vertical corners.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -419,7 +422,62 @@ def bowl_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
-FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part}
+def rim_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A block with windows and pockets side by side, sharp or rounded vertical corners, and a
+    round or a chamfer of its own size (or none) on every horizontal rim: the outline's top and
+    bottom edge, each opening's mouth (a window's both ends) and each pocket's floor."""
+    cells = rng.randint(1, 3)
+    width, height = round(rng.uniform(18, 50), 1), round(rng.uniform(8, 30), 1)
+    pitch, wall = round(rng.uniform(14, 35), 1), round(rng.uniform(2.5, 4), 1)
+    length = round(cells * pitch + wall, 1)
+    d = Design(name)
+    d.add("box", "Block", corner=["0", "0", "0"], length=num(length), width=num(width), height=num(height), operation="new_body")
+    loops = []  # (name, x0, y0, x1, y1, corner radius, level, room for a treatment)
+    room = wall / 2 - 0.2
+    corner = round(rng.uniform(1, 5), 1) if rng.random() < 0.6 else 0.0
+    loops += [("OutlineTop", 0.0, 0.0, length, width, corner, height, room), ("OutlineBottom", 0.0, 0.0, length, width, corner, 0.0, room)]
+    uprights = [("Outline", 0.0, 0.0, length, width, corner, height / 2)]
+    openings = []
+    for i in range(cells):
+        x0, x1 = round(wall + i * pitch, 1), round((i + 1) * pitch, 1)
+        y0, y1 = wall, round(width - wall, 1)
+        window = rng.random() < 0.3
+        floor = 0.0 if window else round(rng.uniform(1.5, height / 2), 1)
+        start = -1.0 if window else floor
+        d.add("box", f"Opening{i + 1}", corner=[num(x0), num(y0), num(start)], length=num(x1 - x0), width=num(y1 - y0),
+              height=num(height + 1 - start), operation="cut")
+        r = round(rng.uniform(1, min(4.0, (x1 - x0) / 3)), 1) if rng.random() < 0.6 else 0.0
+        uprights.append((f"Opening{i + 1}", x0, y0, x1, y1, r, (floor + height) / 2))
+        loops.append((f"Mouth{i + 1}", x0, y0, x1, y1, r, height, room))
+        loops.append((f"{'Under' if window else 'Floor'}{i + 1}", x0, y0, x1, y1, r, floor, room if window else min(height - floor, x1 - x0) / 4))
+        openings.append([x0, y0, x1, y1, r, floor])
+    for label, x0, y0, x1, y1, r, z in uprights:
+        if r > 0:
+            d.add("fillet", f"{label}Corners", edge_names=[], edges=[[x, y, round(z, 4)] for x in (x0, x1) for y in (y0, y1)], radius=num(r))
+    treatments = []
+    for label, x0, y0, x1, y1, r, z, limit in loops:
+        if rng.random() < 0.45:
+            continue
+        # Round a rounded corner a treatment is at most as deep as the corner (often just as deep).
+        most = min(limit, r) if r > 0 else limit
+        if most < 0.4:
+            continue
+        size = round(most - 0.049, 1) if rng.random() < 0.3 else round(rng.uniform(0.4, most), 1)
+        kind = rng.choice(["fillet", "chamfer"])
+        xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+        edges = [[xm, y0, z], [xm, y1, z], [x0, ym, z], [x1, ym, z]]
+        if r > 0:
+            k = r * (1 - 0.5**0.5)
+            edges += [[x, y, z] for x in (x0 + k, x1 - k) for y in (y0 + k, y1 - k)]
+        extra = {"radius": num(size)} if kind == "fillet" else {"distance": num(size)}
+        d.add(kind, label, edge_names=[], edges=[[float(round(c, 4)) for c in e] for e in edges], **extra)
+        treatments.append([label, kind, size])
+    if not treatments:
+        return rim_part(rng, name)
+    return d, {"family": "rim", "size": [length, width, height], "corner": corner, "openings": openings, "treatments": treatments}
+
+
+FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part}
 
 
 def main() -> None:

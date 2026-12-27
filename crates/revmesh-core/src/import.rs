@@ -73,8 +73,8 @@ pub struct ImportOptions {
     /// refusal still determined it — an approximate parametric solid with the unverifiable
     /// features left out. Default off: geometry is never substituted without an explicit opt-in.
     pub approximate: bool,
-    /// Leave the rounds and chamfers round holes and bosses in the mesh instead of taking them
-    /// out as ring blends (`crate::ring_core`). Not a dialog option: the plugin sets it for its
+    /// Leave the rounds and chamfers round holes and bosses and along other rims in the mesh
+    /// instead of taking them out as ring and rim blends (`crate::ring_core`, `crate::rim_core`). Not a dialog option: the plugin sets it for its
     /// rebuild fallback, when the app could not rebuild a design with ring blends
     /// ([`ImportResult::ring_blends`]).
     #[serde(skip)]
@@ -99,8 +99,8 @@ pub struct ImportResult {
     pub design: Design,
     /// What could not be carried over.
     pub report: LossReport,
-    /// Whether the design rounds or chamfers ring blends taken out of the mesh
-    /// (`crate::ring_core`): when the app cannot rebuild it, the import is tried again with
+    /// Whether the design rounds or chamfers ring or rim blends taken out of the mesh
+    /// (`crate::ring_core`, `crate::rim_core`): when the app cannot rebuild it, the import is tried again with
     /// [`ImportOptions::leave_ring_blends`].
     pub ring_blends: bool,
 }
@@ -322,7 +322,7 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
     match recognised {
         Ok((design, summary, volume)) => {
             let mut result = recognised_result(mesh, &found, design, summary, volume / mesh.volume() - 1.0, &body, locale);
-            result.ring_blends = matches!(&found, Recognition::Blended { rings, .. } if !rings.is_empty());
+            result.ring_blends = matches!(&found, Recognition::Blended { rings, rims, .. } if !rings.is_empty() || !rims.is_empty());
             result
         }
         Err(reason) => {
@@ -396,9 +396,9 @@ pub(crate) fn recognised_design(found: &Recognition, locale: Locale) -> (Design,
         Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
         Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
         Recognition::Lathe { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
-        Recognition::Blended { inner, rounds, rings, .. } => {
+        Recognition::Blended { inner, rounds, rings, rims, corners, .. } => {
             let (mut design, summary, _) = recognised_design(inner, locale);
-            crate::sharp_core::push_rounds(&mut design, rounds, rings);
+            crate::sharp_core::push_blends(&mut design, rounds, rings, rims, corners);
             (design, summary, volume)
         }
         Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } | Recognition::Unrecognized { .. } => {

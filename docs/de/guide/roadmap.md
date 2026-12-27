@@ -591,8 +591,11 @@ erhalten. Die ältere Prioritätenliste ist abgelöst, kein zweiter Plan.
        geschriebenen Übergänge erledigt (v0.12.0, #296, #298); eingeschnürte Kerben und
        grobe Zapfenwände erledigt (v0.12.0); Rückfall ohne Ring-Übergänge erledigt
        (v0.12.0); ungleichmäßig vernetzte gerundete Bohrungsränder im Ring-Kern selbst erledigt
-       (v0.13.0); bisher 0 gekippte Korpusteile; offen: Ringe, die an anderen
-       Übergängen enden, schräge Achsen (siehe Ausführungsreihenfolge Punkt 5)
+       (v0.13.0); Kanten aus geraden und runden Seiten (gerundete Konturen, Mündungen von Taschen
+       und Fenstern, Taschenböden) erledigt (unveröffentlicht, `rim_core`,
+       `research/rim-blends-2026-12-27.md`): erstes gekipptes Korpusteil; offen: Fasen, die sich
+       auf dünnen Wänden in einem Grat treffen, Übergänge an schrägen Wänden, schräge Achsen
+       (siehe Ausführungsreihenfolge Punkt 5)
     5. kinematische Flächenklassifikation per Liniengeometrie (Pottmann et al.): Rotations-,
        Zylinder-/Extrusions-, Kugel- und Schraubflächen mit ihrer Achse in geschlossener Form, für
        Revolve, gedrehte Moves und platzierte Skizzenebenen — gegen gedrehte `curved_surface`-Teile

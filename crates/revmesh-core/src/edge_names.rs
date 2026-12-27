@@ -1,5 +1,5 @@
 //! Topological names for edges picked only by points (roadmap 11.4): the blend fillets and
-//! chamfers [`crate::sharp_core::push_rounds`] appends to a recognised sharp core name no edges,
+//! chamfers [`crate::sharp_core::push_blends`] appends to a recognised sharp core name no edges,
 //! because the core's writers (plate, profile, combined, stack) keep no face-name map of their
 //! own. SolidCraft re-finds such an edge on the nearest edge when a parameter moves the geometry,
 //! which can land on the wrong edge or none. The host names every edge itself (`model.edges`:

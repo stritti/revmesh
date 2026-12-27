@@ -543,7 +543,10 @@ The older priority inventory is superseded, not a second plan.
        stable edge names for the written blends done (v0.12.0, #296, #298); pinched notches and
        coarse boss walls done (v0.12.0); ring-blend fallback without the rings done
        (v0.12.0); unevenly meshed rounded hole rims in the ring core itself done (v0.13.0);
-       0 corpus flips so far; open: rings ending on other blends, slanted axes (see the current priority table)
+       rims of straight and round sides (rounded outlines, pocket and window mouths, pocket
+       floors) done (unreleased, `rim_core`, `research/rim-blends-2026-12-27.md`): first corpus
+       flip; open: chamfers meeting in a ridge on thin walls, blends on slanted walls, slanted
+       axes (see the current priority table)
     5. kinematic surface classification by line geometry (Pottmann et al.): rotational,
        cylindrical/extruded, spherical and helical regions with their axis in closed form, feeding
        revolve, turned moves and placed sketch planes — against revolved `curved_surface` parts and

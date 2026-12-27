@@ -944,7 +944,7 @@ fn a_boss_meshed_coarser_than_its_rounded_footprint_is_read() {
     let mesh = crate::stl::parse(&std::fs::read(path).expect("fixture")).expect("STL");
     let mut budget = crate::budget::Budget::unlimited();
     let found = crate::recognize::recognize_blended(&mesh, usize::MAX, &mut budget, 1e-3).expect("blended");
-    let crate::recognize::Recognition::Blended { inner, rounds, rings, volume } = &found else { panic!("{found:?}") };
+    let crate::recognize::Recognition::Blended { inner, rounds, rings, volume, .. } = &found else { panic!("{found:?}") };
     let crate::recognize::Recognition::Plate { plate, .. } = &**inner else { panic!("{inner:?}") };
     assert_eq!(plate.bosses.len(), 1, "{:?}", plate.bosses);
     assert!((plate.bosses[0].d - 10.0).abs() < 1e-3 && (plate.bosses[0].h - 6.0).abs() < 1e-3, "{:?}", plate.bosses);

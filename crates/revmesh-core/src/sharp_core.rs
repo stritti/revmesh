@@ -45,6 +45,9 @@ const CANCEL_EVERY: usize = 512;
 /// most this.
 const SPAN_EPS: f64 = 0.02;
 
+/// A facet whose normal's share of a face's is this close to one lies on the face (0.8°).
+const FLAT: f64 = 1e-4;
+
 /// A mitre facet's normal may lie this far outside its three faces' cone (it spans the seam).
 const MITRE_EPS: f64 = 0.15;
 
@@ -102,9 +105,9 @@ pub struct SharpCore {
 
 /// A face bordering a blend region: its unit outward normal and `dot(normal, p)` for its points.
 #[derive(Debug, Clone, Copy)]
-struct Face {
-    normal: Vec3,
-    offset: f64,
+pub(crate) struct Face {
+    pub(crate) normal: Vec3,
+    pub(crate) offset: f64,
 }
 
 /// One blend piece: the faces its ball touches (two for an edge round, three for a corner), the
@@ -192,8 +195,9 @@ fn ball_residual(faces: &[Face], ids: &[usize], r: f64, pts: &[Vec3]) -> f64 {
 }
 
 /// How well facet normal `n` lies in the cone of the faces' normals `ids`: the coefficients of
-/// `n` in that basis must all be at least `-SPAN_EPS` and the residual at most `SPAN_EPS`.
-fn in_cone(faces: &[Face], ids: &[usize], n: Vec3) -> bool {
+/// `n` in that basis must all be at least `-SPAN_EPS` and the residual at most `SPAN_EPS`. Of a
+/// pair, `n` may be neither face's own normal (within `flat`).
+fn in_cone(faces: &[Face], ids: &[usize], n: Vec3, flat: f64) -> bool {
     match ids.len() {
         2 => {
             let (a, b) = (faces[ids[0]].normal, faces[ids[1]].normal);
@@ -207,7 +211,7 @@ fn in_cone(faces: &[Face], ids: &[usize], n: Vec3) -> bool {
             let (na, nb) = (dot(n, a), dot(n, b));
             let alpha = (na - g * nb) / det;
             let beta = (nb - g * na) / det;
-            alpha > -SPAN_EPS && beta > -SPAN_EPS && alpha < 1.0 - 1e-4 && beta < 1.0 - 1e-4
+            alpha > -SPAN_EPS && beta > -SPAN_EPS && alpha < 1.0 - flat && beta < 1.0 - flat
         }
         3 => {
             let (a, b, c) = (faces[ids[0]].normal, faces[ids[1]].normal, faces[ids[2]].normal);
@@ -224,6 +228,18 @@ fn in_cone(faces: &[Face], ids: &[usize], n: Vec3) -> bool {
     }
 }
 
+/// The signed radius of the round between faces `a` and `b` through the corner of `t` farthest
+/// from both: with the depths `d`, `e` below the faces and `g` the cosine between their normals,
+/// the ball touching both passes through the corner at `r = (d + e + sqrt(2 d e (1 + g))) / (1 - g)`.
+fn pair_radius(a: &Face, b: &Face, t: &[Vec3; 3]) -> Option<f64> {
+    let depths = t.map(|v| (a.offset - dot(a.normal, v), b.offset - dot(b.normal, v)));
+    let (d, e) = depths.into_iter().max_by(|x, y| x.0.abs().min(x.1.abs()).total_cmp(&y.0.abs().min(y.1.abs())))?;
+    let g = dot(a.normal, b.normal);
+    let sum = d + e;
+    let root = (2.0 * d * e * (1.0 + g)).max(0.0).sqrt();
+    (g < 1.0 - 1e-6).then(|| sum.signum() * (sum.abs() + root) / (1.0 - g))
+}
+
 /// The best signature (two faces, else three) for one facet, with its signed radius, or `None`:
 /// the faces whose normals' cone holds the facet's normal and whose ball (the radius pooled over
 /// the faces, robust where the facet is nearly tangent to one of them) fits its corners best.
@@ -232,7 +248,7 @@ fn signature(faces: &[Face], border: &[usize], t: &[Vec3; 3], n: Vec3, tol: f64)
     let fit = 4.0 * tol.max(1e-3);
     let mut best: Option<(Vec<usize>, f64, f64)> = None;
     let consider_r = |ids: Vec<usize>, given: Option<f64>, best: &mut Option<(Vec<usize>, f64, f64)>| {
-        if !in_cone(faces, &ids, n) {
+        if !in_cone(faces, &ids, n, FLAT) {
             return;
         }
         let num: f64 = ids.iter().map(|&i| faces[i].offset - dot(faces[i].normal, g)).sum();
@@ -271,7 +287,7 @@ fn signature(faces: &[Face], border: &[usize], t: &[Vec3; 3], n: Vec3, tol: f64)
             if !pair.contains(&k) {
                 let mut ids = vec![pair[0], pair[1], k];
                 ids.sort_unstable();
-                if in_cone(faces, &ids, n) {
+                if in_cone(faces, &ids, n, FLAT) {
                     let (r3, res3) = refine_radius(faces, &ids, pr, t);
                     if res3 <= fit && ball.as_ref().is_none_or(|b| res3 < b.2) {
                         ball = Some((ids, r3, res3));
@@ -307,17 +323,19 @@ fn signature(faces: &[Face], border: &[usize], t: &[Vec3; 3], n: Vec3, tol: f64)
             let Some(axis) = unit(cross(a, b)) else { continue };
             let m = sub(n, scale(axis, dot(n, axis)));
             let Some(m) = unit(m) else { continue };
-            if dot(n, axis).abs() > MITRE_EPS || !in_cone(faces, &ids, m) {
+            if dot(n, axis).abs() > MITRE_EPS || !in_cone(faces, &ids, m, FLAT / 100.0) {
                 continue;
             }
             let num: f64 = ids.iter().map(|&f| faces[f].offset - dot(faces[f].normal, g)).sum();
             let den: f64 = ids.iter().map(|&f| 1.0 - dot(m, faces[f].normal)).sum();
-            if den <= 1e-9 {
-                continue;
-            }
-            let (r, res) = refine_radius(faces, &ids, num / den, t);
-            if res <= fit && r.abs() > 2.0 * tol && loose.as_ref().is_none_or(|l| res < l.2) {
-                loose = Some((ids, r, res));
+            // The strip beside a face lies so close to it that its middle tells no radius; its
+            // corner farthest out does.
+            let far = pair_radius(&faces[i], &faces[j], t);
+            for r0 in [(den > 1e-9).then_some(num / den), far].into_iter().flatten() {
+                let (r, res) = refine_radius(faces, &ids, r0, t);
+                if res <= fit && r.abs() > 2.0 * tol && loose.as_ref().is_none_or(|l| res < l.2) {
+                    loose = Some((ids.clone(), r, res));
+                }
             }
         }
     }
@@ -412,13 +430,18 @@ fn canonical_centre(planes: &[Face], p: &Piece) -> Option<Vec3> {
     ball_centre(planes, &p.faces, p.r, [0.0; 3])
 }
 
+/// How far a corner of a part `size` large may lie off its surface for coming in single precision.
+fn single(size: f64) -> f64 {
+    2.0 * f64::from(f32::EPSILON) * (1.0 + size)
+}
+
 /// Triangle `t` clipped to each of piece `p`'s faces' regions (the bisectors through the ball
 /// centre): per face, the polygon of the triangle's part that maps onto it. `None` when the
-/// region's boundary would split an edge the region shares with a face (both corners fixed).
-fn clip_facet(t: &[Vec3; 3], p: &Piece, planes: &[Face], fixed: &HashSet<Key>) -> Option<Vec<(usize, Vec<(Vec3, On)>)>> {
+/// region's boundary would split an edge the region shares with a face (both corners fixed). A
+/// corner within `eps` of a bisector lies on it: splitting beside it would leave a hair-thin facet.
+fn clip_facet(t: &[Vec3; 3], p: &Piece, planes: &[Face], fixed: &HashSet<Key>, eps: f64) -> Option<Vec<(usize, Vec<(Vec3, On)>)>> {
     let c0 = canonical_centre(planes, p)?;
     let s = p.r.signum();
-    let eps = 1e-9 * (1.0 + p.r.abs());
     let tk = t.map(corner_key);
     let mut polys = Vec::new();
     for &face in &p.faces {
@@ -506,7 +529,7 @@ fn map_region(
     for &i in list {
         let pi = piece_of[i]?;
         let t = &facets[i].0;
-        let polys = clip_facet(t, &pieces[pi], planes, fixed)?;
+        let polys = clip_facet(t, &pieces[pi], planes, fixed, single(size))?;
         let tk = t.map(corner_key);
         for (_, poly) in &polys {
             for (x, on) in poly {
@@ -682,7 +705,12 @@ fn map_region(
 /// on it are read as one region in the face's plane — the points covered with a positive winding —
 /// and triangulated afresh, every corner the facets had on its outline kept. `None` where that
 /// region cannot be triangulated.
-fn untangle(chunk: Vec<[Vec3; 3]>, planes: &[Face], comp_planes: &[usize], on: &dyn Fn(Vec3) -> Vec<usize>) -> Option<Vec<[Vec3; 3]>> {
+pub(crate) fn untangle(
+    chunk: Vec<[Vec3; 3]>,
+    planes: &[Face],
+    comp_planes: &[usize],
+    on: &dyn Fn(Vec3) -> Vec<usize>,
+) -> Option<Vec<[Vec3; 3]>> {
     use i_overlay::core::fill_rule::FillRule;
     use i_overlay::float::simplify::SimplifyShape;
     let face_of = |t: &[Vec3; 3]| -> Option<usize> {
@@ -1033,7 +1061,7 @@ fn fill_ring(ring: &[[f64; 2]]) -> Option<Vec<[[f64; 2]; 3]>> {
 
 /// Whether `new` closes up exactly where `old` did: the same boundary edges, every other edge
 /// shared by two facets running opposite ways.
-fn closes_like<'a>(new: &[[Vec3; 3]], old: impl Iterator<Item = &'a [Vec3; 3]>) -> bool {
+pub(crate) fn closes_like<'a>(new: &[[Vec3; 3]], old: impl Iterator<Item = &'a [Vec3; 3]>) -> bool {
     let mut balance: HashMap<(Key, Key), i32> = HashMap::new();
     let mut tally = |tri: &[Vec3; 3], w: i32| {
         let k = tri.map(corner_key);
@@ -1104,12 +1132,15 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             }
         }
     }
-    // A region's width: its area over its extent (a strip's chord, most of a face's side).
+    // A region's width: its area over its extent (a strip's chord, most of a face's side), twice
+    // that for a single facet, a strip running out to a point.
+    let mut count = vec![0_usize; planes.len()];
     let mut area = vec![0.0; planes.len()];
     let mut lo = vec![[f64::INFINITY; 3]; planes.len()];
     let mut hi = vec![[f64::NEG_INFINITY; 3]; planes.len()];
     for (i, (t, _)) in facets.iter().enumerate() {
         if let Some(r) = region_of[i] {
+            count[r] += 1;
             area[r] += length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0;
             for p in t {
                 for k in 0..3 {
@@ -1119,12 +1150,36 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             }
         }
     }
-    let width: Vec<f64> = (0..planes.len()).map(|r| area[r] / length(sub(hi[r], lo[r])).max(1e-12)).collect();
+    let width: Vec<f64> =
+        (0..planes.len()).map(|r| if count[r] == 1 { 2.0 } else { 1.0 } * area[r] / length(sub(hi[r], lo[r])).max(1e-12)).collect();
     // A face: a region with no smooth neighbour, or clearly wider than its widest one (a face
     // between blend strips); a region as narrow as the strips beside it is one of them. A sharp
     // edge proves nothing: two rounds meet in a sharp mitre where they turn a corner.
+    let members: Vec<&[usize]> = regions.iter().filter(|r| matches!(r, SurfaceRegion::Plane { .. })).map(SurfaceRegion::facets).collect();
+    let corners = |r: usize| members[r].iter().flat_map(|&f| facets[f].0);
+    // A wide strip of an unevenly meshed round is no face either: it goes on round the circle of
+    // a strip beside it and that one's other neighbours, where a face runs off along a tangent.
+    let goes_on = |r: usize| {
+        smooth_nb[r].iter().any(|&o| {
+            let Some(axis) = unit(cross(planes[r].normal, planes[o].normal)) else { return false };
+            // Strips running out to a point lean a little; along a world axis theirs is that one.
+            let world = [0, 1, 2].map(|k| if axis[k].abs() > 0.99 { 1.0 } else { 0.0 });
+            let axis = if dot(world, world) < 0.5 { axis } else { world };
+            let Some(u) = unit(sub(planes[o].normal, scale(axis, dot(planes[o].normal, axis)))) else { return false };
+            let v = cross(axis, u);
+            let plan = |p: Vec3| [dot(p, u), dot(p, v)];
+            let beside: Vec<_> = smooth_nb[o].iter().filter(|&&q| q != r).chain([&o]).flat_map(|&q| corners(q)).map(plan).collect();
+            crate::round_walls::fit_circle(&beside).is_some_and(|(c, radius)| {
+                let on = |p: [f64; 2]| ((p[0] - c[0]).hypot(p[1] - c[1]) - radius).abs() <= tol;
+                smooth_nb[o].len() > 1 && radius < size && corners(r).map(plan).all(on) && beside.into_iter().all(on)
+            })
+        })
+    };
     let face_region: Vec<bool> = (0..planes.len())
-        .map(|r| smooth_nb[r].is_empty() || width[r] > FACE_WIDTH_RATIO * smooth_nb[r].iter().map(|&o| width[o]).fold(0.0, f64::max))
+        .map(|r| {
+            let widest = smooth_nb[r].iter().map(|&o| width[o]).fold(0.0, f64::max);
+            smooth_nb[r].is_empty() || (width[r] > FACE_WIDTH_RATIO * widest && !goes_on(r))
+        })
         .collect();
     let is_face = |i: usize| region_of[i].is_some_and(|r| face_region[r]);
     // Blend regions: edge-connected components of non-face facets.
@@ -1219,9 +1274,10 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             let (r, res) = refine_radius(&planes, &ids, r0, &pts);
             let fit = 4.0 * tol.max(1e-3);
             // Facets off this round's cylinder by more than the fit tolerance at its median radius
-            // are a corner ball's or a mitre's (they fit the cylinder only roughly).
+            // are a corner ball's or a mitre's (they fit the cylinder only roughly) — unless all lie
+            // on the refined one: single facets of a coarse round read its radius short.
             let tight = tol.max(1e-6);
-            let rough = ids.len() == 2 && list.iter().any(|&(f, _)| ball_residual(&planes, &ids, r0, &facets[f].0) > tight);
+            let rough = ids.len() == 2 && res > tight && list.iter().any(|&(f, _)| ball_residual(&planes, &ids, r0, &facets[f].0) > tight);
             if (res > fit || rough) && ids.len() == 2 {
                 // Facets that only fit this round's cylinder roughly (a corner ball's next to
                 // it): the round's radius from the rest, and those facets onto the corner ball
@@ -1393,11 +1449,14 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
             corner_at.entry(corner_key(*p)).or_insert(*p);
         }
     }
+    let hair = tol.min(single(size));
     let runs_out = |k: &Key| -> bool {
         let Some((ps, outside)) = touch.get(k) else { return false };
         let Some(&first) = ps.first() else { return false };
         let p = corner_at[k];
-        let off = |f: usize| (dot(planes[f].normal, p) - planes[f].offset).abs() > tol;
+        // Off the round's own faces; on a finely meshed round the first corner may lie closer to
+        // one than the tolerance, though never within single precision.
+        let off = |f: usize| (dot(planes[f].normal, p) - planes[f].offset).abs() > hair;
         matches!(outside[..], [Some(e)] if face_region[e])
             && ps.iter().all(|&pi| pieces[pi].comp == pieces[first].comp && !pieces[pi].mitre && pieces[pi].faces.iter().all(|&f| off(f)))
     };
@@ -1623,69 +1682,117 @@ fn covers(spans: &mut [(f64, f64)], lo: f64, hi: f64, slack: f64, gap: f64) -> b
     reach >= hi - slack
 }
 
-/// Appends the fillets of `rounds` and the fillets and chamfers of `rings` to a recognised
-/// sharp core's `design` (roadmap 11.4): one `Blend<g>` fillet per radius (rounds whose radii
-/// agree within a hundredth of a millimetre share it, whether along a straight edge or round a
-/// hole or boss), driven by the user parameter `blend_r` (or `blend_r_<g>` per radius), each
-/// edge picked at the middle of the sharp edge it rounds or on the sharp circle; then one
-/// `BlendChamfer<g>` chamfer per size, driven by `blend_chamfer` (or `blend_chamfer_<g>`, with
-/// `blend_chamfer_<g>_2` for the second distance when the two differ — the first runs along the
-/// face facing up most). The core's writers name no blend edges: the plugin names them from the
-/// host's edge list afterwards ([`crate::edge_names`]), else SolidCraft re-finds each edge by its
-/// pick point.
-pub fn push_rounds(design: &mut crate::design::Design, rounds: &[EdgeRound], rings: &[crate::ring_core::RingBlend]) {
-    use crate::ring_core::RingKind;
-    let mut groups: Vec<(f64, Vec<[f64; 3]>)> = Vec::new();
-    let mut add = |radius: f64, pick: Vec3| {
+/// The fillets and chamfers of one stage of blends: per radius, and per pair of distances (the
+/// first along the face facing up most), the edges' pick points.
+#[derive(Default)]
+struct BlendStage {
+    fillets: Vec<(f64, Vec<Vec3>)>,
+    chamfers: Vec<((f64, f64), Vec<Vec3>)>,
+}
+
+impl BlendStage {
+    /// Rounds whose radii agree within a hundredth of a millimetre share a fillet.
+    fn fillet(&mut self, radius: f64, picks: impl IntoIterator<Item = Vec3>) {
         let radius = crate::mesh::snap_round(radius);
-        match groups.iter_mut().find(|(g, _)| (g - radius).abs() < 0.01) {
-            Some((_, pts)) => pts.push(pick.map(crate::mesh::snap_mm)),
-            None => groups.push((radius, vec![pick.map(crate::mesh::snap_mm)])),
+        let picks = picks.into_iter().map(|p| p.map(crate::mesh::snap_mm));
+        match self.fillets.iter_mut().find(|(g, _)| (g - radius).abs() < 0.01) {
+            Some((_, pts)) => pts.extend(picks),
+            None => self.fillets.push((radius, picks.collect())),
         }
-    };
-    for r in rounds {
-        add(r.radius, r.midpoint());
     }
-    let mut chamfers: Vec<((f64, f64), Vec<[f64; 3]>)> = Vec::new();
+
+    /// Chamfers whose distances agree within a hundredth of a millimetre share a chamfer.
+    fn chamfer(&mut self, first: f64, second: f64, picks: impl IntoIterator<Item = Vec3>) {
+        let size = (crate::mesh::snap_round(first), crate::mesh::snap_round(second));
+        let picks = picks.into_iter().map(|p| p.map(crate::mesh::snap_mm));
+        match self.chamfers.iter_mut().find(|(g, _)| (g.0 - size.0).abs() < 0.01 && (g.1 - size.1).abs() < 0.01) {
+            Some((_, pts)) => pts.extend(picks),
+            None => self.chamfers.push((size, picks.collect())),
+        }
+    }
+}
+
+/// Appends the fillets of `rounds` and the fillets and chamfers of `rings` and `rims` to a
+/// recognised sharp core's `design` (roadmap 11.4): one `Blend<g>` fillet per radius (rounds
+/// whose radii agree within a hundredth of a millimetre share it, whether along a straight edge
+/// or round a hole or boss), driven by the user parameter `blend_r` (or `blend_r_<g>` per
+/// radius), each edge picked at the middle of the sharp edge it rounds or on the sharp circle;
+/// then one `BlendChamfer<g>` chamfer per size, driven by `blend_chamfer` (or
+/// `blend_chamfer_<g>`, with `blend_chamfer_<g>_2` for the second distance when the two differ —
+/// the first runs along the face facing up most). The blends go back in the reverse order they
+/// were taken out, a stage at a time: `corners` lie on the sharp core itself (a block's upright
+/// corners), the `rims` run round edges those already rounded, the rest was found first. The
+/// core's writers name no blend edges: the plugin names them from the host's edge list
+/// afterwards ([`crate::edge_names`]), else `SolidCraft` re-finds each edge by its pick point.
+pub fn push_blends(
+    design: &mut crate::design::Design,
+    rounds: &[EdgeRound],
+    rings: &[crate::ring_core::RingBlend],
+    rims: &[crate::rim_core::RimBlend],
+    corners: &[EdgeRound],
+) {
+    use crate::{rim_core::RimKind, ring_core::RingKind};
+    let mut upright = BlendStage::default();
+    for r in corners {
+        upright.fillet(r.radius, [r.midpoint()]);
+    }
+    let mut stages = vec![upright];
+    for chunk in rims.chunk_by(|a, b| a.axis == b.axis).rev() {
+        let mut stage = BlendStage::default();
+        for rim in chunk {
+            match rim.kind {
+                RimKind::Round { radius } => stage.fillet(radius, rim.picks()),
+                RimKind::Chamfer { level, upright } => {
+                    // As a ring's: the first distance runs along the face when that faces up.
+                    let up = rim.axis == 2 && rim.face_up;
+                    let (first, second) = if up { (level, upright) } else { (upright, level) };
+                    stage.chamfer(first, second, rim.picks());
+                }
+            }
+        }
+        stages.push(stage);
+    }
+    let mut stage = BlendStage::default();
+    for r in rounds {
+        stage.fillet(r.radius, [r.midpoint()]);
+    }
     for ring in rings {
         match ring.kind {
-            RingKind::Round { radius } => add(radius, ring.pick),
+            RingKind::Round { radius } => stage.fillet(radius, [ring.pick]),
             RingKind::Chamfer { radial, axial } => {
                 // The first distance runs along the face facing up most: the face when it faces
                 // up, else the cylinder (its normals are level along Z).
                 let (first, second) = if ring.face_normal[2] > 0.0 { (radial, axial) } else { (axial, radial) };
-                let size = (crate::mesh::snap_round(first), crate::mesh::snap_round(second));
-                let pick = ring.pick.map(crate::mesh::snap_mm);
-                match chamfers.iter_mut().find(|(g, _)| (g.0 - size.0).abs() < 0.01 && (g.1 - size.1).abs() < 0.01) {
-                    Some((_, pts)) => pts.push(pick),
-                    None => chamfers.push((size, vec![pick])),
-                }
+                stage.chamfer(first, second, [ring.pick]);
             }
         }
     }
-    groups.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let single = groups.len() == 1;
-    for (g, (radius, edges)) in groups.into_iter().enumerate() {
-        let (param, name) =
-            if single { ("blend_r".to_owned(), "Blend1".to_owned()) } else { (format!("blend_r_{}", g + 1), format!("Blend{}", g + 1)) };
-        design.params.push(crate::design::Param::user(param.clone(), radius));
-        design.push_feature(name, vec![], crate::design::FeatureKind::Fillet { edge_names: vec![], edges, radius: param });
-    }
-    chamfers.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
-    let single = chamfers.len() == 1;
-    for (g, ((first, second), edges)) in chamfers.into_iter().enumerate() {
-        let (param, name) = if single {
-            ("blend_chamfer".to_owned(), "BlendChamfer1".to_owned())
-        } else {
-            (format!("blend_chamfer_{}", g + 1), format!("BlendChamfer{}", g + 1))
-        };
-        design.params.push(crate::design::Param::user(param.clone(), first));
-        let distance2 = ((first - second).abs() >= 0.01).then(|| {
-            let p2 = format!("{param}_2");
-            design.params.push(crate::design::Param::user(p2.clone(), second));
-            p2
-        });
-        design.push_feature(name, vec![], crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2 });
+    stages.push(stage);
+    let fillets: usize = stages.iter().map(|s| s.fillets.len()).sum();
+    let chamfers: usize = stages.iter().map(|s| s.chamfers.len()).sum();
+    let (mut f, mut c) = (0, 0);
+    for mut stage in stages {
+        stage.fillets.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (radius, edges) in stage.fillets {
+            f += 1;
+            let param = if fillets == 1 { "blend_r".to_owned() } else { format!("blend_r_{f}") };
+            design.params.push(crate::design::Param::user(param.clone(), radius));
+            let kind = crate::design::FeatureKind::Fillet { edge_names: vec![], edges, radius: param };
+            design.push_feature(format!("Blend{f}"), vec![], kind);
+        }
+        stage.chamfers.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
+        for ((first, second), edges) in stage.chamfers {
+            c += 1;
+            let param = if chamfers == 1 { "blend_chamfer".to_owned() } else { format!("blend_chamfer_{c}") };
+            design.params.push(crate::design::Param::user(param.clone(), first));
+            let distance2 = ((first - second).abs() >= 0.01).then(|| {
+                let p2 = format!("{param}_2");
+                design.params.push(crate::design::Param::user(p2.clone(), second));
+                p2
+            });
+            let kind = crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2 };
+            design.push_feature(format!("BlendChamfer{c}"), vec![], kind);
+        }
     }
 }
 
@@ -1758,10 +1865,10 @@ mod tests {
             turn: std::f64::consts::FRAC_PI_2,
         };
         let mut design = crate::design::DesignBuilder::new("t").build();
-        push_rounds(&mut design, &[round(2.0, 0.0), round(2.004, 5.0)], &[]);
+        push_blends(&mut design, &[round(2.0, 0.0), round(2.004, 5.0)], &[], &[], &[]);
         assert_eq!(design.params.iter().filter(|p| p.name == "blend_r").count(), 1);
         let mut design = crate::design::DesignBuilder::new("t").build();
-        push_rounds(&mut design, &[round(2.0, 0.0), round(3.0, 5.0)], &[]);
+        push_blends(&mut design, &[round(2.0, 0.0), round(3.0, 5.0)], &[], &[], &[]);
         assert!(design.params.iter().any(|p| p.name == "blend_r_1") && design.params.iter().any(|p| p.name == "blend_r_2"));
     }
 
