@@ -624,7 +624,8 @@ impl Recognition {
 }
 
 /// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
-/// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"lathe"`, `"partial"` (recognised once its unknown
+/// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"lathe"`, `"search"`, `"bodies"` (several bodies,
+/// each recognised), `"partial"` (recognised once its unknown
 /// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
 /// and the refusal code when the mesh is kept. The importer's own policies apply first, so the
 /// report measures actual import outcomes, exactly as `import_mesh_owned` applies them: above
@@ -685,6 +686,11 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
             // part (rebuild, edits, runtime), never as a mesh the search quietly took.
             if crate::search::accepted_assembly(mesh, &mut crate::budget::Budget::unlimited()).is_some() {
                 return ("search", None);
+            }
+            // RM-026: a mesh of several bodies, every one recognised on its own.
+            let options = crate::import::ImportOptions::default();
+            if crate::bodies::recognise(mesh, &options, &crate::budget::Budget::unlimited()).is_some_and(|b| b.complete()) {
+                return ("bodies", None);
             }
             if let Some(partial) = crate::partial::recognize_partially(mesh) {
                 let volume = partial.recognition.volume() - partial.plugs.iter().map(Mesh::volume).sum::<f64>();

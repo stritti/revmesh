@@ -103,6 +103,9 @@ pub struct ImportResult {
     /// (`crate::ring_core`): when the app cannot rebuild it, the import is tried again with
     /// [`ImportOptions::leave_ring_blends`].
     pub ring_blends: bool,
+    /// For a mesh of several bodies that stays a mesh: the bodies taken apart, some of them left
+    /// for the solid fallback ([`crate::solid::candidate`]).
+    pub split: Option<Box<crate::bodies::Bodies>>,
 }
 
 /// Imports the mesh file `file_name` (STL, OBJ or PLY, see [`crate::format`]) whose content is
@@ -269,6 +272,11 @@ fn push_noise_note(result: &mut ImportResult, mesh: &Mesh, file_name: &str, opti
     }
 }
 
+/// Imports one body of a mesh taken apart ([`crate::bodies`]) as a part of its own called `body`.
+pub(crate) fn import_body(mesh: &Mesh, body: &str, options: &ImportOptions, budget: &mut crate::budget::Budget) -> ImportResult {
+    import_mesh_mm_inner(mesh, body, options, budget)
+}
+
 fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, budget: &mut crate::budget::Budget) -> ImportResult {
     let body = body_name(file_name);
     let locale = options.locale;
@@ -338,6 +346,14 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             {
                 return result;
             }
+            // Roadmap 10.7 (RM-026): a mesh of several bodies is imported body by body. Before the
+            // partial paths, as every body recognised is a whole recognition.
+            let mut split = crate::bodies::recognise(mesh, options, budget);
+            if split.as_ref().is_some_and(crate::bodies::Bodies::complete)
+                && let Some(bodies) = split.take()
+            {
+                return bodies.into_result(&body, locale);
+            }
             if !options.whole_only
                 && let Some(partial) = crate::partial::recognize_partially(mesh)
                 && let Some(result) = partial_result(mesh, partial, &reason, &body, locale)
@@ -376,6 +392,7 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             }
             let mut result = mesh_import(mesh.clone(), file_name, &body, locale);
             result.report.push(LossItem::new(LossKind::Unrecognized, body, locale, &[("reason", &reason)]));
+            result.split = split.map(Box::new);
             result
         }
     }
@@ -419,6 +436,21 @@ fn recognised_result(
     body: &str,
     locale: Locale,
 ) -> ImportResult {
+    // The per-face surface deviation between the mesh and the recognised faces,
+    // computed in the sandbox for every recognised kind (roadmap 5.4).
+    recognised_report(design, summary, change, &crate::recognize::deviations(mesh, found), body, locale)
+}
+
+/// [`recognised_result`] from the measured `deviations`: per face, or per body for a file of several
+/// bodies ([`crate::bodies`]).
+pub(crate) fn recognised_report(
+    design: Design,
+    summary: String,
+    change: f64,
+    deviations: &[(String, f64)],
+    body: &str,
+    locale: Locale,
+) -> ImportResult {
     let mut report = LossReport::new(summary);
     report.details.metrics.volume_error = Some(change);
     if change.abs() > SMOOTHING_NOTE {
@@ -429,12 +461,9 @@ fn recognised_result(
             &[("change", &locale.decimal(&format!("{:+.2}", change * 100.0)))],
         ));
     }
-    // The per-face surface deviation between the mesh and the recognised faces,
-    // computed in the sandbox for every recognised kind (roadmap 5.4).
-    let deviations = crate::recognize::deviations(mesh, found);
     if !deviations.is_empty() {
         report.details.metrics.surface_deviation_mm = Some(deviations.iter().map(|(_, d)| *d).fold(0.0, f64::max));
-        let faces = deviation_list(&deviations, locale);
+        let faces = deviation_list(deviations, locale);
         report.push(LossItem::new(LossKind::Deviation, body.to_owned(), locale, &[("faces", &faces)]));
     }
     // The outcome starts as the attempt this result is (a full recognition; the hybrid and
@@ -442,7 +471,7 @@ fn recognised_result(
     // whole-model gates compare the rebuilt geometry with the source, which only an actual
     // host rebuild can (the self-check fills in that rebuild, the evaluation track the gates).
     report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
-    ImportResult { design, report, ring_blends: false }
+    ImportResult { design, report, ring_blends: false, split: None }
 }
 
 /// The faces' deviations as the report lists them: in the order found while the list stays
@@ -498,7 +527,7 @@ fn search_result(found: &crate::search::SearchResult, mesh: &Mesh, locale: Local
     let mut report = LossReport::new(summary);
     report.details.metrics.volume_error = Some(change);
     report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
-    Some(ImportResult { design, report, ring_blends: false })
+    Some(ImportResult { design, report, ring_blends: false, split: None })
 }
 
 fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, body: &str, locale: Locale) -> Option<ImportResult> {
@@ -555,7 +584,7 @@ fn mesh_import(mesh: Mesh, file_name: &str, body: &str, locale: Locale) -> Impor
     report.details.outcome = Some(crate::outcome::Outcome::mesh());
     let mut b = DesignBuilder::new("");
     b.feature(body, vec![body.to_owned()], FeatureKind::MeshImport { file: file_name.to_owned(), meshes: vec![MeshData::new(body, mesh)] });
-    ImportResult { design: b.build(), report, ring_blends: false }
+    ImportResult { design: b.build(), report, ring_blends: false, split: None }
 }
 
 /// What the app's sandbox self-check said about a recognised design (roadmap 7.1): the plugin
@@ -710,7 +739,7 @@ mod tests {
     /// so `profile_parts` leaves it residual and its own track's bounding box is blocked by
     /// the ring's proposal — samples flawlessly: no grid centre sees the island, so the
     /// scored gates pass while the assembly discards about 4% of the source volume. The
-    /// proposals' exact parametric volume refuses it; the part keeps its mesh.
+    /// proposals' exact parametric volume refuses it; taken apart, the two bodies are both kept.
     #[test]
     fn a_thin_residual_island_sinks_the_searches_assembly() {
         let ring = crate::synth::prism(
@@ -728,8 +757,8 @@ mod tests {
             result.report.summary
         );
         assert!(
-            design_is_mesh_body(&result.design) || design_has_mesh_body(&result.design),
-            "the part keeps its mesh: {:?}",
+            result.report.summary.starts_with("2 bodies") && result.report.details.metrics.volume_error.is_some_and(|e| e.abs() < 1e-9),
+            "the island is a body of its own: {:?}",
             result.report
         );
     }

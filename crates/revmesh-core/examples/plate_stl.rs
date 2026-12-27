@@ -72,8 +72,12 @@
 //! - `empty`: `plugin/revmesh/tests/empty.stl`, an ASCII STL with no facet;
 //! - `nan`: `plugin/revmesh/tests/nan.stl`, the ASCII tetrahedron of `tests/data/tetra.stl` with
 //!   `nan` in three corners;
-//! - `two-tetras`: `plugin/revmesh/tests/two-tetras.stl`, the tetrahedron beside its copy: two bodies,
-//!   which the solid fallback (`revmesh_core::solid`) leaves a mesh;
+//! - `two-tetras`: `plugin/revmesh/tests/two-tetras.stl`, the tetrahedron beside its copy: two bodies
+//!   (`revmesh_core::bodies`), each turned into a solid;
+//! - `two-plates`: `plugin/revmesh/tests/two-plates.stl`, the plate of `x-plate.stl` behind its copy along
+//!   the plates' own axis: two bodies, both recognised, whose cuts must not reach each other;
+//! - `plate-and-tetra`: `plugin/revmesh/tests/plate-and-tetra.stl`, that plate beside the tetrahedron:
+//!   one body recognised, one turned into a solid;
 //! - `truncated`: `plugin/revmesh/tests/truncated.stl`, a binary STL whose header announces four
 //!   triangles but which ends ten bytes early;
 //! - `ascii-bad`: `plugin/revmesh/tests/ascii-bad.stl`, an ASCII STL whose fourth line is a
@@ -86,6 +90,8 @@
 //! cargo run -p revmesh-core --example plate_stl -- empty > plugin/revmesh/tests/empty.stl
 //! cargo run -p revmesh-core --example plate_stl -- nan > plugin/revmesh/tests/nan.stl
 //! cargo run -p revmesh-core --example plate_stl -- two-tetras > plugin/revmesh/tests/two-tetras.stl
+//! cargo run -p revmesh-core --example plate_stl -- two-plates > plugin/revmesh/tests/two-plates.stl
+//! cargo run -p revmesh-core --example plate_stl -- plate-and-tetra > plugin/revmesh/tests/plate-and-tetra.stl
 //! cargo run -p revmesh-core --example plate_stl -- truncated > plugin/revmesh/tests/truncated.stl
 //! cargo run -p revmesh-core --example plate_stl -- ascii-bad > plugin/revmesh/tests/ascii-bad.stl
 //! cargo run -p revmesh-core --example plate_stl -- obj-bad > plugin/revmesh/tests/obj-bad.obj
@@ -481,14 +487,20 @@ fn x_plate() -> (revmesh_core::mesh::Mesh, String, f64) {
 /// way to change them is here, never by hand.
 fn broken(which: Option<&str>) -> Option<Vec<u8>> {
     const TETRA: &str = include_str!("../tests/data/tetra.stl");
+    const X_PLATE: &[u8] = include_bytes!("../../../plugin/revmesh/tests/x-plate.stl");
     match which? {
         "broken" => Some(b"hello, I am not an STL file\n".to_vec()),
         "empty" => Some(b"solid empty\nendsolid empty\n".to_vec()),
         "two-tetras" => {
-            // The solid beside its copy: two bodies, which the solid fallback leaves a mesh.
-            let mesh = stl::parse(TETRA.as_bytes()).expect("fixture parses");
-            let copy = mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 20.0, p[1], p[2]]));
-            Some(stl::write_binary(&Mesh::new(mesh.triangles.iter().copied().chain(copy).collect())))
+            let tetra = stl::parse(TETRA.as_bytes()).expect("fixture parses");
+            Some(beside(&tetra, &tetra, 20.0))
+        }
+        "two-plates" => {
+            let plate = stl::parse(X_PLATE).expect("fixture parses");
+            Some(beside(&plate, &plate, 100.0))
+        }
+        "plate-and-tetra" => {
+            Some(beside(&stl::parse(X_PLATE).expect("fixture parses"), &stl::parse(TETRA.as_bytes()).expect("fixture parses"), 100.0))
         }
         "nan" => Some(TETRA.replace("vertex 0 10 0", "vertex 0 nan 0").into_bytes()),
         "truncated" => {
@@ -509,6 +521,12 @@ fn broken(which: Option<&str>) -> Option<Vec<u8>> {
         "ply-bad" => Some(b"ply\nformat binary_big_endian 1.0\nend_header\n".to_vec()),
         _ => None,
     }
+}
+
+/// Two bodies in one binary STL: `a`, and `b` moved by `x` along X.
+fn beside(a: &Mesh, b: &Mesh, x: f64) -> Vec<u8> {
+    let moved = b.triangles.iter().map(|t| t.map(|p| [p[0] + x, p[1], p[2]]));
+    stl::write_binary(&Mesh::new(a.triangles.iter().copied().chain(moved).collect()))
 }
 
 /// The block of `block-60x40x6.stl` written as OBJ or PLY (ASCII or binary), for the format

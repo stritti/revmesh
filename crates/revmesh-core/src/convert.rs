@@ -291,7 +291,7 @@ pub fn command_param(p: &Param) -> Value {
 
 /// Rewrites the `F<id>:…` feature ids in a topological edge name (`F2:side:l1|F2:top`), leaving
 /// anything else as it is.
-fn remap_edge_name(name: &str, map_id: &impl Fn(u32) -> u32) -> String {
+pub(crate) fn remap_edge_name(name: &str, map_id: &impl Fn(u32) -> u32) -> String {
     name.split('|')
         .map(|part| {
             let Some(rest) = part.strip_prefix('F') else { return part.to_owned() };

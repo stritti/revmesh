@@ -37,7 +37,7 @@ listed, subject to dependencies. Existing released recognisers remain the fast p
 | 6 | P1 | 12.6 / RM-050 (extends 039) | Bounded beam search and feature reordering | Only expand when rank 4 misses valid combinations; compare marginal gain against greedy search — native ablation done (roadmap 12.6): `revmesh_core::beam` (`beam_search`, `compare`; measurement only, not in the plugin's import path), width-bounded states ranked by measured occupancy IoU, width one is exactly the greedy; reports marginal IoU, run times, fields sampled, unions and peak field bytes; feature reordering and the corpus-wide ablation remain |
 | 7 | P1 | 12.7 / RM-051 | External comparison: CADFit, StepCAD, MeshToFeatures; richer blind fixtures | Same corpus, actual host rebuild and edits, separate license/compute constraints; no dependency in the plugin — protocol done (roadmap 12.7): identical fixture track `cargo xtask fixtures` (rotated/tessellated variants, thin-wall negatives, edit tasks; CI-checked manifest), measured run `scripts/reference-bench.py` (`revmesh.reference-results/1`), pinned rights in `research/external-references.md`; running the external tools and publishing the metrics remain |
 | 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Targeted classical fixes and incremental geometry IR | Parallel only for measured blockers or regressions: e.g. conical drill tips, mixed rims, local contour/fit hypotheses; do not extend the stalled closed-piece dispatch blindly |
-| 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Multi-body, general loft/sweep/revolve subfeatures; sheet-metal feasibility | Reuse cross-section tracks; host probes and editability before writing; prioritize only by measured benefit |
+| 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Touching bodies and cavities (separate bodies done), general loft/sweep/revolve subfeatures; sheet-metal feasibility | Reuse cross-section tracks; host probes and editability before writing; prioritize only by measured benefit |
 | 10 | P2/P3 | 9.1–9.3, 10.8, 12.9 / RM-010–017, 031–032, 043–044 | Scan robustness, external typed AI proposals, differentiable refinement | Independent scan evidence, explicit external-data consent, no model training or network in the plugin |
 
 Foundation gates remain mandatory throughout. Profiling, cancellation, licensing and native
@@ -406,7 +406,9 @@ The older priority inventory is superseded, not a second plan.
        solid without parameters done (unreleased): a refused part goes through SolidCraft's
        `reconstruct` conversion, is checked against the mesh in the sandbox (`revmesh_core::solid`)
        and counted as `solid`, never as recognised.
-    7. shell/loft/sweep and multi-body after validation; sheet-metal feasibility only, no inferred
+    7. shell/loft/sweep after validation; multi-body done (unreleased): a file of separate bodies is
+       recognised body by body into one design (`revmesh_core::bodies`), the rest converted and checked,
+       all or nothing; bodies that touch and cavities stay open; sheet-metal feasibility only, no inferred
        manufacturing constants without evidence; benchmark spatial indexes before adding dependencies.
     8. optional external typed MCP plan proposals in isolated documents with deterministic
        acceptance, bounded iterations and explicit consent for external data; training deferred.

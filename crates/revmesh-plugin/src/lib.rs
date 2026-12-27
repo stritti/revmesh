@@ -195,7 +195,7 @@ impl Guest for Importer {
             if control::cancelled() {
                 return Err(PluginError::Cancelled);
             }
-            match solid::check(mesh, &replies) {
+            match solid::check(&candidate, &replies) {
                 Ok(check) => result = solid::apply(result, candidate, &check, &options),
                 Err(reason) => log::log(log::Level::Info, &format!("the part stays a mesh, no solid: {reason}")),
             }
@@ -356,15 +356,14 @@ fn name_picked_edges(design: &mut revmesh_core::design::Design) -> Option<revmes
 
 /// The app's replies to the solid check's commands on the staged candidate, up to the first call
 /// that fails: the check refuses an incomplete list, so the mesh stays.
-fn solid_replies(candidate: &revmesh_core::design::Design) -> Vec<String> {
+fn solid_replies(candidate: &solid::Candidate) -> Vec<String> {
     let mut replies = Vec::new();
-    let body = candidate.features.first().and_then(|f| f.body_names.first());
-    if stage_design(&candidate.to_json()) {
-        for command in solid::COMMANDS {
+    if stage_design(&candidate.design.to_json()) {
+        for (command, args) in candidate.commands() {
             if control::cancelled() {
                 break;
             }
-            match evaluate::run(command, &revmesh_core::probe::args_for(command, body.map(String::as_str))) {
+            match evaluate::run(command, &args) {
                 Ok(reply) => replies.push(reply),
                 Err(error) => {
                     log::log(log::Level::Info, &format!("the solid could not be checked: {command}: {error:?}"));

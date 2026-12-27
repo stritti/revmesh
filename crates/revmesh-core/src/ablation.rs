@@ -33,11 +33,13 @@ pub enum Mechanism {
     /// Roadmap 11.3 (RM-033, #326): a leftover piece that bounds material, not removal — a boss
     /// or pad standing inside a cut's volume — absorbed as an island of that cut.
     Bosses,
+    /// Roadmap 10.7 (RM-026): a mesh of several bodies split and recognised body by body.
+    Bodies,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 10] = [
+    pub const ALL: [Mechanism; 11] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -48,6 +50,7 @@ impl Mechanism {
         Mechanism::LatheHoles,
         Mechanism::Plugs,
         Mechanism::Bosses,
+        Mechanism::Bodies,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -64,6 +67,7 @@ impl Mechanism {
             Mechanism::LatheHoles => "lathe_holes",
             Mechanism::Plugs => "plugs",
             Mechanism::Bosses => "bosses",
+            Mechanism::Bodies => "bodies",
         }
     }
 

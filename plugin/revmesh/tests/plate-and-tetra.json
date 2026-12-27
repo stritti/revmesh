@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "plate-and-tetra.stl",
+  "expect": {
+    "reply": {"bodies": 2, "features": 6, "loss_report": {"summary": "Opened as 2 solids: 1 with dimensions, 1 without"}},
+    "model": {"body_count": 2, "total": {"volume_mm3": 46470.206634}},
+    "tolerance": 1e-4
+  }
+}
