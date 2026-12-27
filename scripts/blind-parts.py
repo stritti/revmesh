@@ -21,6 +21,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `bowl`: a block with curved removal volumes (roadmap 11.3, the `curved_cuts` and `cells`
   mechanisms): spherical dimples in a face, dimples in a rectangular pocket's floor, ball-end
   blind holes, through holes under a spherical seat, or one dimple across a block's edge.
+- `multi`: two to four parts of the families above as one file (roadmap 10.7), side by side along a
+  random axis with a small gap, so a cut that reached past its own body would show.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -33,6 +35,7 @@ import argparse
 import json
 import os
 import random
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -419,6 +422,56 @@ def bowl_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
+def read_stl(path: Path) -> list[tuple[float, ...]]:
+    """The facets of a binary STL as SolidCraft exports it, nine coordinates each."""
+    data = path.read_bytes()
+    count = struct.unpack_from("<I", data, 80)[0]
+    return [struct.unpack_from("<9f", data, 96 + 50 * i) for i in range(count)]
+
+
+def write_stl(path: Path, facets: list[tuple[float, ...]]) -> None:
+    records = b"".join(struct.pack("<12fH", 0, 0, 0, *f, 0) for f in facets)
+    path.write_bytes(bytes(80) + struct.pack("<I", len(facets)) + records)
+
+
+def build(cli: str, design: Design, path: Path, stl: Path) -> str | None:
+    """Builds `design` into `stl`; SolidCraft's error when it cannot."""
+    path.write_text(json.dumps(design.json(), indent=1), encoding="utf-8")
+    run = subprocess.run([cli, "run", "--in", str(path), "--out", str(stl), "--quiet"], capture_output=True, text=True)
+    if run.returncode != 0 or not stl.exists():
+        stl.unlink(missing_ok=True)
+        return run.stderr.strip()[:300]
+    return None
+
+
+def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str | None, dict]:
+    """Builds the parts of one `multi` file one by one and joins their meshes."""
+    axis = rng.randrange(3)
+    families = [rng.choice(list(FAMILIES)) for _ in range(rng.randint(2, 4))]
+    params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
+    facets: list[tuple[float, ...]] = []
+    at = 0.0
+    error = None
+    for k, family in enumerate(families):
+        design, part = FAMILIES[family](rng, f"{name}-{k}")
+        gap = round(rng.uniform(0.5, 10), 1)
+        params["parts"].append(part)
+        built = out / f"{name}-{k}.stl"
+        error = error or build(cli, design, out / f"{name}-{k}.json", built)
+        if error:
+            continue
+        piece = read_stl(built)
+        built.unlink()
+        # Whole tenths of a millimetre, as a slicer or a CAD assembly would place them.
+        shift = round(at - min(min(f[axis::3]) for f in piece), 1)
+        moved = [tuple(c + shift if i % 3 == axis else c for i, c in enumerate(f)) for f in piece]
+        facets += moved
+        at = max(max(f[axis::3]) for f in moved) + gap
+    if not error:
+        write_stl(out / f"{name}.stl", facets)
+    return error, params
+
+
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part}
 
 
@@ -427,7 +480,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join(FAMILIES))
+    parser.add_argument("--families", default=",".join([*FAMILIES, "multi"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:
@@ -438,14 +491,13 @@ def main() -> None:
     for family in args.families.split(","):
         for i in range(args.count):
             name = f"{family}-{i:03d}"
-            design, params = FAMILIES[family](rng, name)
-            path = args.out / f"{name}.json"
-            path.write_text(json.dumps(design.json(), indent=1), encoding="utf-8")
-            stl = args.out / f"{name}.stl"
-            run = subprocess.run([cli, "run", "--in", str(path), "--out", str(stl), "--quiet"], capture_output=True, text=True)
-            if run.returncode != 0 or not stl.exists():
-                manifest["dropped"].append({"name": name, "error": run.stderr.strip()[:300], **params})
-                stl.unlink(missing_ok=True)
+            if family == "multi":
+                error, params = multi_part(cli, rng, name, args.out)
+            else:
+                design, params = FAMILIES[family](rng, name)
+                error = build(cli, design, args.out / f"{name}.json", args.out / f"{name}.stl")
+            if error is not None:
+                manifest["dropped"].append({"name": name, "error": error, **params})
                 continue
             manifest["parts"][f"{name}.stl"] = params
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")

@@ -99,6 +99,9 @@ zu Features (Skizzen-Bemaßungen) und werden von einem Ausdruck getrieben.
 | `mesh_import` | `file`, `meshes: [{name, positions, triangles}]` | Flache `x,y,z`-Positionen, jede verschiedene Ecke einmal, und flache Ecken-Indizes darauf (drei pro Dreieck); `body_names` listet die Bodies. Eine Position ist eine einfachgenaue Zahl, wenn sie den Roundtrip übersteht (die Präzision des STL selbst, damit die Datei klein bleibt), sonst eine doppeltgenaue — Teile weit vom Ursprung behalten so ihre Präzision. |
 | `mesh_convert` | `body` (der Netzkörper), `tolerance` (`"0.05 mm"`), `method: "reconstruct"` (fehlt bei der Standardmethode) | Macht aus dem Netzkörper einen Volumenkörper gleichen Namens. Ohne `method` für die Stopfen eines teilweise erkannten Teils, mit ihr für den Volumenkörper-Rückfall (`revmesh_core::solid`). |
 
+In einer Konstruktion mit mehreren Körpern nennt ein Feature, das Material ändert, auch die einzigen
+Körper, auf die es wirkt: `participants: ["Body2"]`. Ohne das wirkt ein Schnitt auf jeden Körper, den er trifft.
+
 ## Ebenen
 
 Die `plane` einer Skizze nennt eine der Ursprungsebenen. Ihre Achsen, wie SolidCraft sie definiert

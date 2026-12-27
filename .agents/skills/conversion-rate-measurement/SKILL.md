@@ -43,7 +43,7 @@ wait
 python3 - /tmp/rate/base.json /tmp/rate/head.json <<'PY'
 import json, sys
 base, head = (json.load(open(p)) for p in sys.argv[1:])
-FULL = {"plate", "profile", "combined", "stack", "lathe"}
+FULL = {"plate", "profile", "combined", "stack", "lathe", "bodies"}
 ok = lambda r: r["result"] in FULL and r["rebuild"] == "ok"
 print("full:", sum(map(ok, base.values())), "->", sum(map(ok, head.values())), "of", len(head))
 for f in sorted(head):
@@ -61,7 +61,7 @@ Every `LOST` part needs an explanation or a fix before the PR. Tuned on one seed
 fresh one.
 
 **No blind family has the feature?** (`scripts/blind-parts.py` lists them: box, lathe, terrace,
-bowl.) Then the blind run says nothing about the change. Add a family that builds the feature from
+bowl, multi.) Then the blind run says nothing about the change. Add a family that builds the feature from
 SolidCraft's own features, never through revmesh's writers, and measure base against it first.
 
 ## 2. Update the corpus results

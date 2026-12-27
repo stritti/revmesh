@@ -7,7 +7,7 @@
 //!
 //! The host's conversion can go wrong without saying so (measured on the corpus: solids that miss
 //! the mesh's volume by a third), so nothing is written unchecked. The plugin stages the
-//! [`candidate`] in the app's sandbox, runs [`COMMANDS`] on it and [`check`] judges the replies:
+//! [`candidate`] in the app's sandbox, runs [`Candidate::commands`] on it and [`check`] judges the replies:
 //!
 //! - the history evaluates, and gives one closed body;
 //! - its volume and its area match the mesh's within the import's 1% rule;
@@ -16,6 +16,11 @@
 //!   the deviation limit every rebuild is held to ([`crate::check::deviation_limit`]);
 //! - no planar face has a boundary that touches itself: SolidCraft reports such a solid as sound,
 //!   but cannot triangulate it, so it could neither be exported nor shown.
+//!
+//! A file of several bodies ([`crate::bodies`]) is checked the same way, body by body: each one the
+//! recognisers do not know is converted and held against its own part of the mesh, and the
+//! recognised ones beside them must be closed and match in volume and area. Every body passes or
+//! the file stays a mesh.
 //!
 //! The sandbox cannot export the solid's own triangles, so the third point stands in for the
 //! two-way sampled distance; `examples/recognition_rate.rs` measures that one as well, and counts
@@ -34,9 +39,6 @@ use crate::report::{LossItem, LossKind};
 /// cancelled while it runs, and on the corpus no part above this size converted: they failed or
 /// ran for more than a minute.
 pub const MAX_SOLID_TRIANGLES: usize = 10_000;
-
-/// The commands whose replies [`check`] reads, in its order.
-pub const COMMANDS: [&str; 4] = ["document.inspect", "inspect.measure", "model.faces", "model.edges"];
 
 /// How far a fitted face may lie from the mesh's vertices: SolidCraft's default.
 const TOLERANCE: &str = "0.05 mm";
@@ -58,20 +60,60 @@ pub struct SolidCheck {
     pub deviation: f64,
 }
 
-/// The mesh body's design with the conversion added, to be checked before it is used; `None` when
-/// the import is not a plain mesh body or the host would refuse the mesh anyway (open, several
-/// bodies, or above [`MAX_SOLID_TRIANGLES`]).
+/// One body of a [`Candidate`].
+#[derive(Debug, Clone, PartialEq)]
+struct Part {
+    /// Its name in the design.
+    name: String,
+    /// The mesh it has to match.
+    mesh: Mesh,
+    /// Whether the host converts it; otherwise the recognisers wrote its history.
+    converted: bool,
+}
+
+/// A design to check before it is used: the mesh with the conversion added, or for a file of
+/// several bodies each body's history or conversion.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    /// The design to stage.
+    pub design: Design,
+    parts: Vec<Part>,
+}
+
+impl Candidate {
+    /// The commands whose replies [`check`] reads, in its order, each with its arguments.
+    #[must_use]
+    pub fn commands(&self) -> Vec<(&'static str, String)> {
+        let converted = self.parts.iter().filter(|p| p.converted);
+        let whole = ["document.inspect", "inspect.measure"].map(|c| (c, crate::probe::args_for(c, None)));
+        let per_body = converted.flat_map(|p| ["model.faces", "model.edges"].map(|c| (c, crate::probe::args_for(c, Some(&p.name)))));
+        whole.into_iter().chain(per_body).collect()
+    }
+}
+
+/// The design to try for an import that stayed a mesh body; `None` when it is not a plain mesh body
+/// or the host would refuse the mesh anyway (open, bodies that cannot be told apart, or above
+/// [`MAX_SOLID_TRIANGLES`]).
 #[must_use]
-pub fn candidate(result: &ImportResult, mesh: &Mesh) -> Option<Design> {
-    if !design_is_mesh_body(&result.design)
-        || mesh.triangles.len() > MAX_SOLID_TRIANGLES
-        || !crate::recognize::topology_ok(mesh)
-        || crate::mesh::components(mesh).len() != 1
-    {
+pub fn candidate(result: &ImportResult, mesh: &Mesh) -> Option<Candidate> {
+    if !design_is_mesh_body(&result.design) {
         return None;
     }
-    let body = result.design.features.first()?.body_names.first()?.clone();
-    let mut design = result.design.clone();
+    if let Some(split) = &result.split {
+        let part = |b: &crate::bodies::Body| Part { name: b.name.clone(), mesh: b.mesh.clone(), converted: !b.recognised };
+        return Some(Candidate { design: split.design.clone(), parts: split.bodies.iter().map(part).collect() });
+    }
+    if mesh.triangles.len() > MAX_SOLID_TRIANGLES || !crate::recognize::topology_ok(mesh) || crate::mesh::components(mesh).len() != 1 {
+        return None;
+    }
+    let name = result.design.features.first()?.body_names.first()?.clone();
+    let design = with_conversion(result.design.clone())?;
+    Some(Candidate { design, parts: vec![Part { name, mesh: mesh.clone(), converted: true }] })
+}
+
+/// A mesh body's `design` with the conversion of that body into a solid added.
+pub(crate) fn with_conversion(mut design: Design) -> Option<Design> {
+    let body = design.features.first()?.body_names.first()?.clone();
     for feature in &mut design.features {
         if let FeatureKind::MeshImport { meshes, .. } = &mut feature.kind {
             for m in meshes.iter_mut() {
@@ -87,22 +129,51 @@ pub fn candidate(result: &ImportResult, mesh: &Mesh) -> Option<Design> {
     Some(design)
 }
 
-/// Judges the host's `replies` to [`COMMANDS`] on the staged [`candidate`] against `mesh`; the
-/// error says what keeps the mesh (for the log, not the report).
-pub fn check(mesh: &Mesh, replies: &[String]) -> Result<SolidCheck, String> {
-    let [inspect, measure, faces, edges] = replies else {
+/// Judges the host's `replies` to the staged `candidate`'s [`Candidate::commands`] against its
+/// meshes; the error says what keeps the mesh (for the log, not the report). The faces, the
+/// deviation and the volume error found are the converted bodies' together.
+pub fn check(candidate: &Candidate, replies: &[String]) -> Result<SolidCheck, String> {
+    let [inspect, measure, listings @ ..] = replies else {
         return Err("the solid could not be measured".into());
     };
     if let SelfCheck::Failed(reason) = SelfCheck::from_inspect_reply(inspect) {
         return Err(reason);
     }
-    let parse = |reply: &str| serde_json::from_str::<Value>(reply).map_err(|e| format!("unreadable reply: {e}"));
-    let (measure, faces, edges) = (parse(measure)?, parse(faces)?, parse(edges)?);
-
+    let measure = parse(measure)?;
     let bodies = list(&measure, "bodies")?;
-    let [body] = bodies.as_slice() else {
-        return Err(format!("{} bodies instead of one", bodies.len()));
-    };
+    if bodies.len() != candidate.parts.len() {
+        return Err(format!("{} bodies instead of {}", bodies.len(), candidate.parts.len()));
+    }
+    let mut listings = listings.as_chunks::<2>().0.iter();
+    let mut found = SolidCheck { faces: 0, volume_error: 0.0, deviation: 0.0 };
+    let (mut volume, mut mesh_volume) = (0.0, 0.0);
+    for part in &candidate.parts {
+        let body = match bodies.as_slice() {
+            [body] => body,
+            _ => bodies.iter().find(|b| b["name"] == part.name.as_str()).ok_or_else(|| format!("no body `{}`", part.name))?,
+        };
+        let measured = check_totals(&part.mesh, body)?;
+        if part.converted {
+            let Some([faces, edges]) = listings.next() else {
+                return Err("the solid could not be measured".into());
+            };
+            found.deviation = found.deviation.max(check_surface(&part.mesh, &parse(faces)?, &parse(edges)?)?);
+            // `model.faces` also lists the pieces a closed surface is split into; this is the count shown.
+            found.faces += body["faces"].as_u64().ok_or("no `faces`")?;
+            volume += measured;
+            mesh_volume += part.mesh.volume();
+        }
+    }
+    found.volume_error = volume_error(volume, mesh_volume);
+    Ok(found)
+}
+
+fn parse(reply: &str) -> Result<Value, String> {
+    serde_json::from_str(reply).map_err(|e| format!("unreadable reply: {e}"))
+}
+
+/// Whether the measured `body` is closed and matches `mesh` in volume and area; its volume.
+fn check_totals(mesh: &Mesh, body: &Value) -> Result<f64, String> {
     if body["closed"].as_bool() != Some(true) {
         return Err("the solid is not closed".into());
     }
@@ -117,11 +188,13 @@ pub fn check(mesh: &Mesh, replies: &[String]) -> Result<SolidCheck, String> {
     if !volume_matches(area, mesh_area) {
         return Err(format!("its area is {area:.3} mm², the mesh's {mesh_area:.3} mm²"));
     }
+    Ok(volume)
+}
 
-    // `model.faces` also lists the pieces a closed surface is split into; this is the count shown.
-    let count = body["faces"].as_u64().ok_or("no `faces`")?;
+/// Holds a converted body's `faces` and `edges` against `mesh`, both ways; the largest distance.
+fn check_surface(mesh: &Mesh, faces: &Value, edges: &Value) -> Result<f64, String> {
     let limit = deviation_limit(mesh);
-    let (faces, edges) = (list(&faces, "faces")?, list(&edges, "edges")?);
+    let (faces, edges) = (list(faces, "faces")?, list(edges, "edges")?);
     if faces.is_empty() {
         return Err("no faces listed".into());
     }
@@ -158,18 +231,31 @@ pub fn check(mesh: &Mesh, replies: &[String]) -> Result<SolidCheck, String> {
         }
         deviation = deviation.max(d);
     }
-    Ok(SolidCheck { faces: count, volume_error: volume_error(volume, mesh_volume), deviation })
+    Ok(deviation)
 }
 
 /// The import with its mesh body replaced by the checked solid. What the report said about the
-/// refusal stays; the solid is added to it.
+/// refusal stays; the solid is added to it. For a file of several bodies the refusals of the bodies
+/// that were not recognised take the place of the whole file's.
 #[must_use]
-pub fn apply(mut result: ImportResult, design: Design, check: &SolidCheck, options: &ImportOptions) -> ImportResult {
+pub fn apply(mut result: ImportResult, candidate: Candidate, check: &SolidCheck, options: &ImportOptions) -> ImportResult {
     let locale = options.locale;
     let body = result.design.features.first().and_then(|f| f.body_names.first().cloned()).unwrap_or_default();
-    result.design = design;
+    result.design = candidate.design;
+    let converted = result.design.features.iter().filter(|f| matches!(f.kind, FeatureKind::MeshConvert { .. }));
+    let features = converted.map(|f| f.name.clone()).collect::<Vec<_>>().join(", ");
     let report = &mut result.report;
-    report.summary = locale.format("report.solid.summary", &[("faces", &check.faces)]);
+    if let Some(split) = result.split.take() {
+        report.items.retain(|item| item.code != LossKind::Unrecognized.code());
+        report.push(split.note(&body, locale));
+        report.items.extend(split.refusals());
+        let recognised = split.recognised();
+        let solids = split.bodies.len() - recognised;
+        report.summary =
+            locale.format("report.bodies.solids", &[("count", &split.bodies.len()), ("recognised", &recognised), ("solids", &solids)]);
+    } else {
+        report.summary = locale.format("report.solid.summary", &[("faces", &check.faces)]);
+    }
     report.details.metrics.volume_error = Some(check.volume_error);
     report.details.metrics.surface_deviation_mm = Some(check.deviation);
     report.details.outcome = Some(Outcome::new(
@@ -186,7 +272,7 @@ pub fn apply(mut result: ImportResult, design: Design, check: &SolidCheck, optio
         body,
         locale,
         &[
-            ("feature", &FEATURE),
+            ("feature", &features),
             ("change", &locale.decimal(&format!("{:+.2}", check.volume_error * 100.0))),
             ("deviation", &locale.decimal(&format!("{:.3}", check.deviation))),
         ],
@@ -328,15 +414,20 @@ mod tests {
     }
 
     fn judge(replies: &[Value]) -> Result<SolidCheck, String> {
-        check(&tetra(), &replies.iter().map(ToString::to_string).collect::<Vec<_>>())
+        let candidate = candidate(&imported(), &tetra()).expect("candidate");
+        check(&candidate, &replies.iter().map(ToString::to_string).collect::<Vec<_>>())
     }
 
     #[test]
     fn a_kept_mesh_becomes_a_candidate_that_keeps_its_mesh_feature() {
         let result = imported();
         assert!(design_is_mesh_body(&result.design));
-        let design = candidate(&result, &tetra()).expect("a closed single body");
-        let json: Value = serde_json::from_str(&design.to_json()).expect("valid JSON");
+        let found = candidate(&result, &tetra()).expect("a closed single body");
+        assert_eq!(
+            found.commands().iter().map(|c| c.0).collect::<Vec<_>>(),
+            ["document.inspect", "inspect.measure", "model.faces", "model.edges"]
+        );
+        let json: Value = serde_json::from_str(&found.design.to_json()).expect("valid JSON");
         assert_eq!(json["features"][0]["type"], "mesh_import");
         assert_eq!(json["features"][1]["type"], "mesh_convert");
         assert_eq!(json["features"][1]["method"], "reconstruct");
@@ -348,7 +439,7 @@ mod tests {
         }
         let result = import_mesh(&mesh, "tetra.stl", &ImportOptions::default());
         assert!(!result.design.to_json().contains("0.10000000149011612"));
-        assert!(candidate(&result, &mesh).expect("candidate").to_json().contains("0.10000000149011612"));
+        assert!(candidate(&result, &mesh).expect("candidate").design.to_json().contains("0.10000000149011612"));
     }
 
     #[test]
@@ -359,7 +450,7 @@ mod tests {
         assert!(candidate(&result, &open).is_none(), "an open mesh");
         let mut two = tetra();
         two.triangles.extend(tetra().triangles.iter().map(|t| t.map(|p| [p[0] + 50.0, p[1], p[2]])));
-        assert!(candidate(&result, &two).is_none(), "two bodies");
+        assert!(candidate(&result, &two).is_none(), "two bodies nobody took apart");
         let many = Mesh::new(vec![tetra().triangles[0]; MAX_SOLID_TRIANGLES + 1]);
         assert!(candidate(&result, &many).is_none(), "too many triangles");
         let plate = crate::synth::prism(&[[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3]);
@@ -383,6 +474,46 @@ mod tests {
         let outcome = out.report.details.outcome.expect("an outcome");
         assert_eq!(outcome.class, OutcomeClass::Solid);
         assert_eq!(out.report.details.metrics.volume_error, Some(found.volume_error));
+    }
+
+    /// The tetrahedron beside a block the recognisers know, as one file.
+    fn mixed() -> (Mesh, ImportResult) {
+        let mut mesh = tetra();
+        mesh.triangles.extend(crate::synth::prism(&[[50.0, 0.0], [70.0, 0.0], [70.0, 10.0], [50.0, 10.0]], &[], 5.0, [0.0; 3]).triangles);
+        let result = import_mesh(&mesh, "mixed.stl", &ImportOptions::default());
+        (mesh, result)
+    }
+
+    #[test]
+    fn a_file_of_several_bodies_is_checked_body_by_body() {
+        let (mesh, result) = mixed();
+        let candidate = candidate(&result, &mesh).expect("taken apart");
+        let commands = candidate.commands();
+        assert_eq!(commands.len(), 4, "only the converted body's faces and edges are listed");
+        assert!(commands[2].1.contains("Body1") && commands[3].1.contains("Body1"));
+
+        // The host lists the bodies in its own order.
+        let mut r = replies();
+        r[1]["bodies"][0]["name"] = json!("Body1");
+        let block = json!({"name": "Body2", "closed": true, "faces": 6, "volume_mm3": 1000.0, "area_mm2": 700.0});
+        r[1]["bodies"].as_array_mut().expect("bodies").insert(0, block);
+        let judge = |r: &[Value]| check(&candidate, &r.iter().map(ToString::to_string).collect::<Vec<_>>());
+        let found = judge(&r).expect("both match");
+        assert_eq!(found.faces, 4, "the converted body's");
+        let mut cut = r.clone();
+        cut[1]["bodies"][0]["volume_mm3"] = json!(900.0);
+        assert!(judge(&cut).expect_err("the recognised body is held against its mesh too").contains("volume"));
+        let mut renamed = r.clone();
+        renamed[1]["bodies"][0]["name"] = json!("Body3");
+        assert_eq!(judge(&renamed), Err("no body `Body2`".into()));
+        assert!(judge(&r[..2]).is_err(), "no faces listed");
+
+        let out = apply(result, candidate.clone(), &found, &ImportOptions::default());
+        assert_eq!(out.report.summary, "Opened as 2 solids: 1 with dimensions, 1 without");
+        let items: Vec<_> = out.report.items.iter().map(|i| (i.code, i.subject.as_str())).collect();
+        assert_eq!(items, [("revmesh.bodies", "mixed"), ("revmesh.unrecognized", "Body1"), ("revmesh.solid", "mixed")]);
+        assert!(out.report.items[2].message.contains("Body1 ConvertMesh1"));
+        assert_eq!(out.report.details.outcome.expect("an outcome").class, OutcomeClass::Solid, "never counted as recognised");
     }
 
     #[test]
@@ -433,7 +564,8 @@ mod tests {
         assert_eq!(judge(&r), Err("no such body".into()));
         r[3] = json!({});
         assert!(judge(&r).is_err());
-        assert!(check(&tetra(), &["{}".into(), "nonsense".into(), "{}".into(), "{}".into()]).is_err());
+        let candidate = candidate(&imported(), &tetra()).expect("candidate");
+        assert!(check(&candidate, &["{}".into(), "nonsense".into(), "{}".into(), "{}".into()]).is_err());
     }
 
     #[test]

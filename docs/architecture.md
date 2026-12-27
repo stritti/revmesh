@@ -138,6 +138,13 @@ is written unchecked. The reply parsing and the fallback policy live in `revmesh
 imports are not checked: the design is the mesh, and holding its JSON twice would break the
 memory budget above.
 
+A mesh of several closed pieces (at most 32, and 100,000 triangles) that is not recognised as a whole
+is taken apart (`revmesh_core::bodies`): each piece goes through the import on its own, and the designs
+are joined (`Design::append`), with new feature ids, parameter and body names, and with every
+solid-modifying feature scoped to its own body (`participants`), as a cut would otherwise reach the
+neighbours. All pieces recognised is a recognised part; pieces left over go to the solid fallback
+below together with the rest, each checked against its own mesh; else the file stays a mesh.
+
 A mesh body of one closed piece and at most 10,000 triangles gets one more attempt
 (`revmesh_core::solid`): the design with a `mesh_convert` (`method: "reconstruct"`) after the mesh is
 staged, `document.inspect`, `inspect.measure`, `model.faces` and `model.edges` are run on it, and

@@ -101,6 +101,9 @@ to features (sketch dimensions) and are driven by an expression.
 | `mesh_import` | `file`, `meshes: [{name, positions, triangles}]` | Flat `x,y,z` positions, each distinct corner once, and flat corner indices into them (three per triangle); `body_names` lists the bodies. A position is a single-precision number when it survives that round trip (STL's own precision, so the file stays small), a double otherwise — parts far from the origin keep their precision. |
 | `mesh_convert` | `body` (the mesh body), `tolerance` (`"0.05 mm"`), `method: "reconstruct"` (left out for the standard method) | Turns the mesh body into a solid of the same name. Without `method` for the plugs of a partly recognised part, with it for the solid fallback (`revmesh_core::solid`). |
 
+In a design of several bodies a feature that changes material also names the only bodies it works on:
+`participants: ["Body2"]`. Without it a cut works on every body it meets.
+
 ## Planes
 
 A sketch's `plane` names one of the origin planes. Their axes, as SolidCraft defines them

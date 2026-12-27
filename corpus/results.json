@@ -299,15 +299,15 @@
       "surface_share": 0.0
     },
     "anycubic-v-slot-dust-cover-kit-for-kobra-2-max-kob.stl": {
-      "result": "mesh",
-      "reason": "reason.face.several_outlines",
-      "stage": "silhouettes",
-      "blocker": "reason.combined.silhouette_not_one",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "bodies",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 17749.9,
-      "surface_share": 0.0
+      "surface_share": 1.0
     },
     "parametric-rugged-box.stl": {
       "result": "mesh",
@@ -1134,11 +1134,12 @@
       "stage": "cuts",
       "blocker": "reason.combined.inside",
       "rebuild": null,
-      "outcome": "mesh",
+      "outcome": "solid",
       "curved_pct": 1.8,
       "area": 16123.7,
       "surface_share": 0.0,
-      "core_share": 0.567
+      "core_share": 0.567,
+      "solid_faces": 148
     },
     "ikea-lack-enclosure.stl": {
       "result": "mesh",

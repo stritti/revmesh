@@ -21,6 +21,7 @@
 pub mod ablation;
 pub mod beam;
 pub mod blend;
+pub mod bodies;
 pub mod budget;
 pub mod check;
 pub(crate) mod combined;

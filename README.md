@@ -173,7 +173,8 @@ hole missing or out of place stays single holes. A row along X or Y is a pattern
 angle is written as single holes. A chamfered
 corner is simply one more straight side, so it comes over exactly. The rebuilt part must match
 the mesh's volume within 1%, otherwise the mesh is kept. A part nothing recognises opens as a solid
-without parameters where SolidCraft's own mesh conversion matches the mesh. The import report notes how much the
+without parameters where SolidCraft's own mesh conversion matches the mesh. A file of several separate
+bodies is recognised body by body into one design. The import report notes how much the
 volume changed because round facets became true circles. Not recognised yet (kept as a mesh, with the
 reason): a whole closed curve that is no circle or ellipse in one run, curved sides too rough
 for one spline within the tolerance,
