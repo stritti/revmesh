@@ -984,7 +984,7 @@ mod tests {
         assert!(rim_core(&block(&round_steps(2.0, 6)), 1e-3, &Budget::new(1, || true)).is_none());
     }
 
-    /// `rim-blends.stl` (SolidCraft 0.74.0 from `tests/data/rim-blends-source.json`, blind part
+    /// `rim-blends.stl` (SolidCraft 0.75.0 from `tests/data/rim-blends-source.json`, blind part
     /// rim-002 of seed 14): a 107.9 x 26.1 x 10.7 block with upright corners of 1.6 and three
     /// pockets, two with rounded corners, chamfered at two mouths and all three floors. Its corner
     /// walls are meshed freely and unevenly.
