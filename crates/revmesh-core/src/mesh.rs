@@ -119,6 +119,19 @@ pub fn snap_dim(value: f64) -> f64 {
     if snapped == 0.0 { 0.0 } else { snapped }
 }
 
+/// The length of a sketch's straight side from `a` to `b`, as its driving dimension writes it. A
+/// side along X or Y takes [`snap_dim`]. A slanted side's length is a root (a 2.5 mm chamfer's is
+/// 3.535533…), not a number anybody drew, and it places the corner it ends in: rounded to 0.1 µm
+/// it moves that corner off the same corner drawn by another sketch of the design, and from
+/// 0.75.0 on SolidCraft refuses to join or cut bodies that miss each other by such a hair. So it
+/// keeps nanometres.
+#[must_use]
+pub fn side_len(a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
+    let len = dx.hypot(dy);
+    if dx.abs() < 1e-9 || dy.abs() < 1e-9 { snap_dim(len) } else { (len * 1e6).round() / 1e6 }
+}
+
 /// The step sizes a recognised value snaps to, coarsest first. A CAD part's sizes are round
 /// numbers (10, 5, 1, 0.5, 0.25, … — the finer steps also keep inch sizes like 6.35 and 3.175
 /// exact), while an STL's single-precision floats land a few micrometres off them. Ported from
@@ -173,6 +186,14 @@ pub(crate) mod tests {
     fn empty_mesh_has_no_bounds() {
         assert!(Mesh::default().bounds().is_none());
         assert!(Mesh::default().volume().abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_slanted_side_keeps_its_length_to_the_nanometre() {
+        // Rounded to 3.5355, the 2.5 mm chamfer's far corner is 24 nm off its place.
+        assert_eq!(side_len([0.0, 2.5], [2.5, 0.0]), 3.535_534);
+        assert_eq!(side_len([0.0, 0.0], [35.000_001_9, 0.0]), 35.0);
+        assert_eq!(side_len([1.0, 2.0], [1.0, 12.000_001]), 10.0);
     }
 
     #[test]

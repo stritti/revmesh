@@ -11,7 +11,7 @@
     "vendored_stl_sha256": "4d0dba8e58c7b1358ce5da18fc789260fb32aae4d69dd005ff54c963ce4c4670"
   },
   "host": {
-    "solidcraft_version": "0.74.0",
+    "solidcraft_version": "0.75.0",
     "vendored_wit_sha256": "ec29758f2b24ca2e0f6d22eef54902abffe4a64c82a485ad0f23f500d0a186c7"
   },
   "results": {
@@ -324,6 +324,7 @@
         "hexagon-a4-paper-tray-modular-design.stl": {
           "area": 20860.3,
           "blocker": "reason.combined.volume",
+          "core_share": 0.996,
           "curved_pct": 0.0,
           "outcome": "solid",
           "reason": "reason.combined.volume",
@@ -336,7 +337,6 @@
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "area": 103801.0,
           "blocker": "reason.combined.inside",
-          "core_share": 0.696,
           "curved_pct": 0.0,
           "outcome": "mesh",
           "reason": "reason.combined.inside",
@@ -371,6 +371,7 @@
         "ipad-halter-ipad-mount.stl": {
           "area": 35155.9,
           "blocker": "reason.combined.hole",
+          "core_share": 0.952,
           "curved_pct": 0.7,
           "outcome": "solid",
           "reason": "reason.combined.hole",
@@ -568,9 +569,9 @@
           "area": 33015.3,
           "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
+          "outcome": "approximate",
           "reason": null,
-          "rebuild": "failed",
+          "rebuild": "deviates",
           "result": "combined",
           "stage": "recognised",
           "surface_share": 0.0
@@ -623,6 +624,7 @@
         "ultimate-card-box-v4.stl": {
           "area": 38468.1,
           "blocker": "reason.combined.inside",
+          "core_share": 0.412,
           "curved_pct": 0.0,
           "outcome": "solid",
           "reason": "reason.combined.inside",
@@ -682,7 +684,7 @@
         "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
           "area": 14147.3,
           "blocker": "reason.combined.top_edge_unsupported",
-          "core_share": 0.83,
+          "core_share": 0.818,
           "curved_pct": 6.0,
           "outcome": "mesh",
           "reason": "reason.combined.top_edge_unsupported",
@@ -738,6 +740,7 @@
         "blum-clip-mounting-plate-jig.stl": {
           "area": 10968.1,
           "blocker": "reason.combined.inside",
+          "core_share": 0.761,
           "curved_pct": 1.6,
           "outcome": "mesh",
           "reason": "reason.combined.inside",
@@ -783,6 +786,7 @@
         "corner-bracket-collection.stl": {
           "area": 11324.7,
           "blocker": "reason.combined.edge_band",
+          "core_share": 0.788,
           "curved_pct": 2.8,
           "outcome": "mesh",
           "reason": "reason.combined.edge_band",
@@ -863,6 +867,7 @@
         "framework-laptop-16-trackpad-spacer.stl": {
           "area": 8666.5,
           "blocker": "reason.combined.inside",
+          "core_share": 0.83,
           "curved_pct": 0.0,
           "outcome": "mesh",
           "reason": "reason.boss.unknown",
@@ -896,6 +901,7 @@
         "hinge-print-in-place-optimized-for-3d-printing.stl": {
           "area": 6969.5,
           "blocker": "reason.combined.inside",
+          "core_share": 0.606,
           "curved_pct": 7.0,
           "outcome": "mesh",
           "reason": "reason.combined.inside",
@@ -1311,7 +1317,7 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "failed": 1,
+        "deviates": 1,
         "ok": 25
       },
       "surface_share": {
@@ -1335,7 +1341,7 @@
       "total": 108
     }
   },
-  "revision": "91e8767d778f23627deab4b8f05ed4faaa45c2b6",
+  "revision": "5b75aee648e71362d13bc348ef0786c81af8c838",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"
