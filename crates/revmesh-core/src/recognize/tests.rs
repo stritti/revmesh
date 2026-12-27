@@ -510,7 +510,7 @@ fn right_triangle_releases_a_leg_length_for_the_angle() {
     assert_eq!(cut_constraints.iter().filter(|c| c["type"] == "angle").count(), 1);
 }
 
-/// A thin profile keeps its slanted lengths' precision (0.1 µm snap): a 0.1 mm high triangle's
+/// A thin profile keeps its slanted lengths' precision (nanometres): a 0.1 mm high triangle's
 /// slanted sides stay 50.0001 mm, so the dimensioned sketch does not collapse to zero area.
 #[test]
 fn thin_triangle_keeps_slanted_length_precision() {
@@ -535,7 +535,7 @@ fn thin_triangle_keeps_slanted_length_precision() {
     let params = json["params"].as_array().expect("params");
     let expr = |name: &str| params.iter().find(|p| p["name"] == name).map(|p| p["expr"].as_str().expect("expr"));
     assert_eq!(expr("outline_1_len"), Some("100 mm"));
-    assert_eq!(expr("outline_2_len"), Some("50.0001 mm"), "the slanted side keeps 0.1 µm precision");
+    assert_eq!(expr("outline_2_len"), Some("50.0001 mm"), "the slanted side keeps its precision");
 }
 
 /// Roadmap 5.3: a pocket of any outline of straight sides (not just a rectangle) gets its own
@@ -568,7 +568,7 @@ fn outline_pockets_get_their_own_sketch_and_cut() {
     // No parallel sides in a triangle: two sides drive a length; the longest slanted side
     // (side 3) drives the angle instead, its length is derived.
     assert_eq!(expr("pocket_2_1_len"), Some("20 mm"));
-    assert_eq!(expr("pocket_2_2_len"), Some("18.0278 mm"));
+    assert_eq!(expr("pocket_2_2_len"), Some("18.027756 mm"));
     assert!(expr("pocket_2_3_len").is_none(), "the angle side's length is derived");
     assert!(expr("pocket_2_3_angle").is_some(), "the longest slanted side carries the angle");
     let features = json["features"].as_array().expect("features");

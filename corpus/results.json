@@ -354,6 +354,7 @@
       "curved_pct": 0.0,
       "area": 38468.1,
       "surface_share": 0.0,
+      "core_share": 0.412,
       "solid_faces": 67
     },
     "puzzle-box-easy-to-print-hard-to-solve.stl": {
@@ -478,6 +479,7 @@
       "curved_pct": 0.0,
       "area": 20860.3,
       "surface_share": 0.0,
+      "core_share": 0.996,
       "solid_faces": 95
     },
     "portable-cable-organizer-winder.stl": {
@@ -496,8 +498,8 @@
       "reason": null,
       "stage": "recognised",
       "blocker": null,
-      "rebuild": "failed",
-      "outcome": "mesh",
+      "rebuild": "deviates",
+      "outcome": "approximate",
       "curved_pct": 0.0,
       "area": 33015.3,
       "surface_share": 0.0
@@ -522,8 +524,7 @@
       "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 103801.0,
-      "surface_share": 0.0,
-      "core_share": 0.696
+      "surface_share": 0.0
     },
     "desk-organizer.stl": {
       "result": "mesh",
@@ -636,6 +637,7 @@
       "curved_pct": 0.7,
       "area": 35155.9,
       "surface_share": 0.0,
+      "core_share": 0.952,
       "solid_faces": 59
     },
     "wall-mount-solution-for-mmu2s.stl": {
@@ -683,7 +685,8 @@
       "outcome": "mesh",
       "curved_pct": 2.8,
       "area": 11324.7,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "core_share": 0.788
     },
     "shelf-bracket.stl": {
       "result": "combined",
@@ -706,7 +709,7 @@
       "curved_pct": 6.0,
       "area": 14147.3,
       "surface_share": 0.0,
-      "core_share": 0.83
+      "core_share": 0.818
     },
     "arduino-uno-mounting-plate.stl": {
       "result": "mesh",
@@ -761,7 +764,8 @@
       "outcome": "mesh",
       "curved_pct": 1.6,
       "area": 10968.1,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "core_share": 0.761
     },
     "creality-space-pi-air-vent-gap-spacer.stl": {
       "result": "profile",
@@ -805,7 +809,8 @@
       "outcome": "mesh",
       "curved_pct": 0.0,
       "area": 8666.5,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "core_share": 0.83
     },
     "nylock-mod-spacer-tool.stl": {
       "result": "combined",
@@ -963,7 +968,8 @@
       "outcome": "mesh",
       "curved_pct": 7.0,
       "area": 6969.5,
-      "surface_share": 0.0
+      "surface_share": 0.0,
+      "core_share": 0.606
     },
     "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
       "result": "mesh",

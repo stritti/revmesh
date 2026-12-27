@@ -12,7 +12,7 @@ use crate::design::{
     fmt_number, line_arc_tangent, polygon_sketch_arcs, polygon_sketch_dimensioned, polygons_sketch_dimensioned, rectangle_sketch,
     slot_sketch,
 };
-use crate::mesh::{Vec3, snap_dim, snap_mm};
+use crate::mesh::{Vec3, side_len, snap_dim, snap_mm};
 use crate::patterns::{HoleGroup, group_holes_with_members, row_is_axis_aligned};
 
 /// The expressions for a point's world coordinates: along the extrusion axis the face's
@@ -862,7 +862,7 @@ pub(crate) fn side_len_params(
                 return None;
             }
             let (a, c) = (corners[i], corners[(i + 1) % n]);
-            let len = snap_dim((a[0] - c[0]).hypot(a[1] - c[1]));
+            let len = side_len(a, c);
             let user = format!("{prefix}_{}_len", i + 1);
             b.param(Param::user(&user, len));
             let model = b.next_model_param_name();

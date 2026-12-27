@@ -62,7 +62,7 @@ fn writes_joined_extrusions() {
     assert_eq!(user("outline_1_2_len"), Some("40 mm"));
     assert_eq!(user("outline_2_1_len"), Some("20 mm"));
     assert_eq!(user("outline_2_6_len"), Some("15 mm"));
-    assert_eq!(user("outline_3_1_len"), Some("12.7279 mm"));
+    assert_eq!(user("outline_3_1_len"), Some("12.727922 mm"));
     assert_eq!(user("outline_3_4_angle"), Some("225 deg"));
     // The bounding box's base across the stack's axis comes after the extrudes; the move follows
     // it (roadmap 8.1).

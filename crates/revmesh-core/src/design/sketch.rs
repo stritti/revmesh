@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::mesh::snap_dim;
+use crate::mesh::{side_len, snap_dim};
 use crate::recognize::{ArcSide, SplineSide};
 
 /// A sketch: points, curves between them, and constraints on both.
@@ -478,7 +478,7 @@ fn polygon_sketch_sized(corners: &[[f64; 2]], lens: &[Option<String>], angle: Op
             constraints.push(Constraint::Length {
                 id: format!("k{}", constraints.len() + 1),
                 l: i,
-                value: snap_dim((a[0] - b[0]).hypot(a[1] - b[1])),
+                value: side_len(a, b),
                 param: param.clone(),
                 text: None,
             });
@@ -595,7 +595,7 @@ fn add_polygons(
                 sketch.constraints.push(Constraint::Length {
                     id: format!("k{}", sketch.counters.k + 1),
                     l: line,
-                    value: snap_dim((a[0] - b[0]).hypot(a[1] - b[1])),
+                    value: side_len(a, b),
                     param: param.clone(),
                     text: None,
                 });
@@ -751,7 +751,7 @@ pub fn polygon_sketch_arcs(
                 constraints.push(Constraint::Length {
                     id: format!("k{}", constraints.len() + 1),
                     l: line,
-                    value: snap_dim((a[0] - b[0]).hypot(a[1] - b[1])),
+                    value: side_len(a, b),
                     param: param.clone(),
                     text: None,
                 });
