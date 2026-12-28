@@ -604,6 +604,7 @@ mod tests {
     /// 0.01 mm, 32 segments → median edge ≈ 2 mm → adaptive tol ≈ 0.04 mm > thickness) must
     /// still yield its cap axis at the rigid tolerance, so the merged candidate list is non-empty.
     #[test]
+    #[allow(clippy::many_single_char_names)] // radius r, height h, segment count n, as in the geometry
     fn a_thin_coarse_disc_keeps_its_axis_at_rigid_tolerance() {
         let r = 10.0_f64;
         let h = 0.01_f64;

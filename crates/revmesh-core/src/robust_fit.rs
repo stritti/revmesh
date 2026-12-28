@@ -1,5 +1,5 @@
 //! Robust circle fitting (roadmap 11.11, RM-053): algebraic initialisation (Kåsa, with a
-//! Pratt-style correction for partial arcs) followed by geometric Gauss–Newton refinement
+//! Hyper-weighted variant for partial arcs) followed by geometric Gauss–Newton refinement
 //! with Huber-IRLS and MAD scale estimation.
 //!
 //! Pure algebraic fits (Kåsa) are sensitive to outliers and biased on partial arcs. The
@@ -91,11 +91,9 @@ fn fit_circle_kasa(points: &[P2]) -> Option<(P2, f64)> {
     (r2 > 0.0).then(|| ([mean[0] + u, mean[1] + v], r2.sqrt()))
 }
 
-/// Hyper's algebraic fit: an improved algebraic circle fit that reduces the bias of Kåsa's
-/// fit on partial arcs by solving a modified normal equation with an extra constraint term.
-/// More stable than eigenvalue-based methods (Pratt/Taubin) for small arcs.
-/// Reference: Hyper, "A new circle fitting method", 1976; Al-Sharadqah & Chernov 2009.
-#[allow(clippy::many_single_char_names)]
+/// Hyper's algebraic fit (Al-Sharadqah & Chernov 2009): minimise Σ (`z_i + D·x_i + E·y_i + F`)² / (`4·z_i`)
+/// with per-point weights `w_i = 1/(4·z_i)`, `z_i = x_i² + y_i²`. Unlike Kåsa (uniform weights), the
+/// varying denominator reduces the radial bias on partial arcs.
 #[cfg_attr(not(test), allow(dead_code))] // used by `fit_circle_robust`, which is test-covered
 fn fit_circle_hyper(points: &[P2]) -> Option<(P2, f64)> {
     let n = points.len();
@@ -104,18 +102,11 @@ fn fit_circle_hyper(points: &[P2]) -> Option<(P2, f64)> {
     }
     let nf = n as f64;
     let mean = [points.iter().map(|p| p[0]).sum::<f64>() / nf, points.iter().map(|p| p[1]).sum::<f64>() / nf];
-    // Normalize.
     let scale = points.iter().map(|p| (p[0] - mean[0]).hypot(p[1] - mean[1])).fold(0.0_f64, f64::max);
     if scale <= 0.0 {
         return None;
     }
     let c = |p: P2| [(p[0] - mean[0]) / scale, (p[1] - mean[1]) / scale];
-    // Hyper's fit (Al-Sharadqah & Chernov 2009, "Hyper least squares fitting of circles and ellipses"):
-    // minimise Σ (z_i + D·x_i + E·y_i + F)² / (4·z_i) where z_i = x_i² + y_i².
-    // Unlike Kåsa (uniform weights), the per-point weight 1/(4·z_i) varies, which reduces
-    // the radial bias on partial arcs. The weighted normal equations are:
-    //   M·[D,E,F]ᵀ = b  with M_jk = Σ w_i·φ_j(x_i)·φ_k(x_i), b_j = −Σ w_i·z_i·φ_j(x_i),
-    //   φ = [x, y, 1],  w_i = 1/(4·z_i).
     let mut m = [[0.0_f64; 3]; 3];
     let mut b = [0.0_f64; 3];
     for p in points {
@@ -147,27 +138,21 @@ fn fit_circle_hyper(points: &[P2]) -> Option<(P2, f64)> {
 
 /// Huber loss: 0.5 r² for |r| <= δ, else δ(|r| - 0.5δ).
 fn huber_loss(r: f64, delta: f64) -> f64 {
-    if r.abs() <= delta {
-        0.5 * r * r
-    } else {
-        delta * (r.abs() - 0.5 * delta)
-    }
+    if r.abs() <= delta { 0.5 * r * r } else { delta * (r.abs() - 0.5 * delta) }
 }
 
 /// One damped geometric Gauss–Newton step on the circle parameters (cx, cy, r) minimising the
-/// radial residuals `d_i = |p_i - c| - r`, with Huber weights.
-#[allow(clippy::many_single_char_names)]
+/// radial residuals `d_i = |p_i - c| - r`, with Huber weights. Returns the new parameters and
+/// the residuals recomputed at the new parameters, so the caller's cost comparison is meaningful.
 fn gauss_newton_step(points: &[P2], params: [f64; 3], huber_delta: f64, damping: f64) -> ([f64; 3], Vec<f64>) {
     let (cx, cy, r) = (params[0], params[1], params[2]);
     let mut ata = [[0.0_f64; 3]; 3];
     let mut atb = [0.0_f64; 3];
-    let mut residuals = Vec::with_capacity(points.len());
     for p in points {
         let dx = p[0] - cx;
         let dy = p[1] - cy;
         let d = dx.hypot(dy);
         if d <= f64::EPSILON {
-            residuals.push(-r);
             continue;
         }
         let resid = d - r;
@@ -179,7 +164,6 @@ fn gauss_newton_step(points: &[P2], params: [f64; 3], huber_delta: f64, damping:
             }
             atb[i] += w * j[i] * resid;
         }
-        residuals.push(resid);
     }
     for (i, row) in ata.iter_mut().enumerate() {
         row[i] += damping * row[i].max(1e-12);
@@ -187,9 +171,7 @@ fn gauss_newton_step(points: &[P2], params: [f64; 3], huber_delta: f64, damping:
     let a: Vec<Vec<f64>> = ata.iter().map(|row| row.to_vec()).collect();
     let delta = solve_linear(a, vec![-atb[0], -atb[1], -atb[2]]).unwrap_or_else(|| vec![0.0; 3]);
     let new_params = [cx + delta[0], cy + delta[1], (r + delta[2]).max(f64::EPSILON)];
-    // Recompute residuals at the new parameters so the caller's cost comparison is meaningful.
-    let new_residuals: Vec<f64> =
-        points.iter().map(|p| (p[0] - new_params[0]).hypot(p[1] - new_params[1]) - new_params[2]).collect();
+    let new_residuals: Vec<f64> = points.iter().map(|p| (p[0] - new_params[0]).hypot(p[1] - new_params[1]) - new_params[2]).collect();
     (new_params, new_residuals)
 }
 
@@ -209,7 +191,8 @@ pub(crate) fn huber_irls_circle(points: &[P2], init: (P2, f64), max_iter: usize)
         let old_cost: f64 = residuals.iter().map(|r| huber_loss(*r, huber_delta)).sum();
         let new_cost: f64 = new_residuals.iter().map(|r| huber_loss(*r, huber_delta)).sum();
         if new_cost <= old_cost {
-            let change = ((new_params[0] - params[0]).hypot(new_params[1] - params[1]) + (new_params[2] - params[2]).abs()) / params[2].max(f64::EPSILON);
+            let change = ((new_params[0] - params[0]).hypot(new_params[1] - params[1]) + (new_params[2] - params[2]).abs())
+                / params[2].max(f64::EPSILON);
             params = new_params;
             damping = (damping * 0.3).max(1e-12);
             if change < 1e-12 {
@@ -222,7 +205,8 @@ pub(crate) fn huber_irls_circle(points: &[P2], init: (P2, f64), max_iter: usize)
             }
         }
     }
-    (params[2] > 0.0 && params[2].is_finite() && params[0].is_finite() && params[1].is_finite()).then_some(([params[0], params[1]], params[2]))
+    (params[2] > 0.0 && params[2].is_finite() && params[0].is_finite() && params[1].is_finite())
+        .then_some(([params[0], params[1]], params[2]))
 }
 
 /// Robust circle fit: Hyper algebraic initialisation (better than Kåsa on partial arcs), falling
@@ -253,25 +237,21 @@ mod tests {
         let (c, r) = fit_circle_hyper(&pts).expect("fits");
         assert!((c[0] - 3.0).abs() < 1e-6, "centre x: {}", c[0]);
         assert!((c[1] + 2.0).abs() < 1e-6, "centre y: {}", c[1]);
-        assert!((r - 5.0).abs() < 1e-6, "radius: {}", r);
+        assert!((r - 5.0).abs() < 1e-6, "radius: {r}");
     }
 
     #[test]
     fn hyper_fits_partial_arc_better_than_kasa() {
-        // 60° arc: Hyper should be at least as good as Kåsa, and on a noisy arc it should differ
-        // from Kåsa (the per-point weight 1/(4z) is not a scalar rescaling).
         let pts = circle_points(10.0, 5.0, 3.0, 32, 0.0, std::f64::consts::PI / 3.0);
         let (ch, _rh) = fit_circle_hyper(&pts).expect("hyper fits");
         let (ck, _rk) = fit_circle_kasa(&pts).expect("kasa fits");
         let err_h = (ch[0] - 10.0).hypot(ch[1] - 5.0);
         let err_k = (ck[0] - 10.0).hypot(ck[1] - 5.0);
-        assert!(err_h <= err_k + 1e-9, "hyper err {} vs kasa err {}", err_h, err_k);
+        assert!(err_h <= err_k + 1e-9, "hyper err {err_h} vs kasa err {err_k}");
     }
 
     #[test]
     fn hyper_differs_from_kasa_on_noisy_partial_arc() {
-        // Noisy 45° arc: the Hyper fit's per-point weights must produce a different result
-        // than Kåsa's uniform weights — proving it is not a rescaled Kåsa.
         let mut pts = circle_points(0.0, 0.0, 8.0, 20, -std::f64::consts::FRAC_PI_4 / 2.0, std::f64::consts::FRAC_PI_4);
         for (i, p) in pts.iter_mut().enumerate() {
             if i % 3 == 0 {
@@ -297,7 +277,7 @@ mod tests {
         let (c, r) = huber_irls_circle(&pts, init, 50).expect("refined");
         assert!(c[0].abs() < 0.05, "centre x drifted to {}", c[0]);
         assert!(c[1].abs() < 0.05, "centre y drifted to {}", c[1]);
-        assert!((r - 4.0).abs() < 0.05, "radius drifted to {}", r);
+        assert!((r - 4.0).abs() < 0.05, "radius drifted to {r}");
     }
 
     #[test]
@@ -306,7 +286,7 @@ mod tests {
         let (c, r) = fit_circle_robust(&pts).expect("fits");
         assert!((c[0] + 1.0).abs() < 1e-4, "cx {}", c[0]);
         assert!((c[1] - 2.0).abs() < 1e-4, "cy {}", c[1]);
-        assert!((r - 7.5).abs() < 1e-4, "r {}", r);
+        assert!((r - 7.5).abs() < 1e-4, "r {r}");
     }
 
     #[test]
@@ -323,25 +303,24 @@ mod tests {
         let (c, r) = fit_circle_robust(&pts).expect("fits");
         assert!(c[0].abs() < 0.5, "centre x: {}", c[0]);
         assert!(c[1].abs() < 0.5, "centre y: {}", c[1]);
-        assert!((r - 10.0).abs() < 0.5, "radius: {}", r);
+        assert!((r - 10.0).abs() < 0.5, "radius: {r}");
     }
 
     #[test]
     fn irls_improves_partial_arc_centre() {
-        // A 90° arc where Kåsa is biased: IRLS should pull the centre closer to truth.
         let pts = circle_points(0.0, 0.0, 10.0, 48, -std::f64::consts::FRAC_PI_4, std::f64::consts::FRAC_PI_2);
         let (ck, _) = fit_circle_kasa(&pts).expect("kasa");
         let (cr, _) = fit_circle_robust(&pts).expect("robust");
         let err_k = ck[0].hypot(ck[1]);
         let err_r = cr[0].hypot(cr[1]);
-        assert!(err_r <= err_k + 1e-9, "irls err {} should be <= kasa err {}", err_r, err_k);
+        assert!(err_r <= err_k + 1e-9, "irls err {err_r} should be <= kasa err {err_k}");
     }
 
     #[test]
     fn mad_scale_of_clean_residuals_is_small() {
-        let residuals: Vec<f64> = (0..100).map(|i| (i as f64 * 0.001).sin() * 1e-4).collect();
+        let residuals: Vec<f64> = (0..100).map(|i| (f64::from(i) * 0.001).sin() * 1e-4).collect();
         let s = mad_scale(&residuals).expect("scale");
-        assert!(s < 1e-3, "mad scale {}", s);
+        assert!(s < 1e-3, "mad scale {s}");
     }
 
     #[test]

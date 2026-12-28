@@ -466,10 +466,8 @@ mod adaptive_tol_tests {
     #[test]
     fn coarse_mesh_gets_lifted_tolerance() {
         // A 10 mm cube with 5 mm edges: median edge 5 mm, TESS_TOL_SHARE * 5 = 0.1 mm > rigid 1e-3.
-        let mesh = Mesh::new(vec![
-            [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]],
-            [[0.0, 0.0, 10.0], [5.0, 0.0, 10.0], [0.0, 5.0, 10.0]],
-        ]);
+        let mesh =
+            Mesh::new(vec![[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]], [[0.0, 0.0, 10.0], [5.0, 0.0, 10.0], [0.0, 5.0, 10.0]]]);
         let rigid = tolerance(10.0);
         let adapt = adaptive_tolerance(&mesh);
         assert!(adapt > rigid, "adaptive {adapt} should exceed rigid {rigid} for coarse mesh");
