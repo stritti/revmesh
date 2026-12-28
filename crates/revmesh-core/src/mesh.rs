@@ -123,7 +123,7 @@ pub fn snap_dim(value: f64) -> f64 {
 /// side along X or Y takes [`snap_dim`]. A slanted side's length is a root (a 2.5 mm chamfer's is
 /// 3.535533…), not a number anybody drew, and it places the corner it ends in: rounded to 0.1 µm
 /// it moves that corner off the same corner drawn by another sketch of the design, and from
-/// 0.75.0 on SolidCraft refuses to join or cut bodies that miss each other by such a hair. So it
+/// 0.76.0 on SolidCraft refuses to join or cut bodies that miss each other by such a hair. So it
 /// keeps nanometres.
 #[must_use]
 pub fn side_len(a: [f64; 2], b: [f64; 2]) -> f64 {
