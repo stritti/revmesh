@@ -1061,20 +1061,6 @@ mod tests {
         assert!(item.message.contains(&format!("{MAX_RECOGNITION_TRIANGLES}")), "{}", item.message);
     }
 
-    /// Subdivides every facet into four (midpoints on the edges), as a finer export would.
-    fn subdivide(mesh: &Mesh) -> Mesh {
-        Mesh::new(
-            mesh.triangles
-                .iter()
-                .flat_map(|&[a, b, c]| {
-                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|axis| f64::midpoint(a[axis], b[axis]));
-                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
-                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
-                })
-                .collect(),
-        )
-    }
-
     /// A triangle count between the recognition and simplification gates.
     fn between_the_gates() -> usize {
         MAX_RECOGNITION_TRIANGLES + (MAX_SIMPLIFY_TRIANGLES - MAX_RECOGNITION_TRIANGLES) / 10
