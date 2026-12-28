@@ -36,10 +36,11 @@ const ANGLE_BAND_DEG: f64 = 5.0;
 
 /// Profiling allocates a facet record and roughly 1.5 edge-map entries per triangle (about
 /// 330 bytes per triangle on 64-bit pointers). Above this many triangles the extra allocations
-/// could push a near-limit mesh past the 128 MiB sandbox budget on top of the mesh, its fallback
-/// clone and the recognition itself, so the informational note is skipped — the safe fallback is
-/// unaffected.
-pub(crate) const MAX_PROFILE_TRIANGLES: usize = 100_000;
+/// could push a near-limit mesh past the effective 4 GiB import memory on top of the mesh and the
+/// recognition indexes (see `research/plugin-limits-relaxation.md`), so the informational note is
+/// skipped — the safe fallback is unaffected. 1 M triangles cost ≈ 330 MiB, about an eighth of
+/// that budget.
+pub(crate) const MAX_PROFILE_TRIANGLES: usize = 1_000_000;
 
 /// The dihedral angle below which [`smooth_normals`] smooths across a shared edge (RM-012): well
 /// above the 5° plane-parallel band, so creases (typically 90°) are never smoothed across and

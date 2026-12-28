@@ -16,7 +16,7 @@ inside SolidCraft") is the source of truth; the manifest declares what the plugi
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.75.0`](https://github.com/tangency-labs/solidcraft/blob/v0.75.0/docs/plugins.md)
+[tag `v0.76.0`](https://github.com/tangency-labs/solidcraft/blob/v0.76.0/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
@@ -80,7 +80,7 @@ analysis. Two budgets must be kept apart:
   `max_fuel`, `max_deadline_ms`). Raising a host ceiling never auto-approves.
 - **Effective import budget**: a user-initiated import runs with 4 GiB memory *regardless of the
   declared `memory_mib`*, no fuel or deadline cap (the importer sees u64::MAX), and no total byte
-  limit on file reads or design writes (host `plugins.md` v0.75.0, Importers). Host calls do not
+  limit on file reads or design writes (host `plugins.md` v0.76.0, Importers). Host calls do not
   count against the guest deadline. So raising `memory_mib` does not give imports more memory —
   base any triangle-gate change on this effective budget, measured in the real host.
 
@@ -99,11 +99,13 @@ smaller listener/dialog-hook budgets.
    `io::Error` cannot carry a `PluginError`).
 2. **Check size before reading.** Use `source::FileInfo.size` (or `source::size("")`) and refuse
    early with `limit-exceeded`/`invalid-input`. Check the current `MAX_BYTES` and format-specific expansion in core (architecture documents
-   64 MiB at the reviewed revision); recognition builds face/wall indexes on top of the mesh
-   (~250 bytes per triangle in all, so 16 MiB peaks at ≈ 90 MiB) and is therefore gated in the core
-   at `MAX_RECOGNITION_TRIANGLES` (~335k triangles), not at the read ceiling. A rotated X/Y attempt would hold a second mesh copy on top (up to
-   ~420 bytes per triangle peak on densely banded meshes), so `recognize` skips rotated
-   attempts above 200k triangles (`MAX_ROTATED_TRIANGLES`) and only tries Z then.
+   64 MiB at the reviewed revision). Recognition builds face/wall indexes on top of the mesh
+   (~250–270 bytes per triangle in all) and is gated in the core at `MAX_RECOGNITION_TRIANGLES`
+   (2 M triangles, ≈ 520 MiB peak) — not at the read ceiling, and re-based on the effective 4 GiB
+   import budget (see "Relaxable vs. hard limits" above), not the declared 128 MiB. A rotated X/Y
+   attempt holds a second mesh copy on top (up to ~400 bytes per triangle peak on densely banded
+   meshes), so `recognize` skips rotated attempts above 1.5 M triangles (`MAX_ROTATED_TRIANGLES`)
+   and only tries Z then.
 3. **Progress and cancellation in every loop**: `control::progress(fraction, message)` and
    `if control::cancelled() { return Err(PluginError::Cancelled) }`.
 4. **Write coordinates as f32** in large designs; keep recognition tolerances explicit

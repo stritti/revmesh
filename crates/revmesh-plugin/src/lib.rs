@@ -4,7 +4,8 @@
 //! `craft:plugin@0.2.0` (vendored in `wit/plugin.wit`, from SolidCraft 0.62.0). It reads the file
 //! SolidCraft hands it, lets [`revmesh_core`] do the work, and writes the design back.
 //!
-//! Memory is the tight budget (128 MiB by default), so nothing is held twice: the STL is parsed
+//! A user-initiated import runs with the host's effective 4 GiB memory (the declared 128 MiB only
+//! governs install-time checks and hooks), so nothing is held twice anyway: the file is parsed
 //! chunk by chunk as it is read, the mesh moves into the design, and the design is serialised
 //! straight into 1 MiB writes to the host.
 //!
@@ -50,21 +51,23 @@ use revmesh_core::{ImportOptions, Locale, solid, version};
 const CHUNK: usize = 1 << 20;
 
 // Binary STL expands from 50 to 72 bytes per triangle; OBJ and PLY hold shared vertices, so they
-// expand less. A file up to 64 MiB always fits on its own: the mesh (72 bytes per triangle, so
-// 64 MiB of binary STL is ≈ 1.34 M triangles ≈ 97 MiB) plus the 1 MiB read chunk and the 1 MiB
-// write buffer stay inside the 128 MiB the manifest asks for — as long as the mesh is never held
-// twice, which is why a mesh body above the recognition gate is built by moving the mesh, not
-// cloning it (`import_mesh_owned` in `revmesh-core`; the host itself accepts imports up to 1 GiB).
-// Text formats that would expand beyond the budget still fail cleanly at allocation
-// (`try_reserve` → `MeshError::Allocation`), never as a trap. Recognition is the expensive part —
-// it builds face and wall indexes on top of the mesh (measured: about 250 bytes per triangle in
-// all, so 16 MiB of STL peaks at roughly 90 MiB) — so the core gates it at
-// `MAX_RECOGNITION_TRIANGLES`, first merging coplanar facets losslessly up to
-// `MAX_SIMPLIFY_TRIANGLES` (see `import_mesh_owned` in `revmesh-core`). Rotated X/Y recognition
-// attempts would hold a second mesh copy on top and can exceed the budget on densely banded
-// meshes, so `recognize` skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then. A mesh
-// this large whose body would serialise beyond the host's 256 MiB design write limit is rejected
-// up front (`import::check_design_budget`), so the write can never fail mid-way on size.
+// expand less. A user-initiated import runs with the host's effective 4 GiB memory regardless of
+// the 128 MiB the manifest declares (SolidCraft `docs/plugins.md` at the pinned tag, Importers
+// section — the declared `runtime.limits` only govern install-time checks, dialog hooks and
+// listeners; see `research/plugin-limits-relaxation.md`), and file reads have no host byte limit,
+// so a file up to 64 MiB always fits on its own: the mesh (72 bytes per triangle, so 64 MiB of
+// binary STL is ≈ 1.34 M triangles ≈ 97 MiB) plus the 1 MiB read chunk and the 1 MiB write buffer
+// stay far inside it — as long as the mesh is never held twice, which is why a mesh body above
+// the recognition gate is built by moving the mesh, not cloning it (`import_mesh_owned` in
+// `revmesh-core`). Text formats that would expand beyond the budget still fail cleanly at
+// allocation (`try_reserve` → `MeshError::Allocation`), never as a trap. Recognition is the
+// expensive part — it builds face and wall indexes on top of the mesh (measured: about 250 bytes
+// per triangle in all) — so the core gates it at `MAX_RECOGNITION_TRIANGLES`, first merging
+// coplanar facets losslessly up to `MAX_SIMPLIFY_TRIANGLES` (see `import_mesh_owned` in
+// `revmesh-core`). Rotated X/Y recognition attempts hold a second mesh copy on top, so
+// `recognize` skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then. A mesh whose body
+// would serialise beyond `MAX_DESIGN_BYTES` is rejected up front (`import::check_design_budget`),
+// so the write can never fail mid-way on size.
 const MAX_BYTES: u64 = 64 << 20;
 
 struct Importer;
@@ -81,16 +84,17 @@ impl Guest for Importer {
         let mut mesh = read_mesh(&file, MAX_BYTES, locale)?;
         // An inch file is scaled to millimetres in place, so the mesh is held only once.
         import::convert_units(&mut mesh, options.units).map_err(|e| invalid("file", e.message(locale)))?;
-        // Above the simplify range the mesh is kept whole as a mesh body, and an inch file's
-        // coordinates no longer survive a single-precision round trip after the scaling, so the
-        // serialised body can grow past the host's design write limit; fail early and cleanly
-        // instead of letting the host refuse the design mid-write.
-        if mesh.triangles.len() > import::MAX_SIMPLIFY_TRIANGLES {
+        // Above the independent design-size threshold an inch file's coordinates no longer survive
+        // a single-precision round trip after the scaling, so the serialised mesh body can grow
+        // past the design write budget; fail early and cleanly instead of letting the host refuse
+        // the design mid-write. The threshold is decoupled from the recognition gates on purpose:
+        // any mesh large enough to overflow the budget is checked, recognised or not.
+        if mesh.triangles.len() > import::MAX_UNCHECKED_DESIGN_TRIANGLES {
             import::check_design_budget(&mesh).map_err(|e| invalid("file", e.message(locale)))?;
         }
         control::progress(0.5, locale.text("progress.recognising"));
         // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
-        // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit the 128 MiB budget.
+        // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit a 128 MiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
         // Bounded candidates and cancellation (RM-004): recognition stops safely — the mesh is
         // kept — when the candidate budget is spent or the host cancelled, before the hard
