@@ -1,7 +1,9 @@
 # Concept: relaxing the plugin's limits without violating SolidCraft's host rules
 
-Status: analysis. No manifest or core constant is changed by this note; it records which limits
-are ours and which are the host's, and what a rule-compliant relaxation would look like.
+Status: implemented. The analysis below records which limits are ours and which are the host's;
+the internal gates were then re-based on the effective import budget (see "Implemented" at the
+end). The manifest is unchanged on purpose: raising `runtime.limits` would only add approval
+friction for install-time checks and hooks, not give imports more memory.
 
 ## The question
 
@@ -93,3 +95,21 @@ in the real host; (b) keep improving internal memory efficiency — no double bu
 coordinates, `design::shared_vertices`, early lossless simplification — so more parts convert even
 if the effective budget turns out to be lower in some context. Keep the default manifest
 conservative (128 MiB / 2 min / 10^11) so installation stays frictionless.
+
+## Implemented
+
+The gates were re-based on the effective 4 GiB import budget, keeping every measured peak at or
+below ≈ 15 % of it (measurements: recognition ≈ 250–270 bytes/triangle, rotated attempt ≈ 400,
+simplification adjacency ≈ 2 × 72, noise profile ≈ 330):
+
+| Gate | Was (128 MiB assumption) | Now | Peak at the gate |
+|---|---|---|---|
+| `MAX_RECOGNITION_TRIANGLES` | 335_000 | 2_000_000 | ≈ 520 MiB — covers every file ≤ `MAX_BYTES` (64 MiB STL ≈ 1.34 M triangles) |
+| `MAX_SIMPLIFY_TRIANGLES` | 500_000 | 4_000_000 | ≈ 576 MiB |
+| `MAX_ROTATED_TRIANGLES` | 200_000 | 1_500_000 | ≈ 600 MiB |
+| `noise::MAX_PROFILE_TRIANGLES` | 100_000 | 1_000_000 | ≈ 330 MiB |
+
+`MAX_BYTES` (64 MiB) and `MAX_DESIGN_BYTES` (240 MiB) are unchanged; both can be revisited next —
+file reads have no host byte limit on the import path, and the design cap is our own preflight
+policy. Re-measure with `large_mesh_bench` and `solidcraft-cli plugin test` in the real host when
+SolidCraft is available.

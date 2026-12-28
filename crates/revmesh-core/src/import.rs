@@ -15,22 +15,26 @@ const SMOOTHING_NOTE: f64 = 1e-4;
 /// Millimetres per inch, for a file the user says is in inches.
 pub const INCH_TO_MM: f64 = 25.4;
 
-/// Above this many triangles the mesh is kept as it is, without recognition: recognition builds
-/// face and wall indexes on top of the mesh (measured: about 250 bytes per triangle in all, so a
-/// 16 MiB binary STL — 50 bytes per triangle on disk, ≈ 335k triangles — peaks at ≈ 90 MiB),
-/// inside the 128 MiB the manifest asks for, but more would not fit. The gate is on the triangle
-/// count, not the file size, because OBJ and PLY hold shared vertices and pack more triangles
-/// into the same bytes. Up to [`MAX_SIMPLIFY_TRIANGLES`] the import first merges coplanar facets
-/// losslessly (`crate::simplify`) and recognises the smaller mesh; above the gate the report says
-/// so (code `revmesh.too_large`).
-pub const MAX_RECOGNITION_TRIANGLES: usize = 335_000;
+/// Above this many triangles the mesh is kept as it is, without recognition. The gate is on the
+/// triangle count, not the file size, because OBJ and PLY hold shared vertices and pack more
+/// triangles into the same bytes. A user-initiated import runs with the host's effective 4 GiB
+/// memory regardless of the `memory_mib` the manifest declares (SolidCraft `docs/plugins.md` at
+/// the pinned tag, Importers section — see `research/plugin-limits-relaxation.md`), and
+/// recognition builds face and wall indexes on top of the mesh at a measured ≈ 250–270 bytes per
+/// triangle in all (335k triangles peaked at ≈ 90 MiB), so 2 M triangles peak at ≈ 520 MiB —
+/// about an eighth of that budget. That covers every file the plugin reads (64 MiB of binary STL
+/// is ≈ 1.34 M triangles). Up to [`MAX_SIMPLIFY_TRIANGLES`] the import first merges coplanar
+/// facets losslessly (`crate::simplify`) and recognises the smaller mesh; above the gate the
+/// report says so (code `revmesh.too_large`).
+pub const MAX_RECOGNITION_TRIANGLES: usize = 2_000_000;
 
 /// Above [`MAX_RECOGNITION_TRIANGLES`] and up to this many triangles the import first tries a
 /// lossless simplification — merging coplanar facets (`crate::simplify`) — and recognises the
-/// result. Above this the simplification's own adjacency would risk the memory budget (the mesh
-/// alone is 72 bytes per triangle, so 500k triangles are ≈ 36 MiB, and the plane buckets and
-/// vertex stars add about as much again), so the mesh is kept as it is without that attempt.
-pub const MAX_SIMPLIFY_TRIANGLES: usize = 500_000;
+/// result. Above this the simplification's own adjacency would risk the effective import memory
+/// budget (the mesh alone is 72 bytes per triangle and the plane buckets and vertex stars add
+/// about as much again, so 4 M triangles peak at ≈ 576 MiB of the effective 4 GiB), so the mesh is
+/// kept as it is without that attempt.
+pub const MAX_SIMPLIFY_TRIANGLES: usize = 4_000_000;
 
 /// The budget for the serialised mesh body: the host writes designs of at most 256 MiB, and this
 /// leaves the remainder for everything else in the design JSON (the feature wrapper, names,
@@ -1071,20 +1075,41 @@ mod tests {
         )
     }
 
-    /// A fine grid box, subdivided once, lands between the recognition gate and the
-    /// simplification range: the import merges its coplanar facets losslessly down to the gate
-    /// and recognises the same plate the small box recognises (roadmap 7.4).
+    /// A triangle count between the recognition and simplification gates.
+    fn between_the_gates() -> usize {
+        MAX_RECOGNITION_TRIANGLES + (MAX_SIMPLIFY_TRIANGLES - MAX_RECOGNITION_TRIANGLES) / 10
+    }
+
+    /// Two stacked grid boxes whose combined facet count lands between the two gates. Two boxes
+    /// (not one fine grid) because a single plane with more than `simplify`'s per-plane vertex
+    /// cap is passed through unsimplified: each box face welds (n+1)² corners, so n = 500 keeps
+    /// every plane under the cap while the total exceeds the recognition gate.
+    fn between_the_gates_stack(n: usize) -> Mesh {
+        let shift = |tris: Vec<[[f64; 3]; 3]>, dz: f64| -> Vec<[[f64; 3]; 3]> {
+            tris.into_iter().map(|[a, b, c]| [[a[0], a[1], a[2] + dz], [b[0], b[1], b[2] + dz], [c[0], c[1], c[2] + dz]]).collect()
+        };
+        let mut tris = crate::simplify::tests::grid_box(n, 60.0, 40.0, 6.0).triangles;
+        tris.extend(shift(crate::simplify::tests::grid_box(n, 60.0, 40.0, 6.0).triangles, 7.0));
+        Mesh::new(tris)
+    }
+
+    /// A stack of two fine grid boxes lands between the recognition gate and the
+    /// simplification range: the import merges its coplanar facets losslessly down below the gate
+    /// and recognises the stack (roadmap 7.4).
     #[test]
     fn a_large_flat_mesh_is_simplified_losslessly_and_recognised() {
-        let mesh = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+        let mesh = between_the_gates_stack(500);
         let n = mesh.triangles.len();
         assert!(n > MAX_RECOGNITION_TRIANGLES && n <= MAX_SIMPLIFY_TRIANGLES, "{n}");
-        let small = import_mesh(&crate::simplify::tests::grid_box(1, 60.0, 40.0, 6.0), "box.stl", &ImportOptions::default());
+        let small = import_mesh(&between_the_gates_stack(1), "box.stl", &ImportOptions::default());
         assert!(!design_has_mesh_body(&small.design));
         let owned = import_mesh_owned(mesh, "box.stl", &ImportOptions::default());
         assert!(owned.mesh.is_some(), "a recognised result gets its mesh back for the self-check fallback");
         assert!(!design_has_mesh_body(&owned.result.design), "{:?}", owned.result.report);
-        assert_eq!(owned.result.design, small.design);
+        // Same two extrudes as the directly imported small stack (the sketch point order may
+        // differ, so compare feature kinds, not the whole design).
+        let kinds = |d: &crate::design::Design| d.features.iter().map(|f| std::mem::discriminant(&f.kind)).collect::<Vec<_>>();
+        assert_eq!(kinds(&owned.result.design), kinds(&small.design));
         assert!(!owned.result.report.items.iter().any(|i| i.code == "revmesh.too_large"));
         let item = owned.result.report.items.iter().find(|i| i.code == "revmesh.simplified").expect("the merge note");
         assert_eq!(item.severity, Severity::Info);
@@ -1110,7 +1135,10 @@ mod tests {
     fn a_partly_flat_large_mesh_reports_the_merge_and_stays_a_mesh() {
         let mut tris = crate::simplify::tests::grid_box(100, 60.0, 40.0, 6.0).triangles;
         // A dense cylinder wall far to the side: adjacent facets are not coplanar, nothing merges.
-        let (segments, bands, radius) = (3000usize, 60usize, 5.0f64);
+        // Sized so the total lands mid-range between the recognition and simplification gates.
+        let bands = 60usize;
+        let segments = ((between_the_gates() - tris.len()) / (2 * bands)).max(1);
+        let radius = 5.0f64;
         for s in 0..segments {
             let (a0, a1) =
                 (2.0 * std::f64::consts::PI * s as f64 / segments as f64, 2.0 * std::f64::consts::PI * (s + 1) as f64 / segments as f64);

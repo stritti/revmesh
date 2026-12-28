@@ -70,12 +70,13 @@ the original mesh file with the revmesh plugin as described above.
 ## Limits
 
 Mesh input (STL, OBJ, PLY): up to 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
-Recognition runs up to ≈ 335k triangles — about 16 MiB of binary STL
-(`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); between that and 500k
+Recognition runs up to 2 M triangles — every readable file fits under that
+(`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); between that and 4 M
 triangles (`MAX_SIMPLIFY_TRIANGLES`) the import first merges coplanar facets losslessly and then
 recognises the smaller mesh (the report says so, code `revmesh.simplified`); a larger file is kept
-as a mesh. Runtime: 128 MiB memory, a 120 s deadline and 10¹¹ fuel, as requested in
-`plugin/revmesh/plugin.json`. The file is streamed in 1 MiB chunks, so recognition of a 16 MiB
-file peaks at ≈ 90 MiB in memory (binary STL; OBJ and PLY hold shared vertices, so they expand
+as a mesh. A user-initiated import runs with the host's effective 4 GiB memory (the 128 MiB, 120 s
+and 10¹¹ fuel requested in `plugin/revmesh/plugin.json` only govern install-time checks and hooks);
+the file is still streamed in 1 MiB chunks, and recognition peaks at ≈ 520 MiB at the gate
+(binary STL; OBJ and PLY hold shared vertices, so they expand
 less). Measured numbers and the reasoning behind them:
 [Architecture](/architecture#limits-inside-solidcraft).

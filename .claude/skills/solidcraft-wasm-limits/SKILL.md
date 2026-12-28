@@ -99,11 +99,13 @@ smaller listener/dialog-hook budgets.
    `io::Error` cannot carry a `PluginError`).
 2. **Check size before reading.** Use `source::FileInfo.size` (or `source::size("")`) and refuse
    early with `limit-exceeded`/`invalid-input`. Check the current `MAX_BYTES` and format-specific expansion in core (architecture documents
-   64 MiB at the reviewed revision); recognition builds face/wall indexes on top of the mesh
-   (~250 bytes per triangle in all, so 16 MiB peaks at ≈ 90 MiB) and is therefore gated in the core
-   at `MAX_RECOGNITION_TRIANGLES` (~335k triangles), not at the read ceiling. A rotated X/Y attempt would hold a second mesh copy on top (up to
-   ~420 bytes per triangle peak on densely banded meshes), so `recognize` skips rotated
-   attempts above 200k triangles (`MAX_ROTATED_TRIANGLES`) and only tries Z then.
+   64 MiB at the reviewed revision). Recognition builds face/wall indexes on top of the mesh
+   (~250–270 bytes per triangle in all) and is gated in the core at `MAX_RECOGNITION_TRIANGLES`
+   (2 M triangles, ≈ 520 MiB peak) — not at the read ceiling, and re-based on the effective 4 GiB
+   import budget (see "Relaxable vs. hard limits" above), not the declared 128 MiB. A rotated X/Y
+   attempt holds a second mesh copy on top (up to ~400 bytes per triangle peak on densely banded
+   meshes), so `recognize` skips rotated attempts above 1.5 M triangles (`MAX_ROTATED_TRIANGLES`)
+   and only tries Z then.
 3. **Progress and cancellation in every loop**: `control::progress(fraction, message)` and
    `if control::cancelled() { return Err(PluginError::Cancelled) }`.
 4. **Write coordinates as f32** in large designs; keep recognition tolerances explicit

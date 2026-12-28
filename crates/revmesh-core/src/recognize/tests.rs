@@ -2875,6 +2875,22 @@ fn a_search_assembly_classifies_as_the_searches() {
     assert_eq!(classify(&part), ("search", None), "two disjoint prisms are the search's");
 }
 
+/// Two stacked grid boxes whose combined facet count lands between the recognition and
+/// simplification gates (2·(4·500² + 8·500) ≈ 2 M). Two boxes rather than one fine grid because a
+/// single plane welding more than `simplify`'s per-plane vertex cap is passed through
+/// unsimplified; n = 500 keeps every plane under that cap.
+fn between_the_gates_stack() -> Mesh {
+    let n = 500;
+    let mut tris = crate::simplify::tests::grid_box(n, 60.0, 40.0, 6.0).triangles;
+    tris.extend(
+        crate::simplify::tests::grid_box(n, 60.0, 40.0, 6.0)
+            .triangles
+            .into_iter()
+            .map(|[a, b, c]| [[a[0], a[1], a[2] + 7.0], [b[0], b[1], b[2] + 7.0], [c[0], c[1], c[2] + 7.0]]),
+    );
+    Mesh::new(tris)
+}
+
 /// Roadmap 8.3 review: `classify` applies the importer's size policy (`import_mesh_owned`): above
 /// `MAX_SIMPLIFY_TRIANGLES` the mesh is kept as a mesh without recognising (`revmesh.too_large`),
 /// between the two gates it is simplified losslessly first and the simplified mesh classified —
@@ -2885,27 +2901,19 @@ fn classify_applies_the_importers_size_policy() {
     let big = Mesh::new(vec![tri; crate::import::MAX_SIMPLIFY_TRIANGLES + 1]);
     assert_eq!(classify(&big), ("mesh", Some("revmesh.too_large")));
 
-    let subdivide = |mesh: &Mesh| -> Mesh {
-        Mesh::new(
-            mesh.triangles
-                .iter()
-                .flat_map(|&[a, b, c]| {
-                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|k| f64::midpoint(a[k], b[k]));
-                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
-                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
-                })
-                .collect(),
-        )
-    };
-    let mesh = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+    let mid =
+        crate::import::MAX_RECOGNITION_TRIANGLES + (crate::import::MAX_SIMPLIFY_TRIANGLES - crate::import::MAX_RECOGNITION_TRIANGLES) / 10;
+    let mesh = between_the_gates_stack();
     let n = mesh.triangles.len();
     assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
-    assert_eq!(classify(&mesh), ("plate", None), "simplified losslessly, then recognised");
+    assert_eq!(classify(&mesh), ("search", None), "simplified losslessly, then recognised");
 
     // Between the gates but not simplifiable below the recognition limit (a dense cylinder wall:
     // no coplanar facets to merge): simplified once, still above the limit, kept as a mesh — no
     // retry loop.
-    let (segments, bands, radius) = (3000_usize, 60_usize, 5.0_f64);
+    let bands = 60_usize;
+    let segments = (mid / (2 * bands)).max(1);
+    let radius = 5.0_f64;
     let mut tris = Vec::new();
     for s in 0..segments {
         let (a0, a1) =
@@ -2935,19 +2943,7 @@ fn combined_progress_applies_the_importers_size_ceilings() {
     assert_eq!(progress.blocker, Some("revmesh.too_large"));
     assert_eq!(progress.stage, 0, "no recognition stage is entered: {progress:?}");
 
-    let subdivide = |mesh: &Mesh| -> Mesh {
-        Mesh::new(
-            mesh.triangles
-                .iter()
-                .flat_map(|&[a, b, c]| {
-                    let midpoint = |a: [f64; 3], b: [f64; 3]| std::array::from_fn(|k| f64::midpoint(a[k], b[k]));
-                    let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
-                    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
-                })
-                .collect(),
-        )
-    };
-    let dense = subdivide(&crate::simplify::tests::grid_box(150, 60.0, 40.0, 6.0));
+    let dense = between_the_gates_stack();
     let n = dense.triangles.len();
     assert!(n > crate::import::MAX_RECOGNITION_TRIANGLES && n <= crate::import::MAX_SIMPLIFY_TRIANGLES, "{n}");
     // Simplified losslessly below the recognition ceiling, so recognition actually runs: the

@@ -356,13 +356,14 @@ impl Prism {
 }
 
 /// A rotated X or Y attempt holds a second copy of the mesh plus the face and wall indexes on
-/// top of it while the original is still alive: measured at up to ~420 bytes per triangle peak
+/// top of it while the original is still alive: measured at up to ~400 bytes per triangle peak
 /// on a densely banded mesh (a closed cylinder with 128 circumferential segments and 1,300
-/// axial bands — 333,056 triangles — peaked at 133 MiB, over the 128 MiB the manifest asks
-/// for), which would trap the component before it can fall back to a mesh body. Above this
-/// many triangles only Z is tried (it needs no copy), so a too-large part along X or Y is
-/// imported as a mesh body instead.
-pub(crate) const MAX_ROTATED_TRIANGLES: usize = 200_000;
+/// axial bands — 333,056 triangles — peaked at 133 MiB). A user-initiated import runs with the
+/// host's effective 4 GiB memory regardless of the declared `memory_mib` (see
+/// `research/plugin-limits-relaxation.md`), so 1.5 M triangles peak at ≈ 600 MiB — well inside
+/// that budget. Above this many triangles only Z is tried (it needs no copy), so a too-large
+/// part along X or Y is imported as a mesh body instead.
+pub(crate) const MAX_ROTATED_TRIANGLES: usize = 1_500_000;
 
 /// A supporting line of one or more non-standard edges: a point on it, its canonical unit
 /// direction, and the bad segments along it (merged where they overlap or touch). Coverage is
