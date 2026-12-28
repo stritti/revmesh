@@ -49,7 +49,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
-use crate::plate::{WELD_GRID_TOL, tolerance};
+use crate::plate::{WELD_GRID_TOL, adaptive_tolerance, tolerance};
 use crate::reason::Reason;
 
 /// The per-face surface deviation report for a recognised part (roadmap 5.4): a plate's or a
@@ -880,6 +880,8 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         return Recognition::Unrecognized { reason: Reason::new("reason.mesh.coordinates_too_large") };
     }
     let scale = bounds.map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
+    // The topology gate keeps the rigid tolerance: welding on a wider grid could merge
+    // distinct edges and accept a non-manifold mesh (RM-054 keeps the gate strict).
     if let Err(why) = closed_loops(mesh, tolerance(scale)) {
         return Recognition::Unrecognized { reason: why };
     }
@@ -933,8 +935,11 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // (origin-plane sketches, translate-only moves), so it is reported as slanted and the
     // import keeps the mesh. The frames are computed once and shared with the slanted-combined
     // attempt below, which would otherwise re-run the same RANSAC on the same mesh.
+    // RM-054 (roadmap 9.1): the prism-axis RANSAC uses the adaptive tolerance lifted by the
+    // mesh's own tessellation fineness, so a coarsely exported STL's long chord facets are not
+    // rejected when looking for the dominant plane pairs. The topology gate above stays rigid.
     let slant_frames: Vec<Frame> =
-        if mesh.triangles.len() <= max_rotated_triangles { axis::prism_axes(mesh, tolerance(scale)) } else { Vec::new() };
+        if mesh.triangles.len() <= max_rotated_triangles { axis::prism_axes(mesh, adaptive_tolerance(mesh)) } else { Vec::new() };
     {
         // Up to three candidate axes, largest plane first; the first that recognises wins.
         // A prism wins over a combination in the same frame, as on the world axes.
