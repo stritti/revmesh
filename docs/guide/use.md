@@ -69,7 +69,7 @@ the original mesh file with the revmesh plugin as described above.
 
 ## Limits
 
-Mesh input (STL, OBJ, PLY): up to 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
+Mesh input (STL, OBJ, PLY): up to 256 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
 Recognition runs up to 2 M triangles — every readable file fits under that
 (`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); between that and 4 M
 triangles (`MAX_SIMPLIFY_TRIANGLES`) the import first merges coplanar facets losslessly and then

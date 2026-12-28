@@ -72,7 +72,7 @@ oben beschrieben mit revmesh. Welche Merkmale editierbar werden, hängt von der 
 
 ## Grenzen
 
-Netz-Eingabe (STL, OBJ, PLY): bis 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
+Netz-Eingabe (STL, OBJ, PLY): bis 256 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
 Die Erkennung läuft bis 2 M Dreiecken — jede lesbare Datei passt darunter
 (`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); zwischen dieser Grenze und
 4 M Dreiecken (`MAX_SIMPLIFY_TRIANGLES`) werden zuerst koplanare Facetten verlustfrei

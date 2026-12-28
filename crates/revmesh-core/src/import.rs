@@ -22,8 +22,8 @@ pub const INCH_TO_MM: f64 = 25.4;
 /// the pinned tag, Importers section — see `research/plugin-limits-relaxation.md`), and
 /// recognition builds face and wall indexes on top of the mesh at a measured ≈ 250–270 bytes per
 /// triangle in all (335k triangles peaked at ≈ 90 MiB), so 2 M triangles peak at ≈ 520 MiB —
-/// about an eighth of that budget. That covers every file the plugin reads (64 MiB of binary STL
-/// is ≈ 1.34 M triangles). Up to [`MAX_SIMPLIFY_TRIANGLES`] the import first merges coplanar
+/// about an eighth of that budget. Binary STL up to ≈ 100 MiB (≈ 2 M triangles) is recognised
+/// directly; larger files go through the simplification first. Up to [`MAX_SIMPLIFY_TRIANGLES`] the import first merges coplanar
 /// facets losslessly (`crate::simplify`) and recognises the smaller mesh; above the gate the
 /// report says so (code `revmesh.too_large`).
 pub const MAX_RECOGNITION_TRIANGLES: usize = 2_000_000;
@@ -36,11 +36,15 @@ pub const MAX_RECOGNITION_TRIANGLES: usize = 2_000_000;
 /// kept as it is without that attempt.
 pub const MAX_SIMPLIFY_TRIANGLES: usize = 4_000_000;
 
-/// The budget for the serialised mesh body: the host writes designs of at most 256 MiB, and this
-/// leaves the remainder for everything else in the design JSON (the feature wrapper, names,
-/// parameters). Only a mesh above [`MAX_UNCHECKED_DESIGN_TRIANGLES`] can exceed it — below that,
-/// even when no coordinate survives a single-precision round trip, the body stays inside it.
-pub const MAX_DESIGN_BYTES: u64 = 240 << 20;
+/// The budget for the serialised mesh body. This is revmesh's own preflight policy, not a host rule:
+/// on the user-initiated import path the total `design.write` has no host byte limit (only the
+/// 1 MiB per-call cap; the 256 MiB host cap applies to staged designs `evaluate.stage` and to
+/// exports — see `research/plugin-limits-relaxation.md`). The budget leaves room for everything
+/// else in the design JSON (the feature wrapper, names, parameters) and keeps the file the app opens
+/// afterwards at a sane size. Only a mesh above [`MAX_UNCHECKED_DESIGN_TRIANGLES`] can exceed it —
+/// below that, even when no coordinate survives a single-precision round trip, the body stays
+/// inside it.
+pub const MAX_DESIGN_BYTES: u64 = 1 << 30;
 
 /// The design-size preflight ([`check_design_budget`]) runs above this many triangles,
 /// independently of the recognition gates. A serialised mesh body spends at most 9 × 26 + 44 = 278
@@ -191,8 +195,8 @@ pub struct OwnedImport {
 /// [`MAX_RECOGNITION_TRIANGLES`] the mesh is first simplified losslessly (merging coplanar
 /// facets, `crate::simplify`) where that fits the memory budget (up to
 /// [`MAX_SIMPLIFY_TRIANGLES`]), and a mesh body is built by moving the mesh, not cloning it —
-/// a 64 MiB binary STL is ≈ 97 MiB as a mesh, which twice would not fit the 128 MiB the
-/// manifest asks for. Recognition then runs on the simplified mesh, which is the same surface,
+/// a 256 MiB binary STL is ≈ 387 MiB as a mesh, which twice would not fit the effective 4 GiB
+/// import budget. Recognition then runs on the simplified mesh, which is the same surface,
 /// so it recognises what the original would have; the report says the facet merge happened
 /// (`revmesh.simplified`).
 #[must_use]
@@ -1162,15 +1166,16 @@ mod tests {
         let long = Mesh::new(vec![[[0.1, 0.2, 0.3], [0.4, 0.6, 0.7], [0.8, 0.9, 1.1]]]);
         assert_eq!(crate::design::serialized_size_estimate(&long), 9 * 26 + 44);
         assert!(check_design_budget(&short).is_ok());
-        // 1 M facets whose coordinates do not survive the round trip (as after an inch-to-mm
-        // scaling) estimate at ≈ 278 MB, past the budget; the same count of single-precision
-        // coordinates stays at ≈ 152 MB and passes.
-        let big_long = Mesh::new(vec![[[0.1, 0.2, 0.3], [0.4, 0.6, 0.7], [0.8, 0.9, 1.1]]; 1_000_000]);
+        // Enough facets whose coordinates do not survive the round trip (as after an
+        // inch-to-mm scaling) to estimate past the budget at 278 bytes per facet; the same count
+        // of single-precision coordinates stays at 152 bytes per facet and passes.
+        let n = (MAX_DESIGN_BYTES / (9 * 26 + 44)) as usize + 1;
+        let big_long = Mesh::new(vec![[[0.1, 0.2, 0.3], [0.4, 0.6, 0.7], [0.8, 0.9, 1.1]]; n]);
         assert_eq!(
             check_design_budget(&big_long),
-            Err(MeshError::DesignTooLarge { estimate: 1_000_000 * (9 * 26 + 44), max_bytes: MAX_DESIGN_BYTES })
+            Err(MeshError::DesignTooLarge { estimate: n as u64 * (9 * 26 + 44), max_bytes: MAX_DESIGN_BYTES })
         );
-        let big_short = Mesh::new(vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]; 1_000_000]);
+        let big_short = Mesh::new(vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]; n]);
         assert!(check_design_budget(&big_short).is_ok());
         let err = check_design_budget(&big_long).expect_err("past the budget");
         assert!(err.message(Locale::En).contains("budget"), "{}", err.message(Locale::En));

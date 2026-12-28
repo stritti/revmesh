@@ -109,7 +109,10 @@ simplification adjacency ≈ 2 × 72, noise profile ≈ 330):
 | `MAX_ROTATED_TRIANGLES` | 200_000 | 1_500_000 | ≈ 600 MiB |
 | `noise::MAX_PROFILE_TRIANGLES` | 100_000 | 1_000_000 | ≈ 330 MiB |
 
-`MAX_BYTES` (64 MiB) and `MAX_DESIGN_BYTES` (240 MiB) are unchanged; both can be revisited next —
-file reads have no host byte limit on the import path, and the design cap is our own preflight
-policy. Re-measure with `large_mesh_bench` and `solidcraft-cli plugin test` in the real host when
+`MAX_BYTES` (file read ceiling) was raised 64 MiB → 256 MiB and `MAX_DESIGN_BYTES` 240 MiB → 1 GiB
+in the follow-up PR: file reads have no host byte limit on the import path, and the design cap is
+our own preflight policy (the 256 MiB host cap covers `evaluate.stage`/exports only). A 256 MiB
+binary STL is ≈ 5.4 M triangles ≈ 387 MiB as a mesh, far inside the effective 4 GiB.
+`MAX_UNCHECKED_DESIGN_TRIANGLES` derives from `MAX_DESIGN_BYTES` and moved with it.
+Re-measure with `large_mesh_bench` and `solidcraft-cli plugin test` in the real host when
 SolidCraft is available.
