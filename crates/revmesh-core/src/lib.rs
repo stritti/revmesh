@@ -49,6 +49,7 @@ pub mod probe;
 pub mod reason;
 pub mod recognize;
 pub mod report;
+pub(crate) mod robust_fit;
 pub mod revolve;
 pub mod rim_core;
 pub mod ring_core;
