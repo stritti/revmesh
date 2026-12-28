@@ -39,6 +39,7 @@ listed, subject to dependencies. Existing released recognisers remain the fast p
 | 8 | P1 | 8.4, 11.2–11.7 / RM-033–038 | Targeted classical fixes and incremental geometry IR | Parallel only for measured blockers or regressions: e.g. conical drill tips, mixed rims (level ones done, unreleased), local contour/fit hypotheses; do not extend the stalled closed-piece dispatch blindly |
 | 9 | P2 | 10.7, 12.8 / RM-026, 028–030, 052 | Touching bodies and cavities (separate bodies done), general loft/sweep/revolve subfeatures; sheet-metal feasibility | Reuse cross-section tracks; host probes and editability before writing; prioritize only by measured benefit |
 | 10 | P2/P3 | 9.1–9.3, 10.8, 12.9 / RM-010–017, 031–032, 043–044 | Scan robustness, external typed AI proposals, differentiable refinement | Independent scan evidence, explicit external-data consent, no model training or network in the plugin |
+| 11 | P1 | 6.2, 9.1, 11.2–11.7 / RM-014, 036, 037, 038, 053–057 | Recognition-rate improvement strategies (2026-12-28 analysis): robust circle/arc fitting (Pratt/Taubin/Hyper + Huber-IRLS), two-pass tolerance learning from the dihedral profile, hybrid partial reconstruction as standard path, moment-based quadric segmentation, coaxial normal-angle splitting + GlobFit, ellipse/conic contour segmentation | [Analysis](https://github.com/stritti/revmesh/blob/main/research/recognition-rate-improvement-2026-12-28.md): baseline 23.1 % full parametric (25/108); strategies ranked by WASM compatibility and expected measurable gain; no relaxed fidelity gates |
 
 Foundation gates remain mandatory throughout. Profiling, cancellation, licensing and native
 host capabilities are checked before any production integration. The 1% volume and existing
@@ -48,8 +49,9 @@ partial reference result is not compared as if it were the whole solid.
 Release evidence and detailed former blocker ordering from 2026-12-17 are preserved in
 the [v0.13.0 roadmap](https://github.com/stritti/revmesh/blob/v0.13.0/docs/guide/roadmap.md),
 [cut-rim/conical measurements](https://github.com/stritti/revmesh/blob/main/research/cuts-inside-2026-12-19.md),
-[piece dispatch](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md)
-and [ablation](https://github.com/stritti/revmesh/blob/main/research/surface-share-ablation-2026-12.md).
+[piece dispatch](https://github.com/stritti/revmesh/blob/main/research/piece-dispatch-2026-12.md),
+[ablation](https://github.com/stritti/revmesh/blob/main/research/surface-share-ablation-2026-12.md) and
+[recognition-rate improvement strategies](https://github.com/stritti/revmesh/blob/main/research/recognition-rate-improvement-2026-12-28.md).
 The older priority inventory is superseded, not a second plan.
 
 ## Items (stable numbering — referenced as `roadmap X.Y`)
