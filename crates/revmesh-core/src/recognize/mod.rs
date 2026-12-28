@@ -912,7 +912,7 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         if blends
             && budget.spend(1)
             && let Some((mended, _)) = crate::stack::layers::mended(mesh)
-            && let Some(found) = recognize_layered(&mended, &AxisFrames::new(&mended), max_rotated_triangles)
+            && let Some(found) = recognize_layered(&mended, &AxisFrames::new(&mended), max_rotated_triangles, budget)
         {
             return found;
         }
@@ -1062,7 +1062,7 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
-        best = recognize_layered(mesh, &frames, max_rotated_triangles);
+        best = recognize_layered(mesh, &frames, max_rotated_triangles, budget);
     }
     // No later attempt needs these meshes. Release them before a slanted or blended
     // attempt allocates another mesh and starts its own recognition.
@@ -1094,13 +1094,18 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
 }
 
 /// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]).
-fn recognize_layered(mesh: &Mesh, frames: &AxisFrames, max_rotated_triangles: usize) -> Option<Recognition> {
+fn recognize_layered(
+    mesh: &Mesh,
+    frames: &AxisFrames,
+    max_rotated_triangles: usize,
+    budget: &crate::budget::Budget,
+) -> Option<Recognition> {
     if !crate::ablation::on(crate::ablation::Mechanism::Layers) {
         return None;
     }
     let mut best: Option<(StackSpec, Vec3, Axis)> = None;
     for axis in axes_to_try(mesh, max_rotated_triangles) {
-        let Some((spec, offset)) = crate::stack::layers::recognize_layers(frames.get(axis)) else { continue };
+        let Some((spec, offset)) = crate::stack::layers::recognize_layers(frames.get(axis), budget) else { continue };
         if best.as_ref().is_none_or(|(b, ..)| spec.bands.len() < b.bands.len()) {
             best = Some((spec, offset, axis));
         }

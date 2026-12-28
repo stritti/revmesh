@@ -1,6 +1,7 @@
 use std::f64::consts::PI;
 
 use super::{arc_sides, mended, recognize_layers};
+use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2};
 use crate::mesh::{Mesh, Vec3};
 use crate::recognize::{Axis, Recognition, StackSpec, recognize};
@@ -80,7 +81,7 @@ fn teeth() -> Vec<(Vec<P2>, f64)> {
 }
 
 fn layers(mesh: &Mesh) -> StackSpec {
-    recognize_layers(mesh).expect("layers").0
+    recognize_layers(mesh, &Budget::unlimited()).expect("layers").0
 }
 
 fn arcs(spec: &StackSpec) -> Vec<Vec<usize>> {
@@ -90,7 +91,7 @@ fn arcs(spec: &StackSpec) -> Vec<Vec<usize>> {
 #[test]
 fn reads_a_rack_as_layers_of_several_outlines() {
     let mesh = rack(&teeth(), None);
-    let (spec, offset) = recognize_layers(&mesh).expect("layers");
+    let (spec, offset) = recognize_layers(&mesh, &Budget::unlimited()).expect("layers");
     assert_eq!((spec.size, offset), ([60.0, 20.0, 15.0], [0.0; 3]));
     let spans: Vec<(f64, f64, usize)> = spec.bands.iter().map(|b| (b.from, b.to, b.islands.len())).collect();
     assert_eq!(spans, [(0.0, 5.0, 0), (5.0, 11.0, 2), (11.0, 15.0, 1)]);
@@ -122,7 +123,7 @@ fn reads_walls_with_rows_of_corners_a_hair_off() {
 #[test]
 fn refuses_a_wall_that_leans() {
     let row = |_: usize, p: P2| [p[0] + 0.02, p[1]];
-    assert!(recognize_layers(&rack(&teeth(), Some(&row))).is_none());
+    assert!(recognize_layers(&rack(&teeth(), Some(&row)), &Budget::unlimited()).is_none());
 }
 
 #[test]
@@ -130,7 +131,7 @@ fn leaves_files_of_several_bodies_alone() {
     let mut mesh = rack(&teeth(), None);
     let more = mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 100.0, p[1], p[2]])).collect::<Vec<_>>();
     mesh.triangles.extend(more);
-    assert!(recognize_layers(&Mesh::new(mesh.triangles)).is_none());
+    assert!(recognize_layers(&Mesh::new(mesh.triangles), &Budget::unlimited()).is_none());
 }
 
 /// Through the whole recogniser, along another axis: the design has a sketch per band with a
@@ -221,4 +222,21 @@ fn tells_holes_from_openings() {
     assert!(area2(&spec.bands[1].cutouts[0]).abs() < 1e-9, "two half circles between two corners");
     let exact = 8000.0 - PI * 90.0 - PI * 150.0;
     assert!((spec.volume() - exact).abs() < 2e-3 * exact, "{} for {exact}", spec.volume());
+}
+
+/// A straight side meshed into thousands of corners a hair off it stays one side, and is read in
+/// about the square of their count: from each of them on, only a bounded run is searched for an arc.
+#[test]
+fn reads_long_noisy_sides_in_bounded_time() {
+    let n = 4000;
+    let mut ring: Vec<P2> = (0..n).map(|i| [100.0 * f64::from(i) / f64::from(n), if i % 2 == 0 { 0.0 } else { 0.002 }]).collect();
+    ring.extend([[100.0, 0.0], [100.0, 10.0], [0.0, 10.0]]);
+    let start = std::time::Instant::now();
+    assert_eq!(arc_sides(&ring, 0.001).corners.len(), 4);
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
+
+#[test]
+fn stops_when_cancelled() {
+    assert!(recognize_layers(&rack(&teeth(), None), &Budget::new(100, || true)).is_none());
 }

@@ -23,6 +23,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
 use super::{MIN_TOLERANCE, REL_TOLERANCE, through_holes};
+use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
 use crate::plate::geometry::fit_circle;
@@ -56,6 +57,16 @@ const MIN_ARC_SIDES: usize = 3;
 /// sides is a polygon.
 const MAX_ARC_STEP: f64 = 24.0 * std::f64::consts::PI / 180.0;
 
+/// The most sides an arc may begin with that are as good as straight together: a run of more is a
+/// straight side with corners a hair off it, and is not searched on from each of them.
+const MAX_STRAIGHT_START: usize = 64;
+
+/// The most corners looked at to find one loop's arcs; what is left then is read as straight sides.
+const MAX_ARC_WORK: usize = 4_000_000;
+
+/// The most corners of one loop: growing its sides takes the square of them.
+const MAX_CORNERS: usize = 4096;
+
 /// How many corners on, at most, an arc is tried again that did not fit.
 const MAX_ARC_MISSES: usize = 6;
 
@@ -73,7 +84,7 @@ const MAX_ARC_TURN: f64 = std::f64::consts::PI + MAX_ARC_STEP / 2.0;
 
 /// The layers `mesh` is built of along Z, its bounding box's lowest corner at the origin, and
 /// where that corner was; `None` when it is no such part.
-pub(crate) fn recognize_layers(mesh: &Mesh) -> Option<(StackSpec, Vec3)> {
+pub(crate) fn recognize_layers(mesh: &Mesh, budget: &Budget) -> Option<(StackSpec, Vec3)> {
     let bounds = mesh.bounds()?;
     if mesh.triangles.len() > MAX_FACETS || !in_one_piece(mesh) {
         return None;
@@ -86,6 +97,9 @@ pub(crate) fn recognize_layers(mesh: &Mesh) -> Option<(StackSpec, Vec3)> {
     let mut sections: Vec<(f64, f64, Vec<Vec<P2>>, SideGrid)> = Vec::new();
     let mut sides = 0;
     for w in levels.windows(2) {
+        if budget.cancelled() {
+            return None;
+        }
         let rings = band_section(mesh, bounds.min, w[0], w[1], tol)?;
         match sections.last_mut() {
             Some((_, to, last, grid)) if same_section(last, grid, &rings, tol) => *to = w[1],
@@ -408,6 +422,9 @@ fn cleaned(loops: Vec<Vec<P2>>, tol: f64) -> Option<Vec<Vec<P2>>> {
         }
         let around: f64 = (0..ring.len()).map(|i| distance(ring[i], ring[(i + 1) % ring.len()])).sum();
         let ring = drop_collinear(ring, tol / 2.0);
+        if ring.len() > MAX_CORNERS {
+            return None;
+        }
         if ring.len() >= 3 && area2(&ring).abs() > tol * around {
             rings.push(ring);
         }
@@ -496,13 +513,21 @@ fn arc_sides(ring: &[P2], tol: f64) -> Shape {
         .max_by(|&i, &j| turn(ring, i).abs().total_cmp(&turn(ring, j).abs()).then(j.cmp(&i)))
         .unwrap_or_else(|| longest_side_end(ring));
     let at = |i: usize| ring[(start + i) % n];
+    let work = std::cell::Cell::new(0);
     // The arc from corner `i` on that takes the most sides, and the corner it ends at.
     let longest = |i: usize| {
         let (mut best, mut misses) = (None, 0);
         for j in i + MIN_ARC_SIDES..=n {
+            work.set(work.get() + j - i);
+            if work.get() > MAX_ARC_WORK {
+                break;
+            }
             let run: Vec<P2> = (i..=j).map(at).collect();
             // The first few sides of a finely meshed arc are nearly straight yet: it may grow clear.
             if run.iter().all(|p| segment_distance(*p, run[0], at(j)) <= slack) {
+                if j - i >= MAX_STRAIGHT_START {
+                    break;
+                }
                 continue;
             }
             match arc_through(&run, slack) {
