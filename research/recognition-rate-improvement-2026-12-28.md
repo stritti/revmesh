@@ -2,10 +2,10 @@
 
 Analysis of `stritti/revmesh` (v0.15.0, main `0ed03af`) with prioritised strategies to raise
 the parametric recognition rate beyond the current baseline. Grounded in the pinned
-`baseline.json` (108 corpus parts), the source of `revmesh-core`, and the published
-literature already referenced in the project's know-how.
+`baseline.json` (108 corpus parts, revision `5b75aee`, SolidCraft 0.75.0), the source of
+`revmesh-core`, and the published literature already referenced in the project's know-how.
 
-## Current baseline (pinned v0.13.0 evidence, `baseline.json`)
+## Current baseline (`baseline.json` at main `5b75aee`, SolidCraft 0.75.0)
 
 | Outcome | Count | Share |
 |---|---|---|
@@ -14,9 +14,11 @@ literature already referenced in the project's know-how.
 | approximate | 1 | 0.9 % |
 | mesh (fallback) | 71 | 65.7 % |
 
-The parametric recognition rate is **~23 %**. The hard "exact-or-nothing" principle with
-`tolerance(scale) = max(1e-5 · scale, 1e-3 mm)` (`plate/mod.rs:169`) and the 1 % volume gate
-(`check.rs:24`) refuse 66 % of real Printables STLs entirely.
+The parametric recognition rate is **~23 %** (25/108 full). The hard "exact-or-nothing" principle
+with `tolerance(scale) = max(1e-5 · scale, 1e-3 mm)` (`plate/mod.rs:169`) and the 1 % volume gate
+(`check.rs:24`) refuse 66 % of real Printables STLs entirely. The historical v0.13.0 baseline
+(21 full + 1 partial + 86 mesh, documented in `docs/guide/roadmap.md`) is a separate revision;
+the current `baseline.json` records zero partial outcomes.
 
 ## Architecture assessment
 
@@ -26,7 +28,8 @@ The parametric recognition rate is **~23 %**. The hard "exact-or-nothing" princi
 - Determinism: fixed-seed SplitMix64 RNG for all RANSAC (`plate/geometry.rs:96`); no system randomness.
 - Quality gates: ≥ 80 % coverage, golden tests, `cargo-deny`, `cargo-audit`, `ci-ok` rollup.
 - Partial recognition already implemented (`partial.rs`): unknown features are plugged and cut back
-  as mesh — 1 partial in the baseline.
+  as mesh. The current `baseline.json` records zero partial outcomes (the historical v0.13.0
+  baseline had one).
 - Surface IR (`surface.rs`): plane + cylinder regions with fixed-seed RANSAC, Huber reweighting
   already present as RM-012 concept (`axis.rs:303`).
 
@@ -67,8 +70,9 @@ the next step is feeding it into the tolerance selection.
 **Problem**: a single unrecognised feature (logo, snap-fit, decorative chamfer) makes the whole
 part fall back to mesh.
 
-**Status**: `partial.rs` implements the plug concept, but only 1/108 parts. The verified partial
-result contract (RM-048) is introduced in v0.14.0 but not yet the standard path.
+**Status**: `partial.rs` implements the plug concept, but the current baseline records zero partial
+outcomes (0/108). The verified partial result contract (RM-048) is introduced in v0.14.0 but not
+yet the standard path.
 
 **Expansion**: parametric base body + recognised features + explicitly reported rest-mesh for
 unrecognised regions in the import report — never silent geometry gaps.
