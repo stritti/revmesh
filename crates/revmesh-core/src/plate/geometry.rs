@@ -431,11 +431,22 @@ pub(crate) fn fit_circle(points: &[P2]) -> Option<(P2, f64)> {
 
 /// The least-squares circle through `points`, refined by Huber-IRLS geometric fitting
 /// (roadmap 11.11, RM-053): Kåsa's algebraic fit as the start, then a robust geometric
-/// refinement that corrects partial-arc bias and clustered outliers. Falls back to the
-/// plain algebraic result when the refinement diverges.
+/// refinement that corrects partial-arc bias and clustered outliers. The refined result
+/// lowers the Huber cost, but its maximum residual can be larger than the algebraic fit's
+/// (the callers gate on the max residual, not the Huber cost), so when the refined fit's
+/// max residual exceeds the algebraic one's, the algebraic result is returned instead.
+/// Falls back to the plain algebraic result when the refinement diverges.
 pub(crate) fn fit_circle_refined(points: &[P2]) -> Option<(P2, f64)> {
     let init = fit_circle(points)?;
-    crate::robust_fit::huber_irls_circle(points, init, 30).or(Some(init))
+    let refined = crate::robust_fit::huber_irls_circle(points, init, 30);
+    match refined {
+        Some((rc, rr)) => {
+            let max_res = |c: P2, r: f64| points.iter().map(|p| (distance(*p, c) - r).abs()).fold(0.0_f64, f64::max);
+            let (ic, ir) = init;
+            if max_res(rc, rr) <= max_res(ic, ir) { Some((rc, rr)) } else { Some(init) }
+        }
+        None => Some(init),
+    }
 }
 
 #[cfg(test)]

@@ -939,13 +939,19 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // RM-054 (roadmap 9.1): the prism-axis RANSAC runs at the rigid tolerance first (thin parts
     // must keep their cap-separation check) and again at the adaptive tolerance lifted by the
     // mesh's own tessellation fineness, so coarsely exported STLs add candidates without thin
-    // extrusions losing theirs. Candidates are merged, near-duplicates removed.
+    // extrusions losing theirs. The second pass only runs when the adaptive tolerance actually
+    // exceeds the rigid one — for fine meshes they are equal and the repeat would double the
+    // RANSAC cost without adding candidates. Candidates are merged, near-duplicates removed.
     let slant_frames: Vec<Frame> = if mesh.triangles.len() <= max_rotated_triangles {
-        let mut frames = axis::prism_axes(mesh, tolerance(scale));
-        for f in axis::prism_axes(mesh, adaptive_tolerance(mesh)) {
-            // Deduplicate: skip a frame whose axis is parallel to an existing one.
-            if !frames.iter().any(|g| crate::mesh::dot(g.axis(), f.axis()).abs() > 0.9999) {
-                frames.push(f);
+        let rigid = tolerance(scale);
+        let mut frames = axis::prism_axes(mesh, rigid);
+        let adapt = adaptive_tolerance(mesh);
+        if adapt > rigid {
+            for f in axis::prism_axes(mesh, adapt) {
+                // Deduplicate: skip a frame whose axis is parallel to an existing one.
+                if !frames.iter().any(|g| crate::mesh::dot(g.axis(), f.axis()).abs() > 0.9999) {
+                    frames.push(f);
+                }
             }
         }
         frames
