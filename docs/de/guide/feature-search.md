@@ -60,8 +60,12 @@ Proposal-Lochs), trägt jeder Achsen-Scan ein kumulatives Punkt-Budget
 Plugins überwiegen, sobald das Mesh selbst nahe der Dreiecksgrenze liegt — ein Scan über Budget
 verweigert, die Achse trägt keine Kandidaten bei, und das Teil behält seinen Mesh-Fallback statt
 zu trapen. Der Lauf wird dem Import-Budget belastet, und die Abbruch-Anfrage wird an den
-eigenen begrenzten Intervallen der Suche abgefragt (je Achse, je Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich auf der festen Regressions-Corpus und
-dem frischen Holdout sowie das WASM-Budget der integrierten Suche bleiben in RM-047 offen.
+eigenen begrenzten Intervallen der Suche abgefragt (je Achse, je Track, je gesampeltem Solid). Der Fast-Pfad-Vergleich und das WASM-Budget sind gemessen (2026-12-28,
+[Suche gegen Fast-Pfade](https://github.com/stritti/revmesh/blob/main/research/search-fastpath-2026-12.md)):
+Mit einem nur für Messungen vorhandenen `search`-Ausschalter kehrt kein Corpus-, Sealed-Holdout-
+oder frisches Blind-Teil in eine der beiden Richtungen (0 Teile klassifizieren als die der Suche),
+die Verweigerungen kosten +28–70 % Erkennungszeit, und das Sandbox-Budget hält bis etwa
+25 000 Dreiecke (273,6 s, 128 MiB) — ein Scan über Budget verweigert, nichts gerät in die Falle.
 
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
 

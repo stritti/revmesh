@@ -690,7 +690,9 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
             // part the search assembles within the whole-model gates on a topologically sound
             // mesh classifies as the search's, so the corpus measures it like any recognised
             // part (rebuild, edits, runtime), never as a mesh the search quietly took.
-            if crate::search::accepted_assembly(mesh, &mut crate::budget::Budget::unlimited()).is_some() {
+            if crate::ablation::on(crate::ablation::Mechanism::Search)
+                && crate::search::accepted_assembly(mesh, &mut crate::budget::Budget::unlimited()).is_some()
+            {
                 return ("search", None);
             }
             // RM-026: a mesh of several bodies, every one recognised on its own.

@@ -37,11 +37,14 @@ pub enum Mechanism {
     RimBlends,
     /// Roadmap 10.7 (RM-026): a mesh of several bodies split and recognised body by body.
     Bodies,
+    /// Roadmap 12.3 (RM-047): the bounded feature search where every fast path refused, its
+    /// accepted assembly written as one parametric history through the staged host rebuild.
+    Search,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 12] = [
+    pub const ALL: [Mechanism; 13] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -54,6 +57,7 @@ impl Mechanism {
         Mechanism::Bosses,
         Mechanism::RimBlends,
         Mechanism::Bodies,
+        Mechanism::Search,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -72,6 +76,7 @@ impl Mechanism {
             Mechanism::Bosses => "bosses",
             Mechanism::RimBlends => "rim_blends",
             Mechanism::Bodies => "bodies",
+            Mechanism::Search => "search",
         }
     }
 

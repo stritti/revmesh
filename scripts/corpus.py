@@ -151,7 +151,7 @@ def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
     return results, outcomes
 
 
-FULL = {"plate", "profile", "combined", "stack", "lathe", "bodies"}
+FULL = {"plate", "profile", "combined", "stack", "lathe", "bodies", "search"}
 LABELS = {
     "printables-checked": "Printables, checked against the source",
     "prusa-mk3s": "Prusa MK3S printed parts",
