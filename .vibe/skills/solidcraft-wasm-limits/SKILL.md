@@ -65,6 +65,25 @@ For this skill:
 | Design file | 256 MiB | — | enforced by the host (`design.write`, `evaluate.stage` total) |
 | Per host call | 1 MiB payload | — | `source.read` len, `design.write` bytes, `evaluate.stage` bytes, `storage.get-blob`/`get-document` len |
 
+## Relaxable vs. hard limits
+
+Most limits this repo declares are self-imposed safeguards tuned to the host's *default*
+ceilings, not the host's hard caps. See `research/plugin-limits-relaxation.md` for the full
+analysis. To raise the relaxable ones rule-compliantly:
+
+1. Increase `runtime.limits` in `plugin/revmesh/plugin.json` (`fuel`, `memory_mib`,
+   `deadline_ms`, optional `stack_kib`). The approval hash covers the budgets, so every change
+   needs a fresh `plugin.check`/`plugin.install` and explicit user re-approval.
+2. Above the default ceiling (memory > 128 MiB, fuel > 10^11) the host refuses with an
+   `over_ceiling` error naming the exact setting the user must raise in Preferences › Plugins or
+   via `--plugin-limits` (`max_memory_mib`, `max_fuel`, `max_deadline_ms`). Raising a host ceiling
+   never auto-approves.
+3. User-initiated imports have no fuel or deadline limit (the importer sees u64::MAX), and host
+   calls do not count against the guest deadline.
+4. Hard limits that cannot be raised and must be designed around: 1 MiB per host call, 256 MiB
+   design file, 64 MiB component, ~480k unshared vertices (use `design::shared_vertices`), single
+   linear memory (no Memory64/threads), no network, and the smaller listener/dialog-hook budgets.
+
 ## Rules that make big inputs fit
 
 1. **Never hold the data twice.** Stream the file in ≤ 1 MiB chunks and parse incrementally
