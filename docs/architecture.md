@@ -90,34 +90,40 @@ xtask/                 component wrapping, packaging, active importer tests
 
 ## Limits inside SolidCraft
 
-128 MiB memory by default (up to 4 GiB if the user approves it at install), an import deadline
-of up to 10 minutes, a 64 MiB component and a 256 MiB design. `plugin.json` asks for 128 MiB and
-2 minutes, the most a plugin gets without the user approving more at install.
+The declared `runtime.limits` in `plugin.json` (128 MiB, 2 minutes, 10^11 fuel) govern
+install-time checks, dialog hooks and listeners; a user-initiated import runs with the host's
+effective budget instead — 4 GiB memory regardless of the declared `memory_mib`, no fuel or
+deadline cap, and no total byte limit on file reads or design writes (SolidCraft `docs/plugins.md`
+at the pinned tag, Importers section; the per-host-call 1 MiB, the 64 MiB component and the 256 MiB
+staged-design/export caps remain hard). The classification is analysed in
+[research/plugin-limits-relaxation.md](https://github.com/stritti/revmesh/blob/main/research/plugin-limits-relaxation.md).
 
 Memory decides how large a file can be. The plugin therefore holds nothing twice: the file is
 parsed chunk by chunk as it is read (`stl::StlReader`), the plugin hands the mesh over with
 `import_mesh_owned` — a mesh-body fallback moves it into the design instead of cloning it — and the
 design is serialised straight into 1 MiB writes to SolidCraft, with coordinates in single
 precision. The import accepts files up to 64 MiB (`MAX_BYTES`; 64 MiB of binary STL is ≈ 1.34 M
-triangles ≈ 97 MiB as a mesh, which with the 1 MiB read chunk and write buffer still fits the
-128 MiB; text formats that would expand beyond that fail cleanly at allocation, never as a trap).
-Recognition runs only up to `MAX_RECOGNITION_TRIANGLES` (≈ 335k triangles, about 16 MiB of binary
-STL — measured peak ≈ 90 MiB at about 250 bytes per triangle, inside the 128 MiB the manifest asks
-for); above that, up to `MAX_SIMPLIFY_TRIANGLES` (500k), the import first merges coplanar facets
+triangles ≈ 97 MiB as a mesh, which with the 1 MiB read chunk and write buffer fits the effective
+4 GiB with room to spare; text formats that would expand beyond that fail cleanly at allocation,
+never as a trap).
+Recognition runs only up to `MAX_RECOGNITION_TRIANGLES` (2 M triangles — every file the plugin
+reads fits under it; measured ≈ 250–270 bytes per triangle in all, so the gate peaks at ≈ 520 MiB
+of the effective 4 GiB); above that, up to `MAX_SIMPLIFY_TRIANGLES` (4 M), the import first merges
+coplanar facets
 losslessly (`simplify.rs` — only vertices with a fully flat neighbourhood are removed, so crease,
 rim and arc corners, and with them the loops, the volume and the surface, are preserved) and
 recognises the smaller mesh, reporting the merge as `revmesh.simplified`; a still larger mesh is
-kept as it is (`revmesh.too_large`). A mesh body that would serialise beyond the host's 256 MiB
-design limit — possible above `MAX_SIMPLIFY_TRIANGLES`, especially after an inch-to-mm scaling,
+kept as it is (`revmesh.too_large`). A mesh body that would serialise beyond the design budget
+— possible above `MAX_SIMPLIFY_TRIANGLES`, especially after an inch-to-mm scaling,
 when no coordinate survives the single-precision round trip — is rejected up front
 (`check_design_budget`, `MAX_DESIGN_BYTES` = 240 MiB), so the write can never fail mid-way on
 size. The reasoning and the options weighed are in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
 A rotated X/Y recognition attempt would hold a second mesh copy plus the
-face/wall indexes on top of the original (measured up to ~420 bytes per triangle peak on a
-densely banded mesh — 133 MiB at 333k triangles), so `recognize` only tries Z above 200,000
-triangles and a larger part lying along X or Y falls back to a mesh body instead of trapping the
-component. A mesh body is written with each corner once, shared by index
+face/wall indexes on top of the original (measured up to ~400 bytes per triangle peak on a
+densely banded mesh — 133 MiB at 333k triangles), so `recognize` only tries Z above 1.5 M
+triangles (≈ 600 MiB peak) and a larger part lying along X or Y falls back to a mesh body instead
+of trapping the component. A mesh body is written with each corner once, shared by index
 (`design::shared_vertices`, sorted corner numbers, 24 extra bytes per triangle while writing):
 SolidCraft 0.62 reads a design of an older format through a bounded JSON tree and refused the
 unshared layout (one vertex per triangle corner) from about 480k triangles on ("JSON expands past

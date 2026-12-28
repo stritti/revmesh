@@ -73,13 +73,13 @@ oben beschrieben mit revmesh. Welche Merkmale editierbar werden, hängt von der 
 ## Grenzen
 
 Netz-Eingabe (STL, OBJ, PLY): bis 64 MiB (`MAX_BYTES` in `crates/revmesh-plugin/src/lib.rs`).
-Die Erkennung läuft bis etwa 335.000 Dreiecken — etwa 16 MiB binäres STL
+Die Erkennung läuft bis 2 M Dreiecken — jede lesbare Datei passt darunter
 (`MAX_RECOGNITION_TRIANGLES` in `crates/revmesh-core/src/import.rs`); zwischen dieser Grenze und
-500.000 Dreiecken (`MAX_SIMPLIFY_TRIANGLES`) werden zuerst koplanare Facetten verlustfrei
+4 M Dreiecken (`MAX_SIMPLIFY_TRIANGLES`) werden zuerst koplanare Facetten verlustfrei
 zusammengeführt und dann wird das kleinere Netz erkannt (der Bericht meldet das, Code
-`revmesh.simplified`); eine größere Datei bleibt als Netz erhalten. Laufzeit: 128 MiB Speicher,
-eine Deadline von 120 s und 10¹¹ Fuel, wie in
-`plugin/revmesh/plugin.json` angefordert. Die Datei wird in 1-MiB-Chunks gestreamt, daher erreicht
-die Erkennung einer 16-MiB-Datei etwa 90 MiB Spitzenwert im Speicher (binäres STL; OBJ und PLY
-halten gemeinsame Vertices, dehnen sich also weniger aus).
+`revmesh.simplified`); eine größere Datei bleibt als Netz erhalten. Ein nutzerinitiierter Import
+läuft mit dem effektiven 4-GiB-Speicher des Hosts (die in `plugin/revmesh/plugin.json` angeforderten
+128 MiB, 120 s und 10¹¹ Fuel gelten nur für Installationsprüfungen und Hooks); die Datei wird
+weiterhin in 1-MiB-Chunks gestreamt, und die Erkennung erreicht an der Grenze etwa 520 MiB
+Spitzenwert (binäres STL; OBJ und PLY halten gemeinsame Vertices, dehnen sich also weniger aus).
 Gemessene Werte und die Begründung dahinter: [Architektur](/de/architecture#limits-in-solidcraft).
