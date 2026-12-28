@@ -42,7 +42,9 @@
 //! the non-deterministic and the slower measurements that never go into `corpus/results.json`:
 //! `ms` and `peak_mib` (time and peak heap of the recognition, per part), and with `--rebuild` the
 //! fidelity of the rebuild (`volume_error_pct`, `source_to_rebuilt`, `rebuilt_to_source`,
-//! `limit`). `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
+//! `limit`) plus RM-059's exact-face measurement `exact_deviation` (the raw `pointcloud.deviation`
+//! reply of `solidcraft-cli` 0.76.0, recorded beside the sampled distances, which stay the gate).
+//! `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
 //! first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 //! error after one is raised by 1 mm, RM-024) — one SolidCraft run per parameter, so it is the
 //! slowest measurement.
@@ -75,6 +77,11 @@ struct Rebuilt {
     solid_faces: Option<u64>,
     /// `[ok, of]` parameter edits that rebuild (`--measure`).
     param_edits: Option<[usize; 2]>,
+    /// RM-059: the raw `pointcloud.deviation` reply (source mesh's vertices against the rebuilt
+    /// solid's exact faces, SolidCraft 0.76.0), recorded beside the sampled distances — which stay
+    /// the gate. `None` when the command errors (e.g. schema drift): a measurement must never
+    /// fail the run.
+    exact: Option<serde_json::Value>,
 }
 
 /// One part: its file, the recogniser's verdict and reason, how far the combined recogniser got,
@@ -119,6 +126,39 @@ fn run_design(cli: &str, design_json: &str, name: &str, tag: &str) -> Option<(Me
 /// At most this many parameters are edited per part (`--param-edits`).
 const MAX_PARAM_EDITS: usize = 4;
 
+/// RM-059: the exact-face fidelity of the rebuild — `pointcloud.deviation` (SolidCraft 0.74.0+,
+/// verified answering on 0.76.0) measures the source mesh's vertices against the rebuilt solid's
+/// exact faces, without the export tessellation's error. The command's `params` schema is taken
+/// from the host's command list (`body` + the source mesh `path`); verify it on the first real
+/// run. The raw reply is returned; `None` when the command fails, so a measurement never fails
+/// the run.
+fn exact_deviation(cli: &str, design_path: &Path, source_stl: &Path, body: &str) -> Option<serde_json::Value> {
+    let script = serde_json::json!({ "commands": [{ "command": "pointcloud.deviation",
+        "params": { "body": body, "path": source_stl.to_string_lossy() } }] });
+    let script_path = design_path.with_extension("deviation.json");
+    let reply_path = design_path.with_extension("deviation.eval.json");
+    std::fs::write(&script_path, script.to_string()).expect("script written");
+    let out = Command::new(cli)
+        .arg("eval")
+        .arg(&script_path)
+        .arg("--in")
+        .arg(design_path)
+        .arg("--json-out")
+        .arg(&reply_path)
+        .arg("--quiet")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let reply: serde_json::Value =
+        std::fs::read_to_string(&reply_path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    if reply.get("error").and_then(|e| e.as_str()).is_some_and(|e| !e.is_empty()) {
+        return None;
+    }
+    Some(reply)
+}
+
 /// RM-024: of the design's first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 /// error after one is raised by 1 mm (`solidcraft-cli eval` with a `parameters.change` script).
 fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &Path) -> [usize; 2] {
@@ -160,7 +200,7 @@ fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &P
 
 /// Imports `bytes` as the plugin does, rebuilds the design with `solidcraft-cli run` and compares
 /// the rebuild with `source`; measures the surface share (see the module docs).
-fn rebuild(cli: &str, bytes: &[u8], name: &str, source: &Mesh, verdict: &str, edits: bool) -> Rebuilt {
+fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mesh, verdict: &str, edits: bool) -> Rebuilt {
     let mut imported = import(bytes, name, &ImportOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
     let mut built = run_design(cli, &imported.design.to_json_pretty(), name, "");
     // The plugin's rebuild fallback: a design with ring blends the app cannot build is imported
@@ -199,6 +239,9 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source: &Mesh, verdict: &str, ed
         check::surface_share(source, &rebuilt)
     };
     let param_edits = (edits && ok).then(|| param_edits(cli, &imported.design, &design_path));
+    // RM-059: exact-face fidelity beside the sampled distances, whenever the design built.
+    let body = std::fs::read(&design_path).ok().and_then(|b| revmesh_core::probe::first_body_name(&b));
+    let exact = body.and_then(|b| exact_deviation(cli, &design_path, source_path, &b));
     Rebuilt {
         verdict: Some(if ok { "ok" } else { "deviates" }),
         share,
@@ -206,6 +249,7 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source: &Mesh, verdict: &str, ed
         solid_faces: None,
         fidelity: Some(c),
         param_edits,
+        exact,
     }
 }
 
@@ -381,6 +425,9 @@ fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
             row["rebuilt_to_source"] = serde_json::json!(round(c.rebuilt_to_source, 4));
             row["limit"] = serde_json::json!(round(c.deviation_limit, 4));
         }
+        if let Some(exact) = &r.rebuilt.exact {
+            row["exact_deviation"] = exact.clone();
+        }
     }
     if let Some(edits) = r.rebuilt.param_edits {
         row["param_edits"] = serde_json::json!(edits);
@@ -409,7 +456,7 @@ fn measure_part(path: &Path, cli: Option<&str>, edits: bool) -> Row {
         recognize::combined_progress(&mesh)
     };
     let rebuilt = match cli {
-        Some(cli) if !matches!(verdict, "mesh" | "slanted" | "approximate") => rebuild(cli, &bytes, &name, &mesh, verdict, edits),
+        Some(cli) if !matches!(verdict, "mesh" | "slanted" | "approximate") => rebuild(cli, &bytes, &name, path, &mesh, verdict, edits),
         Some(cli) if verdict == "mesh" && recognize::classify_with(&mesh, true).0 == "approximate" => {
             Rebuilt { core_share: core_share(cli, &bytes, &name, &mesh), ..Rebuilt::default() }
         }
