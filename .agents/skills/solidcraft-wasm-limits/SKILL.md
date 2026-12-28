@@ -62,27 +62,32 @@ For this skill:
 | Fuel | — | — | `limits.fuel` (this repo: 100000000000) |
 | Deadline | — | 10 min | `limits.deadline_ms` (this repo: 120000 = 2 min) |
 | Component size | 64 MiB | — | enforced by CI, not the manifest |
-| Design file | 256 MiB | — | enforced by the host (`design.write`, `evaluate.stage` total) |
+| Design file (staged/export) | 256 MiB | — | enforced by the host for `evaluate.stage` totals and export bytes; a user-initiated import's `design.write` has no total byte limit |
 | Per host call | 1 MiB payload | — | `source.read` len, `design.write` bytes, `evaluate.stage` bytes, `storage.get-blob`/`get-document` len |
 
 ## Relaxable vs. hard limits
 
 Most limits this repo declares are self-imposed safeguards tuned to the host's *default*
 ceilings, not the host's hard caps. See `research/plugin-limits-relaxation.md` for the full
-analysis. To raise the relaxable ones rule-compliantly:
+analysis. Two budgets must be kept apart:
 
-1. Increase `runtime.limits` in `plugin/revmesh/plugin.json` (`fuel`, `memory_mib`,
-   `deadline_ms`, optional `stack_kib`). The approval hash covers the budgets, so every change
-   needs a fresh `plugin.check`/`plugin.install` and explicit user re-approval.
-2. Above the default ceiling (memory > 128 MiB, fuel > 10^11) the host refuses with an
-   `over_ceiling` error naming the exact setting the user must raise in Preferences › Plugins or
-   via `--plugin-limits` (`max_memory_mib`, `max_fuel`, `max_deadline_ms`). Raising a host ceiling
-   never auto-approves.
-3. User-initiated imports have no fuel or deadline limit (the importer sees u64::MAX), and host
-   calls do not count against the guest deadline.
-4. Hard limits that cannot be raised and must be designed around: 1 MiB per host call, 256 MiB
-   design file, 64 MiB component, ~480k unshared vertices (use `design::shared_vertices`), single
-   linear memory (no Memory64/threads), no network, and the smaller listener/dialog-hook budgets.
+- **Declared `runtime.limits`** govern install-time checks, dialog hooks and listeners. They can
+  be raised in `plugin/revmesh/plugin.json` (`fuel`, `memory_mib`, `deadline_ms`, optional
+  `stack_kib`); the approval hash covers the budgets, so every change needs a fresh
+  `plugin.check`/`plugin.install` and explicit user re-approval. Above the default ceiling
+  (memory > 128 MiB, fuel > 10^11) the host refuses with an `over_ceiling` error naming the exact
+  setting the user must raise in Preferences › Plugins or via `--plugin-limits` (`max_memory_mib`,
+  `max_fuel`, `max_deadline_ms`). Raising a host ceiling never auto-approves.
+- **Effective import budget**: a user-initiated import runs with 4 GiB memory *regardless of the
+  declared `memory_mib`*, no fuel or deadline cap (the importer sees u64::MAX), and no total byte
+  limit on file reads or design writes (host `plugins.md` v0.75.0, Importers). Host calls do not
+  count against the guest deadline. So raising `memory_mib` does not give imports more memory —
+  base any triangle-gate change on this effective budget, measured in the real host.
+
+Hard limits that cannot be raised and must be designed around: 1 MiB per host call (chunking
+stays mandatory), 256 MiB for staged designs/exports, 64 MiB component, ~480k unshared vertices
+(use `design::shared_vertices`), single linear memory (no Memory64/threads), no network, and the
+smaller listener/dialog-hook budgets.
 
 ## Rules that make big inputs fit
 
