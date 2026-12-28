@@ -52,6 +52,7 @@ pub mod report;
 pub mod revolve;
 pub mod rim_core;
 pub mod ring_core;
+pub(crate) mod robust_fit;
 mod round_walls;
 pub mod search;
 pub mod sections;

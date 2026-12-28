@@ -191,7 +191,7 @@
           "blocker": "reason.combined.curved_surface",
           "curved_pct": 12.6,
           "outcome": "mesh",
-          "reason": "reason.cutout.not_through",
+          "reason": "reason.outline.rounded_and_arcs",
           "rebuild": null,
           "result": "mesh",
           "stage": "faces",
@@ -293,7 +293,7 @@
           "blocker": "reason.combined.too_many_edges",
           "curved_pct": 29.9,
           "outcome": "mesh",
-          "reason": "reason.plate.not_closed",
+          "reason": "reason.cutout.not_round",
           "rebuild": null,
           "result": "mesh",
           "stage": "silhouettes",
@@ -569,12 +569,12 @@
           "area": 33015.3,
           "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "approximate",
+          "outcome": "full",
           "reason": null,
-          "rebuild": "deviates",
+          "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 0.0
+          "surface_share": 1.0
         },
         "stackable-tray.stl": {
           "area": 203268.8,
@@ -1307,18 +1307,19 @@
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.combined.volume": 1,
-        "reason.cutout.not_through": 3,
+        "reason.cutout.not_round": 1,
+        "reason.cutout.not_through": 2,
         "reason.face.no_top_outline": 5,
         "reason.face.several_outlines": 5,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 5,
-        "reason.plate.not_closed": 13,
+        "reason.outline.rounded_and_arcs": 1,
+        "reason.plate.not_closed": 12,
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "deviates": 1,
-        "ok": 29
+        "ok": 30
       },
       "surface_share": {
         "printables-checked": {
@@ -1326,8 +1327,8 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.1759,
-          "mean": 0.18
+          "area_weighted": 0.1944,
+          "mean": 0.2
         },
         "printables-typical": {
           "area_weighted": 0.1754,
@@ -1341,7 +1342,7 @@
       "total": 108
     }
   },
-  "revision": "38319d399395762fe72752a029412c7ce52fe70a",
+  "revision": "24643f39da0e0341f6aea04532b85fdc3f6dac81",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"
