@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0](https://github.com/stritti/revmesh/compare/v0.14.0...v0.15.0) (2026-12-27)
+
+
+### Features
+
+* **import:** recognise files of several separate bodies body by body (roadmap 10.7) ([#371](https://github.com/stritti/revmesh/issues/371)) ([d7fa658](https://github.com/stritti/revmesh/commit/d7fa658d7e16b6c76f5422d7476fe9af33035650))
+* read rounds and chamfers along rims with rounded corners ([#372](https://github.com/stritti/revmesh/issues/372)) ([8550a3d](https://github.com/stritti/revmesh/commit/8550a3df57f572afe3d163fa946fbb92821ef17d))
+
+
+### Documentation
+
+* decouple the roadmap monolith into per-item files plus a short index ([#328](https://github.com/stritti/revmesh/issues/328)) ([#375](https://github.com/stritti/revmesh/issues/375)) ([b9aa9e9](https://github.com/stritti/revmesh/commit/b9aa9e938915497a31eb3e3ec629d332cad636ca))
+
 ## [0.14.0](https://github.com/stritti/revmesh/compare/v0.13.0...v0.14.0) (2026-12-27)
 
 
