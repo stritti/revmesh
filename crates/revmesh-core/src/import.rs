@@ -341,7 +341,8 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             // host rebuild is what verifies the outcome, and its failure falls back to the mesh
             // like any other. Charged to the same budget: after exhaustion or cancellation no
             // further pass runs. A whole-part attempt, so `whole_only` does not gate it.
-            if let Some(found) = crate::search::accepted_assembly(mesh, budget)
+            if crate::ablation::on(crate::ablation::Mechanism::Search)
+                && let Some(found) = crate::search::accepted_assembly(mesh, budget)
                 && let Some(result) = search_result(&found, mesh, locale)
             {
                 return result;

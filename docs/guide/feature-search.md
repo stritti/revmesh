@@ -95,8 +95,14 @@ sampled solid). Each axis's scan carries a cumulative point budget
 (`sections::MAX_SCAN_POINTS`): a dense mesh's sections can outweigh the plugin's 128 MiB
 sandbox once the mesh itself is near the triangle ceiling, so a scan over budget refuses —
 the axis contributes no candidates and the part keeps its mesh fallback, never a trap. The
-fast-path comparison on the fixed regression corpus and the fresh holdout, and the WASM
-budget of the integrated search remain open in RM-047.
+fast-path comparison and the WASM budget are measured (2026-12-28,
+[search vs fast paths](https://github.com/stritti/revmesh/blob/main/research/search-fastpath-2026-12.md)):
+with a measurement-only `search` off-switch, no corpus, sealed-holdout or fresh blind part flips
+either way (0 parts classify as the search's), the refusals cost +28–70 % recognition time, and
+the sandbox budget holds to about 25 000 triangles (273.6 s, 128 MiB). An over-budget scan
+refuses cleanly; whether a scan *below* the point budget but over the host deadline refuses
+before the sandbox terminates it remains unverified (`Budget` polls only the cancellation,
+not elapsed time or fuel).
 
 The ablation (RM-050) is implemented natively (`revmesh_core::beam`, measurement only): a
 bounded beam keeps the best `width` partial assemblies per step, ranked by their measured
