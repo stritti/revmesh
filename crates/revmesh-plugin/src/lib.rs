@@ -84,11 +84,12 @@ impl Guest for Importer {
         let mut mesh = read_mesh(&file, MAX_BYTES, locale)?;
         // An inch file is scaled to millimetres in place, so the mesh is held only once.
         import::convert_units(&mut mesh, options.units).map_err(|e| invalid("file", e.message(locale)))?;
-        // Above the simplify range the mesh is kept whole as a mesh body, and an inch file's
-        // coordinates no longer survive a single-precision round trip after the scaling, so the
-        // serialised body can grow past the host's design write limit; fail early and cleanly
-        // instead of letting the host refuse the design mid-write.
-        if mesh.triangles.len() > import::MAX_SIMPLIFY_TRIANGLES {
+        // Above the independent design-size threshold an inch file's coordinates no longer survive
+        // a single-precision round trip after the scaling, so the serialised mesh body can grow
+        // past the design write budget; fail early and cleanly instead of letting the host refuse
+        // the design mid-write. The threshold is decoupled from the recognition gates on purpose:
+        // any mesh large enough to overflow the budget is checked, recognised or not.
+        if mesh.triangles.len() > import::MAX_UNCHECKED_DESIGN_TRIANGLES {
             import::check_design_budget(&mesh).map_err(|e| invalid("file", e.message(locale)))?;
         }
         control::progress(0.5, locale.text("progress.recognising"));

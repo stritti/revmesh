@@ -38,10 +38,15 @@ pub const MAX_SIMPLIFY_TRIANGLES: usize = 4_000_000;
 
 /// The budget for the serialised mesh body: the host writes designs of at most 256 MiB, and this
 /// leaves the remainder for everything else in the design JSON (the feature wrapper, names,
-/// parameters). Only a mesh above [`MAX_SIMPLIFY_TRIANGLES`] can exceed it: the simplification
-/// only ever removes facets, so at or below that gate the body is at most 500k facets, ≈ 139 MiB
-/// even when no coordinate survives a single-precision round trip.
+/// parameters). Only a mesh above [`MAX_UNCHECKED_DESIGN_TRIANGLES`] can exceed it — below that,
+/// even when no coordinate survives a single-precision round trip, the body stays inside it.
 pub const MAX_DESIGN_BYTES: u64 = 240 << 20;
+
+/// The design-size preflight ([`check_design_budget`]) runs above this many triangles,
+/// independently of the recognition gates. A serialised mesh body spends at most 9 × 26 + 44 = 278
+/// bytes per facet (every coordinate missing the single-precision round trip, plus the indices and
+/// JSON punctuation), so a mesh of at most this many facets can never exceed [`MAX_DESIGN_BYTES`].
+pub const MAX_UNCHECKED_DESIGN_TRIANGLES: usize = (MAX_DESIGN_BYTES / 278) as usize;
 
 /// The units the mesh file is in. Mesh files are unitless; millimetres are assumed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -148,9 +153,9 @@ pub fn convert_units(mesh: &mut Mesh, units: Units) -> Result<(), MeshError> {
 
 /// Rejects a mesh whose serialised mesh body would exceed [`MAX_DESIGN_BYTES`], estimated by
 /// [`crate::design::serialized_size_estimate`]. Call this before building a mesh body from a mesh
-/// above [`MAX_SIMPLIFY_TRIANGLES`]: an inch file scaled to millimetres stops surviving a
-/// single-precision round trip, so its body can grow past the host's design write limit, and
-/// failing here beats the host refusing the design mid-write.
+/// above [`MAX_UNCHECKED_DESIGN_TRIANGLES`]: an inch file scaled to millimetres stops surviving a
+/// single-precision round trip, so its body can grow past the design write budget, and failing
+/// here beats the host refusing the design mid-write.
 pub fn check_design_budget(mesh: &Mesh) -> Result<(), MeshError> {
     let estimate = crate::design::serialized_size_estimate(mesh);
     if estimate > MAX_DESIGN_BYTES { Err(MeshError::DesignTooLarge { estimate, max_bytes: MAX_DESIGN_BYTES }) } else { Ok(()) }
@@ -1170,6 +1175,10 @@ mod tests {
         let err = check_design_budget(&big_long).expect_err("past the budget");
         assert!(err.message(Locale::En).contains("budget"), "{}", err.message(Locale::En));
         assert!(err.message(Locale::De).contains("Budget"), "{}", err.message(Locale::De));
+        // The preflight threshold is independent of the recognition gates and tight: at the
+        // worst-case 278 bytes per facet, a mesh at or below it can never exceed the budget.
+        assert!(MAX_UNCHECKED_DESIGN_TRIANGLES as u64 * 278 <= MAX_DESIGN_BYTES);
+        assert!((MAX_UNCHECKED_DESIGN_TRIANGLES as u64 + 1) * 278 > MAX_DESIGN_BYTES);
     }
 
     #[test]
