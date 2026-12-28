@@ -110,45 +110,31 @@ fn fit_circle_hyper(points: &[P2]) -> Option<(P2, f64)> {
         return None;
     }
     let c = |p: P2| [(p[0] - mean[0]) / scale, (p[1] - mean[1]) / scale];
-    // Accumulate moments of normalized coords.
-    let mut sx = 0.0;
-    let mut sy = 0.0;
-    let mut sxx = 0.0;
-    let mut syy = 0.0;
-    let mut sxy = 0.0;
-    let mut sz = 0.0;
-    let mut sxz = 0.0;
-    let mut syz = 0.0;
+    // Hyper's fit (Al-Sharadqah & Chernov 2009, "Hyper least squares fitting of circles and ellipses"):
+    // minimise Σ (z_i + D·x_i + E·y_i + F)² / (4·z_i) where z_i = x_i² + y_i².
+    // Unlike Kåsa (uniform weights), the per-point weight 1/(4·z_i) varies, which reduces
+    // the radial bias on partial arcs. The weighted normal equations are:
+    //   M·[D,E,F]ᵀ = b  with M_jk = Σ w_i·φ_j(x_i)·φ_k(x_i), b_j = −Σ w_i·z_i·φ_j(x_i),
+    //   φ = [x, y, 1],  w_i = 1/(4·z_i).
+    let mut m = [[0.0_f64; 3]; 3];
+    let mut b = [0.0_f64; 3];
     for p in points {
         let [u, v] = c(*p);
         let z = u * u + v * v;
-        sx += u;
-        sy += v;
-        sxx += u * u;
-        syy += v * v;
-        sxy += u * v;
-        sz += z;
-        sxz += u * z;
-        syz += v * z;
+        if z <= f64::EPSILON {
+            continue;
+        }
+        let w = 1.0 / (4.0 * z);
+        let phi = [u, v, 1.0];
+        for (j, phij) in phi.iter().enumerate() {
+            for (k, phik) in phi.iter().enumerate() {
+                m[j][k] += w * phij * phik;
+            }
+            b[j] -= w * z * phij;
+        }
     }
-    // Hyper fit: solve a 3x3 system for (A, B, C) in x²+y² + Ax + By + C = 0 with an extra
-    // weighting by the mean of z to reduce bias. The practical Hyper formulation uses the
-    // same normal equations as Kåsa but with an additional constraint on the mean curvature.
-    // We use the standard algebraic approach with the z-weighting correction:
-    // Solve for D, E, F in: z + D*x + E*y + F = 0, minimising Σ(z + Dx + Ey + F)² / (4z̄)
-    // where z̄ is the mean of z. This is equivalent to a weighted least squares.
-    let z_mean = sz / nf;
-    let w = 1.0 / (4.0 * z_mean).max(1e-12);
-    // Weighted normal equations: M * [D, E, F]^T = rhs
-    // M = w * [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, nf]]
-    // rhs = -w * [sxz, syz, sz]
-    let m = vec![
-        vec![w * sxx, w * sxy, w * sx],
-        vec![w * sxy, w * syy, w * sy],
-        vec![w * sx, w * sy, w * nf],
-    ];
-    let rhs = vec![-w * sxz, -w * syz, -w * sz];
-    let sol = solve_linear(m, rhs)?;
+    let a: Vec<Vec<f64>> = m.iter().map(|row| row.to_vec()).collect();
+    let sol = solve_linear(a, b.to_vec())?;
     let (d, e, f) = (sol[0], sol[1], sol[2]);
     let u = -d / 2.0;
     let v = -e / 2.0;
@@ -200,7 +186,11 @@ fn gauss_newton_step(points: &[P2], params: [f64; 3], huber_delta: f64, damping:
     }
     let a: Vec<Vec<f64>> = ata.iter().map(|row| row.to_vec()).collect();
     let delta = solve_linear(a, vec![-atb[0], -atb[1], -atb[2]]).unwrap_or_else(|| vec![0.0; 3]);
-    ([cx + delta[0], cy + delta[1], (r + delta[2]).max(f64::EPSILON)], residuals)
+    let new_params = [cx + delta[0], cy + delta[1], (r + delta[2]).max(f64::EPSILON)];
+    // Recompute residuals at the new parameters so the caller's cost comparison is meaningful.
+    let new_residuals: Vec<f64> =
+        points.iter().map(|p| (p[0] - new_params[0]).hypot(p[1] - new_params[1]) - new_params[2]).collect();
+    (new_params, new_residuals)
 }
 
 /// Geometric circle fit with Huber-IRLS refinement: starts from `init` and runs up to `max_iter`
@@ -268,13 +258,33 @@ mod tests {
 
     #[test]
     fn hyper_fits_partial_arc_better_than_kasa() {
-        // 60° arc: Hyper should be at least as good as Kåsa.
+        // 60° arc: Hyper should be at least as good as Kåsa, and on a noisy arc it should differ
+        // from Kåsa (the per-point weight 1/(4z) is not a scalar rescaling).
         let pts = circle_points(10.0, 5.0, 3.0, 32, 0.0, std::f64::consts::PI / 3.0);
         let (ch, _rh) = fit_circle_hyper(&pts).expect("hyper fits");
         let (ck, _rk) = fit_circle_kasa(&pts).expect("kasa fits");
         let err_h = (ch[0] - 10.0).hypot(ch[1] - 5.0);
         let err_k = (ck[0] - 10.0).hypot(ck[1] - 5.0);
         assert!(err_h <= err_k + 1e-9, "hyper err {} vs kasa err {}", err_h, err_k);
+    }
+
+    #[test]
+    fn hyper_differs_from_kasa_on_noisy_partial_arc() {
+        // Noisy 45° arc: the Hyper fit's per-point weights must produce a different result
+        // than Kåsa's uniform weights — proving it is not a rescaled Kåsa.
+        let mut pts = circle_points(0.0, 0.0, 8.0, 20, -std::f64::consts::FRAC_PI_4 / 2.0, std::f64::consts::FRAC_PI_4);
+        for (i, p) in pts.iter_mut().enumerate() {
+            if i % 3 == 0 {
+                let d = p[0].hypot(p[1]);
+                let s = (d + 0.05) / d;
+                p[0] *= s;
+                p[1] *= s;
+            }
+        }
+        let (ch, _) = fit_circle_hyper(&pts).expect("hyper fits");
+        let (ck, _) = fit_circle_kasa(&pts).expect("kasa fits");
+        let diff = (ch[0] - ck[0]).hypot(ch[1] - ck[1]);
+        assert!(diff > 1e-10, "hyper centre {ch:?} should differ from kasa centre {ck:?} (diff {diff})");
     }
 
     #[test]

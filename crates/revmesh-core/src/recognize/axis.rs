@@ -198,6 +198,12 @@ impl Frame {
         [dot(p, self.u), dot(p, self.v), dot(p, self.w)]
     }
 
+    /// The frame's axis (the unit vector `w`).
+    #[must_use]
+    pub fn axis(&self) -> Vec3 {
+        self.w
+    }
+
     /// A recognition-frame point back in world coordinates.
     #[must_use]
     pub fn unrotate(&self, p: Vec3) -> Vec3 {
@@ -592,6 +598,38 @@ mod tests {
         let at = [10.0, 20.0, 30.0];
         assert_eq!(Axis::X.profile_world(at, 1, 2.0), 32.0);
         assert_eq!(Axis::Y.profile_world(at, 1, 2.0), 28.0);
+    }
+
+    /// RM-054 regression: a thin, coarsely tessellated tilted disc (radius 10 mm, thickness
+    /// 0.01 mm, 32 segments → median edge ≈ 2 mm → adaptive tol ≈ 0.04 mm > thickness) must
+    /// still yield its cap axis at the rigid tolerance, so the merged candidate list is non-empty.
+    #[test]
+    fn a_thin_coarse_disc_keeps_its_axis_at_rigid_tolerance() {
+        let r = 10.0_f64;
+        let h = 0.01_f64;
+        let n = 32_usize;
+        let mut t: Vec<[Vec3; 3]> = Vec::new();
+        for i in 0..n {
+            let a0 = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
+            let a1 = 2.0 * std::f64::consts::PI * (i + 1) as f64 / n as f64;
+            let p = |a: f64, z: f64| [r * a.cos(), r * a.sin(), z];
+            t.push([p(a0, 0.0), p(a1, 0.0), p(a1, h)]);
+            t.push([p(a0, 0.0), p(a1, h), p(a0, h)]);
+        }
+        // Caps: two discs.
+        for i in 0..(n - 2) {
+            let a0 = 2.0 * std::f64::consts::PI * (i + 1) as f64 / n as f64;
+            let a1 = 2.0 * std::f64::consts::PI * (i + 2) as f64 / n as f64;
+            let p = |a: f64, z: f64| [r * a.cos(), r * a.sin(), z];
+            t.push([[0.0, 0.0, 0.0], p(a1, 0.0), p(a0, 0.0)]);
+            t.push([[0.0, 0.0, h], p(a0, h), p(a1, h)]);
+        }
+        let disc = Mesh::new(t);
+        let rot = rotation([0.36, 0.48, 0.8], 0.5);
+        let tilted = Mesh::new(disc.triangles.iter().map(|tri| tri.map(&rot)).collect());
+        // Rigid tolerance for a ~20 mm part: max(1e-5 * 20, 1e-3) = 1e-3 — well below the 0.01 mm
+        // thickness, so the caps are detected.
+        assert!(!prism_axes(&tilted, 0.001).is_empty(), "thin disc keeps its axis at rigid tolerance");
     }
 
     /// RM-012: a jittered (noisy) slanted box still yields the cap axis — the dihedral profile

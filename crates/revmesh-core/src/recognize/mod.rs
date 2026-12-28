@@ -935,11 +935,22 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // (origin-plane sketches, translate-only moves), so it is reported as slanted and the
     // import keeps the mesh. The frames are computed once and shared with the slanted-combined
     // attempt below, which would otherwise re-run the same RANSAC on the same mesh.
-    // RM-054 (roadmap 9.1): the prism-axis RANSAC uses the adaptive tolerance lifted by the
-    // mesh's own tessellation fineness, so a coarsely exported STL's long chord facets are not
-    // rejected when looking for the dominant plane pairs. The topology gate above stays rigid.
-    let slant_frames: Vec<Frame> =
-        if mesh.triangles.len() <= max_rotated_triangles { axis::prism_axes(mesh, adaptive_tolerance(mesh)) } else { Vec::new() };
+    // RM-054 (roadmap 9.1): the prism-axis RANSAC runs at the rigid tolerance first (thin parts
+    // must keep their cap-separation check) and again at the adaptive tolerance lifted by the
+    // mesh's own tessellation fineness, so coarsely exported STLs add candidates without thin
+    // extrusions losing theirs. Candidates are merged, near-duplicates removed.
+    let slant_frames: Vec<Frame> = if mesh.triangles.len() <= max_rotated_triangles {
+        let mut frames = axis::prism_axes(mesh, tolerance(scale));
+        for f in axis::prism_axes(mesh, adaptive_tolerance(mesh)) {
+            // Deduplicate: skip a frame whose axis is parallel to an existing one.
+            if !frames.iter().any(|g| crate::mesh::dot(g.axis(), f.axis()).abs() > 0.9999) {
+                frames.push(f);
+            }
+        }
+        frames
+    } else {
+        Vec::new()
+    };
     {
         // Up to three candidate axes, largest plane first; the first that recognises wins.
         // A prism wins over a combination in the same frame, as on the world axes.
