@@ -102,11 +102,12 @@ Der Speicher entscheidet, wie groß eine Datei sein darf. Das Plugin hält daher
 wird chunkweise geparst, während sie gelesen wird (`stl::StlReader`), das Plugin übergibt das Netz mit
 `import_mesh_owned` — ein Mesh-Body-Fallback verschiebt es in die Konstruktion, statt es zu klonen — und
 die Konstruktion wird direkt in 1-MiB-Schreibvorgänge an SolidCraft serialisiert, mit Koordinaten in
-einfacher Genauigkeit. Der Import akzeptiert Dateien bis 64 MiB (`MAX_BYTES`; 64 MiB binäres STL sind
-≈ 1,34 M Dreiecke ≈ 97 MiB als Netz, was mit dem 1-MiB-Lesechunk und dem Schreibpuffer locker in die
+einfacher Genauigkeit. Der Import akzeptiert Dateien bis 256 MiB (`MAX_BYTES`; Datei-Reads haben auf dem
+Importpfad kein Host-Byte-Limit; 256 MiB binäres STL sind
+≈ 5,4 M Dreiecke ≈ 387 MiB als Netz, was mit dem 1-MiB-Lesechunk und dem Schreibpuffer locker in die
 effektiven 4 GiB passt; Textformate, die darüber hinaus aufblähen würden, scheitern sauber an der
 Allokation, nicht als Trap). Die Erkennung läuft nur bis `MAX_RECOGNITION_TRIANGLES` (2 M Dreiecke —
-jede lesbare Datei passt darunter; gemessen ≈ 250–270 Bytes pro Dreieck, die Grenze erreicht also etwa
+binäres STL bis ≈ 100 MiB passt darunter; gemessen ≈ 250–270 Bytes pro Dreieck, die Grenze erreicht also etwa
 520 MiB der effektiven 4 GiB); darüber, bis `MAX_SIMPLIFY_TRIANGLES` (4 M), werden zuerst koplanare
 Facetten verlustfrei zusammengeführt
 (`simplify.rs` — nur Ecken mit vollständig ebener Umgebung werden entfernt, Kanten-, Rando- und
@@ -115,7 +116,8 @@ Bogenecken bleiben, samt Schleifen, Volumen und Oberfläche) und das kleinere Ne
 Ein Netz-Body, der über das Konstruktions-Budget serialisiert würde — möglich oberhalb
 von `MAX_SIMPLIFY_TRIANGLES`, besonders nach einer Zoll-mm-Umrechnung, wenn keine Koordinate den
 Roundtrip in einfacher Genauigkeit überlebt — wird vorab abgelehnt (`check_design_budget`,
-`MAX_DESIGN_BYTES` = 240 MiB), damit das Schreiben nie mitten drin an der Größe scheitert.
+`MAX_DESIGN_BYTES` = 1 GiB — revmeshs eigene Preflight-Policy, da der Importpfad-`design.write` kein
+Host-Byte-Limit hat; die 256 MiB Host-Cap gilt für gestagte Konstruktionen und Exporte), damit das Schreiben nie mitten drin an der Größe scheitert.
 Die Überlegung und die abgewogenen Optionen stehen in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
 Ein Netz-Body wird mit jeder Ecke einmal geschrieben und per Index geteilt

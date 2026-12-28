@@ -102,12 +102,13 @@ Memory decides how large a file can be. The plugin therefore holds nothing twice
 parsed chunk by chunk as it is read (`stl::StlReader`), the plugin hands the mesh over with
 `import_mesh_owned` — a mesh-body fallback moves it into the design instead of cloning it — and the
 design is serialised straight into 1 MiB writes to SolidCraft, with coordinates in single
-precision. The import accepts files up to 64 MiB (`MAX_BYTES`; 64 MiB of binary STL is ≈ 1.34 M
-triangles ≈ 97 MiB as a mesh, which with the 1 MiB read chunk and write buffer fits the effective
+precision. The import accepts files up to 256 MiB (`MAX_BYTES`; file reads have no host byte limit on
+the import path; 256 MiB of binary STL is ≈ 5.4 M
+triangles ≈ 387 MiB as a mesh, which with the 1 MiB read chunk and write buffer fits the effective
 4 GiB with room to spare; text formats that would expand beyond that fail cleanly at allocation,
 never as a trap).
-Recognition runs only up to `MAX_RECOGNITION_TRIANGLES` (2 M triangles — every file the plugin
-reads fits under it; measured ≈ 250–270 bytes per triangle in all, so the gate peaks at ≈ 520 MiB
+Recognition runs only up to `MAX_RECOGNITION_TRIANGLES` (2 M triangles — binary STL up to ≈ 100 MiB
+fits under it; measured ≈ 250–270 bytes per triangle in all, so the gate peaks at ≈ 520 MiB
 of the effective 4 GiB); above that, up to `MAX_SIMPLIFY_TRIANGLES` (4 M), the import first merges
 coplanar facets
 losslessly (`simplify.rs` — only vertices with a fully flat neighbourhood are removed, so crease,
@@ -116,8 +117,9 @@ recognises the smaller mesh, reporting the merge as `revmesh.simplified`; a stil
 kept as it is (`revmesh.too_large`). A mesh body that would serialise beyond the design budget
 — possible above `MAX_SIMPLIFY_TRIANGLES`, especially after an inch-to-mm scaling,
 when no coordinate survives the single-precision round trip — is rejected up front
-(`check_design_budget`, `MAX_DESIGN_BYTES` = 240 MiB), so the write can never fail mid-way on
-size. The reasoning and the options weighed are in
+(`check_design_budget`, `MAX_DESIGN_BYTES` = 1 GiB — revmesh's own preflight policy, since the
+import-path `design.write` has no host byte limit; the 256 MiB host cap covers staged designs and
+exports), so the write can never fail mid-way on size. The reasoning and the options weighed are in
 [research/large-files.md](https://github.com/stritti/revmesh/blob/main/research/large-files.md).
 A rotated X/Y recognition attempt would hold a second mesh copy plus the
 face/wall indexes on top of the original (measured up to ~400 bytes per triangle peak on a

@@ -55,8 +55,8 @@ const CHUNK: usize = 1 << 20;
 // the 128 MiB the manifest declares (SolidCraft `docs/plugins.md` at the pinned tag, Importers
 // section — the declared `runtime.limits` only govern install-time checks, dialog hooks and
 // listeners; see `research/plugin-limits-relaxation.md`), and file reads have no host byte limit,
-// so a file up to 64 MiB always fits on its own: the mesh (72 bytes per triangle, so 64 MiB of
-// binary STL is ≈ 1.34 M triangles ≈ 97 MiB) plus the 1 MiB read chunk and the 1 MiB write buffer
+// so a file up to 256 MiB always fits on its own: the mesh (72 bytes per triangle, so 256 MiB of
+// binary STL is ≈ 5.4 M triangles ≈ 387 MiB) plus the 1 MiB read chunk and the 1 MiB write buffer
 // stay far inside it — as long as the mesh is never held twice, which is why a mesh body above
 // the recognition gate is built by moving the mesh, not cloning it (`import_mesh_owned` in
 // `revmesh-core`). Text formats that would expand beyond the budget still fail cleanly at
@@ -68,7 +68,7 @@ const CHUNK: usize = 1 << 20;
 // `recognize` skips them above `MAX_ROTATED_TRIANGLES` and only tries Z then. A mesh whose body
 // would serialise beyond `MAX_DESIGN_BYTES` is rejected up front (`import::check_design_budget`),
 // so the write can never fail mid-way on size.
-const MAX_BYTES: u64 = 64 << 20;
+const MAX_BYTES: u64 = 256 << 20;
 
 struct Importer;
 
@@ -94,7 +94,7 @@ impl Guest for Importer {
         }
         control::progress(0.5, locale.text("progress.recognising"));
         // The mesh is handed over, so a mesh-body fallback moves it instead of cloning it — at
-        // 64 MiB of STL the mesh alone is ≈ 97 MiB, and twice would not fit a 128 MiB budget.
+        // 256 MiB of STL the mesh alone is ≈ 387 MiB, and twice would not fit a 1 GiB budget.
         // A recognised result gets the mesh back, for the sandbox self-check fallback below.
         // Bounded candidates and cancellation (RM-004): recognition stops safely — the mesh is
         // kept — when the candidate budget is spent or the host cancelled, before the hard
