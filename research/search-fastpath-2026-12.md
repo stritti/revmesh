@@ -10,10 +10,16 @@ runs the search.
 ## Fast-path comparison
 
 Every corpus set, all mechanisms on versus the search switched off, `recognition_rate --rebuild
---measure --json`. Converted counts what the outcome contract counts (a full recognition whose
-SolidCraft rebuild passes). The fresh holdout is the sealed track, reported in aggregate only.
+--measure --json`. The "Rebuild-verified" columns count a full recognition whose SolidCraft
+rebuild passes — a rebuild-only success. **Parameter edits were not run** (no `--param-edits`),
+so the outcome contract (roadmap 12.4, RM-048) classifies every rebuild-verified part in these
+runs as `unchecked`, not as a verified full outcome; these are not verified-full counts. The
+comparison the table exists for is relative — identical invocation both sides — and the CI corpus
+comment at `94ddf64` (which runs the parameter edits) independently confirms 25 of 108 parts
+fully recognised with no change against main. The fresh holdout is the sealed track, reported in
+aggregate only.
 
-| Set | Parts | Full (all on) | Full (search off) | Parts via search | Recognition ms (on / off) | Peak MiB (on / off) |
+| Set | Parts | Rebuild-verified (all on) | Rebuild-verified (search off) | Parts via search | Recognition ms (on / off) | Peak MiB (on / off) |
 |---|---:|---:|---:|---:|---|---|
 | Checked Printables | 7 | 7 | 7 | 0 | 28 / 29 | 1.1 / 1.1 |
 | Typical Printables | 45 | 9 | 9 | 0 | 183 873 / 132 552 | 81.1 / 81.1 |
