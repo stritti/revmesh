@@ -834,6 +834,37 @@ fn robust_on(residuals: &[f64], atol: f64) -> bool {
     median <= atol && outliers * 10 <= residuals.len()
 }
 
+/// Splits a group of coaxial facets by their normal-to-axis angle (RM-056): facets whose normal
+/// is perpendicular to the axis (angle ≈ 90°) are cylinder walls, those at a constant other angle
+/// are cone walls. Returns the bands as `(normal_angle_deg, facet_indices)` sorted by angle,
+/// so a bore with a countersink splits into its cylinder and cone parts. Only bands with at
+/// least 3 facets are returned.
+#[must_use]
+pub(crate) fn split_by_normal_angle(facets: &[Facet], group: &[usize], axis: Vec3) -> Vec<(f64, Vec<usize>)> {
+    const ANGLE_BIN_DEG: f64 = 2.0;
+    let mut bins: Vec<(f64, Vec<usize>)> = Vec::new();
+    for &i in group {
+        let n = facets[i].1;
+        // Angle between the normal and the plane perpendicular to the axis:
+        // sin(angle_from_perp) = |n · axis|, so angle_from_perp = asin(|n·axis|).
+        // A cylinder wall has n ⊥ axis → |n·axis| ≈ 0 → angle ~0°.
+        // A cone wall has |n·axis| = sin(half_angle) → angle = half_angle.
+        let s = dot(n, axis).abs().min(1.0);
+        let angle_deg = s.asin().to_degrees();
+        let bin = (angle_deg / ANGLE_BIN_DEG).round() * ANGLE_BIN_DEG;
+        match bins.iter_mut().find(|(b, _)| (b - bin).abs() < ANGLE_BIN_DEG) {
+            Some((b, members)) => {
+                *b = (*b * members.len() as f64 + bin) / (members.len() + 1) as f64;
+                members.push(i);
+            }
+            None => bins.push((bin, vec![i])),
+        }
+    }
+    bins.retain(|(_, m)| m.len() >= 3);
+    bins.sort_by(|a, b| a.0.total_cmp(&b.0));
+    bins
+}
+
 /// Fits one tilted component as a cylinder, sphere or cone.
 #[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radius r, slope a, as in the geometry
 #[allow(clippy::too_many_lines)] // cylinder, sphere and cone fits with their basis recomputation
@@ -1003,7 +1034,29 @@ pub(crate) fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Opt
             }
         }
     }
-    fit_torus(facets, group, &pts, &vals, &vecs, atol)
+    fit_torus(facets, group, &pts, &vals, &vecs, atol).or_else(|| classify_group_split(facets, group, axis, tol))
+}
+
+/// RM-056: when a group fits no single surface, split it by normal-to-axis angle and try each
+/// band as a cylinder or cone. A bore with a countersink (cylinder + cone sharing an axis) fails
+/// all three whole-group fits but each band fits its own kind. Only cylinder and cone are
+/// tried per band — a torus band is not a coaxial split result.
+fn classify_group_split(facets: &[Facet], group: &[usize], axis: Vec3, tol: f64) -> Option<CurvedSurface> {
+    let bands = split_by_normal_angle(facets, group, axis);
+    if bands.len() < 2 {
+        return None;
+    }
+    for (_, members) in &bands {
+        if members.len() < 3 {
+            continue;
+        }
+        if let Some(surface) = classify_group(facets, members, tol)
+            && matches!(surface, CurvedSurface::Cylinder { .. } | CurvedSurface::Cone { .. })
+        {
+            return Some(surface);
+        }
+    }
+    None
 }
 
 /// Fits the component as a torus: the axis is the largest-eigenvalue eigenvector of the normal
@@ -1324,6 +1377,58 @@ mod tests {
                 [cx + radius * angle.cos(), cy + radius * angle.sin()]
             })
             .collect()
+    }
+
+    /// RM-056: a cylinder band (normals ⊥ axis, angle ~0°) and a cone band (normals at the
+    /// half-angle to the axis) split into two distinct angle bins.
+    #[test]
+    fn split_by_normal_angle_separates_cylinder_and_cone() {
+        let axis = [0.0, 0.0, 1.0];
+        // Cylinder facets: normals in the XY plane (⊥ Z axis).
+        let cyl_facets: Vec<Facet> = (0..8)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * f64::from(i) / 8.0;
+                let n = [a.cos(), a.sin(), 0.0];
+                let p = |r: f64, z: f64| [r * a.cos(), r * a.sin(), z];
+                ([p(5.0, 0.0), p(5.0, 1.0), p(5.0, 0.0)], n)
+            })
+            .collect();
+        // Cone facets: normals at 45° to the axis (half-angle 45° → sin = cos = √2/2).
+        let half = std::f64::consts::FRAC_PI_4;
+        let cone_facets: Vec<Facet> = (0..8)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * f64::from(i) / 8.0;
+                let s = half.sin();
+                let n = [s * a.cos(), s * a.sin(), half.cos()];
+                let p = |r: f64, z: f64| [r * a.cos(), r * a.sin(), z];
+                ([p(3.0, 2.0), p(3.0, 3.0), p(3.0, 2.0)], n)
+            })
+            .collect();
+        let mut all: Vec<Facet> = cyl_facets;
+        all.extend(cone_facets);
+        let group: Vec<usize> = (0..all.len()).collect();
+        let bands = split_by_normal_angle(&all, &group, axis);
+        assert_eq!(bands.len(), 2, "cylinder and cone split into 2 bands: {bands:?}");
+        assert!(bands[0].0 < 5.0, "cylinder band angle ~0°: {}", bands[0].0);
+        assert!((bands[1].0 - 45.0).abs() < 5.0, "cone band angle ~45deg: {}", bands[1].0);
+        assert_eq!(bands[0].1.len(), 8);
+        assert_eq!(bands[1].1.len(), 8);
+    }
+
+    /// RM-056: a pure cylinder group stays one band.
+    #[test]
+    fn split_by_normal_angle_keeps_pure_cylinder_as_one_band() {
+        let axis = [0.0, 0.0, 1.0];
+        let facets: Vec<Facet> = (0..12)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * f64::from(i) / 12.0;
+                ([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], [a.cos(), a.sin(), 0.0])
+            })
+            .collect();
+        let group: Vec<usize> = (0..facets.len()).collect();
+        let bands = split_by_normal_angle(&facets, &group, axis);
+        assert_eq!(bands.len(), 1, "one band for a pure cylinder");
+        assert!(bands[0].0 < 5.0);
     }
 
     /// RM-015: a plate with a bore has plane regions (top, bottom, sides) and one cylinder
