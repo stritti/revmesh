@@ -65,7 +65,9 @@ eigenen begrenzten Intervallen der Suche abgefragt (je Achse, je Track, je gesam
 Mit einem nur für Messungen vorhandenen `search`-Ausschalter kehrt kein Corpus-, Sealed-Holdout-
 oder frisches Blind-Teil in eine der beiden Richtungen (0 Teile klassifizieren als die der Suche),
 die Verweigerungen kosten +28–70 % Erkennungszeit, und das Sandbox-Budget hält bis etwa
-25 000 Dreiecke (273,6 s, 128 MiB) — ein Scan über Budget verweigert, nichts gerät in die Falle.
+25 000 Dreiecke (273,6 s, 128 MiB). Ein Scan über Budget verweigert sauber; ob ein Scan
+*unterhalb* des Punktbudgets, aber über der Host-Deadline verweigert, bevor die Sandbox ihn
+abbricht, ist unverifiziert (`Budget` pollt nur den Abbruch, nicht Restzeit oder Fuel).
 
 ## 1. Features suchen statt einer einzigen Teileklasse (RM-045–047)
 

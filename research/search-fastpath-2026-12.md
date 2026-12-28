@@ -51,13 +51,22 @@ sections see interior event levels):
 | posts-dense (native `large_mesh_bench`) | 98 304 | 63 | parametric, 198.2 s, 61 MiB peak |
 
 The search itself fits the 128 MiB (the occupancy fields are capped as designed); its cost is
-time, superlinear in the scan points per level, and a scan over budget (`sections::MAX_SCAN_POINTS`)
-refuses the axis and keeps the mesh fallback, so no dense part traps the component. At about
+time, superlinear in the scan points per level, and a scan over the point budget
+(`sections::MAX_SCAN_POINTS`) refuses the axis and keeps the mesh fallback, so an over-dense
+scan contributes no candidate (pinned by the fixture budget tests). At about
 25 000 triangles and 31 interior levels a search-converted part passes the sandbox in under five
 minutes; the 98 000-triangle case finishes natively in 198 s at 61 MiB and is beyond a practical
-in-app import. The plugin's deadline and cancellation are polled at the search's bounded
-intervals, so a too-dense part refuses rather than hanging (pinned by the cancellation test in
-`import.rs`).
+in-app import.
+
+Not verified by these measurements — and not claimed: that a scan *below* the point budget but
+over the plugin's deadline or fuel refuses before the sandbox terminates it. `Budget` counts
+candidate units and polls the cancellation callback (`control::cancelled`); it does not see
+elapsed time or remaining fuel, and the deadline is the host's, not the search's. The sandbox
+run of the 98 000-triangle case was stopped from the outside after more than nine minutes
+without a completed refusal, which is consistent with that gap. `a_cancelled_search_returns_no_design`
+pins only a cancellation already set before the search starts, not an exhausted deadline
+mid-scan. Deadline and fuel safety for an under-budget but over-deadline scan remains open —
+the scan-point bound is the only guard measured here.
 
 Measurement artefacts: the per-part `ms` above are the example's own timing (native process time
 including the SolidCraft rebuild); the plugin-test `ms` include the CLI's model check. Both runs
