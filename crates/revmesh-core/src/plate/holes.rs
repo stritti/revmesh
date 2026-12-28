@@ -1,7 +1,7 @@
 //! The holes, slots and cut-outs through a plate: round holes, stepped holes (counterbores,
 //! countersinks), blind holes, pockets, straight slots and cut-outs of straight or arc sides.
 
-use super::geometry::{distance, fit_circle, ransac_circle, sagitta, segment_distance, signed_area};
+use super::geometry::{distance, fit_circle, fit_circle_refined, ransac_circle, sagitta, segment_distance, signed_area};
 use super::outline::{OutlineShape, outline_shape};
 use super::walls::on_wall;
 use super::{
@@ -420,7 +420,7 @@ pub(super) fn round_hole(ring: &[P2], tol: f64) -> Result<(HoleSpec, (P2, f64)),
         && inliers.len() * 2 > n
     {
         let pts: Vec<P2> = inliers.iter().map(|&i| ring[i]).collect();
-        if let Some(([cx, cy], r)) = fit_circle(&pts)
+        if let Some(([cx, cy], r)) = fit_circle_refined(&pts)
             && pts.iter().all(|p| (distance(*p, [cx, cy]) - r).abs() <= tol)
             // The ring's own edges keep the original gate, so a real flat stays refused: a
             // D-shape's side, an omitted facet's long step, a hexagon's 60°. Only the

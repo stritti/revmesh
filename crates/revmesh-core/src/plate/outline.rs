@@ -1,7 +1,7 @@
 //! Reading the top face's outline as straight sides with rounded corners, and the area the
 //! roundings take.
 
-use super::geometry::{distance, fit_circle, fit_ellipse, line_distance};
+use super::geometry::{distance, fit_circle_refined, fit_ellipse, line_distance};
 use super::spline::fit_spline;
 use super::{
     CARRY_LEN_SHARE, CARRY_TURN_SHARE, COLLINEAR_SIN, CURVE_LEN_SPREAD, GENTLE_LEN_SPREAD, MAX_CURVE_TURN, MAX_FACET_TURN, P2,
@@ -91,7 +91,7 @@ fn outline_shape_with(outline: &[P2], tol: f64, rounds_as_arcs: bool) -> Result<
             return true;
         }
         let run: Vec<P2> = (first..=last).map(|k| ring.at(k)).collect();
-        match fit_circle(&run) {
+        match fit_circle_refined(&run) {
             Some((centre, fitted)) if (fitted - r).abs() <= tol => {
                 wide.push((first % n, last % n, centre, r, ring.turn(first + 1) < 0.0));
                 false
@@ -122,7 +122,7 @@ fn outline_shape_with(outline: &[P2], tol: f64, rounds_as_arcs: bool) -> Result<
         let mut sides = arc_sides;
         for &(first, last, r) in &arcs {
             let run: Vec<P2> = (first..=last).map(|k| ring.at(k)).collect();
-            let Some((centre, fitted)) = fit_circle(&run) else {
+            let Some((centre, fitted)) = fit_circle_refined(&run) else {
                 return Err(Reason::new("reason.outline.rounded_and_arcs"));
             };
             if (fitted - r).abs() > tol {
@@ -415,7 +415,7 @@ impl Ring {
         loop {
             let w: Vec<P2> = (lo..=hi).map(|k| self.at(k)).collect();
             let (short, long) = (lo..hi).map(|k| self.len(k)).fold((f64::INFINITY, 0.0_f64), |(a, b), l| (a.min(l), b.max(l)));
-            let (centre, r) = fit_circle(&w)?;
+            let (centre, r) = fit_circle_refined(&w)?;
             if long <= CURVE_LEN_SPREAD * short && w.iter().all(|p| (distance(*p, centre) - r).abs() <= tol) {
                 return Some((lo, hi, centre, r));
             }

@@ -429,6 +429,15 @@ pub(crate) fn fit_circle(points: &[P2]) -> Option<(P2, f64)> {
     (r2 > 0.0).then(|| ([mean[0] + u, mean[1] + v], r2.sqrt()))
 }
 
+/// The least-squares circle through `points`, refined by Huber-IRLS geometric fitting
+/// (roadmap 11.11, RM-053): Kåsa's algebraic fit as the start, then a robust geometric
+/// refinement that corrects partial-arc bias and clustered outliers. Falls back to the
+/// plain algebraic result when the refinement diverges.
+pub(crate) fn fit_circle_refined(points: &[P2]) -> Option<(P2, f64)> {
+    let init = fit_circle(points)?;
+    crate::robust_fit::huber_irls_circle(points, init, 30).or(Some(init))
+}
+
 #[cfg(test)]
 mod band_tests {
     use super::{Band, Rng, distance};

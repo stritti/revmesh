@@ -162,7 +162,7 @@
     },
     "desk-clamp-with-hook-topology-optimized.stl": {
       "result": "mesh",
-      "reason": "reason.cutout.not_through",
+      "reason": "reason.outline.rounded_and_arcs",
       "stage": "faces",
       "blocker": "reason.combined.curved_surface",
       "rebuild": null,
@@ -392,7 +392,7 @@
     },
     "grocery-bag-carrier-handle.stl": {
       "result": "mesh",
-      "reason": "reason.plate.not_closed",
+      "reason": "reason.cutout.not_round",
       "stage": "silhouettes",
       "blocker": "reason.combined.too_many_edges",
       "rebuild": null,
@@ -498,11 +498,11 @@
       "reason": null,
       "stage": "recognised",
       "blocker": null,
-      "rebuild": "deviates",
-      "outcome": "approximate",
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 33015.3,
-      "surface_share": 0.0
+      "surface_share": 1.0
     },
     "kitchen-packet-organizer.stl": {
       "result": "plate",
