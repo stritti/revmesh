@@ -402,15 +402,15 @@
       "surface_share": 0.0
     },
     "ski-and-pole-carrier-handle.stl": {
-      "result": "mesh",
-      "reason": "reason.mesh.not_manifold",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 29635.6,
-      "surface_share": 0.0
+      "surface_share": 1.0
     },
     "handle-extruder-ender-3-v3-ke.stl": {
       "result": "combined",
@@ -516,15 +516,15 @@
       "surface_share": 1.0
     },
     "ikea-365-lid-holder-kitchen-organizer.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 103801.0,
-      "surface_share": 0.0
+      "surface_share": 1.0
     },
     "desk-organizer.stl": {
       "result": "mesh",
@@ -925,16 +925,15 @@
       "core_share": 0.851
     },
     "filament-clip.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.not_flat",
-      "stage": "extrusions",
-      "blocker": "reason.combined.not_two_axes",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 1490.6,
-      "surface_share": 0.0,
-      "solid_faces": 21
+      "surface_share": 1.0
     },
     "reversible-hinge.stl": {
       "result": "mesh",
@@ -996,16 +995,15 @@
       "surface_share": 0.0
     },
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
-      "result": "mesh",
+      "result": "partial",
       "reason": "reason.combined.inside",
       "stage": "cuts",
       "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "mesh",
+      "rebuild": "ok",
+      "outcome": "partial",
       "curved_pct": 29.4,
       "area": 2841.7,
-      "surface_share": 0.0,
-      "core_share": 0.323
+      "surface_share": 0.925
     },
     "knurled-knob.stl": {
       "result": "mesh",

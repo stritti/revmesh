@@ -40,11 +40,13 @@ pub enum Mechanism {
     /// Roadmap 12.3 (RM-047): the bounded feature search where every fast path refused, its
     /// accepted assembly written as one parametric history through the staged host rebuild.
     Search,
+    /// Roadmap 11.3: a part in layers read by distances, with several outlines per band.
+    Layers,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 13] = [
+    pub const ALL: [Mechanism; 14] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -58,6 +60,7 @@ impl Mechanism {
         Mechanism::RimBlends,
         Mechanism::Bodies,
         Mechanism::Search,
+        Mechanism::Layers,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -77,6 +80,7 @@ impl Mechanism {
             Mechanism::RimBlends => "rim_blends",
             Mechanism::Bodies => "bodies",
             Mechanism::Search => "search",
+            Mechanism::Layers => "layers",
         }
     }
 

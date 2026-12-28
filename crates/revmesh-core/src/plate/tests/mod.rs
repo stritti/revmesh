@@ -86,6 +86,20 @@ fn squircle(centre: P2, a: f64, b: f64, n: usize) -> Vec<P2> {
         .collect()
 }
 
+/// The part read in layers ([`crate::stack::layers`]) because the plate refuses it: the outline and
+/// openings written as they are, of the mesh's volume.
+fn found_layers(mesh: &Mesh) -> crate::recognize::StackSpec {
+    match recognize(mesh) {
+        Recognition::Stack { spec, .. } => spec,
+        other => panic!("not recognised in layers: {other:?}"),
+    }
+}
+
+/// Why the plate recogniser refuses `mesh`, whatever another recogniser makes of it.
+fn plate_reason(mesh: &Mesh) -> String {
+    super::recognize_plate(mesh, true).expect_err("no plate").to_string()
+}
+
 fn reason(mesh: &Mesh) -> String {
     match recognize(mesh) {
         Recognition::Unrecognized { reason } => reason.to_string(),

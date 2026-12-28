@@ -15,6 +15,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
+pub(crate) mod layers;
 #[cfg(test)]
 mod tests;
 
@@ -123,7 +124,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
             {
                 last.to = to;
             }
-            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None }),
+            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None, islands: Vec::new(), arcs: Vec::new() }),
         }
     }
     if bands.len() < 2 {

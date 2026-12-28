@@ -1,0 +1,743 @@
+//! A part built up in layers along one axis (roadmap 11.3): between each two levels its section
+//! stays the same, whatever that section is — several islands side by side, openings, curved sides.
+//!
+//! [`super::recognize_stack`] reads the clean case: every facet exactly square to the axis or along
+//! it, one outline per band. Real exports miss it for reasons that have nothing to do with the
+//! part's shape: a curved wall meshed with rows of corners between its ends has them on chords, a
+//! few micrometres off the rim, which tilts its narrow facets by any angle; and a comb or a rack
+//! has several outlines at one height. So this reader measures distances instead of angles. The
+//! levels are the heights of the flat facets, each band's section is cut out of the mesh as it is,
+//! and the mesh is that stack when every facet either lies flat in a level or has all its corners
+//! and its middle on the walls of the bands it runs through, within [`SLACK`] tolerances. Facets on
+//! a curved wall lie inside its curve, never outside, by no more than an exporter's chord tolerance
+//! ([`MAX_BOW`]); its rims, where the curve is read, are what the exporter keeps exact. In a closed
+//! mesh that leaves no other shape: no wall leans, so no section changes inside a band.
+//!
+//! A run of short sides on one circle is written as an arc, so a rounded corner stays one curve to
+//! edit and not a dozen lines.
+
+#![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
+
+use std::borrow::Cow;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
+
+use super::{MIN_TOLERANCE, REL_TOLERANCE, through_holes};
+use crate::combined::silhouette::{P2, area2, drop_collinear, segment_distance};
+use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
+use crate::plate::geometry::fit_circle;
+use crate::recognize::{ArcSide, Band, HoleGeom, StackSpec};
+
+/// How far, in tolerances, a facet may lie from the walls or levels it belongs to: the corners an
+/// exporter adds inside a curved wall lie on chords of its rim, up to four tolerances off it on
+/// the parts measured (research/layers-2026-12-28.md); a real feature is far larger.
+const SLACK: f64 = 5.0;
+
+/// How far, in millimetres, a curved wall's facets may lie inside its curve: the coarsest chord
+/// tolerance CAD exporters commonly use. SolidCraft's own exports have corners 0.05 mm inside.
+const MAX_BOW: f64 = 0.1;
+
+/// At most this many facets: each band's section is cut from all of them.
+const MAX_FACETS: usize = 200_000;
+
+/// At most this many levels.
+const MAX_LEVELS: usize = 64;
+
+/// At most this many sides in all sections together: every one becomes a curve of a sketch.
+const MAX_SIDES: usize = 1500;
+
+/// At most this many loops in one section.
+const MAX_LOOPS: usize = 256;
+
+/// An arc has at least this many facets: fewer corners lie on a circle by chance.
+const MIN_ARC_SIDES: usize = 3;
+
+/// The most one facet of an arc turns, in radians (24°): a regular polygon up to fifteen
+/// sides is a polygon.
+const MAX_ARC_STEP: f64 = 24.0 * std::f64::consts::PI / 180.0;
+
+/// How many corners on, at most, an arc is tried again that did not fit.
+const MAX_ARC_MISSES: usize = 6;
+
+/// The most an arc's longest side turns, compared to its next longest: exporters space an arc's
+/// corners unevenly, up to about twice another.
+const MAX_STEP_RATIO: f64 = 2.5;
+
+/// Two loops may differ by this share of their area and be one: a round one meshed with other
+/// corners. Their corners are compared one by one besides.
+const SAME_AREA: f64 = 0.02;
+
+/// The most one arc turns: half a circle and half a coarse side. A longer one is written as two, so
+/// the centre of each lies well conditioned.
+const MAX_ARC_TURN: f64 = std::f64::consts::PI + MAX_ARC_STEP / 2.0;
+
+/// The layers `mesh` is built of along Z, its bounding box's lowest corner at the origin, and
+/// where that corner was; `None` when it is no such part.
+pub(crate) fn recognize_layers(mesh: &Mesh) -> Option<(StackSpec, Vec3)> {
+    let bounds = mesh.bounds()?;
+    if mesh.triangles.len() > MAX_FACETS || !in_one_piece(mesh) {
+        return None;
+    }
+    let size = bounds.size().map(snap_mm);
+    let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
+    let slack = SLACK * tol;
+    let (levels, walls) = split(mesh, bounds.min, size[2], slack)?;
+
+    let mut sections: Vec<(f64, f64, Vec<Vec<P2>>, SideGrid)> = Vec::new();
+    let mut sides = 0;
+    for w in levels.windows(2) {
+        let rings = band_section(mesh, bounds.min, w[0], w[1], tol)?;
+        match sections.last_mut() {
+            Some((_, to, last, grid)) if same_section(last, grid, &rings, tol) => *to = w[1],
+            last => {
+                // An outline that goes on from the band below stays that very outline: read twice, it
+                // would be off by a hair and leave a step of micrometres between the bands.
+                let below = last.map_or(&[][..], |(_, _, below, _)| below);
+                let rings: Vec<Vec<P2>> = rings.into_iter().map(|ring| going_on(below, ring, tol)).collect();
+                sides += rings.iter().map(|r| arc_sides(r, tol).corners.len()).sum::<usize>();
+                if sides > MAX_SIDES {
+                    return None;
+                }
+                let grid = SideGrid::new(&rings, tol);
+                sections.push((w[0], w[1], rings, grid));
+            }
+        }
+    }
+    // How far `p` lies inside the curve of the wall it is on; `None` where it is on no wall.
+    let depth = |p: Vec3| {
+        sections
+            .iter()
+            .filter(|(from, to, ..)| p[2] >= from - slack && p[2] <= to + slack)
+            .filter_map(|(_, _, _, grid)| grid.depth([p[0], p[1]]))
+            .min_by(f64::total_cmp)
+    };
+    // What the facets leave out of the curved walls, at most.
+    let mut bowed = 0.0;
+    for t in &walls {
+        let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
+        let mut deepest: f64 = 0.0;
+        for p in t.iter().chain([&middle]) {
+            deepest = deepest.max(depth(*p)?);
+        }
+        bowed += deepest * area(t);
+    }
+    // The polygons as meshed must hold the mesh's volume within what the slack and the chords leave
+    // over its surface; the written design (arcs and circles for them) within the usual gate.
+    let meshed: f64 = sections.iter().map(|(from, to, rings, _)| rings.iter().map(|r| area2(r) / 2.0).sum::<f64>() * (to - from)).sum();
+    let surface: f64 = mesh.triangles.iter().map(area).sum();
+    let measured = mesh.volume();
+    if (meshed - measured).abs() > slack * surface + bowed {
+        return None;
+    }
+    let mut bands: Vec<Band> = sections.into_iter().map(|(from, to, rings, _)| band(from, to, rings, tol)).collect();
+    // A round opening in every band is a hole through the part; in only some it stays an opening
+    // of its bands, with its two half circles.
+    let holes = through_holes(&mut bands);
+    for b in &mut bands {
+        for k in 0..b.cutouts.len() {
+            let shape = arc_sides(&b.cutouts[k], tol);
+            b.cutouts[k] = shape.corners;
+            b.arcs.push(shape.arcs);
+        }
+    }
+    let spec = StackSpec { size, bands, holes };
+    crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
+}
+
+/// Whether every facet hangs together with every other by shared corners. Several bodies are
+/// several parts ([`crate::bodies`]), not islands of one.
+fn in_one_piece(mesh: &Mesh) -> bool {
+    fn root(up: &mut [usize], mut i: usize) -> usize {
+        while up[i] != i {
+            up[i] = up[up[i]];
+            i = up[i];
+        }
+        i
+    }
+    let mut ids: HashMap<Corner, usize> = HashMap::new();
+    let mut up: Vec<usize> = Vec::new();
+    let mut pieces = 0_usize;
+    for t in &mesh.triangles {
+        let [a, b, c] = t.map(|p| {
+            let next = up.len();
+            let id = *ids.entry(corner_of(p)).or_insert(next);
+            if id == next {
+                up.push(next);
+                pieces += 1;
+            }
+            id
+        });
+        for (i, j) in [(a, b), (b, c)] {
+            let (i, j) = (root(&mut up, i), root(&mut up, j));
+            if i != j {
+                up[i] = j;
+                pieces -= 1;
+            }
+        }
+    }
+    pieces == 1
+}
+
+/// A corner's exact coordinates, to compare and sort by.
+type Corner = [u64; 3];
+
+/// The most boundary edges [`mended`] closes, and the most one hole of them may have.
+const MAX_OPEN_EDGES: usize = 64;
+const MAX_HOLE_EDGES: usize = 8;
+
+/// `mesh` where it is closed — each edge runs as often one way as the other — or can be closed by
+/// taking out pairs of facets lying back to back and filling holes of a few edges, as some exports
+/// leave them where they turned a facet over; `None` otherwise. Unlike the topology gate this
+/// takes a part that touches itself along an edge. With it, how many facets were filled in. A filled facet proves nothing by itself: the
+/// reader checks it like any other.
+pub(crate) fn mended(mesh: &Mesh) -> Option<(Cow<'_, Mesh>, usize)> {
+    if mesh.triangles.is_empty() || mesh.triangles.len() > MAX_FACETS {
+        return None;
+    }
+    let open = open_edges(&mesh.triangles)?;
+    if open.is_empty() {
+        return Some((Cow::Borrowed(mesh), 0));
+    }
+    let mut triangles = without_back_to_back(&mesh.triangles);
+    let kept = triangles.len();
+    // The edges a hole's missing facets had: against the open ones.
+    let mut missing = open_edges(&triangles)?;
+    while let Some((from, mut at)) = missing.pop() {
+        let mut hole = vec![from, at];
+        while at != from {
+            let k = missing.iter().position(|e| e.0 == at)?;
+            at = missing.swap_remove(k).1;
+            if at != from {
+                hole.push(at);
+            }
+            if hole.len() > MAX_HOLE_EDGES {
+                return None;
+            }
+        }
+        let point = |c: Corner| c.map(f64::from_bits);
+        for w in hole[1..].windows(2) {
+            triangles.push([point(hole[0]), point(w[0]), point(w[1])]);
+        }
+    }
+    let filled = triangles.len() - kept;
+    Some((Cow::Owned(Mesh::new(triangles)), filled))
+}
+
+/// `p` as a [`Corner`]; `+ 0.0` makes a negative zero a positive one.
+fn corner_of(p: Vec3) -> Corner {
+    p.map(|c| (c + 0.0).to_bits())
+}
+
+/// The edges facets are missing along, directed as the missing facets run them; `None` when they
+/// are more than [`MAX_OPEN_EDGES`].
+fn open_edges(triangles: &[[Vec3; 3]]) -> Option<Vec<(Corner, Corner)>> {
+    let mut edges: Vec<(Corner, Corner, i32)> = Vec::with_capacity(3 * triangles.len());
+    for t in triangles {
+        for i in 0..3 {
+            let (a, b) = (corner_of(t[i]), corner_of(t[(i + 1) % 3]));
+            match a.cmp(&b) {
+                Ordering::Less => edges.push((a, b, 1)),
+                Ordering::Greater => edges.push((b, a, -1)),
+                Ordering::Equal => {}
+            }
+        }
+    }
+    edges.sort_unstable();
+    let mut open = Vec::new();
+    for same in edges.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+        let (a, b, _) = same[0];
+        let net: i32 = same.iter().map(|e| e.2).sum();
+        for _ in 0..net.unsigned_abs() {
+            open.push(if net > 0 { (b, a) } else { (a, b) });
+        }
+        if open.len() > MAX_OPEN_EDGES {
+            return None;
+        }
+    }
+    Some(open)
+}
+
+/// `triangles` without the pairs of facets with the same corners facing opposite ways.
+fn without_back_to_back(triangles: &[[Vec3; 3]]) -> Vec<[Vec3; 3]> {
+    // Each facet by its sorted corners, and whether sorting them turned it over.
+    let mut order: Vec<([Corner; 3], bool, usize)> = triangles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let c = t.map(corner_of);
+            let mut sorted = c;
+            sorted.sort_unstable();
+            let turned = !(0..3).any(|k| [c[k], c[(k + 1) % 3], c[(k + 2) % 3]] == sorted);
+            (sorted, turned, i)
+        })
+        .collect();
+    order.sort_unstable();
+    let mut keep = vec![true; triangles.len()];
+    for same in order.chunk_by(|a, b| a.0 == b.0) {
+        let split = same.partition_point(|f| !f.1);
+        for (a, b) in same[..split].iter().zip(&same[split..]) {
+            keep[a.2] = false;
+            keep[b.2] = false;
+        }
+    }
+    triangles.iter().zip(keep).filter_map(|(t, keep)| keep.then_some(*t)).collect()
+}
+
+/// The levels of the flat facets, from 0 to `height`, and every other facet, corners relative
+/// to `corner`. `None` where there are too many levels or none at the part's ends.
+fn split(mesh: &Mesh, corner: Vec3, height: f64, slack: f64) -> Option<(Vec<f64>, Vec<[Vec3; 3]>)> {
+    let mut flat: Vec<(f64, f64)> = Vec::new();
+    let mut walls = Vec::new();
+    for t in &mesh.triangles {
+        let t = t.map(|p| sub(p, corner));
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        let len = length(n);
+        let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
+        if len > 0.0 && n[2].abs() > 0.5 * len && hi - lo <= slack {
+            flat.push((f64::midpoint(lo, hi), len));
+        } else {
+            walls.push(t);
+        }
+    }
+    flat.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Heights within the slack are one level, at the height most of its area has.
+    let mut levels: Vec<f64> = Vec::new();
+    let mut i = 0;
+    while i < flat.len() {
+        let end = i + flat[i..].partition_point(|f| f.0 - flat[i].0 <= slack);
+        levels.push(flat[i..end].iter().max_by(|a, b| a.1.total_cmp(&b.1))?.0);
+        if levels.len() > MAX_LEVELS {
+            return None;
+        }
+        i = end;
+    }
+    let (first, last) = (*levels.first()?, *levels.last()?);
+    if levels.len() < 2 || first > slack || last < height - slack {
+        return None;
+    }
+    let n = levels.len();
+    levels[0] = 0.0;
+    levels[n - 1] = height;
+    Some((levels.into_iter().map(snap_mm).collect(), walls))
+}
+
+/// The section between the levels `from` and `to`: its rings with the material on their left,
+/// read next to either level, where the rim's own corners are, or in the middle; the reading with
+/// the fewest sides counts.
+fn band_section(mesh: &Mesh, corner: Vec3, from: f64, to: f64, tol: f64) -> Option<Vec<Vec<P2>>> {
+    let near = tol.min((to - from) / 8.0);
+    let mut best: Option<(usize, Vec<Vec<P2>>)> = None;
+    // An odd share of the height, so the middle misses a row of corners halfway up.
+    for h in [from + near, to - near, from + (to - from) * 0.487] {
+        let Some(rings) = section(mesh, corner, h).and_then(|loops| cleaned(loops, tol)) else { continue };
+        let sides = rings.iter().map(|r| arc_sides(r, tol).corners.len()).sum();
+        if best.as_ref().is_none_or(|(n, _)| sides < *n) {
+            best = Some((sides, rings));
+        }
+    }
+    best.map(|(_, rings)| rings)
+}
+
+/// Where `mesh` crosses the height `h`, corners relative to `corner`: closed loops with the material
+/// on their left. Walls lying back to back cancel out, and where loops touch at a corner each keeps
+/// to its own material. `None` where a loop does not close.
+fn section(mesh: &Mesh, corner: Vec3, h: f64) -> Option<Vec<Vec<P2>>> {
+    // Both facets at an edge cross it at the same point to the last bit.
+    let crossing = |p: Vec3, q: Vec3| {
+        let (p, q) = if corner_of(p) <= corner_of(q) { (p, q) } else { (q, p) };
+        let s = (h - p[2]) / (q[2] - p[2]);
+        [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]
+    };
+    let key = |p: P2| p.map(|c| (c + 0.0).to_bits());
+    let mut pieces: Vec<([u64; 2], [u64; 2])> = Vec::new();
+    for t in &mesh.triangles {
+        let t = t.map(|p| sub(p, corner));
+        // Up over one edge and down over another; seen from above, the material of a facet
+        // running counter-clockwise lies to the left of the way from the second to the first.
+        let (mut up, mut down) = (None, None);
+        for i in 0..3 {
+            let (p, q) = (t[i], t[(i + 1) % 3]);
+            match (p[2] > h, q[2] > h) {
+                (false, true) => up = Some(crossing(p, q)),
+                (true, false) => down = Some(crossing(p, q)),
+                _ => {}
+            }
+        }
+        if let (Some(up), Some(down)) = (up, down)
+            && key(up) != key(down)
+        {
+            pieces.push((key(down), key(up)));
+        }
+    }
+    pieces.sort_unstable();
+    let mut out: BTreeMap<[u64; 2], Vec<P2>> = BTreeMap::new();
+    for same in pieces.chunk_by(|a, b| a == b) {
+        let (a, b) = same[0];
+        let back = pieces.partition_point(|p| *p <= (b, a)) - pieces.partition_point(|p| *p < (b, a));
+        for _ in back..same.len() {
+            out.entry(a).or_default().push(b.map(f64::from_bits));
+        }
+    }
+    let mut loops = Vec::new();
+    while let Some((&start, ends)) = out.iter_mut().find(|(_, ends)| !ends.is_empty()) {
+        let first = start.map(f64::from_bits);
+        let mut ring = vec![first];
+        let mut at = ends.pop()?;
+        while key(at) != start {
+            let from = ring[ring.len() - 1];
+            ring.push(at);
+            let ends = out.get_mut(&key(at))?;
+            // The sharpest turn to the left stays with the same material.
+            let k = (0..ends.len()).max_by(|&i, &j| angle(from, at, ends[i]).total_cmp(&angle(from, at, ends[j])))?;
+            at = ends.swap_remove(k);
+        }
+        loops.push(ring);
+        out.retain(|_, ends| !ends.is_empty());
+    }
+    Some(loops)
+}
+
+/// `loops` without their needless corners and without the loops too small to be more than noise.
+fn cleaned(loops: Vec<Vec<P2>>, tol: f64) -> Option<Vec<Vec<P2>>> {
+    let mut rings: Vec<Vec<P2>> = Vec::with_capacity(loops.len());
+    for mut ring in loops {
+        // Next to a level the facets of one corner cross it a hair apart.
+        ring.dedup_by(|a, b| distance(*a, *b) <= tol / 2.0);
+        while ring.len() > 1 && distance(ring[0], ring[ring.len() - 1]) <= tol / 2.0 {
+            ring.pop();
+        }
+        let around: f64 = (0..ring.len()).map(|i| distance(ring[i], ring[(i + 1) % ring.len()])).sum();
+        let ring = drop_collinear(ring, tol / 2.0);
+        if ring.len() >= 3 && area2(&ring).abs() > tol * around {
+            rings.push(ring);
+        }
+    }
+    (!rings.is_empty() && rings.len() <= MAX_LOOPS).then_some(rings)
+}
+
+/// The outline of `below` that `ring` is, or `ring` when it is none of them.
+fn going_on(below: &[Vec<P2>], ring: Vec<P2>, tol: f64) -> Vec<P2> {
+    let ring = [ring];
+    let same = below.iter().find(|b| {
+        let b = std::slice::from_ref(*b);
+        same_section(b, &SideGrid::new(b, tol), &ring, tol)
+    });
+    let [ring] = ring;
+    same.cloned().unwrap_or(ring)
+}
+
+/// Whether the section `b` is `a` (whose sides are `grid`) again: as many loops, and each one's
+/// corners on the other's sides.
+fn same_section(a: &[Vec<P2>], grid: &SideGrid, b: &[Vec<P2>], tol: f64) -> bool {
+    let sizes = |r: &[Vec<P2>]| {
+        let mut sizes: Vec<f64> = r.iter().map(|r| area2(r) / 2.0).collect();
+        sizes.sort_by(f64::total_cmp);
+        sizes
+    };
+    let (sizes_a, sizes_b) = (sizes(a), sizes(b));
+    // Loops of one section never cross, so the same corners in as many loops of about the same
+    // size are the same loops.
+    a.len() == b.len()
+        && sizes_a.iter().zip(&sizes_b).all(|(a, b)| (a - b).abs() <= SAME_AREA * a.abs().max(b.abs()))
+        && b.iter().flatten().all(|p| grid.depth(*p).is_some())
+        && {
+            let grid = SideGrid::new(b, tol);
+            a.iter().flatten().all(|p| grid.depth(*p).is_some())
+        }
+}
+
+/// The area of the facet `t`.
+fn area(t: &[Vec3; 3]) -> f64 {
+    length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0
+}
+
+/// The band from `from` to `to` with the section `rings`: its largest outline first, the others
+/// its islands, the round openings its holes. The other openings stay as meshed: their arcs
+/// are read once the holes through the whole part are known.
+fn band(from: f64, to: f64, rings: Vec<Vec<P2>>, tol: f64) -> Band {
+    let (mut outer, openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
+    outer.sort_by(|a, b| area2(b).total_cmp(&area2(a)));
+    let mut outlines = Vec::with_capacity(outer.len());
+    let mut arcs = Vec::with_capacity(outer.len());
+    for ring in &outer {
+        let shape = arc_sides(ring, tol);
+        outlines.push(shape.corners);
+        arcs.push(shape.arcs);
+    }
+    let mut holes = Vec::new();
+    let mut cutouts = Vec::new();
+    for mut ring in openings {
+        ring.reverse();
+        match crate::plate::round_opening(&ring, tol) {
+            Some((centre, r)) => holes.push(HoleGeom { centre, r, ring }),
+            None => cutouts.push(ring),
+        }
+    }
+    let outline = if outlines.is_empty() { Vec::new() } else { outlines.remove(0) };
+    Band { outline, cutouts, holes, from, to, chamfer: None, islands: outlines, arcs }
+}
+
+/// A loop with each run of short sides on one circle as one arc side.
+struct Shape {
+    /// The corners left, rounded to micrometres.
+    corners: Vec<P2>,
+    /// Per side from corner `i` to `i + 1` its arc, `None` for a straight one.
+    arcs: Vec<Option<ArcSide>>,
+    /// The meshed ring's sides, each with the arc it is a chord of.
+    chords: Vec<(P2, P2, Option<ArcSide>)>,
+}
+
+/// Reads `ring`'s arcs. They run through their first and last corner, so the loop stays closed.
+fn arc_sides(ring: &[P2], tol: f64) -> Shape {
+    let (n, slack) = (ring.len(), SLACK * tol);
+    // Start where no arc runs through: at the sharpest corner, on a smooth ring at its first.
+    let start = (0..n)
+        .filter(|&i| turn(ring, i).abs() > MAX_ARC_STEP)
+        .max_by(|&i, &j| turn(ring, i).abs().total_cmp(&turn(ring, j).abs()).then(j.cmp(&i)))
+        .unwrap_or_else(|| longest_side_end(ring));
+    let at = |i: usize| ring[(start + i) % n];
+    // The arc from corner `i` on that takes the most sides, and the corner it ends at.
+    let longest = |i: usize| {
+        let (mut best, mut misses) = (None, 0);
+        for j in i + MIN_ARC_SIDES..=n {
+            let run: Vec<P2> = (i..=j).map(at).collect();
+            // The first few sides of a finely meshed arc are nearly straight yet: it may grow clear.
+            if run.iter().all(|p| segment_distance(*p, run[0], at(j)) <= slack) {
+                continue;
+            }
+            match arc_through(&run, slack) {
+                Some(found) => {
+                    misses = 0;
+                    if found.even {
+                        best = Some((found, j));
+                    }
+                }
+                // Among a few short sides a corner a hair off still turns the circle's centre far.
+                None if misses < MAX_ARC_MISSES => misses += 1,
+                None => break,
+            }
+        }
+        best
+    };
+    let mut corners = Vec::new();
+    let mut arcs = Vec::new();
+    let mut chords = Vec::with_capacity(n);
+    let mut i = 0;
+    while i < n {
+        corners.push(at(i).map(snap_mm));
+        let (mut arc, mut end) = longest(i).map_or((None, i + 1), |(arc, end)| (Some(arc), end));
+        if let Some(whole) = arc.as_ref().filter(|a| a.turn > MAX_ARC_TURN) {
+            let middle = i + whole.middle;
+            let half = |from: usize, to: usize| arc_through(&(from..=to).map(at).collect::<Vec<_>>(), slack);
+            if let (Some(first), Some(second)) = (half(i, middle), half(middle, end)) {
+                corners.push(at(middle).map(snap_mm));
+                arcs.extend([Some(first.side), Some(second.side)]);
+                chords.extend((i..middle).map(|k| (at(k), at(k + 1), Some(first.side))));
+                chords.extend((middle..end).map(|k| (at(k), at(k + 1), Some(second.side))));
+                i = end;
+                continue;
+            }
+            (arc, end) = (None, i + 1);
+        }
+        let arc = arc.map(|a| a.side);
+        // A straight wall with corners a hair off it, as exporters leave them, is one side; it ends
+        // where an arc begins, even when the arc's first side is still as good as straight.
+        while arc.is_none()
+            && end < n
+            && longest(end).is_none()
+            && (i + 1..=end).all(|k| segment_distance(at(k), at(i), at(end + 1)) <= slack)
+        {
+            end += 1;
+        }
+        arcs.push(arc);
+        chords.extend((i..end).map(|k| (at(k), at(k + 1), arc)));
+        i = end;
+    }
+    // A loop of one arc and one side is a segment; a lone arc is none.
+    if corners.len() < 2 || (corners.len() == 2 && arcs.iter().flatten().count() == 0) {
+        corners = ring.iter().map(|p| p.map(snap_mm)).collect();
+        arcs = vec![None; n];
+        for chord in &mut chords {
+            chord.2 = None;
+        }
+    }
+    Shape { corners, arcs, chords }
+}
+
+/// Where the ring's longest side ends.
+fn longest_side_end(ring: &[P2]) -> usize {
+    let n = ring.len();
+    let side = |i: usize| distance(ring[i], ring[(i + 1) % n]);
+    (0..n).max_by(|&i, &j| side(i).total_cmp(&side(j)).then(j.cmp(&i))).map_or(0, |i| (i + 1) % n)
+}
+
+/// How far the ring turns at corner `i`.
+fn turn(ring: &[P2], i: usize) -> f64 {
+    let n = ring.len();
+    angle(ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n])
+}
+
+/// The turn from `a`→`b` to `b`→`c`.
+fn angle(a: P2, b: P2, c: P2) -> f64 {
+    let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+    (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1])
+}
+
+/// An arc read from a run of corners.
+struct ArcRun {
+    side: ArcSide,
+    /// Whether it has no single long side: that is a straight side whose ends happen to lie on
+    /// the circle.
+    even: bool,
+    /// How far it turns, unsigned.
+    turn: f64,
+    /// The index of the corner nearest to half that turn.
+    middle: usize,
+}
+
+/// The arc through the first and last corner of `run` that all of them lie on. A corner may lie off it by `slack`, and by as much again where the sides next to it leave
+/// room: a section cuts the facets' diagonals too, inside the curve.
+fn arc_through(run: &[P2], slack: f64) -> Option<ArcRun> {
+    let (a, b) = (run[0], run[run.len() - 1]);
+    let chord = distance(a, b);
+    let (centre, r) = if chord <= slack {
+        // All the way round.
+        fit_circle(&run[1..])?
+    } else {
+        let m = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
+        let (along, across) = ([(b[0] - a[0]) / chord, (b[1] - a[1]) / chord], [-(b[1] - a[1]) / chord, (b[0] - a[0]) / chord]);
+        let h = chord / 2.0;
+        // A point (x, y) off the chord's middle lies on the circle centred at height c when
+        // x² + y² − h² = 2 c y: least squares for c.
+        let (mut top, mut bottom) = (0.0, 0.0);
+        for p in &run[1..run.len() - 1] {
+            let d = [p[0] - m[0], p[1] - m[1]];
+            let (x, y) = (d[0] * along[0] + d[1] * along[1], d[0] * across[0] + d[1] * across[1]);
+            top += y * (x * x + y * y - h * h);
+            bottom += 2.0 * y * y;
+        }
+        if bottom <= MIN_TOLERANCE * MIN_TOLERANCE {
+            return None;
+        }
+        let c = top / bottom;
+        ([m[0] + c * across[0], m[1] + c * across[1]], c.hypot(h))
+    };
+    let mut cw = None;
+    let mut steps = Vec::with_capacity(run.len());
+    for w in run.windows(2) {
+        let (p, q) = ([w[0][0] - centre[0], w[0][1] - centre[1]], [w[1][0] - centre[0], w[1][1] - centre[1]]);
+        let step = (p[0] * q[1] - p[1] * q[0]).atan2(p[0] * q[0] + p[1] * q[1]);
+        if *cw.get_or_insert(step < 0.0) != (step < 0.0) || step.abs() > MAX_ARC_STEP {
+            return None;
+        }
+        steps.push(step.abs());
+    }
+    let last = steps.len() - 1;
+    let on = run.iter().enumerate().all(|(i, p)| {
+        let facet = steps[i.saturating_sub(1)] + steps[i.min(last)];
+        let room = (r * (1.0 - (facet / 2.0).cos())).min(slack);
+        (distance(*p, centre) - r).abs() <= slack + room
+    });
+    let turn: f64 = steps.iter().sum();
+    let mut turned = 0.0;
+    let middle = steps
+        .iter()
+        .take_while(|step| {
+            turned += **step;
+            turned - **step / 2.0 <= turn / 2.0
+        })
+        .count();
+    steps.sort_by(f64::total_cmp);
+    let even = steps[last] <= MAX_STEP_RATIO * steps[last - 1];
+    on.then_some(ArcRun { side: ArcSide { centre, r, cw: cw? }, even, turn, middle })
+}
+
+fn distance(a: P2, b: P2) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// The sides of a section in square cells, to ask for a point's nearest ones only.
+struct SideGrid {
+    lo: P2,
+    cell: f64,
+    columns: usize,
+    rows: usize,
+    cells: Vec<Vec<(P2, P2, Option<ArcSide>)>>,
+    reach: f64,
+}
+
+impl SideGrid {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // cell counts, bounded below
+    fn new(rings: &[Vec<P2>], tol: f64) -> Self {
+        let reach = SLACK * tol;
+        let sides: Vec<(P2, P2, Option<ArcSide>)> = rings.iter().flat_map(|r| arc_sides(r, tol).chords).collect();
+        // A curved side's box holds the facets inside it too.
+        let spans: Vec<(P2, P2)> = sides
+            .iter()
+            .map(|(a, b, arc)| {
+                let more = reach + arc.map_or(0.0, |arc| max_bow(arc.r));
+                ([a[0].min(b[0]) - more, a[1].min(b[1]) - more], [a[0].max(b[0]) + more, a[1].max(b[1]) + more])
+            })
+            .collect();
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for (from, to) in &spans {
+            for k in 0..2 {
+                lo[k] = lo[k].min(from[k]);
+                hi[k] = hi[k].max(to[k]);
+            }
+        }
+        let across = (0..2).map(|k| hi[k] - lo[k]).fold(0.0, f64::max).max(reach);
+        let cell = across / (sides.len() as f64).sqrt().ceil().clamp(1.0, 128.0);
+        let count = |k: usize| (((hi[k] - lo[k]) / cell).ceil() as usize).max(1);
+        let (columns, rows) = (count(0), count(1));
+        let mut grid = Self { lo, cell, columns, rows, cells: vec![Vec::new(); columns * rows], reach };
+        for (side, (from, to)) in sides.into_iter().zip(spans) {
+            let (from, to) = (grid.column_row(from), grid.column_row(to));
+            for row in from.1..=to.1 {
+                for column in from.0..=to.0 {
+                    grid.cells[row * columns + column].push(side);
+                }
+            }
+        }
+        grid
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped to the grid
+    fn column_row(&self, p: P2) -> (usize, usize) {
+        let index = |k: usize, count: usize| (((p[k] - self.lo[k]) / self.cell).max(0.0) as usize).min(count - 1);
+        (index(0, self.columns), index(1, self.rows))
+    }
+
+    /// How far `p` lies inside the curve of the side it is on: 0 within reach of the side's chord or
+    /// arc, at most [`MAX_BOW`] and what an arc's coarsest side leaves; `None` on no side.
+    fn depth(&self, p: P2) -> Option<f64> {
+        let (column, row) = self.column_row(p);
+        let mut found: Option<f64> = None;
+        for (a, b, arc) in &self.cells[row * self.columns + column] {
+            if segment_distance(p, *a, *b) <= self.reach {
+                return Some(0.0);
+            }
+            // An arc's own corners may lie twice the reach off it (see `arc_through`).
+            let Some(arc) = arc else { continue };
+            let from = |q: P2| [q[0] - arc.centre[0], q[1] - arc.centre[1]];
+            let (u, v, w) = (from(*a), from(*b), from(p));
+            let turn = if arc.cw { -1.0 } else { 1.0 };
+            let margin = -self.reach * arc.r;
+            let beside = (u[0] * w[1] - u[1] * w[0]) * turn >= margin && (w[0] * v[1] - w[1] * v[0]) * turn >= margin;
+            let inside = arc.r - w[0].hypot(w[1]);
+            if beside && inside >= -2.0 * self.reach && inside <= self.reach + max_bow(arc.r) {
+                let depth = inside.max(0.0);
+                found = Some(found.map_or(depth, |f| f.min(depth)));
+            }
+        }
+        found
+    }
+}
+
+/// The deepest a facet of an arc of radius `r` may lie inside it.
+fn max_bow(r: f64) -> f64 {
+    MAX_BOW.min(r * (1.0 - (MAX_ARC_STEP / 2.0).cos()))
+}
+
+#[cfg(test)]
+mod tests;

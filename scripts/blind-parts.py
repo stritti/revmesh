@@ -24,6 +24,10 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `rim`: a block whose rims each carry their own round or chamfer (roadmap 11.4): the outline
   at the top and the bottom, up to three windows and pockets at their mouths, the pockets at
   their floors, with sharp or rounded vertical corners.
+- `layers`: a part built up along a random world axis (roadmap 11.3): a rack of teeth on a base,
+  each tooth its own shape and some of them cut again, or a clip of bars and round ends with one
+  curved outline, some with openings. Half of them are meshed with a row of corners halfway up
+  their walls, up to 3 µm off, as many exporters leave them.
 - `multi`: two to four parts of the families above as one file (roadmap 10.7), side by side along a
   random axis with a small gap, so a cut that reached past its own body would show.
 
@@ -480,6 +484,112 @@ def rim_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, {"family": "rim", "size": [length, width, height], "corner": corner, "openings": openings, "treatments": treatments}
 
 
+def layers_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A part whose section along one axis changes only from layer to layer: a rack (a base with
+    teeth side by side, some topped by another, some slotted) or a clip (bars and round ends
+    of one height, less round and square openings)."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+    made = 0
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def block(lo: tuple[float, float, float], size: tuple[float, float, float], operation: str) -> None:
+        nonlocal made
+        made += 1
+        length, width, height = place(*size)
+        d.add("box", f"Block{made}", corner=[num(c) for c in place(*lo)], length=num(length), width=num(width), height=num(height),
+              operation=operation)
+
+    def round_(centre: tuple[float, float], from_: float, height: float, r: float, operation: str) -> None:
+        nonlocal made
+        made += 1
+        d.add("cylinder", f"Round{made}", base=[num(c) for c in place(*centre, from_)], axis=place(0.0, 0.0, 1.0), radius=num(r),
+              height=num(height), operation=operation)
+
+    kind = rng.choice(["rack", "clip"])
+    params: dict = {"family": "layers", "kind": kind, "axis": "XYZ"[axis], "rows": rng.random() < 0.5}
+    if kind == "rack":
+        teeth = rng.randint(2, 5)
+        pitch, width, base = round(rng.uniform(8, 16), 1), round(rng.uniform(12, 40), 1), round(rng.uniform(2, 8), 1)
+        block((0.0, 0.0, 0.0), (teeth * pitch, width, base), "new_body")
+        params.update({"pitch": pitch, "width": width, "base": base, "teeth": []})
+        for k in range(teeth):
+            height = round(rng.uniform(3, 15), 1) if rng.random() < 0.5 else 10.0
+            middle, thick = round((k + 0.5) * pitch, 1), round(rng.uniform(2.5, pitch - 2.5), 1)
+            shape = rng.choice(["block", "post", "rounded", "topped", "slotted"])
+            if shape == "post":
+                round_((middle, width / 2), base, height, thick / 2, "join")
+            else:
+                lo, run = round(middle - thick / 2, 1), round(rng.uniform(6, width - 2), 1)
+                block((lo, 1.0, base), (thick, run, height), "join")
+                if shape == "rounded":
+                    # A round end as wide as the tooth is thick.
+                    round_((lo + thick / 2, 1.0 + run), base, height, thick / 2, "join") if run + thick / 2 < width - 1.5 else None
+                elif shape == "topped":
+                    block((lo, 1.0, base + height), (thick, round(run / 2, 1), 2.5), "join")
+                elif shape == "slotted":
+                    block((lo - 0.5, round(1.0 + run / 3, 1), base + 1.5), (thick + 1.0, round(run / 4, 1), height), "cut")
+            params["teeth"].append([shape, thick, height])
+    else:
+        height, r = round(rng.uniform(4, 25), 1), round(rng.uniform(3, 8), 1)
+        length, gap = round(rng.uniform(15, 50), 1), round(rng.uniform(2, 10), 1)
+        # Two bars with round free ends, joined by a round or a square back.
+        outer = round(r + gap / 2 + r, 1)
+        block((0.0, -outer, 0.0), (length, 2 * outer, height), "new_body")
+        round_((0.0, 0.0), 0.0, height, outer, "join")
+        block((0.0, round(-gap / 2, 1), -1.0), (length + 20.0, round(gap / 2, 1) + round(gap / 2, 1), height + 2.0), "cut")
+        round_((0.0, 0.0), -1.0, height + 2.0, round(gap / 2, 1), "cut")
+        ends = rng.random() < 0.7
+        if ends:
+            middle = round((outer + round(gap / 2, 1)) / 2, 1)
+            round_((length, middle), 0.0, height, round(middle - gap / 2 - 0.2, 1), "join")
+        openings = rng.randint(0, 2)
+        for k in range(openings):
+            at = (round(length * (0.3 + 0.35 * k), 1), round(-(outer + gap / 2) / 2, 1))
+            if rng.random() < 0.5:
+                round_(at, -1.0, height + 2.0, round(r / 3, 1), "cut")
+            else:
+                block((at[0], at[1] - 1.0, -1.0), (round(r / 2, 1), 2.0, height + 2.0), "cut")
+        params.update({"height": height, "bar": r, "length": length, "gap": gap, "ends": ends, "openings": openings})
+    return d, params
+
+
+def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
+    """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
+    to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
+    middles: dict[tuple, tuple[float, ...]] = {}
+
+    def middle(a: tuple[float, ...], b: tuple[float, ...]) -> tuple[float, ...] | None:
+        if abs(a[axis] - b[axis]) < 1.0:
+            return None
+        key = (min(a, b), max(a, b))
+        if key not in middles:
+            off = [0.0 if i == axis else rng.uniform(-0.003, 0.003) / 2**0.5 for i in range(3)]
+            exact = [(p + q) / 2 + o for p, q, o in zip(a, b, off)]
+            middles[key] = struct.unpack("<3f", struct.pack("<3f", *exact))
+        return middles[key]
+
+    out: list[tuple[float, ...]] = []
+    for f in facets:
+        corners = [f[0:3], f[3:6], f[6:9]]
+        ring = []
+        for i in range(3):
+            ring.append(corners[i])
+            new = middle(corners[i], corners[(i + 1) % 3])
+            if new:
+                ring.append(new)
+        # A wall facet has at most two climbing edges or three; fan from a new corner.
+        while len(ring) > 3 and ring[0] in corners:
+            ring = ring[1:] + ring[:1]
+        out += [(*ring[0], *ring[i], *ring[i + 1]) for i in range(1, len(ring) - 1)]
+    return out
+
+
 def read_stl(path: Path) -> list[tuple[float, ...]]:
     """The facets of a binary STL as SolidCraft exports it, nine coordinates each."""
     data = path.read_bytes()
@@ -530,7 +640,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     return error, params
 
 
-FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part}
+FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part}
 
 
 def main() -> None:
@@ -554,6 +664,9 @@ def main() -> None:
             else:
                 design, params = FAMILIES[family](rng, name)
                 error = build(cli, design, args.out / f"{name}.json", args.out / f"{name}.stl")
+                if error is None and params.get("rows"):
+                    stl = args.out / f"{name}.stl"
+                    write_stl(stl, add_rows(rng, read_stl(stl), "XYZ".index(params["axis"])))
             if error is not None:
                 manifest["dropped"].append({"name": name, "error": error, **params})
                 continue

@@ -431,7 +431,10 @@ Boden, Roadmap 11.3) baut SolidCraft 0.76.0 ebenso aus
 `crates/revmesh-core/tests/data/round-slots-source.json`. `dimples.stl` (ein 40 x 30 x 12-Block mit einer R4-Mulde,
 2 tief, in der Oberseite, einer R3-Mulde, 1,5 tief, im Boden einer 16 x 18 x 4-Tasche und einem
 R3-Kugelschnitt mittig auf einer senkrechten Kante: Kugelschnitte, Roadmap 11.3) baut SolidCraft
-0.76.0 ebenso aus `crates/revmesh-core/tests/data/dimples-source.json`.
+0.76.0 ebenso aus `crates/revmesh-core/tests/data/dimples-source.json`. `rack.stl` (eine Basis mit vier
+Zähnen entlang X, einer mit rundem Ende und zwei mit einem Aufsatz, die Wände mit Eckenreihen bis
+3 µm daneben vernetzt: Schichten, Roadmap 11.3) ist das Teil `layers-036` aus
+`scripts/blind-parts.py --seed 5150 --families layers`, gebaut von SolidCraft 0.76.0.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

@@ -10,7 +10,7 @@ use crate::plate::outline::{OutlineShape, outline_shape};
 use crate::plate::walls::Walls;
 use crate::plate::{CHORD_FACET_SPAN, P2, tolerance};
 use crate::reason::Reason;
-use crate::recognize::{CutoutSpec, PlateSpec};
+use crate::recognize::{ArcSide, CutoutSpec, PlateSpec};
 
 /// Records the farthest deviation seen for a report label.
 fn note_deviation(worst: &mut std::collections::BTreeMap<String, f64>, label: &str, d: f64) {
@@ -331,6 +331,7 @@ pub(crate) fn face_deviations_spec(mesh: &Mesh, spec: Option<&PlateSpec>) -> Vec
 pub(crate) fn walls_deviations(
     mesh: &Mesh,
     outline: &[P2],
+    arcs: &[Option<ArcSide>],
     cutouts: &[CutoutSpec],
     cuts: &[(usize, Vec<P2>)],
     circles: &[(usize, P2, f64)],
@@ -343,7 +344,7 @@ pub(crate) fn walls_deviations(
         let size = bounds.size();
         let scale = size[0].max(size[1]).max(size[2]);
         let tol = tolerance(scale);
-        let mut walls = Walls::new(outline, &[], circles, &[], &[], &[], None, &[], cutouts, &[], cuts, cutout_base, scale, tol);
+        let mut walls = Walls::new(outline, &[], circles, &[], arcs, &[], None, &[], cutouts, &[], cuts, cutout_base, scale, tol);
         for label in &mut walls.labels {
             *label = format!("{prefix} {label}");
         }

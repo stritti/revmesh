@@ -3163,6 +3163,8 @@ fn the_volume_gate_precedes_band_scoring() {
         from: 0.0,
         to: h,
         chamfer: None,
+        islands: vec![],
+        arcs: vec![],
     };
     let spec = |bands: usize, h: f64| StackSpec { size: [10.0, 10.0, h * bands as f64], bands: vec![band(h); bands], holes: vec![] };
     let measured = 10.0 * 10.0 * 5.0; // 500 mm³
