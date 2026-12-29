@@ -6,8 +6,8 @@ description: >-
   release they shipped in (`vX.Y.Z`, or "unreleased" until the next `chore: release` lands), and
   the open items are listed in priority order — update all of it whenever a change lands on a
   roadmap item (reference `roadmap X.Y` in the commit message, as the git history does), when a
-  release PR merges, and before picking the next item to work on; also sync the README "Roadmap"
-  summary. Use before merging any PR that implements, extends or invalidates a roadmap item, and
+  release PR merges, and before picking the next item to work on; the README only
+  links to it. Use before merging any PR that implements, extends or invalidates a roadmap item, and
   on every `chore: release` merge.
 license: MIT
 ---
@@ -15,8 +15,8 @@ license: MIT
 # Roadmap maintenance
 
 The roadmap is the project's plan of record: `docs/guide/roadmap.md` (canonical, English) and
-`docs/de/guide/roadmap.md` (German mirror — same structure, same facts), summarised in
-`README.md` → "Roadmap". `CHANGELOG.md` and the version files are release-please's — never
+`docs/de/guide/roadmap.md` (German mirror — same structure, same facts).
+`README.md` only links to it. `CHANGELOG.md` and the version files are release-please's — never
 hand-edit them, only read release tags from them.
 
 ## When to run this skill (every occasion)
@@ -30,8 +30,8 @@ hand-edit them, only read release tags from them.
 3. **Picking the next item to work on.** Read "Peer-reviewed execution order" and then "Open points, prioritised" in
    `docs/guide/roadmap.md` first, and keep that priority order honest — one line of rationale per
    open point.
-4. **Docs drift.** When the README "Roadmap" summary's done/open statements no longer match the
-   full roadmap, sync it (keep it short — it links to the roadmap for details).
+4. **Docs drift.** When the README's "What it recognises" list no longer matches what is released,
+   sync it (keep it short: details belong in `docs/guide/recognition.md`).
 
 ## How to update
 
@@ -59,7 +59,7 @@ a roadmap-driven change does touch the plugin crate, that change itself goes thr
 Read the "Peer-reviewed execution order" before the historical open-point inventory. The
 English roadmap remains canonical, the German roadmap mirrors it, and
 `research/reverse-engineering-backlog.md` holds RM-001–RM-052 acceptance scenarios and dependencies.
-Keep these three and the README consistent; do not create a competing planning system. Roadmap 12
+Keep these three consistent; do not create a competing planning system. Roadmap 12
 (geometry-guided feature search, RM-045–052) is the current second path behind the recognisers:
 `docs/guide/feature-search.md` defines its scoring, its verified/unverified outcome classes and
 the experiments; the recognisers' fast paths and whole-solid gates stay untouched by it.
@@ -71,8 +71,8 @@ the experiments; the recognisers' fast paths and whole-solid gates stay untouche
 - Distinguish planned, in progress, merged/unreleased and released. Do not mark a whole item done
   when only a subcase works; record remaining scope and acceptance evidence. An open PR is not
   delivered. Check current main and open release/alignment PRs before updating.
-- Update backlog dependencies and acceptance evidence together with both roadmap languages and
-  README; preserve historical item numbers and measured corpus results with their revision.
+- Update backlog dependencies and acceptance evidence together with both roadmap languages;
+  preserve historical item numbers and measured corpus results with their revision.
 - Host capabilities and proposed thresholds remain unknown/experimental until tested. Record
   blockers and unavailable checks; no invented release tags or promised version numbers.
 - If the execution order changes, update the prioritised inventory or explicitly mark its older
