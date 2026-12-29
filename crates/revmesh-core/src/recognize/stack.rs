@@ -273,7 +273,7 @@ impl StackSpec {
     /// the first a new body and the next joined to it; then a move to where the part is, and the
     /// top band's top edges chamfered (a bevel or a roof, roadmap 3.12) as `Chamfer1`, driven by
     /// `chamfer` (a 45° one) or `chamfer_w` and `chamfer_h`. What is cut in from the side comes
-    /// before the move, see [`side_features`].
+    /// before the move, see `side_features`.
     #[must_use]
     pub fn to_design_on(&self, name: &str, at: Vec3, axis: Axis) -> Design {
         let mut b = DesignBuilder::new(name);
