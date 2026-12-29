@@ -206,7 +206,7 @@ pub(crate) fn find_holes(facets: &[Facet], tol: f64) -> Result<Option<FoundHoles
     // another patch found (a lone facet near the axis, between strips): every leaning facet must
     // end up on some hole's wall (below).
     for patch in patches.into_iter().filter(|p| p.len() >= MIN_PATCH) {
-        if let Some(CurvedSurface::Cylinder { axis, centre, radius }) = crate::surface::classify_group(facets, &patch, tol)
+        if let Some(CurvedSurface::Cylinder { axis, centre, radius }) = crate::surface::classify_group(facets, &patch, tol, false)
             && radius > atol
             && patch.iter().all(|&i| on_wall(&facets[i], centre, axis, radius, atol))
         {
@@ -244,7 +244,8 @@ pub(crate) fn find_holes(facets: &[Facet], tol: f64) -> Result<Option<FoundHoles
     // wall is no hole.
     let strict = atol.max(STRICT_FLOOR);
     for (centre, axis, radius, members) in &mut holes {
-        let Some(CurvedSurface::Cylinder { axis: a, centre: c, radius: r }) = crate::surface::classify_group(facets, members, tol) else {
+        let Some(CurvedSurface::Cylinder { axis: a, centre: c, radius: r }) = crate::surface::classify_group(facets, members, tol, false)
+        else {
             return Err(());
         };
         let off = |p: Vec3| {
