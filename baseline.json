@@ -1220,16 +1220,19 @@
         },
         "one-hand-multimeter-probe-tweezer-adapter.stl": {
           "area": 4322.7,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.857,
+          "blocker": null,
           "curved_pct": 2.8,
-          "outcome": "solid",
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 34,
-          "stage": "cuts",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0043,
+            "rms": 0.0004,
+            "vertices": 307
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "print-in-place-simple-hinge-no-supports-needed.stl": {
           "area": 5913.9,
@@ -1444,11 +1447,11 @@
         "bodies": 3,
         "combined": 10,
         "lathe": 1,
-        "mesh": 69,
+        "mesh": 68,
         "partial": 1,
         "plate": 5,
         "profile": 7,
-        "stack": 12
+        "stack": 13
       },
       "per_set": {
         "printables-checked": {
@@ -1468,10 +1471,10 @@
         "printables-typical": {
           "bodies": 1,
           "combined": 6,
-          "mesh": 29,
+          "mesh": 28,
           "partial": 1,
           "profile": 3,
-          "stack": 5
+          "stack": 6
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1484,7 +1487,7 @@
         "reason.combined.curved": 2,
         "reason.combined.edge_band": 3,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 18,
+        "reason.combined.inside": 17,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_round": 1,
@@ -1498,7 +1501,7 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 39
+        "ok": 40
       },
       "surface_share": {
         "printables-checked": {
@@ -1510,8 +1513,8 @@
           "mean": 0.28
         },
         "printables-typical": {
-          "area_weighted": 0.2841,
-          "mean": 0.3539
+          "area_weighted": 0.2928,
+          "mean": 0.3761
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1521,7 +1524,7 @@
       "total": 108
     }
   },
-  "revision": "c3e53e40ecc931138590b7114c4bf3fb7f2dc316",
+  "revision": "c10da0de6b395daac8c9d845f5e5261efce44ef2",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

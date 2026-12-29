@@ -1243,17 +1243,20 @@
       }
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 2.8,
       "area": 4322.7,
-      "surface_share": 0.0,
-      "core_share": 0.857,
-      "solid_faces": 34
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0043,
+        "rms": 0.0004,
+        "vertices": 307
+      }
     },
     "cardboard-spool-adapter.stl": {
       "result": "mesh",

@@ -50,7 +50,10 @@ New blind family `askew` in `scripts/blind-parts.py`: a part of any other family
 
 No part was lost. The parts of `askew` take less time than before (198 s instead of 522 s for the twelve),
 because next to nothing is found where they lie and every attempt there runs to its end.
-CORPUSLINE
+
+Corpus: full 38 → 39 of 108, none lost. `one-hand-multimeter-probe-tweezer-adapter` lies turned by 18.4°
+about Z; its layers were read once it lay straight, and the rebuild is within 0.0043 mm. No other
+corpus part lies askew: those files come from parts laid out for printing.
 
 ## Still open
 
