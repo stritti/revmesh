@@ -532,15 +532,19 @@
         },
         "phone-holder-phone-stand-smartphone-holder-smartph.stl": {
           "area": 26298.2,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 0.6,
-          "outcome": "solid",
-          "reason": "reason.plate.not_closed",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 43,
-          "stage": "faces",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0026,
+            "rms": 0.0005,
+            "vertices": 1804
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "plant-pot-traysaucer.stl": {
           "area": 12590.1,
@@ -750,15 +754,19 @@
         },
         "xbox-controller-stand.stl": {
           "area": 17833.3,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.975,
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.2777,
+            "rms": 0.0093,
+            "vertices": 949
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         }
       },
       "printables-typical": {
@@ -976,15 +984,19 @@
         },
         "framework-laptop-16-trackpad-spacer.stl": {
           "area": 8666.5,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.83,
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.boss.unknown",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.003,
+            "rms": 0.0005,
+            "vertices": 199
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "guitar-wall-mount.stl": {
           "area": 32565.5,
@@ -1432,11 +1444,11 @@
         "bodies": 3,
         "combined": 10,
         "lathe": 1,
-        "mesh": 72,
+        "mesh": 69,
         "partial": 1,
         "plate": 5,
         "profile": 7,
-        "stack": 9
+        "stack": 12
       },
       "per_set": {
         "printables-checked": {
@@ -1448,18 +1460,18 @@
           "bodies": 2,
           "combined": 2,
           "lathe": 1,
-          "mesh": 38,
+          "mesh": 36,
           "plate": 1,
           "profile": 1,
-          "stack": 5
+          "stack": 7
         },
         "printables-typical": {
           "bodies": 1,
           "combined": 6,
-          "mesh": 30,
+          "mesh": 29,
           "partial": 1,
           "profile": 3,
-          "stack": 4
+          "stack": 5
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1468,11 +1480,11 @@
         }
       },
       "refusal_reasons": {
-        "reason.boss.unknown": 11,
+        "reason.boss.unknown": 10,
         "reason.combined.curved": 2,
         "reason.combined.edge_band": 3,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 19,
+        "reason.combined.inside": 18,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_round": 1,
@@ -1482,11 +1494,11 @@
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 5,
         "reason.outline.rounded_and_arcs": 1,
-        "reason.plate.not_closed": 12,
+        "reason.plate.not_closed": 11,
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 36
+        "ok": 39
       },
       "surface_share": {
         "printables-checked": {
@@ -1494,12 +1506,12 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.2265,
-          "mean": 0.24
+          "area_weighted": 0.2513,
+          "mean": 0.28
         },
         "printables-typical": {
-          "area_weighted": 0.2666,
-          "mean": 0.3317
+          "area_weighted": 0.2841,
+          "mean": 0.3539
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1509,7 +1521,7 @@
       "total": 108
     }
   },
-  "revision": "01a43cca20ac38931a879df495a4a4438987cb82",
+  "revision": "c3e53e40ecc931138590b7114c4bf3fb7f2dc316",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

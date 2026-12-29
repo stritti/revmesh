@@ -66,7 +66,8 @@ from 55 to 6 s and from 50 to 4 s.
 
 ## Still open
 
-- Countersunk or chamfered cross holes, and side cuts at other angles (`phone-holder`).
+- Countersunk or chamfered cross holes, and side cuts at other angles (`phone-holder`; done since, see
+  [Side cuts at any angle](slanted-side-cuts-2026-12-29.md)).
 - Convex features on the side, such as pins.
 - `kitchen-foil`, a spacer for the Framework laptop and an Xbox stand still stop elsewhere.
 - Some `sided` parts are taken by the combined recogniser first, whose design misses the gate

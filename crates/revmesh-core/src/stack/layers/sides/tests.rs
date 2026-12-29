@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use super::{FrameCut, clipped, completed, in_a_row, simple, size_of, taken};
+use super::{Along, FrameCut, clipped, completed, in_a_row, simple, size_of, taken};
 use crate::budget::Budget;
 use crate::combined::silhouette::P2;
 use crate::mesh::{Mesh, Vec3};
@@ -60,8 +60,8 @@ fn reads_a_bore_and_a_bevel_across_the_layers() {
     // It runs on into the air on both sides.
     assert_eq!(bore, Some(([-1.0, 18.0, 14.0], [1.0, 0.0, 0.0], 3.0, 14.0)));
     let bevel = spec.sides.iter().find(|s| matches!(s.shape, SideShape::Prism { .. })).expect("a bevel");
-    let SideShape::Prism { along, outline, span, .. } = &bevel.shape else { unreachable!() };
-    assert_eq!((*along, *span), (0, [-1.0, 13.0]));
+    let SideShape::Prism { dir, outline, span, .. } = &bevel.shape else { unreachable!() };
+    assert_eq!((*dir, *span), ([1.0, 0.0], [-1.0, 13.0]));
     assert!(outline.contains(&[30.0, 21.0]) && outline.contains(&[26.0, 25.0]), "{outline:?}");
     close(bevel.volume, 12.0 * 8.0, 0.1);
     close(spec.volume(), 12.0 * (200.0 + 400.0 - 8.0 - 9.0 * PI), 2.0);
@@ -201,6 +201,68 @@ fn writes_the_cuts_where_they_are_along_each_axis() {
     }
 }
 
+/// The ribbed part turned about the axis, its corners rounded as an STL file holds them.
+fn slanted(degrees: f64) -> Mesh {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let turn = |p: Vec3| [p[0] * c - p[1] * s + 20.0, p[0] * s + p[1] * c, p[2]].map(|v| f64::from(v as f32));
+    Mesh::new(ribbed().triangles.iter().map(|t| t.map(turn)).collect())
+}
+
+/// A cut may run in any direction across the layers, not only along X and Y.
+#[test]
+fn reads_a_bevel_running_at_an_angle() {
+    let spec = read(&slanted(25.0)).expect("layers with cuts");
+    assert_eq!(spans(&spec), [[0.0, 5.0], [5.0, 25.0]]);
+    let (dir, side, outline) = spec
+        .sides
+        .iter()
+        .find_map(|s| match &s.shape {
+            SideShape::Prism { dir, side, outline, .. } => Some((*dir, *side, outline)),
+            _ => None,
+        })
+        .expect("a bevel");
+    close((dir[1] / dir[0]).atan().to_degrees(), 25.0, 1e-3);
+    close(spec.volume(), 12.0 * (200.0 + 400.0 - 8.0 - 9.0 * PI), 2.0);
+    // Walls of both layers lie in one plane, and the cut's walls in theirs, to the last digit.
+    let across = |p: &P2, d: P2| p[0] * d[0] + p[1] * d[1];
+    for (d, of_the_cut) in [(dir, false), (side, true)] {
+        let mut places: Vec<f64> = spec.bands.iter().flat_map(|b| b.outline.iter().map(|p| across(p, d))).collect();
+        if of_the_cut {
+            places.extend(outline.iter().map(|p| p[0]));
+        }
+        places.sort_by(f64::total_cmp);
+        assert!(places.windows(2).all(|w| w[1] - w[0] < 1e-12 || w[1] - w[0] > 0.1), "{places:?}");
+    }
+    // It is drawn on a plane of its own.
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], Axis::Z).to_json()).expect("json");
+    let features = json["features"].as_array().expect("features");
+    let sketch = features.iter().find(|f| f["name"] == "SideCut1Sketch").expect("the bevel's sketch");
+    assert_eq!(sketch["plane"]["type"], "custom", "{}", sketch["plane"]);
+    assert_eq!(sketch["plane"]["plane"]["y_dir"], serde_json::json!([0.0, 0.0, 1.0]));
+    for (k, v) in [side[0], side[1], 0.0].into_iter().enumerate() {
+        close(sketch["plane"]["plane"]["x_dir"][k].as_f64().expect("a number"), v, 1e-12);
+    }
+}
+
+/// An export may leave a level a few micrometres higher on one side: no cut, and no refusal.
+#[test]
+fn a_step_of_micrometres_in_a_level_is_no_cut() {
+    let step = 0.004;
+    let outline = [
+        [0.0, 0.0],
+        [40.0, 0.0],
+        [40.0, 5.0],
+        [30.0, 5.0],
+        [30.0, 21.0],
+        [26.0, 25.0],
+        [10.0, 25.0],
+        [10.0, 5.0 + step],
+        [0.0, 5.0 + step],
+    ];
+    let spec = read(&along_x(&outline, &[circle([18.0, 14.0], 3.0, 48)])).expect("layers with cuts");
+    assert_eq!((spec.bands.len(), spec.sides.len()), (2, 2));
+}
+
 /// The summary names the cuts.
 #[test]
 fn reports_the_cuts() {
@@ -218,7 +280,8 @@ fn stops_when_cancelled() {
 fn takes_the_shared_volume_of_two_cuts_once() {
     let ring = [rectangle([0.0, 0.0], [20.0, 20.0])];
     let layers = [super::Layer { from: 0.0, to: 10.0, rings: &ring }];
-    let box_along = |along: usize| FrameCut::Prism { along, ring: rectangle([8.0, 3.0], [12.0, 7.0]), span: [-5.0, 25.0] };
+    let box_along =
+        |along: usize| FrameCut::Prism { along: Along::axis(along), ring: rectangle([8.0, 3.0], [12.0, 7.0]), span: [-5.0, 25.0] };
     let (a, b) = (box_along(0), box_along(1));
     close(taken(&[&a], &layers), 4.0 * 4.0 * 20.0, 1e-6);
     close(taken(&[&a, &b], &layers), 64.0, 1e-6);
@@ -239,6 +302,9 @@ fn completes_a_section_with_what_another_height_has() {
     close(area(&whole, &[square(40.0, 5.0)]), 250.0, 1e-9);
     close(area(&whole, &[square(0.0, 30.0)]), 300.0, 1e-9);
     close(area(&whole, &[square(-5.0, 10.0), square(20.0, 5.0)]), 250.0, 1e-6);
+    // A strip that trails hairs along both walls.
+    let long = [rectangle([0.0, 0.0], [40.0, 6.4])];
+    close(area(&long, &[rectangle([-0.4, -0.002], [40.0, 6.402])]), 40.4 * 6.4, 0.2);
     // An opening filled at the other height.
     let mut hole = circle([5.0, 5.0], 2.0, 24);
     hole.reverse();

@@ -104,7 +104,7 @@ Körper, auf die es wirkt: `participants: ["Body2"]`. Ohne das wirkt ein Schnitt
 
 ## Ebenen
 
-Die `plane` einer Skizze nennt eine der Ursprungsebenen. Ihre Achsen, wie SolidCraft sie definiert
+Die `plane` einer Skizze nennt eine der Ursprungsebenen (nur ein schräger seitlicher Schnitt hat eine eigene Ebene). Ihre Achsen, wie SolidCraft sie definiert
 (`Plane` in `solidcore-record`): `XY`-Skizzen (x, y) mit Normale +Z, `YZ`-Skizzen (y, z) mit Normale +X und
 `XZ`-Skizzen (x, -z) mit Normale +Y. Eine Extrusion mit `direction: "positive"` läuft entlang der Normalen
 der Ebene, daher extrudiert eine Skizze auf `YZ` entlang +X und eine auf `XZ` entlang +Y. So schreibt
@@ -238,7 +238,10 @@ vor dem `move`; seine Lage bezieht sich also auf das Teil im Ursprung. Eine Bohr
 Eine Senkung oder Bohrerspitze ist ein `cone`-Schnitt `Sink<n>`, gesteuert von `sink_<n>_d`, `_tip_d`
 (entfällt bei einer Spitze, deren `top_radius` 0 ist), `_len` und der Lage. Ein Schlitz, ein Fenster,
 eine Schräge oder eine Strebe ist eine Skizze `SideCut<n>Sketch` auf einer Ursprungsebene und ein
-`extrude`-Schnitt `SideCut<n>` ab `side_cut_<n>_0` über `side_cut_<n>_len`. Wo nur Luft folgt, läuft ein
+`extrude`-Schnitt `SideCut<n>` ab `side_cut_<n>_0` über `side_cut_<n>_len`. Verläuft er schräg zu
+den Achsen des Teils, liegt die Skizze auf einer eigenen Ebene durch den Ursprung
+(`"plane": {"type": "custom", "plane": {"origin", "x_dir", "y_dir"}}`), `y_dir` entlang der Achse der
+Bänder. Wo nur Luft folgt, läuft ein
 Schnitt bis zu 1 mm über die Bänder hinaus, damit keine seiner Flächen in einer der ihren liegt; ebenso
 läuft das enge Ende einer Senkung in ihre Bohrung hinein.
 

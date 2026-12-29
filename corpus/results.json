@@ -166,16 +166,20 @@
       "core_share": 0.685
     },
     "phone-holder-phone-stand-smartphone-holder-smartph.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.6,
       "area": 26298.2,
-      "surface_share": 0.0,
-      "solid_faces": 43
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0026,
+        "rms": 0.0005,
+        "vertices": 1804
+      }
     },
     "desk-bag-hook.stl": {
       "result": "mesh",
@@ -269,16 +273,20 @@
       "core_share": 0.277
     },
     "xbox-controller-stand.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 17833.3,
-      "surface_share": 0.0,
-      "core_share": 0.975
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.2777,
+        "rms": 0.0093,
+        "vertices": 949
+      }
     },
     "trashistand-mechanical-keyboard-stand.stl": {
       "result": "bodies",
@@ -912,16 +920,20 @@
       "surface_share": 0.0
     },
     "framework-laptop-16-trackpad-spacer.stl": {
-      "result": "mesh",
-      "reason": "reason.boss.unknown",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 8666.5,
-      "surface_share": 0.0,
-      "core_share": 0.83
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.003,
+        "rms": 0.0005,
+        "vertices": 199
+      }
     },
     "nylock-mod-spacer-tool.stl": {
       "result": "combined",

@@ -197,7 +197,9 @@ pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -
     let openings = bands.iter().flat_map(|b| b.cutouts.iter().zip(b.arcs.iter().skip(1 + b.islands.len())));
     let round = openings.filter(|(corners, _)| corners.len() == 2).filter_map(|(_, arcs)| arcs[0].map(|a| a.centre));
     let centres: Vec<P2> = round.chain(holes.iter().map(|h| [h.x, h.y])).collect();
-    let spec = StackSpec { size, bands, holes, sides: cut.written(&centres, tol) };
+    let mut sides = cut.written(&centres, tol);
+    sides::align(&mut bands, &mut sides, slack);
+    let spec = StackSpec { size, bands, holes, sides };
     crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
 }
 
