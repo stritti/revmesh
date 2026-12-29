@@ -6,6 +6,10 @@
 //! (5.05 mm in place of 5 mm). Held tangent in the sketch, such an arc makes SolidCraft move the
 //! walls. So the arc is read from the sides it runs into: tangent to both, only its radius is left
 //! to fit, and the sides end where it starts.
+//!
+//! Arcs that run into each other, as round a star knob, get the same: centres and corners rounded
+//! to micrometres leave a kink of a hundredth of a degree between them, on which SolidCraft cannot
+//! round the edge above. Their centres move by those micrometres until the kink is gone.
 
 use super::distance;
 use crate::combined::silhouette::P2;
@@ -19,6 +23,13 @@ const NEARLY: f64 = 0.1;
 const ALONGSIDE: f64 = 2e-3;
 /// Below this sine two sides running on in one direction leave the radius open.
 const SHALLOW: f64 = 0.05;
+/// The kink (as a sine) between two arcs meant to run into each other: about what rounding their
+/// corner to a micrometre leaves on an arc of a millimetre.
+const KINK: f64 = 1e-3;
+/// How far apart, in mm, joined arcs may stay, and the rounds that may take: a closed chain of arcs
+/// closes in on it by a share that falls with its length.
+const JOINED: f64 = 1e-11;
+const JOIN_ROUNDS: usize = 4000;
 /// Steps the fit takes; it converges within a few.
 const FIT_STEPS: usize = 12;
 
@@ -52,6 +63,123 @@ pub(super) fn settle(corners: &mut [P2], arcs: &mut [Option<ArcSide>], runs: &[V
     corners.copy_from_slice(&ends);
     arcs.copy_from_slice(&settled);
     true
+}
+
+/// Two arcs meeting at a corner, or an arc and the straight side it runs into there.
+#[derive(Clone, Copy)]
+enum Joint {
+    /// The arcs' centres this far apart: the sum of their radii, or the difference.
+    Arcs(usize, usize, f64),
+    /// One arc read as two.
+    Same(usize, usize),
+    /// The arc's centre this far from the side through the point, along the side's normal.
+    Side(usize, P2, P2, f64),
+}
+
+/// Makes arcs that run into each other with next to no kink exactly tangent, by moving their centres
+/// and shared corners no more than `slack`; radii and straight sides stay. Returns whether any arc
+/// changed.
+pub(super) fn join(corners: &mut [P2], arcs: &mut [Option<ArcSide>], slack: f64) -> bool {
+    let n = corners.len();
+    if n < 3 {
+        return false;
+    }
+    let mut centres: Vec<P2> = arcs.iter().map(|a| a.map_or([0.0; 2], |a| a.centre)).collect();
+    // Per corner how the arc before it and the one after it meet there.
+    let joints: Vec<Option<Joint>> = (0..n).map(|i| joint(corners, arcs, i, slack)).collect();
+    if !joints.iter().flatten().any(|j| matches!(j, Joint::Arcs(..))) {
+        return false;
+    }
+    let settled =
+        (0..JOIN_ROUNDS).any(|_| joints.iter().flatten().map(|&joint| tighten(&mut centres, joint)).fold(0.0, f64::max) <= JOINED);
+    if !settled {
+        return false;
+    }
+    let mut ends = corners.to_vec();
+    for (i, joint) in joints.iter().enumerate() {
+        let (from, towards, r) = match *joint {
+            None => continue,
+            Some(Joint::Side(a, _, normal, off)) => (centres[a], normal.map(|x| -x * off.signum()), off.abs()),
+            Some(Joint::Same(a, _)) => (centres[a], minus(corners[i], centres[a]), radius(arcs, a)),
+            Some(Joint::Arcs(a, b, _)) => {
+                let line = minus(centres[b], centres[a]);
+                let side = dot(line, minus(corners[i], centres[a])).signum();
+                (centres[a], line.map(|x| x * side), radius(arcs, a))
+            }
+        };
+        ends[i] = plus(from, towards, r / towards[0].hypot(towards[1]));
+    }
+    let near = |a: P2, b: P2| distance(a, b) <= slack;
+    if !ends.iter().zip(&*corners).all(|(&a, &b)| near(a, b))
+        || !arcs.iter().zip(&centres).all(|(arc, &c)| arc.is_none_or(|arc| near(arc.centre, c)))
+    {
+        return false;
+    }
+    corners.copy_from_slice(&ends);
+    for (arc, centre) in arcs.iter_mut().zip(centres) {
+        if let Some(arc) = arc {
+            arc.centre = centre;
+        }
+    }
+    true
+}
+
+/// How the sides before and after corner `i` meet there, where one is an arc and they are as good as
+/// tangent.
+fn joint(corners: &[P2], arcs: &[Option<ArcSide>], i: usize, slack: f64) -> Option<Joint> {
+    let n = corners.len();
+    let (before, corner) = ((i + n - 1) % n, corners[i]);
+    let side = |a: usize, arc: ArcSide, other: P2| {
+        let along = minus(corner, other);
+        let l = along[0].hypot(along[1]);
+        let normal = [-along[1] / l, along[0] / l];
+        let off = dot(minus(arc.centre, corner), normal);
+        (dot(minus(arc.centre, corner), along).abs() <= KINK * l * arc.r).then_some(Joint::Side(a, corner, normal, arc.r * off.signum()))
+    };
+    match (arcs[before], arcs[i]) {
+        (None, None) => None,
+        (Some(arc), None) => side(before, arc, corners[(i + 1) % n]),
+        (None, Some(arc)) => side(i, arc, corners[before]),
+        (Some(a), Some(b)) => {
+            if distance(a.centre, b.centre) <= slack && a.r.to_bits() == b.r.to_bits() {
+                return Some(Joint::Same(before, i));
+            }
+            let (u, v) = (minus(a.centre, corner), minus(b.centre, corner));
+            let apart = if dot(u, v) > 0.0 { (a.r - b.r).abs() } else { a.r + b.r };
+            let kink = (u[0] * v[1] - u[1] * v[0]).abs() / (a.r * b.r);
+            (kink <= KINK && apart > slack).then_some(Joint::Arcs(before, i, apart))
+        }
+    }
+}
+
+/// Moves the centres `joint` names, each as little as it takes, until it holds. Returns how far off
+/// it was.
+fn tighten(centres: &mut [P2], joint: Joint) -> f64 {
+    match joint {
+        Joint::Same(a, b) => {
+            let off = distance(centres[a], centres[b]);
+            let middle = [0, 1].map(|k| f64::midpoint(centres[a][k], centres[b][k]));
+            (centres[a], centres[b]) = (middle, middle);
+            off
+        }
+        Joint::Arcs(a, b, apart) => {
+            let line = minus(centres[b], centres[a]);
+            let l = line[0].hypot(line[1]);
+            let step = (l - apart) / 2.0 / l;
+            centres[a] = plus(centres[a], line, step);
+            centres[b] = plus(centres[b], line, -step);
+            (l - apart).abs()
+        }
+        Joint::Side(a, on, normal, off) => {
+            let step = off - dot(minus(centres[a], on), normal);
+            centres[a] = plus(centres[a], normal, step);
+            step.abs()
+        }
+    }
+}
+
+fn radius(arcs: &[Option<ArcSide>], i: usize) -> f64 {
+    arcs[i].map_or(0.0, |a| a.r)
 }
 
 /// The arc tangent to both `sides` (the one into `arc`, the one out of it) that the corners `run`
@@ -192,6 +320,43 @@ mod tests {
         assert!(settle(&mut corners, &mut arcs, &runs, 1e-3));
         let arc = arcs[1].expect("still an arc");
         assert!((arc.r - 3.0).abs() < 1e-9 && distance(arc.centre, [20.0, 3.0]) < 1e-6, "{arc:?}");
+    }
+
+    #[test]
+    fn arcs_running_into_each_other_lose_the_kink_that_rounding_leaves() {
+        // Three lobes of 5 mm, 12 mm from the middle, joined by hollows of 8 mm.
+        let round = |v: f64| (v * 200.0).round() / 200.0;
+        let polar = |r: f64, deg: f64| [r * deg.to_radians().cos(), r * deg.to_radians().sin()];
+        let hollow = {
+            // 13 mm from the lobe centres on either side.
+            let half = 12.0 * 60f64.to_radians().sin();
+            12.0 * 60f64.to_radians().cos() + (13f64.powi(2) - half * half).sqrt()
+        };
+        let (mut corners, mut arcs) = (Vec::new(), Vec::new());
+        for k in 0..3 {
+            let at = 120.0 * f64::from(k);
+            let (lobe, before, after) = (polar(12.0, at), polar(hollow, at - 60.0), polar(hollow, at + 60.0));
+            let touch = |other: P2| plus(lobe, minus(other, lobe), 5.0 / 13.0).map(round);
+            corners.extend([touch(before), touch(after)]);
+            arcs.push(Some(ArcSide { centre: lobe.map(round), r: 5.0, cw: false }));
+            arcs.push(Some(ArcSide { centre: after.map(round), r: 8.0, cw: true }));
+        }
+        let kink = |corners: &[P2], arcs: &[Option<ArcSide>]| {
+            (0..6)
+                .map(|i| {
+                    let [a, b] = [(i + 5) % 6, i].map(|k| arcs[k].expect("every side is an arc"));
+                    let (u, v) = (minus(a.centre, corners[i]), minus(b.centre, corners[i]));
+                    ((u[0] * v[1] - u[1] * v[0]) / (a.r * b.r)).abs()
+                })
+                .fold(0.0, f64::max)
+        };
+        assert!(kink(&corners, &arcs) > 1e-5);
+        let before = corners.clone();
+        assert!(join(&mut corners, &mut arcs, 0.02));
+        assert!(kink(&corners, &arcs) < 1e-9, "{}", kink(&corners, &arcs));
+        assert!(corners.iter().zip(&before).all(|(&a, &b)| distance(a, b) < 0.02));
+        // Nothing moves farther than allowed.
+        assert!(!join(&mut before.clone(), &mut arcs.clone(), 1e-9));
     }
 
     #[test]

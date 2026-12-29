@@ -680,7 +680,8 @@ fn arc_sides_within(ring: &[P2], tol: f64, slack: f64) -> Shape {
         i = end;
     }
     let read: Vec<Vec<P2>> = runs.iter().map(|&(from, to)| (from..=to).map(at).collect()).collect();
-    if tangent::settle(&mut corners, &mut arcs, &read, tol) {
+    let settled = tangent::settle(&mut corners, &mut arcs, &read, tol);
+    if tangent::join(&mut corners, &mut arcs, SLACK * tol) || settled {
         // The run's sides are chords of the arc as it is written.
         for (&(from, to), arc) in runs.iter().zip(&arcs) {
             for chord in &mut chords[from..to] {

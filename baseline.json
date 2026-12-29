@@ -392,8 +392,8 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "max": 0.0147,
-            "rms": 0.0061,
+            "max": 0.0003,
+            "rms": 0.0,
             "vertices": 3354
           },
           "outcome": "full",
@@ -636,8 +636,8 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "max": 0.0789,
-            "rms": 0.0085,
+            "max": 0.0169,
+            "rms": 0.0025,
             "vertices": 9886
           },
           "outcome": "full",
@@ -652,8 +652,8 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "max": 0.1092,
-            "rms": 0.0099,
+            "max": 0.0009,
+            "rms": 0.0002,
             "vertices": 619
           },
           "outcome": "full",
@@ -885,8 +885,8 @@
           "blocker": null,
           "curved_pct": 2.8,
           "exact_deviation": {
-            "max": 0.1128,
-            "rms": 0.0066,
+            "max": 0.0095,
+            "rms": 0.0015,
             "vertices": 620
           },
           "outcome": "full",
@@ -951,8 +951,8 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "max": 0.0149,
-            "rms": 0.0028,
+            "max": 0.0085,
+            "rms": 0.001,
             "vertices": 524
           },
           "outcome": "full",
@@ -1058,8 +1058,8 @@
           "blocker": null,
           "curved_pct": 16.3,
           "exact_deviation": {
-            "max": 0.0111,
-            "rms": 0.0008,
+            "max": 0.0019,
+            "rms": 0.0001,
             "vertices": 2186
           },
           "outcome": "full",
@@ -1132,7 +1132,7 @@
           "curved_pct": 5.0,
           "exact_deviation": {
             "max": 0.018,
-            "rms": 0.0041,
+            "rms": 0.0036,
             "vertices": 843
           },
           "outcome": "full",
@@ -1147,8 +1147,8 @@
           "blocker": null,
           "curved_pct": 2.8,
           "exact_deviation": {
-            "max": 0.1228,
-            "rms": 0.0205,
+            "max": 0.0374,
+            "rms": 0.0126,
             "vertices": 818
           },
           "outcome": "full",
@@ -1509,7 +1509,7 @@
       "total": 108
     }
   },
-  "revision": "015f36ef5535af129b0e8c096ae856a1bc8f5c26",
+  "revision": "01a43cca20ac38931a879df495a4a4438987cb82",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

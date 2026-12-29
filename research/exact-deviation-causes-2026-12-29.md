@@ -26,6 +26,10 @@ faces, and the feature they belong to.
 - An outline's arcs are read within the plain tolerance first; the wider slack for noise is used where
   that breaks arcs up.
 - A circle in two arcs starts and ends right across.
+- Arcs that run into each other are joined without a kink: centres and corners move by the micrometre
+  rounding took from them. `star-grip-knob` needed that: read tightly, its knob has the drawn Ø 35 and
+  Ø 10 in place of Ø 13.93 and Ø 10.05, but its arcs then met at up to 0.01°, and SolidCraft refused the
+  2 mm round on their edges ("Corner Edge Computation Failure"). Exactly tangent it builds.
 
 ## Largest exact distance, mm
 
