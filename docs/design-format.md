@@ -231,6 +231,15 @@ the two differ — along the top face (in from the edge) on a Z stack; on an X o
 whose side face points up get a second `chamfer` feature with the two distances swapped. Driven
 by `chamfer` (a 45° one) or `chamfer_w`/`chamfer_h`.
 
+What is cut into the bands from another side (roadmap 11.3) follows the bands and comes before the
+`move`, so its positions are those of the part at the origin. A bore is a `cylinder` with
+`operation: "cut"` named `SideHole<n>`, driven by `side_hole_<n>_d`, `_len` and `_x`/`_y`/`_z`. A
+countersink or a drill's tip is a `cone` cut `Sink<n>`, driven by `sink_<n>_d`, `_tip_d` (none
+for a tip, whose `top_radius` is 0), `_len` and its position. A slot, window, bevel or brace is a sketch
+`SideCut<n>Sketch` on an origin plane and an `extrude` cut `SideCut<n>` from `side_cut_<n>_0` over
+`side_cut_<n>_len`. Where only air follows, a cut runs on up to 1 mm past the bands, so that none of
+its faces lies in one of theirs; a countersink's narrow end likewise runs on into its bore.
+
 ## Cut-outs
 
 The cut-outs of straight sides are one sketch, `CutoutsSketch`, of closed loops in world
@@ -443,7 +452,10 @@ centred on a vertical edge: spherical cuts, roadmap 11.3) is built the same way 
 from `crates/revmesh-core/tests/data/dimples-source.json`. `rack.stl` (a base with four teeth
 along X, one with a round end and two topped by another, its walls meshed with rows of corners up to
 3 µm off: layers, roadmap 11.3) is part `layers-036` of `scripts/blind-parts.py --seed 5150
---families layers`, built by SolidCraft 0.77.0.
+--families layers`, built by SolidCraft 0.77.0. `sided.stl` (layers along Y with bracing slants, a bore across
+them and a blind hole with a drill tip: layers with cuts from the side, roadmap 11.3) is part
+`sided-017` of `scripts/blind-parts.py --seed 60618 --families sided --count 26`, built by SolidCraft
+0.77.0.
 
 ## Edge names: required for robust fillets
 

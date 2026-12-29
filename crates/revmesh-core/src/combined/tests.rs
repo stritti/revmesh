@@ -4028,6 +4028,7 @@ fn a_spherical_bowl_piece_becomes_a_curved_cut() {
         volume: 1000.0,
         band_boxes: &[],
         bands_off_material: false,
+        sections: &super::cuts::SectionCache::default(),
     };
     let (cuts, curved, noise) = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], 1e-3, &cx).expect("finds");
     assert_eq!(cuts, Vec::<crate::recognize::Cut>::new());
@@ -4224,6 +4225,7 @@ fn a_mixed_piece_splits_into_cells_each_a_curved_cut() {
         volume: 8000.0,
         band_boxes: &[],
         bands_off_material: false,
+        sections: &super::cuts::SectionCache::default(),
     };
     let found = super::cuts::find_cuts(&facets, [20.0, 20.0, 20.0], tol, &cx);
     let (cuts, curved, noise) = match found {

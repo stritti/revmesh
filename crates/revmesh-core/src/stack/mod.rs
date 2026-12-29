@@ -139,7 +139,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
         recognize_chamfer(&slanted, bands.last_mut().expect("at least two bands"), size[2], tol)?;
     }
 
-    let spec = StackSpec { size, bands, holes };
+    let spec = StackSpec { size, bands, holes, sides: Vec::new() };
     if !facets.iter().all(|(t, n)| on_stack(&spec, t, *n, tol)) {
         return Err(Reason::new("reason.stack.stray_face"));
     }

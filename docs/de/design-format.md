@@ -232,6 +232,16 @@ Fläche, mit `distance2` entlang der anderen, wenn beide verschieden sind — en
 Kanten, deren Seitenfläche nach oben zeigt, ein zweites `chamfer`-Feature mit vertauschten
 Distanzen. Getrieben von `chamfer` (45°) oder `chamfer_w`/`chamfer_h`.
 
+Was von einer anderen Seite in die Bänder geschnitten ist (Roadmap 11.3), folgt nach den Bändern und
+vor dem `move`; seine Lage bezieht sich also auf das Teil im Ursprung. Eine Bohrung ist ein `cylinder` mit
+`operation: "cut"` namens `SideHole<n>`, gesteuert von `side_hole_<n>_d`, `_len` und `_x`/`_y`/`_z`.
+Eine Senkung oder Bohrerspitze ist ein `cone`-Schnitt `Sink<n>`, gesteuert von `sink_<n>_d`, `_tip_d`
+(entfällt bei einer Spitze, deren `top_radius` 0 ist), `_len` und der Lage. Ein Schlitz, ein Fenster,
+eine Schräge oder eine Strebe ist eine Skizze `SideCut<n>Sketch` auf einer Ursprungsebene und ein
+`extrude`-Schnitt `SideCut<n>` ab `side_cut_<n>_0` über `side_cut_<n>_len`. Wo nur Luft folgt, läuft ein
+Schnitt bis zu 1 mm über die Bänder hinaus, damit keine seiner Flächen in einer der ihren liegt; ebenso
+läuft das enge Ende einer Senkung in ihre Bohrung hinein.
+
 ## Ausschnitte
 
 Die Ausschnitte aus geraden Seiten sind eine Skizze, `CutoutsSketch`, aus geschlossenen Schleifen in
@@ -434,7 +444,10 @@ R3-Kugelschnitt mittig auf einer senkrechten Kante: Kugelschnitte, Roadmap 11.3)
 0.77.0 ebenso aus `crates/revmesh-core/tests/data/dimples-source.json`. `rack.stl` (eine Basis mit vier
 Zähnen entlang X, einer mit rundem Ende und zwei mit einem Aufsatz, die Wände mit Eckenreihen bis
 3 µm daneben vernetzt: Schichten, Roadmap 11.3) ist das Teil `layers-036` aus
-`scripts/blind-parts.py --seed 5150 --families layers`, gebaut von SolidCraft 0.77.0.
+`scripts/blind-parts.py --seed 5150 --families layers`, gebaut von SolidCraft 0.77.0. `sided.stl`
+(Schichten entlang Y mit Schrägen als Streben, einer Bohrung quer dazu und einem Sackloch mit
+Bohrerspitze: Schichten mit seitlichen Schnitten, Roadmap 11.3) ist das Teil `sided-017` aus
+`scripts/blind-parts.py --seed 60618 --families sided --count 26`, gebaut von SolidCraft 0.77.0.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

@@ -3,7 +3,7 @@ use std::f64::consts::PI;
 use crate::mesh::{Mesh, Vec3, cross, sub};
 use crate::plate::P2;
 use crate::plate::geometry::distance;
-use crate::recognize::{Blind, HoleHead, HoleSpec, PlateSpec};
+use crate::recognize::{Blind, HoleHead, HoleSpec, PlateSpec, SideShape};
 use crate::synth;
 
 use super::{found, found_layers, plate_reason, reason};
@@ -171,13 +171,19 @@ fn blind_plate(depth: f64, tip: f64, n: usize) -> Mesh {
     Mesh::new(triangles)
 }
 
-/// A blind hole of a synthetic mesh, flat-bottomed; one with a drill point is refused.
+/// A blind hole of a synthetic mesh, flat-bottomed; one with a drill point is no hole of a plate, but
+/// an opening of a layer with a cone below it.
 #[test]
 fn blind_holes_need_flat_floors() {
     let (plate, _) = found(&blind_plate(4.0, 0.0, 32));
     assert_eq!(plate.holes, [HoleSpec { x: 15.0, y: 20.0, d: 6.0, head: None, blind: Some(Blind { depth: 4.0, bottom: false }) }]);
-    let why = reason(&blind_plate(4.0, 1.8, 32));
+    let pointed = blind_plate(4.0, 1.8, 32);
+    let why = plate_reason(&pointed);
     assert!(why.contains("not a flat plate") || why.contains("flat floor"), "{why}");
+    let layers = found_layers(&pointed);
+    assert_eq!(layers.bands.iter().map(|b| (b.from, b.to)).collect::<Vec<_>>(), [(0.0, 4.0), (4.0, 8.0)]);
+    let SideShape::Cone { from, r, top_r, len, .. } = layers.sides[0].shape else { panic!("{:?}", layers.sides) };
+    assert_eq!((layers.sides.len(), from, r, top_r, len), (1, [15.0, 20.0, 4.0], 3.0, 0.0, 1.8));
 }
 
 /// A 60 x 40 x 8 plate exported from SolidCraft 0.62 with a counterbore and a countersink on

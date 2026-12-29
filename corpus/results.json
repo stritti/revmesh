@@ -103,16 +103,15 @@
       "solid_faces": 443
     },
     "prusa-steel-sheet-holder.stl": {
-      "result": "mesh",
-      "reason": "reason.face.touches",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 36334.2,
-      "surface_share": 0.0,
-      "core_share": 0.83
+      "surface_share": 1.0
     },
     "gridfinity-tool-holder-collection.stl": {
       "result": "mesh",
@@ -470,17 +469,15 @@
       "surface_share": 0.0
     },
     "hexagon-a4-paper-tray-modular-design.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.volume",
-      "stage": "volume",
-      "blocker": "reason.combined.volume",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 20860.3,
-      "surface_share": 0.0,
-      "core_share": 0.996,
-      "solid_faces": 95
+      "surface_share": 1.0
     },
     "portable-cable-organizer-winder.stl": {
       "result": "mesh",
@@ -677,16 +674,15 @@
       "surface_share": 0.0
     },
     "corner-bracket-collection.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 2.8,
       "area": 11324.7,
-      "surface_share": 0.0,
-      "core_share": 0.788
+      "surface_share": 1.0
     },
     "shelf-bracket.stl": {
       "result": "combined",
@@ -835,15 +831,15 @@
       "surface_share": 0.0
     },
     "milwaukee-packout-wall-mount.stl": {
-      "result": "mesh",
-      "reason": "reason.face.touches",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 2.8,
       "area": 16703.3,
-      "surface_share": 0.0
+      "surface_share": 1.0
     },
     "bike-wall-mount-clip.stl": {
       "result": "combined",
@@ -1074,16 +1070,15 @@
       "surface_share": 0.0
     },
     "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 16.3,
       "area": 999.5,
-      "surface_share": 0.0,
-      "core_share": 0.785
+      "surface_share": 1.0
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
       "result": "mesh",
@@ -1133,17 +1128,15 @@
       "surface_share": 1.0
     },
     "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "bodies",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 1.8,
       "area": 16123.7,
-      "surface_share": 0.0,
-      "core_share": 0.567,
-      "solid_faces": 148
+      "surface_share": 1.0
     },
     "ikea-lack-enclosure.stl": {
       "result": "mesh",

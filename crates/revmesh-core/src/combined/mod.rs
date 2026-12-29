@@ -684,6 +684,7 @@ fn recognize_core(
         volume: mesh.volume(),
         band_boxes: &band_boxes,
         bands_off_material: false,
+        sections: &cuts::SectionCache::default(),
     };
     let (cuts, found_curved, noise) = cuts::find_cuts(&inside, size, tol, &context).map_err(with_core)?;
     let curved_cuts: Vec<CurvedCut> = curved.cuts.iter().cloned().chain(found_curved).collect();

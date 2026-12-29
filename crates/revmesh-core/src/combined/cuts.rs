@@ -22,6 +22,7 @@ mod tests;
 use cells::split_explain;
 use merge::{corner, merge_same_axis, outlines_overlap, within_cut, world_box};
 use pieces::{absorb_boss, meet_open_runs, needle_box, piece_volume, read_pieces, root, slit_sheet, whole_inside};
+pub(super) use sections::SectionCache;
 pub(super) use slabs::on_cut;
 use slabs::{bounds, cut_along, inside_or_on, same_ring, slabs};
 
@@ -109,6 +110,8 @@ pub(super) struct Context<'a> {
     /// whole-inside reading of a cut-rim treatment needs it — elsewhere the sections see the
     /// mesh's own material, so a step edge's band on the plain path stays put.
     pub(super) bands_off_material: bool,
+    /// The sections of `triangles` read so far.
+    pub(super) sections: &'a SectionCache,
 }
 
 /// What [`find_cuts`] returns: the straight cuts, the curved removal volumes (see
