@@ -18,6 +18,8 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
 
+mod sides;
+
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -83,8 +85,10 @@ const SAME_AREA: f64 = 0.02;
 const MAX_ARC_TURN: f64 = std::f64::consts::PI + MAX_ARC_STEP / 2.0;
 
 /// The layers `mesh` is built of along Z, its bounding box's lowest corner at the origin, and
-/// where that corner was; `None` when it is no such part.
-pub(crate) fn recognize_layers(mesh: &Mesh, budget: &Budget) -> Option<(StackSpec, Vec3)> {
+/// where that corner was; `None` when it is no such part. With `sides`, what is cut into the layers
+/// across their axis or tapers along it (cross bores, windows, bevels, countersinks) is set aside
+/// and written as cuts of its own ([`sides`]).
+pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -> Option<(StackSpec, Vec3)> {
     let bounds = mesh.bounds()?;
     if mesh.triangles.len() > MAX_FACETS || !in_one_piece(mesh) {
         return None;
@@ -92,15 +96,29 @@ pub(crate) fn recognize_layers(mesh: &Mesh, budget: &Budget) -> Option<(StackSpe
     let size = bounds.size().map(snap_mm);
     let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
     let slack = SLACK * tol;
-    let (levels, walls) = split(mesh, bounds.min, size[2], slack)?;
+    if with_sides && mesh.triangles.len() > sides::MAX_FACETS {
+        return None;
+    }
+    // The nearly flat facets at the crown of a cross bore are no level.
+    let making = with_sides.then(|| sides::level_facets(mesh, slack));
+    let (levels, walls) = split(mesh, bounds.min, size[2], slack, making.as_deref())?;
+    let leaning = if with_sides { sides::Leaning::of(&walls, slack) } else { sides::Leaning::default() };
+    let levels = if with_sides { sides::with_hidden(mesh, bounds.min, &levels, &leaning, tol) } else { levels };
+    if levels.len() > MAX_LEVELS {
+        return None;
+    }
 
     let mut sections: Vec<(f64, f64, Vec<Vec<P2>>, SideGrid)> = Vec::new();
-    let mut sides = 0;
+    let mut count = 0;
     for w in levels.windows(2) {
         if budget.cancelled() {
             return None;
         }
-        let rings = band_section(mesh, bounds.min, w[0], w[1], tol)?;
+        let rings = if with_sides {
+            sides::whole_section(mesh, bounds.min, [w[0], w[1]], &leaning, tol)?
+        } else {
+            band_section(mesh, bounds.min, w[0], w[1], tol)?
+        };
         match sections.last_mut() {
             Some((_, to, last, grid)) if same_section(last, grid, &rings, tol) => *to = w[1],
             last => {
@@ -108,8 +126,8 @@ pub(crate) fn recognize_layers(mesh: &Mesh, budget: &Budget) -> Option<(StackSpe
                 // would be off by a hair and leave a step of micrometres between the bands.
                 let below = last.map_or(&[][..], |(_, _, below, _)| below);
                 let rings: Vec<Vec<P2>> = rings.into_iter().map(|ring| going_on(below, ring, tol)).collect();
-                sides += rings.iter().map(|r| arc_sides(r, tol).corners.len()).sum::<usize>();
-                if sides > MAX_SIDES {
+                count += loop_sides(&rings, tol);
+                if count > MAX_SIDES {
                     return None;
                 }
                 let grid = SideGrid::new(&rings, tol);
@@ -126,21 +144,42 @@ pub(crate) fn recognize_layers(mesh: &Mesh, budget: &Budget) -> Option<(StackSpe
             .min_by(f64::total_cmp)
     };
     // What the facets leave out of the curved walls, at most.
-    let mut bowed = 0.0;
+    let mut bows = Vec::new();
+    let mut aside = Vec::new();
+    let mut bow = |t: &[Vec3; 3], deep: f64| bows.push(sides::Bow { span: sides::heights_of(t), volume: deep * area(t) });
     for t in &walls {
         let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
-        let mut deepest: f64 = 0.0;
-        for p in t.iter().chain([&middle]) {
-            deepest = deepest.max(depth(*p)?);
+        let deepest = t.iter().try_fold(0.0_f64, |deepest, p| Some(deepest.max(depth(*p)?)));
+        // A slope's middle may happen to lie on the edge of a layer: its sides tell it from a wall.
+        let deepest = deepest.filter(|_| {
+            !with_sides || sides::samples(t)[3..6].iter().all(|p| depth(*p).is_some() || off_walls(&sections, *p, slack) <= MAX_BOW)
+        });
+        match (deepest, depth(middle)) {
+            (Some(corners), Some(middle)) => bow(t, corners.max(middle)),
+            // A chord of a round wall too short to be read as an arc.
+            (Some(_), None) if with_sides && off_walls(&sections, middle, slack) <= MAX_BOW => bow(t, MAX_BOW),
+            _ if with_sides => aside.push(*t),
+            _ => return None,
         }
-        bowed += deepest * area(t);
     }
     // The polygons as meshed must hold the mesh's volume within what the slack and the chords leave
     // over its surface; the written design (arcs and circles for them) within the usual gate.
     let meshed: f64 = sections.iter().map(|(from, to, rings, _)| rings.iter().map(|r| area2(r) / 2.0).sum::<f64>() * (to - from)).sum();
     let surface: f64 = mesh.triangles.iter().map(area).sum();
     let measured = mesh.volume();
-    if (meshed - measured).abs() > slack * surface + bowed {
+    let bowed: f64 = bows.iter().map(|b| b.volume).sum();
+    let cut = if with_sides {
+        let layers: Vec<sides::Layer> =
+            sections.iter().map(|(from, to, rings, _)| sides::Layer { from: *from, to: *to, rings: rings.as_slice() }).collect();
+        let cut = sides::read(&aside, &layers, tol, budget)?;
+        if !cut.agree(mesh, bounds.min, &layers, &leaning, &bows, tol) {
+            return None;
+        }
+        cut
+    } else {
+        sides::Sides::default()
+    };
+    if (meshed - cut.volume - measured).abs() > slack * surface + bowed + cut.bowed {
         return None;
     }
     let mut bands: Vec<Band> = sections.into_iter().map(|(from, to, rings, _)| band(from, to, rings, tol)).collect();
@@ -149,13 +188,26 @@ pub(crate) fn recognize_layers(mesh: &Mesh, budget: &Budget) -> Option<(StackSpe
     let holes = through_holes(&mut bands);
     for b in &mut bands {
         for k in 0..b.cutouts.len() {
-            let shape = arc_sides(&b.cutouts[k], tol);
+            let shape = whole_circle(arc_sides(&b.cutouts[k], tol), slack);
             b.cutouts[k] = shape.corners;
             b.arcs.push(shape.arcs);
         }
     }
-    let spec = StackSpec { size, bands, holes };
+    let openings = bands.iter().flat_map(|b| b.cutouts.iter().zip(b.arcs.iter().skip(1 + b.islands.len())));
+    let round = openings.filter(|(corners, _)| corners.len() == 2).filter_map(|(_, arcs)| arcs[0].map(|a| a.centre));
+    let centres: Vec<P2> = round.chain(holes.iter().map(|h| [h.x, h.y])).collect();
+    let spec = StackSpec { size, bands, holes, sides: cut.written(&centres, tol) };
     crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
+}
+
+/// How far `p` lies from the nearest wall of the bands at its height.
+fn off_walls(sections: &[(f64, f64, Vec<Vec<P2>>, SideGrid)], p: Vec3, slack: f64) -> f64 {
+    sections
+        .iter()
+        .filter(|(from, to, ..)| p[2] >= from - slack && p[2] <= to + slack)
+        .flat_map(|(_, _, rings, _)| rings)
+        .flat_map(|r| (0..r.len()).map(|i| segment_distance([p[0], p[1]], r[i], r[(i + 1) % r.len()])))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// Whether every facet hangs together with every other by shared corners. Several bodies are
@@ -298,17 +350,23 @@ fn without_back_to_back(triangles: &[[Vec3; 3]]) -> Vec<[Vec3; 3]> {
 }
 
 /// The levels of the flat facets, from 0 to `height`, and every other facet, corners relative
-/// to `corner`. `None` where there are too many levels or none at the part's ends.
-fn split(mesh: &Mesh, corner: Vec3, height: f64, slack: f64) -> Option<(Vec<f64>, Vec<[Vec3; 3]>)> {
+/// to `corner`. `None` where there are too many levels or none at the part's ends. With `making`, only
+/// the facets marked there make levels; the other flat ones lie in one of those or belong to a wall.
+fn split(mesh: &Mesh, corner: Vec3, height: f64, slack: f64, making: Option<&[bool]>) -> Option<(Vec<f64>, Vec<[Vec3; 3]>)> {
     let mut flat: Vec<(f64, f64)> = Vec::new();
     let mut walls = Vec::new();
-    for t in &mesh.triangles {
+    let mut nearly = Vec::new();
+    for (i, t) in mesh.triangles.iter().enumerate() {
         let t = t.map(|p| sub(p, corner));
         let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
         let len = length(n);
         let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
         if len > 0.0 && n[2].abs() > 0.5 * len && hi - lo <= slack {
-            flat.push((f64::midpoint(lo, hi), len));
+            if making.is_none_or(|making| making[i]) {
+                flat.push((f64::midpoint(lo, hi), len));
+            } else {
+                nearly.push(t);
+            }
         } else {
             walls.push(t);
         }
@@ -325,6 +383,7 @@ fn split(mesh: &Mesh, corner: Vec3, height: f64, slack: f64) -> Option<(Vec<f64>
         }
         i = end;
     }
+    walls.extend(nearly.into_iter().filter(|t| !levels.iter().any(|level| t.iter().all(|p| (p[2] - level).abs() <= slack))));
     let (first, last) = (*levels.first()?, *levels.last()?);
     if levels.len() < 2 || first > slack || last < height - slack {
         return None;
@@ -343,13 +402,23 @@ fn band_section(mesh: &Mesh, corner: Vec3, from: f64, to: f64, tol: f64) -> Opti
     let mut best: Option<(usize, Vec<Vec<P2>>)> = None;
     // An odd share of the height, so the middle misses a row of corners halfway up.
     for h in [from + near, to - near, from + (to - from) * 0.487] {
-        let Some(rings) = section(mesh, corner, h).and_then(|loops| cleaned(loops, tol)) else { continue };
-        let sides = rings.iter().map(|r| arc_sides(r, tol).corners.len()).sum();
+        let Some(rings) = band_loops(mesh, corner, h, tol) else { continue };
+        let sides = loop_sides(&rings, tol);
         if best.as_ref().is_none_or(|(n, _)| sides < *n) {
             best = Some((sides, rings));
         }
     }
     best.map(|(_, rings)| rings)
+}
+
+/// The section at the height `h` as clean rings.
+fn band_loops(mesh: &Mesh, corner: Vec3, h: f64, tol: f64) -> Option<Vec<Vec<P2>>> {
+    section(mesh, corner, h).and_then(|loops| cleaned(loops, tol))
+}
+
+/// How many sides `rings` have with their arcs read.
+fn loop_sides(rings: &[Vec<P2>], tol: f64) -> usize {
+    rings.iter().map(|r| arc_sides(r, tol).corners.len()).sum()
 }
 
 /// Where `mesh` crosses the height `h`, corners relative to `corner`: closed loops with the material
@@ -599,6 +668,20 @@ fn arc_sides(ring: &[P2], tol: f64) -> Shape {
         }
     }
     Shape { corners, arcs, chords }
+}
+
+/// `shape`, where it is a circle in two arcs, with both round the very same centre: read each from its
+/// own corners the centres are a fraction of a micrometre apart, and a cone cut round one of
+/// them would meet two cylinders in place of one.
+fn whole_circle(shape: Shape, slack: f64) -> Shape {
+    let [Some(a), Some(b)] = shape.arcs[..] else { return shape };
+    if a.cw || b.cw || distance(a.centre, b.centre) > slack || (a.r - b.r).abs() > slack {
+        return shape;
+    }
+    let centre = [0, 1].map(|k| snap_mm(f64::midpoint(a.centre[k], b.centre[k])));
+    let r = snap_mm(f64::midpoint(a.r, b.r));
+    let side = Some(ArcSide { centre, r, cw: false });
+    Shape { corners: vec![[centre[0] - r, centre[1]], [centre[0] + r, centre[1]]], arcs: vec![side, side], chords: shape.chords }
 }
 
 /// Where the ring's longest side ends.

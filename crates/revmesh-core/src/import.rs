@@ -144,12 +144,23 @@ pub struct ImportResult {
     pub split: Option<Box<crate::bodies::Bodies>>,
 }
 
+/// The most bytes SolidCraft takes in one log message; a longer one ends the whole import.
+pub const MAX_LOG_BYTES: usize = 1024;
+
+/// `text` cut to what fits a log message, at a character's boundary: the app's own error texts, which
+/// the plugin passes on, have no such limit.
+#[must_use]
+pub fn log_text(text: &str) -> &str {
+    let end = (0..=text.len().min(MAX_LOG_BYTES)).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0);
+    &text[..end]
+}
+
 /// Imports the mesh file `file_name` (STL, OBJ or PLY, see [`crate::format`]) whose content is
 /// `bytes`.
 pub fn import(bytes: &[u8], file_name: &str, options: &ImportOptions) -> Result<ImportResult, MeshError> {
     let mut mesh = format::parse(bytes, file_name)?;
     convert_units(&mut mesh, options.units)?;
-    Ok(import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::unlimited()).result)
+    Ok(import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::plugin()).result)
 }
 
 /// [`import`] with a work/cancellation budget for recognition (RM-004); the plugin passes its
@@ -199,7 +210,7 @@ pub fn check_design_budget(mesh: &Mesh) -> Result<(), MeshError> {
 /// [`apply_self_check`]) where the recognised design fails to rebuild.
 #[must_use]
 pub fn import_mesh(mesh: &Mesh, file_name: &str, options: &ImportOptions) -> ImportResult {
-    import_mesh_owned_with_budget(mesh.clone(), file_name, options, &mut crate::budget::Budget::unlimited()).result
+    import_mesh_owned_with_budget(mesh.clone(), file_name, options, &mut crate::budget::Budget::plugin()).result
 }
 
 /// The result of [`import_mesh_owned`], plus the mesh back where it was not moved into the design.
@@ -224,7 +235,7 @@ pub struct OwnedImport {
 /// (`revmesh.simplified`).
 #[must_use]
 pub fn import_mesh_owned(mesh: Mesh, file_name: &str, options: &ImportOptions) -> OwnedImport {
-    import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::unlimited())
+    import_mesh_owned_with_budget(mesh, file_name, options, &mut crate::budget::Budget::plugin())
 }
 
 /// [`import_mesh_owned`] with a work/cancellation budget for recognition (RM-004). This is the
@@ -764,6 +775,15 @@ mod tests {
     /// open triangle stapled on would give the search a box proposal whose unknown cells the
     /// scorer excludes — the triangle's material would be discarded without a gate seeing it.
     /// The topology gate refuses the whole fallback: the part keeps its mesh.
+    #[test]
+    fn a_log_text_is_cut_to_what_the_app_takes() {
+        assert_eq!(log_text("short"), "short");
+        assert_eq!(log_text(&"x".repeat(5000)).len(), MAX_LOG_BYTES);
+        // Two bytes each, the limit in the middle of one.
+        let odd = format!("x{}", "ä".repeat(2000));
+        assert_eq!(log_text(&odd).len(), MAX_LOG_BYTES - 1);
+    }
+
     #[test]
     fn an_open_mesh_never_becomes_the_searches_design() {
         let mut part = crate::synth::prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[], 5.0, [0.0; 3]);

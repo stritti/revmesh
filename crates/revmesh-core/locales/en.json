@@ -95,6 +95,8 @@
   "summary.slot.other": "{n} slots",
   "summary.boss.one": "1 boss",
   "summary.boss.other": "{n} bosses",
+  "summary.side_cut.one": "1 further cut",
+  "summary.side_cut.other": "{n} further cuts",
   "summary.cutout.one": "1 cut-out",
   "summary.cutout.other": "{n} cut-outs",
   "summary.pad.one": "1 pad",
