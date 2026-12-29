@@ -3451,7 +3451,7 @@ fn an_undercut_pocket_is_cut_in_slabs() {
 
 /// The ring's corners without those on a straight run (the voxels' unit steps along a side).
 fn silhouette_corners(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
-    crate::combined::silhouette::drop_collinear(ring.to_vec(), 1e-6)
+    crate::combined::silhouette::drop_collinear(ring, 1e-6)
 }
 
 /// Cuts along two axes may cross: a blind slot along X and one along Y meeting in the part

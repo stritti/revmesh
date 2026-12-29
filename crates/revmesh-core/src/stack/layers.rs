@@ -425,7 +425,7 @@ fn cleaned(loops: Vec<Vec<P2>>, tol: f64) -> Option<Vec<Vec<P2>>> {
             ring.pop();
         }
         let around: f64 = (0..ring.len()).map(|i| distance(ring[i], ring[(i + 1) % ring.len()])).sum();
-        let ring = drop_collinear(ring, tol / 2.0);
+        let ring = drop_collinear(&ring, tol / 2.0);
         if ring.len() > MAX_CORNERS {
             return None;
         }
