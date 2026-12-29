@@ -136,6 +136,7 @@ fn combined_axis_deviations(
     crate::plate::walls_deviations(
         &in_frame(axis),
         &outline,
+        &[],
         &cutouts,
         &cuts,
         &circles,
@@ -160,10 +161,18 @@ fn stack_deviations(mesh: &Mesh, spec: &StackSpec, axis: Axis) -> Vec<(String, f
 
 /// One band's wall and chamfer deviations, labelled `band <k> …` and `band <k> chamfer <i>`.
 fn band_deviations(in_frame: &Mesh, spec: &StackSpec, band: &stack::Band, k: usize) -> Vec<(String, f64)> {
+    let arcs = |j: usize| band.arcs.get(j).cloned().unwrap_or_default();
     let cutouts: Vec<CutoutSpec> = band
         .cutouts
         .iter()
-        .map(|c| CutoutSpec { corners: c.clone(), arcs: Vec::new(), splines: Vec::new(), fillet_rs: Vec::new(), ellipse: None })
+        .enumerate()
+        .map(|(j, c)| CutoutSpec {
+            corners: c.clone(),
+            arcs: arcs(1 + band.islands.len() + j),
+            splines: Vec::new(),
+            fillet_rs: Vec::new(),
+            ellipse: None,
+        })
         .collect();
     // The design numbers `cutout_<n>_*` across all bands, from the lowest up.
     let cutout_base: usize = spec.bands.iter().take(k).map(|b| b.cutouts.len()).sum();
@@ -178,8 +187,22 @@ fn band_deviations(in_frame: &Mesh, spec: &StackSpec, band: &stack::Band, k: usi
         })
         .collect();
     let prefix = format!("band {}", k + 1);
-    let mut out =
-        crate::plate::walls_deviations(in_frame, &band.outline, &cutouts, &[], &circles, cutout_base, (band.from, band.to), &prefix);
+    let mut out = crate::plate::walls_deviations(
+        in_frame,
+        &band.outline,
+        &arcs(0),
+        &cutouts,
+        &[],
+        &circles,
+        cutout_base,
+        (band.from, band.to),
+        &prefix,
+    );
+    // The further outlines of a comb's band, labelled `band <k> outline <n> …` from the second on.
+    for (i, island) in band.islands.iter().enumerate() {
+        let prefix = format!("{prefix} outline {}", i + 2);
+        out.extend(crate::plate::walls_deviations(in_frame, island, &arcs(1 + i), &[], &[], &[], 0, (band.from, band.to), &prefix));
+    }
     // Roadmap 3.12: the top band's chamfer faces are measured against their planes,
     // labelled `band <k> chamfer <i>`.
     out.extend(chamfer_deviations(in_frame, band, &prefix));
@@ -884,6 +907,15 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // The topology gate keeps the rigid tolerance: welding on a wider grid could merge
     // distinct edges and accept a non-manifold mesh (RM-054 keeps the gate strict).
     if let Err(why) = closed_loops(mesh, tolerance(scale)) {
+        // A mesh that is closed but touches itself along an edge (four facets there), or misses a
+        // facet or two, can still be read in layers: that reader proves each section by itself.
+        if blends
+            && budget.spend(1)
+            && let Some((mended, _)) = crate::stack::layers::mended(mesh)
+            && let Some(found) = recognize_layered(&mended, &AxisFrames::new(&mended), max_rotated_triangles, budget)
+        {
+            return found;
+        }
         return Recognition::Unrecognized { reason: why };
     }
     let mut reason: Option<Reason> = None;
@@ -1024,6 +1056,14 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             }
         }
     }
+    // A part in layers whose mesh is not exact enough for the stack, or whose bands hold several
+    // outlines (roadmap 11.3); the fewest bands win here too.
+    if best.is_none() {
+        if !budget.spend(1) {
+            return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+        }
+        best = recognize_layered(mesh, &frames, max_rotated_triangles, budget);
+    }
     // No later attempt needs these meshes. Release them before a slanted or blended
     // attempt allocates another mesh and starts its own recognition.
     drop(frames);
@@ -1051,6 +1091,26 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         }
     }
     best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
+}
+
+/// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]).
+fn recognize_layered(
+    mesh: &Mesh,
+    frames: &AxisFrames,
+    max_rotated_triangles: usize,
+    budget: &crate::budget::Budget,
+) -> Option<Recognition> {
+    if !crate::ablation::on(crate::ablation::Mechanism::Layers) {
+        return None;
+    }
+    let mut best: Option<(StackSpec, Vec3, Axis)> = None;
+    for axis in axes_to_try(mesh, max_rotated_triangles) {
+        let Some((spec, offset)) = crate::stack::layers::recognize_layers(frames.get(axis), budget) else { continue };
+        if best.as_ref().is_none_or(|(b, ..)| spec.bands.len() < b.bands.len()) {
+            best = Some((spec, offset, axis));
+        }
+    }
+    best.map(|(spec, offset, axis)| Recognition::Stack { spec, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis })
 }
 
 /// Roadmap 11.4 (RM-034): the part with its constant-radius blends taken out — the sharp core

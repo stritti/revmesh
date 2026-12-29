@@ -440,7 +440,10 @@ floor, roadmap 11.3) is built the same way by SolidCraft 0.76.0 from
 `crates/revmesh-core/tests/data/round-slots-source.json`. `dimples.stl` (a 40 x 30 x 12 block with an R4 dimple
 2 deep in its top, an R3 dimple 1.5 deep in the floor of a 16 x 18 x 4 pocket and an R3 ball cut
 centred on a vertical edge: spherical cuts, roadmap 11.3) is built the same way by SolidCraft 0.76.0
-from `crates/revmesh-core/tests/data/dimples-source.json`.
+from `crates/revmesh-core/tests/data/dimples-source.json`. `rack.stl` (a base with four teeth
+along X, one with a round end and two topped by another, its walls meshed with rows of corners up to
+3 µm off: layers, roadmap 11.3) is part `layers-036` of `scripts/blind-parts.py --seed 5150
+--families layers`, built by SolidCraft 0.76.0.
 
 ## Edge names: required for robust fillets
 

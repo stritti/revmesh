@@ -4,7 +4,7 @@ use crate::mesh::{Mesh, cross, sub};
 use crate::recognize::{Axis, HoleSpec, PlateSpec, Recognition, recognize};
 use crate::synth;
 
-use super::{P2, banded, ell, found, reason, spec, stadium};
+use super::{P2, banded, ell, found, found_layers, plate_reason, reason, spec, stadium};
 
 #[test]
 fn recognises_holes_and_rounded_corners() {
@@ -79,10 +79,14 @@ fn standing_plate_is_recognised_along_y() {
 }
 
 #[test]
-fn mesh_with_a_gap_is_not_recognised() {
+fn a_missing_facet_is_filled_and_reported() {
     let mut mesh = synth::plate(&spec(&[(40.0, 25.0, 10.0)], Some(3.0)), 32, [0.0; 3]);
     mesh.triangles.remove(0);
-    reason(&mesh);
+    plate_reason(&mesh);
+    let spec = found_layers(&mesh);
+    assert_eq!((spec.bands.len(), spec.holes.len()), (1, 1));
+    let result = crate::import_mesh(&mesh, "gap", &crate::ImportOptions::default());
+    assert!(result.report.items.iter().any(|i| i.code == "revmesh.mended" && i.message.contains("filled in: 1")));
 }
 
 /// A box with all twelve edges rounded with one radius (mesh2cad's `edge_fillet_r`): the top
@@ -678,11 +682,11 @@ fn block(x: f64, y: f64, z: f64) -> Mesh {
 }
 
 /// Topology gate (roadmap 6.6): a gap leaves an edge with only one facet, refused before any
-/// axis is tried.
+/// axis is tried. Here a corner is missing: closed across the gap, the faces no longer meet at it.
 #[test]
 fn an_open_edge_is_refused_as_not_closed() {
     let mut mesh = block(30.0, 20.0, 5.0);
-    mesh.triangles.remove(0);
+    mesh.triangles.retain(|t| !t.contains(&[0.0, 0.0, 0.0]));
     let why = reason(&mesh);
     assert!(why.contains("not a closed surface"), "{why}");
 }
@@ -696,15 +700,16 @@ fn a_non_manifold_edge_is_refused() {
     assert!(why.contains("not a closed surface"), "{why}");
 }
 
-/// Two boxes touching only along one edge make it non-manifold (four facets on it): refused,
-/// not recognised as a stack of two.
+/// Two boxes touching only along one edge make it non-manifold (four facets on it): no plate and
+/// no stack of two, but one layer with two outlines, which SolidCraft builds.
 #[test]
-fn two_boxes_touching_on_an_edge_are_refused() {
+fn two_boxes_touching_on_an_edge_are_two_outlines_of_a_layer() {
     let mut mesh = block(10.0, 10.0, 5.0);
     let second = block(10.0, 10.0, 5.0);
     mesh.triangles.extend(second.triangles.iter().map(|t| t.map(|p| [p[0] + 10.0, p[1] + 10.0, p[2]])));
-    let why = reason(&mesh);
-    assert!(why.contains("not a closed surface"), "{why}");
+    let spec = found_layers(&mesh);
+    assert_eq!((spec.bands.len(), spec.bands[0].islands.len()), (1, 1));
+    assert!((spec.volume() - 1000.0).abs() < 1e-9);
 }
 
 /// An exporter's T-junction (a corner lying on another facet's edge) is still watertight: the
@@ -803,8 +808,10 @@ fn a_sheared_wall_is_refused_as_not_vertical() {
             }
         }
     }
-    let why = reason(&mesh);
+    let why = plate_reason(&mesh);
     assert!(why.contains("not vertical"), "{why}");
+    // Three micrometres are an exporter's rounding to the reader of layers.
+    assert_eq!(found_layers(&mesh).bands.len(), 1);
 }
 
 /// A 2 mm round on all four top edges of a sharp-cornered plate (roadmap 8.4).

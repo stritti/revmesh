@@ -552,7 +552,7 @@ pub(super) fn swept_section(
         r.len() >= 3 && area2(r).abs() > 10.0 * tol * perimeter
     };
     let ccw = |r: Vec<P2>| -> Vec<P2> {
-        let mut r: Vec<P2> = silhouette::drop_collinear(r, tol).into_iter().map(|p| p.map(snap_mm)).collect();
+        let mut r: Vec<P2> = silhouette::drop_collinear(&r, tol).into_iter().map(|p| p.map(snap_mm)).collect();
         if area2(&r) < 0.0 {
             r.reverse();
         }
@@ -699,7 +699,7 @@ pub(super) fn slab_shapes(
         while r.len() > 1 && r.first() == r.last() {
             r.pop();
         }
-        silhouette::drop_collinear(r, tol).into_iter().map(|p| p.map(snap_mm)).collect()
+        silhouette::drop_collinear(&r, tol).into_iter().map(|p| p.map(snap_mm)).collect()
     };
     let mut out: Vec<(Section, bool)> = Vec::new();
     for shape in removed {
@@ -886,7 +886,7 @@ pub(super) fn open_cut(
         passed.sort_by(|x, y| x.0.total_cmp(&y.0));
         run.extend(passed.into_iter().map(|(_, p)| p));
     }
-    let outline: Vec<P2> = silhouette::drop_collinear(run, tol).into_iter().map(|p| p.map(snap_mm)).collect();
+    let outline: Vec<P2> = silhouette::drop_collinear(&run, tol).into_iter().map(|p| p.map(snap_mm)).collect();
     // At least ten tolerances wide on average: a wall leaning off the axis by a hair (a sheared
     // wall) leaves only a sliver, which is no cut.
     let perimeter: f64 = (0..outline.len())

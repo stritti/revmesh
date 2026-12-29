@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "rack.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 11, "loss_report": {"summary": "A 18.1 x 57.604 x 33.104 mm part of 5 outlines stacked along X"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 19171.228000}},
+    "tolerance": 1e-6
+  }
+}

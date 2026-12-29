@@ -890,7 +890,7 @@ fn blind_bores_floor_fan_is_not_measured_against_the_bore() {
     let mesh = box_with_blind_bore(64);
     let outline = vec![[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
     let circles = vec![(0usize, [10.0, 10.0], 9.0)];
-    let devs = crate::plate::walls_deviations(&mesh, &outline, &[], &[], &circles, 0, (0.0, 10.0), "extrude z");
+    let devs = crate::plate::walls_deviations(&mesh, &outline, &[], &[], &[], &circles, 0, (0.0, 10.0), "extrude z");
     let hole = devs.iter().find(|(l, _)| l.contains("hole 1")).unwrap_or_else(|| panic!("the bore is measured: {devs:?}"));
     // The 64-gon's wall chords bow inward by their sagitta; the floor's diagonals (~8.5 mm) must
     // not appear.
@@ -3451,7 +3451,7 @@ fn an_undercut_pocket_is_cut_in_slabs() {
 
 /// The ring's corners without those on a straight run (the voxels' unit steps along a side).
 fn silhouette_corners(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
-    crate::combined::silhouette::drop_collinear(ring.to_vec(), 1e-6)
+    crate::combined::silhouette::drop_collinear(ring, 1e-6)
 }
 
 /// Cuts along two axes may cross: a blind slot along X and one along Y meeting in the part
