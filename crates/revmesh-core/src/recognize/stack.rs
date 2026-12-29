@@ -1,12 +1,14 @@
 //! A stack of outlines, each extruded over its own span along one axis, and its design.
 
 use super::axis::Axis;
-use super::spec::HoleSpec;
+use super::combined::arc_loop_sketch;
+use super::spec::{ArcSide, HoleSpec};
 use super::to_design::{Base, Placement, base_translate, bbox_base, dimensioned_polygon_params, pos_params, world_exprs};
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, HoleKind, Operation, Param, Plane, Profiles, fmt_number, polygons_sketch_dimensioned,
+    Design, DesignBuilder, Extent, FeatureKind, HoleKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, loops_sketch,
+    polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
 
@@ -80,15 +82,39 @@ pub struct Band {
     pub to: f64,
     /// The chamfer of its top edges, on the top band only (roadmap 3.12: a bevel or a roof).
     pub chamfer: Option<Chamfer>,
+    /// Further outlines beside the first over the same span (the teeth of a comb), each its corners
+    /// counter-clockwise; an opening may lie in any of them.
+    pub islands: Vec<Vec<[f64; 2]>>,
+    /// The arc sides of the outline, then of each island, then of each opening: `arcs[j][i]` is
+    /// that loop's side from corner `i` to `i + 1` when it is a circular arc. Empty when every
+    /// side is straight.
+    pub arcs: Vec<Vec<Option<ArcSide>>>,
 }
 
 impl Band {
+    /// Its loops but the round holes, all counter-clockwise, in the order of `arcs`.
+    fn loops(&self) -> impl Iterator<Item = &Vec<[f64; 2]>> {
+        std::iter::once(&self.outline).chain(&self.islands).chain(&self.cutouts)
+    }
+
+    /// Loop `j` (see [`Self::loops`]) as a polygon, its arc sides traced.
+    fn traced(&self, j: usize, corners: &[[f64; 2]]) -> Vec<[f64; 2]> {
+        super::combined::traced(corners, self.arcs.get(j).map_or(&[], Vec::as_slice))
+    }
+
     /// The outline and its openings as rings with the material on their left: the outline
     /// counter-clockwise, the openings clockwise.
     #[must_use]
     pub fn rings(&self) -> Vec<Vec<[f64; 2]>> {
-        let mut rings = vec![self.outline.clone()];
-        rings.extend(self.cutouts.iter().map(|c| c.iter().rev().copied().collect()));
+        let outlines = 1 + self.islands.len();
+        let mut rings: Vec<Vec<[f64; 2]>> = Vec::with_capacity(outlines + self.cutouts.len() + self.holes.len());
+        for (j, corners) in self.loops().enumerate() {
+            let mut ring = self.traced(j, corners);
+            if j >= outlines {
+                ring.reverse();
+            }
+            rings.push(ring);
+        }
         rings.extend(self.holes.iter().map(|h| h.ring.iter().rev().copied().collect()));
         rings
     }
@@ -115,7 +141,8 @@ fn ring_area(r: &[[f64; 2]]) -> f64 {
     (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>() / 2.0
 }
 
-/// A union of bands stacked along one axis, the lowest from 0, each the next's foot.
+/// A union of bands stacked along one axis, the lowest from 0, each the next's foot. A single band
+/// is one outline extruded over the part's whole height.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StackSpec {
     /// The bounding box's size in the axis's frame: across it (u, v) and along it.
@@ -154,7 +181,8 @@ impl StackSpec {
         let world = axis.unrotate(self.size).map(f64::abs);
         let [x, y, z] = world.map(|v| locale.decimal(&fmt_number(v)));
         let n = self.bands.len();
-        let part = locale.format("summary.stack", &[("x", &x), ("y", &y), ("z", &z), ("n", &n), ("axis", &axis.letter())]);
+        let key = if n == 1 { "summary.stack.one" } else { "summary.stack" };
+        let part = locale.format(key, &[("x", &x), ("y", &y), ("z", &z), ("n", &n), ("axis", &axis.letter())]);
         let count = |n: usize, kind: &str| match n {
             0 => None,
             1 => Some(locale.text(&format!("summary.{kind}.one")).to_owned()),
@@ -232,29 +260,9 @@ impl StackSpec {
         let mut top_extrude = 0;
         for (k, band) in self.bands.iter().enumerate() {
             let n = k + 1;
-            // The openings in the band's sketch, its outline's lines l1..l<m> first.
-            let polygons = [vec![band.outline.clone()], band.cutouts.clone()].concat();
-            let mut lens = Vec::with_capacity(polygons.len());
-            let mut angles = Vec::with_capacity(polygons.len());
-            for (i, poly) in polygons.iter().enumerate() {
-                let prefix = if i == 0 {
-                    format!("outline_{n}")
-                } else {
-                    cutout_n += 1;
-                    format!("cutout_{cutout_n}")
-                };
-                let (l, angle) = dimensioned_polygon_params(&mut b, &prefix, poly);
-                lens.push(l);
-                angles.push(angle);
-            }
-            let sketch = b.feature(
-                format!("Sketch{n}"),
-                vec![],
-                FeatureKind::Sketch {
-                    plane: Plane::Origin { name: axis.plane() },
-                    sketch: polygons_sketch_dimensioned(&polygons, &lens, &angles),
-                },
-            );
+            let (sketch, outlines) = band_sketch(&mut b, band, n, &mut cutout_n);
+            let sketch =
+                b.feature(format!("Sketch{n}"), vec![], FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch });
             let extent = Extent::positive(format!("extrude_{a}{n}_len"));
             top_extrude = b.feature(
                 format!("Extrude{n}"),
@@ -262,11 +270,7 @@ impl StackSpec {
                 FeatureKind::Extrude {
                     sketch,
                     // The outline's loop with its openings as holes (every profile would fill them).
-                    profiles: if band.cutouts.is_empty() {
-                        Profiles::All
-                    } else {
-                        Profiles::Curves { loops: vec![(1..=band.outline.len()).map(|i| format!("l{i}")).collect()] }
-                    },
+                    profiles: if band.cutouts.is_empty() { Profiles::All } else { Profiles::Curves { loops: outlines } },
                     extent: if k == 0 { extent } else { extent.starting_at(format!("extrude_{a}{n}_0 - extrude_{a}1_0")) },
                     operation: if k == 0 { Operation::NewBody } else { Operation::Join },
                 },
@@ -285,6 +289,39 @@ impl StackSpec {
         }
         b.build()
     }
+}
+
+/// The sketch of band `n`'s section and the curves of each of its outlines, which name the
+/// profiles to extrude: the outline first, then its islands, then its openings (numbered on from
+/// `cutout_n`). A band with arc sides or islands draws each loop with its arcs, dimensioned like a
+/// combined part's outline; any other one is drawn as polygons.
+fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usize) -> (Sketch, Vec<Vec<String>>) {
+    let outlines = 1 + band.islands.len();
+    let mut prefix = |j: usize| {
+        if j == 0 {
+            format!("outline_{n}")
+        } else if j < outlines {
+            format!("outline_{n}_island_{j}")
+        } else {
+            *cutout_n += 1;
+            format!("cutout_{cutout_n}")
+        }
+    };
+    if outlines > 1 || band.arcs.iter().flatten().any(Option::is_some) {
+        let mut loops = Vec::new();
+        for (j, corners) in band.loops().enumerate() {
+            let arcs = band.arcs.get(j).cloned().unwrap_or_else(|| vec![None; corners.len()]);
+            loops.push(arc_loop_sketch(b, &prefix(j), corners, &arcs));
+        }
+        let (sketch, mut ids) = loops_sketch(loops);
+        ids.truncate(outlines);
+        return (sketch, ids);
+    }
+    let polygons: Vec<Vec<[f64; 2]>> = band.loops().cloned().collect();
+    let (lens, angles): (Vec<_>, Vec<_>) =
+        polygons.iter().enumerate().map(|(j, poly)| dimensioned_polygon_params(b, &prefix(j), poly)).unzip();
+    let outline = (1..=band.outline.len()).map(|i| format!("l{i}")).collect();
+    (polygons_sketch_dimensioned(&polygons, &lens, &angles), vec![outline])
 }
 
 /// The holes right through the stack (roadmap 8.4) as `Hole<n>` features, drilled from the +axis

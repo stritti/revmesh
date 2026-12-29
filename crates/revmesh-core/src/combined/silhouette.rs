@@ -163,7 +163,7 @@ fn split_loops(tris: &mut Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Reason
         }
     }
     let rings = chain(&kept, eps)?;
-    Ok(rings.into_iter().map(|r| drop_collinear(r, eps)).filter(|r| r.len() >= 3).collect())
+    Ok(rings.into_iter().map(|r| drop_collinear(&r, eps)).filter(|r| r.len() >= 3).collect())
 }
 
 /// The exact 2D union behind [`loops`]: The loops bounding the union of `triangles`, corners closer than `eps` to the line through
@@ -225,7 +225,7 @@ fn union_loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Reason>
         area2(r).abs() >= eps * perimeter
     };
     let rings: Vec<Vec<P2>> =
-        rings.into_iter().filter(|r| thick(r)).map(|r| drop_collinear(r, eps)).filter(|r| r.len() >= 3).map(sharpest_first).collect();
+        rings.into_iter().filter(|r| thick(r)).map(|r| drop_collinear(&r, eps)).filter(|r| r.len() >= 3).map(sharpest_first).collect();
     // As the chained rings: a ring touching itself (pockets meeting at a corner, which the
     // Boolean joins into one contour) is not one outline.
     if rings.iter().any(|r| !simple(r, eps)) {
@@ -832,33 +832,48 @@ fn leftovers_open(stuck: Vec<Vec<P2>>, rings: &[Vec<P2>], pieces: &[(P2, P2)], e
 /// it between them — and every corner dropped before stays within `eps` of the side that now
 /// spans it, so a densely meshed curve is not straightened corner by corner into a chord far
 /// off it (the outline then does not depend on how finely the curve was meshed).
-pub(crate) fn drop_collinear(ring: Vec<P2>, eps: f64) -> Vec<P2> {
+pub(crate) fn drop_collinear(ring: &[P2], eps: f64) -> Vec<P2> {
     /// A side whose dropped corners span a hull of more corners than this keeps its next corner,
     /// so the check stays bounded. Distance to a side is convex, so the dropped corners are kept
     /// as their convex hull only: an exactly straight run of any length is two corners.
     const RUN: usize = 256;
-    // Each corner with (the hull of) the corners dropped between its predecessor and it.
-    let mut ring: Vec<(P2, Vec<P2>)> = ring.into_iter().map(|p| (p, Vec::new())).collect();
-    let mut i = 0;
-    while ring.len() > 3 && i < ring.len() {
-        let n = ring.len();
-        let (a, c) = (ring[(i + n - 1) % n].0, ring[(i + 1) % n].0);
-        let (b, before) = (&ring[i].0, &ring[i].1);
-        let after = &ring[(i + 1) % n].1;
+    let n = ring.len();
+    // For each corner (the hull of) the corners dropped between its predecessor and it, and the
+    // corners before and after it that are left: dropping one then costs the same in a loop of any
+    // length.
+    let mut gone: Vec<Vec<P2>> = vec![Vec::new(); n];
+    let mut prev: Vec<usize> = (0..n).map(|i| (i + n - 1) % n).collect();
+    let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();
+    let (mut first, mut i, mut left) = (0, 0, n);
+    while left > 3 {
+        let (before, after) = (prev[i], next[i]);
+        let (a, b, c) = (ring[before], ring[i], ring[after]);
         let near = |p: &P2| segment_distance(*p, a, c) <= eps;
-        let drop = dot(sub(*b, a), sub(c, *b)) > 0.0 && before.len() + after.len() < RUN && near(b) && before.iter().chain(after).all(near);
+        let drop = dot(sub(b, a), sub(c, b)) > 0.0
+            && gone[i].len() + gone[after].len() < RUN
+            && near(&b)
+            && gone[i].iter().chain(&gone[after]).all(near);
         if drop {
-            let (b, mut gone) = ring.remove(i);
-            gone.push(b);
-            let next = i % ring.len();
-            gone.append(&mut ring[next].1);
-            ring[next].1 = hull(gone);
-            i = i.saturating_sub(1);
+            let mut run = std::mem::take(&mut gone[i]);
+            run.push(b);
+            run.append(&mut gone[after]);
+            gone[after] = hull(run);
+            (next[before], prev[after]) = (after, before);
+            left -= 1;
+            // The corner before may be needless now too.
+            if i == first {
+                first = after;
+                i = after;
+            } else {
+                i = before;
+            }
+        } else if after == first {
+            break;
         } else {
-            i += 1;
+            i = after;
         }
     }
-    ring.into_iter().map(|(p, _)| p).collect()
+    std::iter::successors((n > 0).then_some(first), |&i| Some(next[i]).filter(|&i| i != first)).map(|i| ring[i]).collect()
 }
 
 /// The convex hull of `points` (Andrew's monotone chain), corners on its sides left out: the
@@ -886,7 +901,7 @@ fn hull(mut points: Vec<P2>) -> Vec<P2> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Grid, MAX_EDGES, P2, area2, drop_collinear, loops, simple, split_loops};
+    use super::{Grid, MAX_EDGES, P2, area2, dot, drop_collinear, hull, loops, segment_distance, simple, split_loops, sub};
     use std::collections::HashSet;
 
     /// A half disc of radius `r` on a `w` × `h` rectangle (the disc's diameter on the rectangle's
@@ -947,7 +962,7 @@ mod tests {
                 ring.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
             }
         }
-        let corners = drop_collinear(ring, 1e-3);
+        let corners = drop_collinear(&ring, 1e-3);
         assert_eq!(corners.len(), 4, "{corners:?}");
     }
 
@@ -1136,5 +1151,59 @@ mod tests {
         }
         // Either way it returns (rings or a refusal), without a multi-million-cell grid.
         let _ = loops(tris, eps);
+    }
+
+    /// Dropping corners by removing them from the list one by one, the plain way to say what
+    /// `drop_collinear` does; its time grows with the square of the loop.
+    fn drop_one_by_one(ring: &[P2], eps: f64) -> Vec<P2> {
+        let mut ring: Vec<(P2, Vec<P2>)> = ring.iter().map(|&p| (p, Vec::new())).collect();
+        let mut i = 0;
+        while ring.len() > 3 && i < ring.len() {
+            let n = ring.len();
+            let (a, b, c) = (ring[(i + n - 1) % n].0, ring[i].0, ring[(i + 1) % n].0);
+            let gone: Vec<P2> = ring[i].1.iter().chain([&b]).chain(&ring[(i + 1) % n].1).copied().collect();
+            if dot(sub(b, a), sub(c, b)) > 0.0 && gone.len() <= 256 && gone.iter().all(|p| segment_distance(*p, a, c) <= eps) {
+                ring.remove(i);
+                let next = i % ring.len();
+                ring[next].1 = hull(gone);
+                i = i.saturating_sub(1);
+            } else {
+                i += 1;
+            }
+        }
+        ring.into_iter().map(|(p, _)| p).collect()
+    }
+
+    #[test]
+    fn drops_the_same_corners_as_one_by_one() {
+        let mut seed = 7_u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(seed >> 16) / 65536.0
+        };
+        assert_eq!(drop_collinear(&[], 0.1), Vec::<P2>::new());
+        for n in 1..400_u32 {
+            // Between a circle and a square, a little rough, starting anywhere on it.
+            let (turn, square) = (noise(), noise());
+            let ring: Vec<P2> = (0..n)
+                .map(|k| {
+                    let (y, x) = ((f64::from(k) / f64::from(n) + turn) * std::f64::consts::TAU).sin_cos();
+                    let r = 10.0 / (1.0 - square + square * x.abs().max(y.abs())) + 0.02 * noise();
+                    [r * x, r * y]
+                })
+                .collect();
+            for eps in [1e-3, 0.02, 0.3] {
+                assert_eq!(drop_collinear(&ring, eps), drop_one_by_one(&ring, eps), "{n} corners, {eps}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_straight_side_of_any_length_is_simplified_in_bounded_time() {
+        let mut ring: Vec<P2> = (0..400_000).map(|k| [f64::from(k) / 1024.0, 0.0]).collect();
+        ring.extend([[400.0, 0.0], [400.0, 10.0], [0.0, 10.0]]);
+        let start = std::time::Instant::now();
+        assert_eq!(drop_collinear(&ring, 1e-3), [[0.0, 0.0], [400.0, 0.0], [400.0, 10.0], [0.0, 10.0]]);
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 }

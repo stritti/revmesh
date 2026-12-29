@@ -336,14 +336,14 @@
         },
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "area": 103801.0,
-          "blocker": "reason.combined.inside",
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-skadis-hook-collection-kolekce-hacku.stl": {
           "area": 2083.3,
@@ -556,14 +556,14 @@
         },
         "ski-and-pole-carrier-handle.stl": {
           "area": 29635.6,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.mesh.not_manifold",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "faces",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "socket-organizer.stl": {
           "area": 33015.3,
@@ -842,15 +842,14 @@
         },
         "filament-clip.stl": {
           "area": 1490.6,
-          "blocker": "reason.combined.not_two_axes",
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "solid",
-          "reason": "reason.plate.not_flat",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 21,
-          "stage": "extrusions",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "flashforge-adventurer-5m-enclosure.stl": {
           "area": 22493.9,
@@ -1145,14 +1144,13 @@
         "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
           "area": 2841.7,
           "blocker": "reason.combined.inside",
-          "core_share": 0.323,
           "curved_pct": 29.4,
-          "outcome": "mesh",
+          "outcome": "partial",
           "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
+          "rebuild": "ok",
+          "result": "partial",
           "stage": "cuts",
-          "surface_share": 0.0
+          "surface_share": 0.925
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
           "area": 11533.6,
@@ -1266,10 +1264,11 @@
         "bodies": 2,
         "combined": 10,
         "lathe": 1,
-        "mesh": 82,
+        "mesh": 78,
+        "partial": 1,
         "plate": 5,
         "profile": 7,
-        "stack": 1
+        "stack": 4
       },
       "per_set": {
         "printables-checked": {
@@ -1281,15 +1280,17 @@
           "bodies": 2,
           "combined": 2,
           "lathe": 1,
-          "mesh": 42,
+          "mesh": 40,
           "plate": 1,
           "profile": 1,
-          "stack": 1
+          "stack": 3
         },
         "printables-typical": {
           "combined": 6,
-          "mesh": 36,
-          "profile": 3
+          "mesh": 34,
+          "partial": 1,
+          "profile": 3,
+          "stack": 1
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1302,7 +1303,7 @@
         "reason.combined.curved": 2,
         "reason.combined.edge_band": 5,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 21,
+        "reason.combined.inside": 20,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.combined.volume": 1,
@@ -1312,14 +1313,13 @@
         "reason.face.several_outlines": 5,
         "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
-        "reason.mesh.not_manifold": 6,
+        "reason.mesh.not_manifold": 5,
         "reason.outline.rounded_and_arcs": 1,
         "reason.plate.not_closed": 12,
-        "reason.plate.not_flat": 1,
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 26
+        "ok": 30
       },
       "surface_share": {
         "printables-checked": {
@@ -1327,12 +1327,12 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.1195,
-          "mean": 0.16
+          "area_weighted": 0.1944,
+          "mean": 0.2
         },
         "printables-typical": {
-          "area_weighted": 0.1671,
-          "mean": 0.2
+          "area_weighted": 0.1754,
+          "mean": 0.2428
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1342,7 +1342,7 @@
       "total": 108
     }
   },
-  "revision": "c84d8bd94e2251212341473c0ea6e595d97a0530",
+  "revision": "24643f39da0e0341f6aea04532b85fdc3f6dac81",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

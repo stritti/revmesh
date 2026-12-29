@@ -4,7 +4,7 @@ use crate::plate::P2;
 use crate::recognize::{ArcSide, CutoutSpec, EllipseSpec, HoleSpec, ProfileSpec, SplineSide};
 use crate::synth;
 
-use super::{found_profile, plate_with_cutout, reason, spec, stadium};
+use super::{found_layers, found_profile, plate_reason, plate_with_cutout, spec, stadium};
 
 /// Roadmap 5.2: a D-shaped cut-out (half a circle closed by its diameter) has every corner on a
 /// circle but is no round hole — it is a cut-out of two corners with one arc side.
@@ -73,8 +73,8 @@ fn recognises_polygonal_cut_outs() {
 }
 
 /// Cut-outs of straight sides: a rectangle, a triangle, an L-shape, and a slot whose ends
-/// are three facets each. A curve of many gentle corners that is no ellipse is no polygon
-/// either; a full ellipse is a cut-out of its own (see `an_elliptical_cut_out_is_recognised`).
+/// are three facets each. A curve of many gentle corners that is no ellipse is no polygon of
+/// a plate either; a full ellipse is a cut-out of its own (see `an_elliptical_cut_out_is_recognised`).
 #[test]
 fn polygonal_cut_outs() {
     let rectangle = vec![[10.0, 10.0], [25.0, 10.0], [25.0, 30.0], [10.0, 30.0]];
@@ -90,7 +90,10 @@ fn polygonal_cut_outs() {
     let (plate, _) = found_profile(&plate_with_cutout(stadium([40.0, 25.0], 18.0, 7.0, 0.0, 3)));
     assert_eq!(plate.cutouts[0].corners.len(), 8);
     let gentle = super::squircle([40.0, 25.0], 12.0, 6.0, 30);
-    reason(&plate_with_cutout(gentle));
+    let mesh = plate_with_cutout(gentle);
+    plate_reason(&mesh);
+    // In layers it is the opening it is, side by side.
+    assert!((found_layers(&mesh).volume() - mesh.volume()).abs() < 1e-3 * mesh.volume());
 }
 
 /// A cut-out loop that is one full ellipse all the way round is recognised as an elliptical
@@ -258,10 +261,10 @@ fn a_spec_with_a_rounded_cut_out_round_trips_through_a_mesh() {
 /// the material: here the outline's chamfer at `x + y = 21` cuts the corner `(10, 10)` off
 /// (x + y = 20), while the 3 mm round's closest point (x + y = 20 + 3·√2 ≈ 24.2) still fits —
 /// the sharp cut would open a notch through the chamfer and the fillet's edge would not exist,
-/// so the mesh is kept (codex finding on #132). A cut-out whose sharp corner lies inside
+/// so it is no plate (codex finding on #132). A cut-out whose sharp corner lies inside
 /// (x + y = 30) is recognised.
 #[test]
-fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
+fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_is_no_plate() {
     let outline = vec![[21.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0], [0.0, 21.0]];
     let cutout = |lo: f64| CutoutSpec {
         corners: vec![[lo, lo], [lo + 20.0, lo], [lo + 20.0, lo + 20.0], [lo, lo + 20.0]],
@@ -288,8 +291,11 @@ fn a_rounded_cut_out_whose_sharp_corner_crosses_the_outline_stays_a_mesh() {
 
         ellipse: None,
     };
-    let why = reason(&synth::profile(&spec(cutout(10.0)), 32, [0.0; 3]));
+    let mesh = synth::profile(&spec(cutout(10.0)), 32, [0.0; 3]);
+    let why = plate_reason(&mesh);
     assert!(why.contains("sharp corner lies outside the material"), "{why}");
+    // Read in layers, the rounds are arcs of the opening and need no sharp corner.
+    assert_eq!(found_layers(&mesh).bands[0].arcs[1].iter().flatten().count(), 4);
     let (plate, _) = found_profile(&synth::profile(&spec(cutout(15.0)), 32, [0.0; 3]));
     assert_eq!(plate.corners, outline);
     assert_eq!(plate.cutouts[0].corners, [[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]]);
@@ -376,11 +382,11 @@ fn a_cut_out_with_only_some_corners_rounded_is_recognised() {
     assert_eq!(plate.cutouts[0].fillet_rs, radii);
 }
 
-/// A rounded cut-out whose sharp corner lies inside ANOTHER opening is still refused: the
+/// A rounded cut-out whose sharp corner lies inside ANOTHER opening is still no plate: the
 /// sharp cut would merge with that opening and the fillet's edge would not exist (codex
 /// finding on #132 — only the cut-out's own loop is excluded from the check).
 #[test]
-fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
+fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_is_no_plate() {
     let rounded = CutoutSpec {
         corners: vec![[15.0, 15.0], [35.0, 15.0], [35.0, 35.0], [15.0, 35.0]],
         arcs: Vec::new(),
@@ -412,8 +418,10 @@ fn a_rounded_cut_out_whose_sharp_corner_lies_in_another_opening_stays_a_mesh() {
 
         ellipse: None,
     };
-    let why = reason(&synth::profile(&spec, 32, [0.0; 3]));
+    let mesh = synth::profile(&spec, 32, [0.0; 3]);
+    let why = plate_reason(&mesh);
     assert!(why.contains("sharp corner lies outside the material"), "{why}");
+    assert_eq!(found_layers(&mesh).bands[0].cutouts.len(), 2);
 }
 
 /// A leaning wall facet over a cut-out's corner round (three ring points at different heights)

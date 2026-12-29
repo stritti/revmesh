@@ -6,7 +6,7 @@ use crate::plate::geometry::distance;
 use crate::recognize::{Blind, HoleHead, HoleSpec, PlateSpec};
 use crate::synth;
 
-use super::{found, reason};
+use super::{found, found_layers, plate_reason, reason};
 
 /// A 200 x 200 x 5 mm plate with a 2 mm blind hole 2.5 mm deep, its floor a fan of the rim's
 /// corners: every corner between the faces lies on the hole's circle, and the floor is a floor.
@@ -661,8 +661,8 @@ fn a_rim_with_one_corner_off_the_circle_is_a_round_hole() {
 
 /// A twelve-corner loop whose corners alternate between radii 5 and 6 mm (a six-lobed shape):
 /// the RANSAC fit must not discard half the corners for one circle — the strict majority and
-/// the sagitta bound on the excluded corners refuse it, and it stays a mesh, not a round hole
-/// (roadmap 6.2).
+/// the sagitta bound on the excluded corners refuse it, and it is an opening of twelve corners, not
+/// a round hole (roadmap 6.2).
 #[test]
 fn a_lobed_cut_out_is_not_a_round_hole() {
     let outline = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
@@ -673,7 +673,10 @@ fn a_lobed_cut_out_is_not_a_round_hole() {
             [40.0 + r * a.cos(), 25.0 + r * a.sin()]
         })
         .collect();
-    assert!(reason(&synth::prism(&outline, &[ring], 5.0, [0.0; 3])).contains("not round"));
+    let mesh = synth::prism(&outline, &[ring], 5.0, [0.0; 3]);
+    assert!(plate_reason(&mesh).contains("not round"));
+    let layers = found_layers(&mesh);
+    assert_eq!((layers.holes.len(), layers.bands[0].cutouts[0].len()), (0, 12));
 }
 
 /// A rounded rim banded unevenly (12°, 33°, 58° along the quarter circle, every gap under 50°):
