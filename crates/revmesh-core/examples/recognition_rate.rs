@@ -43,7 +43,7 @@
 //! `ms` and `peak_mib` (time and peak heap of the recognition, per part), and with `--rebuild` the
 //! fidelity of the rebuild (`volume_error_pct`, `source_to_rebuilt`, `rebuilt_to_source`,
 //! `limit`) plus RM-059's exact-face measurement `exact_deviation` (the raw `pointcloud.deviation`
-//! reply of `solidcraft-cli` 0.76.0, recorded beside the sampled distances, which stay the gate).
+//! reply of `solidcraft-cli` 0.77.0, recorded beside the sampled distances, which stay the gate).
 //! `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
 //! first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 //! error after one is raised by 1 mm, RM-024) — one SolidCraft run per parameter, so it is the
@@ -78,7 +78,7 @@ struct Rebuilt {
     /// `[ok, of]` parameter edits that rebuild (`--measure`).
     param_edits: Option<[usize; 2]>,
     /// RM-059: the raw `pointcloud.deviation` reply (source mesh's vertices against the rebuilt
-    /// solid's exact faces, SolidCraft 0.76.0), recorded beside the sampled distances — which stay
+    /// solid's exact faces, SolidCraft 0.77.0), recorded beside the sampled distances — which stay
     /// the gate. `None` when the command errors (e.g. schema drift): a measurement must never
     /// fail the run.
     exact: Option<serde_json::Value>,
@@ -127,7 +127,7 @@ fn run_design(cli: &str, design_json: &str, name: &str, tag: &str) -> Option<(Me
 const MAX_PARAM_EDITS: usize = 4;
 
 /// RM-059: the exact-face fidelity of the rebuild — `pointcloud.deviation` (SolidCraft 0.74.0+,
-/// verified answering on 0.76.0) measures the source mesh's vertices against the rebuilt solid's
+/// verified answering on 0.77.0) measures the source mesh's vertices against the rebuilt solid's
 /// exact faces, without the export tessellation's error. The command's `params` schema is taken
 /// from the host's command list (`body` + the source mesh `path`); verify it on the first real
 /// run. The raw reply is returned; `None` when the command fails, so a measurement never fails
