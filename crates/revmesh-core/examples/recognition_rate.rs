@@ -42,8 +42,8 @@
 //! the non-deterministic and the slower measurements that never go into `corpus/results.json`:
 //! `ms` and `peak_mib` (time and peak heap of the recognition, per part), and with `--rebuild` the
 //! fidelity of the rebuild (`volume_error_pct`, `source_to_rebuilt`, `rebuilt_to_source`,
-//! `limit`) plus RM-059's exact-face measurement `exact_deviation` (the raw `pointcloud.deviation`
-//! reply of `solidcraft-cli` 0.76.0, recorded beside the sampled distances, which stay the gate).
+//! `limit`), and always RM-059's `exact_deviation`: `vertices`, `max` and `rms` of the source's
+//! vertices against the rebuilt solids' exact faces, beside the sampled distances, which stay the gate.
 //! `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
 //! first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 //! error after one is raised by 1 mm, RM-024) — one SolidCraft run per parameter, so it is the
@@ -77,10 +77,8 @@ struct Rebuilt {
     solid_faces: Option<u64>,
     /// `[ok, of]` parameter edits that rebuild (`--measure`).
     param_edits: Option<[usize; 2]>,
-    /// RM-059: the raw `pointcloud.deviation` reply (source mesh's vertices against the rebuilt
-    /// solid's exact faces, SolidCraft 0.76.0), recorded beside the sampled distances — which stay
-    /// the gate. `None` when the command errors (e.g. schema drift): a measurement must never
-    /// fail the run.
+    /// RM-059: the distances to the rebuilt solids' exact faces ([`exact_deviation`]), beside the
+    /// sampled ones, which stay the gate. `None` when they could not be measured.
     exact: Option<serde_json::Value>,
 }
 
@@ -126,37 +124,63 @@ fn run_design(cli: &str, design_json: &str, name: &str, tag: &str) -> Option<(Me
 /// At most this many parameters are edited per part (`--param-edits`).
 const MAX_PARAM_EDITS: usize = 4;
 
-/// RM-059: the exact-face fidelity of the rebuild — `pointcloud.deviation` (SolidCraft 0.74.0+,
-/// verified answering on 0.76.0) measures the source mesh's vertices against the rebuilt solid's
-/// exact faces, without the export tessellation's error. The command's `params` schema is taken
-/// from the host's command list (`body` + the source mesh `path`); verify it on the first real
-/// run. The raw reply is returned; `None` when the command fails, so a measurement never fails
-/// the run.
-fn exact_deviation(cli: &str, design_path: &Path, source_stl: &Path, body: &str) -> Option<serde_json::Value> {
-    let script = serde_json::json!({ "commands": [{ "command": "pointcloud.deviation",
-        "params": { "body": body, "path": source_stl.to_string_lossy() } }] });
-    let script_path = design_path.with_extension("deviation.json");
-    let reply_path = design_path.with_extension("deviation.eval.json");
-    std::fs::write(&script_path, script.to_string()).expect("script written");
-    let out = Command::new(cli)
-        .arg("eval")
-        .arg(&script_path)
-        .arg("--in")
-        .arg(design_path)
-        .arg("--json-out")
-        .arg(&reply_path)
-        .arg("--quiet")
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
+/// RM-059: how far the source mesh's vertices lie from the exact faces of the rebuilt solids, by
+/// `pointcloud.deviation` (SolidCraft 0.74.0+), so without the export tessellation's error:
+/// `vertices` measured, the largest distance `max` and the root mean square `rms` in mm, to 0.1 µm
+/// so that the numbers are the same on every machine. The command measures mesh bodies only, so the
+/// source goes into the design as one (`file.insert_mesh`); with several solids each vertex counts
+/// with the nearest. A failure is written to stderr and never fails the run.
+fn exact_deviation(cli: &str, design_path: &Path, source: &Path, name: &str) -> Option<serde_json::Value> {
+    exact_distances(cli, design_path, source).map_err(|why| eprintln!("{name}: the exact deviation could not be measured: {why}")).ok()
+}
+
+fn exact_distances(cli: &str, design_path: &Path, source: &Path) -> Result<serde_json::Value, String> {
+    let run = |args: &[&std::ffi::OsStr], reply: &Path| -> Result<serde_json::Value, String> {
+        let _ = std::fs::remove_file(reply);
+        let out = Command::new(cli)
+            .args(args)
+            .arg("--in")
+            .arg(design_path)
+            .arg("--quiet")
+            .arg("--json-out")
+            .arg(reply)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        }
+        serde_json::from_slice(&std::fs::read(reply).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    };
+    let reply = design_path.with_extension("deviation.reply.json");
+    let model = run(&["eval".as_ref()], &reply)?;
+    let bodies = model["bodies"].as_array().ok_or("no bodies in the reply")?.iter().filter_map(|b| b["name"].as_str());
+    // A mesh body is called as its file, so the copy's name must be no solid's.
+    let extension = source.extension().ok_or("the source has no extension")?;
+    let copy = design_path.with_file_name("revmesh-source").with_extension(extension);
+    std::fs::copy(source, &copy).map_err(|e| e.to_string())?;
+    let mut commands = vec![serde_json::json!({ "command": "file.insert_mesh", "params": { "path": copy } })];
+    commands.extend(bodies.map(|body| {
+        serde_json::json!({ "command": "pointcloud.deviation",
+            "params": { "body": body, "mesh": "revmesh-source", "signed": false, "per_point": true, "worst": 0 } })
+    }));
+    let script = design_path.with_extension("deviation.json");
+    std::fs::write(&script, serde_json::json!({ "commands": commands }).to_string()).map_err(|e| e.to_string())?;
+    let replies = run(&["run".as_ref(), script.as_os_str(), "--results".as_ref()], &reply)?;
+    let replies = replies.as_array().ok_or("no results in the reply")?;
+    let mut nearest: Vec<Option<f64>> = Vec::new();
+    for distances in replies.iter().filter_map(|r| r["distances"].as_array()) {
+        nearest.resize(distances.len(), None);
+        for (near, distance) in nearest.iter_mut().zip(distances) {
+            *near = [*near, distance.as_f64()].into_iter().flatten().reduce(f64::min);
+        }
     }
-    let reply: serde_json::Value =
-        std::fs::read_to_string(&reply_path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    if reply.get("error").and_then(|e| e.as_str()).is_some_and(|e| !e.is_empty()) {
-        return None;
+    let measured: Vec<f64> = nearest.into_iter().flatten().collect();
+    if measured.is_empty() {
+        return Err("no vertex was measured".to_owned());
     }
-    Some(reply)
+    let round = |mm: f64| (mm * 1e4).round() / 1e4;
+    let rms = (measured.iter().map(|d| d * d).sum::<f64>() / measured.len() as f64).sqrt();
+    Ok(serde_json::json!({ "vertices": measured.len(), "max": round(measured.iter().copied().fold(0.0, f64::max)), "rms": round(rms) }))
 }
 
 /// RM-024: of the design's first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
@@ -239,9 +263,8 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
         check::surface_share(source, &rebuilt)
     };
     let param_edits = (edits && ok).then(|| param_edits(cli, &imported.design, &design_path));
-    // RM-059: exact-face fidelity beside the sampled distances, whenever the design built.
-    let body = std::fs::read(&design_path).ok().and_then(|b| revmesh_core::probe::first_body_name(&b));
-    let exact = body.and_then(|b| exact_deviation(cli, &design_path, source_path, &b));
+    // RM-059: beside the sampled distances, for a design that is solids alone.
+    let exact = if import::design_has_mesh_body(&imported.design) { None } else { exact_deviation(cli, &design_path, source_path, name) };
     Rebuilt {
         verdict: Some(if ok { "ok" } else { "deviates" }),
         share,

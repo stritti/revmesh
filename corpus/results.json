@@ -9,7 +9,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 7082.0,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 456
+      }
     },
     "nema17-spacer-plate.stl": {
       "result": "profile",
@@ -20,7 +25,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 2864.3,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0001,
+        "rms": 0.0,
+        "vertices": 1716
+      }
     },
     "tiny-calibration-block.stl": {
       "result": "plate",
@@ -31,7 +41,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 2620.0,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 16
+      }
     },
     "calibration-cube.stl": {
       "result": "plate",
@@ -42,7 +57,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 1778.4,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 112
+      }
     },
     "angle-bracket.stl": {
       "result": "combined",
@@ -53,7 +73,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 5474.6,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 302
+      }
     },
     "mending-plate.stl": {
       "result": "plate",
@@ -64,7 +89,12 @@
       "outcome": "full",
       "curved_pct": 8.4,
       "area": 3489.6,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0012,
+        "rms": 0.0009,
+        "vertices": 520
+      }
     },
     "flat-mending-plate-4x20x60.stl": {
       "result": "plate",
@@ -75,7 +105,12 @@
       "outcome": "full",
       "curved_pct": 0.8,
       "area": 2956.9,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 620
+      }
     }
   },
   "printables-holdout": {
@@ -111,7 +146,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 36334.2,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0007,
+        "rms": 0.0001,
+        "vertices": 968
+      }
     },
     "gridfinity-tool-holder-collection.stl": {
       "result": "mesh",
@@ -249,7 +289,12 @@
       "outcome": "full",
       "curved_pct": 0.8,
       "area": 31749.6,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0008,
+        "rms": 0.0003,
+        "vertices": 1302
+      }
     },
     "prusa-mini-lcd-back-cover-upgrade.stl": {
       "result": "mesh",
@@ -306,7 +351,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 17749.9,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0007,
+        "rms": 0.0004,
+        "vertices": 252
+      }
     },
     "parametric-rugged-box.stl": {
       "result": "mesh",
@@ -365,7 +415,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 39549.2,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0003,
+        "rms": 0.0002,
+        "vertices": 120
+      }
     },
     "magnetic-miniature-painting-handle-holder-system.stl": {
       "result": "profile",
@@ -376,7 +431,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 2596.2,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0008,
+        "rms": 0.0005,
+        "vertices": 494
+      }
     },
     "ender-3-v3-seke-bed-handle.stl": {
       "result": "mesh",
@@ -409,7 +469,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 29635.6,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0789,
+        "rms": 0.0085,
+        "vertices": 9886
+      }
     },
     "handle-extruder-ender-3-v3-ke.stl": {
       "result": "combined",
@@ -420,7 +485,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 1728.3,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0009,
+        "rms": 0.0004,
+        "vertices": 320
+      }
     },
     "simple-yet-elegant-organic-catchall-tray-set.stl": {
       "result": "mesh",
@@ -477,7 +547,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 20860.3,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.001,
+        "rms": 0.0005,
+        "vertices": 703
+      }
     },
     "portable-cable-organizer-winder.stl": {
       "result": "mesh",
@@ -499,7 +574,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 33015.3,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.1092,
+        "rms": 0.0099,
+        "vertices": 619
+      }
     },
     "kitchen-packet-organizer.stl": {
       "result": "plate",
@@ -510,7 +590,12 @@
       "outcome": "full",
       "curved_pct": 0.1,
       "area": 86265.1,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 5520
+      }
     },
     "ikea-365-lid-holder-kitchen-organizer.stl": {
       "result": "stack",
@@ -521,7 +606,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 103801.0,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0147,
+        "rms": 0.0061,
+        "vertices": 3354
+      }
     },
     "desk-organizer.stl": {
       "result": "mesh",
@@ -544,7 +634,12 @@
       "outcome": "full",
       "curved_pct": 38.6,
       "area": 291.3,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0099,
+        "rms": 0.0032,
+        "vertices": 1378
+      }
     },
     "onewheel-pint-charger-port-plug.stl": {
       "result": "mesh",
@@ -682,7 +777,12 @@
       "outcome": "full",
       "curved_pct": 2.8,
       "area": 11324.7,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.1128,
+        "rms": 0.0066,
+        "vertices": 620
+      }
     },
     "shelf-bracket.stl": {
       "result": "combined",
@@ -693,7 +793,12 @@
       "outcome": "full",
       "curved_pct": 0.3,
       "area": 23404.9,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.2424,
+        "rms": 0.025,
+        "vertices": 481
+      }
     },
     "90-degree-bracket-for-2020-extrusion-for-ender-5.stl": {
       "result": "mesh",
@@ -749,7 +854,12 @@
       "outcome": "full",
       "curved_pct": 5.0,
       "area": 917.7,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.018,
+        "rms": 0.0041,
+        "vertices": 843
+      }
     },
     "blum-clip-mounting-plate-jig.stl": {
       "result": "mesh",
@@ -772,7 +882,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 765.7,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0012,
+        "rms": 0.0003,
+        "vertices": 134
+      }
     },
     "bambu-lab-x1-spacer-for-spoolholder.stl": {
       "result": "mesh",
@@ -817,7 +932,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 1720.8,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0008,
+        "rms": 0.0002,
+        "vertices": 396
+      }
     },
     "guitar-wall-mount.stl": {
       "result": "mesh",
@@ -839,7 +959,12 @@
       "outcome": "full",
       "curved_pct": 2.8,
       "area": 16703.3,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.1228,
+        "rms": 0.0205,
+        "vertices": 818
+      }
     },
     "bike-wall-mount-clip.stl": {
       "result": "combined",
@@ -850,7 +975,12 @@
       "outcome": "full",
       "curved_pct": 8.2,
       "area": 14345.9,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0012,
+        "rms": 0.0004,
+        "vertices": 2610
+      }
     },
     "lego-speed-champions-wall-mount.stl": {
       "result": "mesh",
@@ -906,7 +1036,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 3535.4,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0009,
+        "rms": 0.0002,
+        "vertices": 284
+      }
     },
     "cable-organizer-clip-easy-to-open-print-in-place.stl": {
       "result": "mesh",
@@ -929,7 +1064,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 1490.6,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0149,
+        "rms": 0.0028,
+        "vertices": 524
+      }
     },
     "reversible-hinge.stl": {
       "result": "mesh",
@@ -952,7 +1092,12 @@
       "outcome": "full",
       "curved_pct": 4.8,
       "area": 1190.5,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0006,
+        "rms": 0.0002,
+        "vertices": 1140
+      }
     },
     "hinge-print-in-place-optimized-for-3d-printing.stl": {
       "result": "mesh",
@@ -1078,7 +1223,12 @@
       "outcome": "full",
       "curved_pct": 16.3,
       "area": 999.5,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0111,
+        "rms": 0.0008,
+        "vertices": 2186
+      }
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
       "result": "mesh",
@@ -1125,7 +1275,12 @@
       "outcome": "full",
       "curved_pct": 0.1,
       "area": 2220.9,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 940
+      }
     },
     "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
       "result": "bodies",
@@ -1136,7 +1291,12 @@
       "outcome": "full",
       "curved_pct": 1.8,
       "area": 16123.7,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0307,
+        "rms": 0.012,
+        "vertices": 670
+      }
     },
     "ikea-lack-enclosure.stl": {
       "result": "mesh",
@@ -1159,7 +1319,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 34641.0,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0007,
+        "rms": 0.0001,
+        "vertices": 1176
+      }
     }
   },
   "prusa-mk3s": {
@@ -1172,7 +1337,12 @@
       "outcome": "full",
       "curved_pct": 0.0,
       "area": 565.7,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 24
+      }
     },
     "endstop-block.stl": {
       "result": "mesh",
@@ -1196,7 +1366,12 @@
       "outcome": "full",
       "curved_pct": 0.3,
       "area": 6442.0,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0012,
+        "rms": 0.0001,
+        "vertices": 1246
+      }
     },
     "y-belt-holder.stl": {
       "result": "mesh",
