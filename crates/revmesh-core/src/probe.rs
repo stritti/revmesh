@@ -33,7 +33,9 @@ pub fn args_for(command: &str, body: Option<&str>) -> String {
 #[must_use]
 pub fn first_body_name(design_json: &[u8]) -> Option<String> {
     let v: serde_json::Value = serde_json::from_slice(design_json).ok()?;
-    v.get("features")?.get(0)?.get("body_names")?.get(0)?.as_str().map(str::to_owned)
+    // A sketch-based design starts with a bodyless Sketch1 and creates Body1 in the extrusion,
+    // so search all features for the first one that names a body rather than assuming features[0].
+    v.get("features")?.as_array()?.iter().find_map(|f| f.get("body_names")?.get(0)?.as_str().map(str::to_owned))
 }
 
 /// The placement probe (RM-008): whether a `move` feature can turn a body, i.e. whether the host

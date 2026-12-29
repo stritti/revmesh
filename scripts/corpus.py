@@ -145,7 +145,7 @@ def measure(manifest: dict) -> tuple[dict[str, dict], dict[str, str]]:
             "area": rate["area"],
             "surface_share": rate["surface_share"],
         }
-        for key in ("core_share", "solid_faces"):
+        for key in ("core_share", "solid_faces", "exact_deviation"):
             if key in rate:
                 results[part["file"]][key] = rate[key]
     return results, outcomes
