@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.16.0](https://github.com/stritti/revmesh/compare/v0.15.0...v0.16.0) (2026-12-29)
+
+
+### Features
+
+* **core:** a search ablation switch, the fast-path comparison and the WASM budget (roadmap 12.3, RM-047) ([#377](https://github.com/stritti/revmesh/issues/377)) ([0ed03af](https://github.com/stritti/revmesh/commit/0ed03afcaad9f03bfb8baad1bfdde52cc197f9a7))
+* **core:** coaxial normal-angle splitting for curved surface classification (RM-056) ([#388](https://github.com/stritti/revmesh/issues/388)) ([389e37e](https://github.com/stritti/revmesh/commit/389e37e756e9070de68898264c3bb91ee163812c))
+* **core:** re-base the recognition gates on the host's effective 4 GiB import budget ([#381](https://github.com/stritti/revmesh/issues/381)) ([3d2ce0a](https://github.com/stritti/revmesh/commit/3d2ce0a9a56a998aec9726251e14879fff56759b))
+* **core:** robust circle fitting with Huber-IRLS refinement (RM-053) ([#383](https://github.com/stritti/revmesh/issues/383)) ([3e3499b](https://github.com/stritti/revmesh/commit/3e3499bb5e8d482bc72db25a2b90f90238dc8a72))
+* **measure:** record pointcloud.deviation per rebuilt part (RM-059 plumbing) ([#387](https://github.com/stritti/revmesh/issues/387)) ([141f8ea](https://github.com/stritti/revmesh/commit/141f8eaec01dabb743d022927e50059cb0c00b0d))
+* **plugin:** bounded staged-candidate list per import (RM-058) ([#391](https://github.com/stritti/revmesh/issues/391)) ([2bc21c1](https://github.com/stritti/revmesh/commit/2bc21c161bbaf4453dad4ac1485d92d17fbe95c2))
+* **plugin:** raise the file ceiling to 256 MiB and the design budget to 1 GiB ([#385](https://github.com/stritti/revmesh/issues/385)) ([99904af](https://github.com/stritti/revmesh/commit/99904afba6bafebd028fa0d245a4d7446dc1cb6b))
+* **stack:** read parts in layers from noisy meshes and with several outlines (roadmap 11.3) ([#389](https://github.com/stritti/revmesh/issues/389)) ([f281105](https://github.com/stritti/revmesh/commit/f28110549f3afaee5a47df23beba7ad5c3c8bb84))
+* **stack:** read parts in layers with cuts from the side (roadmap 11.3) ([#392](https://github.com/stritti/revmesh/issues/392)) ([06ee0e5](https://github.com/stritti/revmesh/commit/06ee0e59927d29a91308529e99ac146a3529faa1))
+
+
+### Bug Fixes
+
+* **measure:** record the exact deviation of every rebuilt part (RM-059) ([#395](https://github.com/stritti/revmesh/issues/395)) ([dfeb536](https://github.com/stritti/revmesh/commit/dfeb53625c608947299d365071a566ddb306ad53))
+
+
+### Documentation
+
+* add each release's recognition count automatically ([#394](https://github.com/stritti/revmesh/issues/394)) ([cfebc75](https://github.com/stritti/revmesh/commit/cfebc758aafd574c1561fbf31f3c70bc9b9c61ae))
+* analyse RM-058 — 0.76.0 staged-design cache vs. our self-check chain ([#386](https://github.com/stritti/revmesh/issues/386)) ([6d1c94c](https://github.com/stritti/revmesh/commit/6d1c94c8c8397a8bf61783271a4024b655f0e30c))
+* analyse which plugin limits are relaxable within SolidCraft's host rules ([#380](https://github.com/stritti/revmesh/issues/380)) ([defb1e4](https://github.com/stritti/revmesh/commit/defb1e4a1dd76654384892eb75ede66d9cbf771e))
+* recognition-rate improvement analysis and roadmap strategies (2026-12-28) ([#379](https://github.com/stritti/revmesh/issues/379)) ([f6a7fb4](https://github.com/stritti/revmesh/commit/f6a7fb448c798133d5f17bcde6d61dce717afe66))
+* review SolidCraft 0.69–0.76 and add roadmap 10.9 (RM-058–060) ([#384](https://github.com/stritti/revmesh/issues/384)) ([1530d81](https://github.com/stritti/revmesh/commit/1530d8106f42ede4e4e5609858d7091efb6116b9))
+* show the recognised parts per release on the home page ([#390](https://github.com/stritti/revmesh/issues/390)) ([a4ffc3e](https://github.com/stritti/revmesh/commit/a4ffc3eda2b2c068256d6191cace910ff3858942))
+
 ## [0.15.0](https://github.com/stritti/revmesh/compare/v0.14.0...v0.15.0) (2026-12-27)
 
 
