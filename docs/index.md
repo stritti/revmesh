@@ -35,6 +35,18 @@ features:
     details: "Install the plugin and import your file from SolidCraft. No separate Python or CAD toolchain is needed."
 ---
 
+## What revmesh recognises, release by release
+
+revmesh does not recognise every part, and most real parts still open without editable
+dimensions. We measure this with the same real printed parts for every release:
+
+<ReleaseRates view="chart" />
+
+A part counts only if SolidCraft rebuilds the recognised design and the result matches the mesh.
+All other parts still open, but without editable dimensions for the whole part. Simple parts with
+flat faces and holes do best, freely curved shapes are usually not recognised.
+[See the result for every part](/guide/compatibility).
+
 ## Try it on an L-shaped bracket
 
 The [corner plate example](/guide/examples#corner-plate) has three holes along its long leg.

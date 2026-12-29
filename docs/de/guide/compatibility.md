@@ -18,6 +18,20 @@ v0.13.0 sind gekrümmte Flächen und innere Schnitte, gefolgt von Silhouetten un
 die [Roadmap](/de/guide/roadmap) die Prioritäten. Ein erkannter Kandidat mit fehlgeschlagenem
 Host-Rebuild zählt als Mesh.
 
+## Erkannte Teile je Release {#releases}
+
+Dieselben 108 Teile für jedes Release, jeweils nachgebaut in der SolidCraft-Version, mit der das
+Release getestet wurde. Die übrigen Tabellen auf dieser Seite zeigen den aktuellen
+Entwicklungsstand, der dem neuesten Release voraus sein kann.
+
+<ReleaseRates view="table" lang="de" />
+
+Bis v0.10.0 wurden die Zahlen am 29.12.2026 nachgemessen, weil es damals weniger Testteile gab und
+der Nachbau nicht geprüft wurde. Ab v0.11.0 stammen sie aus der `corpus/results.json` des
+jeweiligen Releases. v0.2.0 erkannte so viele Teile wie v0.1.0, zwei der Konstruktionen konnte
+SolidCraft aber nicht mehr nachbauen. An den Teilen wird revmesh auch entwickelt, bei unbekannten
+Teilen ist also eine niedrigere Quote zu erwarten.
+
 ## Printables, am Original geprüft {#printables-checked}
 
 Sieben Teile von [Printables](https://www.printables.com) unter CC0 oder CC BY, als Testdateien im

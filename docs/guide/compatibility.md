@@ -17,6 +17,20 @@ by silhouettes and edge bands; see [Feature search](/guide/feature-search) for t
 baseline and next approach, and the [roadmap](/guide/roadmap) for priorities. A recognised
 candidate that fails host rebuild is counted as mesh.
 
+## Recognised parts per release {#releases}
+
+The same 108 parts for every release, each rebuilt in the SolidCraft version that release was
+tested with. The other tables on this page show the current development state, which can be ahead
+of the newest release.
+
+<ReleaseRates view="table" />
+
+Up to v0.10.0 the numbers were measured afterwards, on 2026-12-29, because the set of parts was
+smaller then and rebuilds were not checked. From v0.11.0 on they come from the
+`corpus/results.json` of each release. v0.2.0 recognised as many parts as v0.1.0, but SolidCraft
+could no longer rebuild two of the designs. The parts are also used to develop revmesh, so expect
+a lower rate on parts it has never seen.
+
 ## Printables, checked against the source {#printables-checked}
 
 Seven parts from [Printables](https://www.printables.com), under CC0 or CC BY and kept in the
