@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use super::{arc_sides, mended, recognize_layers};
+use super::{arc_sides, mended, recognize_layers, section};
 use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2};
 use crate::mesh::{Mesh, Vec3};
@@ -239,4 +239,21 @@ fn reads_long_noisy_sides_in_bounded_time() {
 #[test]
 fn stops_when_cancelled() {
     assert!(recognize_layers(&rack(&teeth(), None), &Budget::new(100, || true)).is_none());
+}
+
+/// Tracing a section takes work in proportion to its sides, however many loops they make: a
+/// checkerboard of boxes that touch along their upright edges, far more than a part in layers has.
+#[test]
+fn traces_thousands_of_loops_in_bounded_time() {
+    let mut out = Vec::new();
+    for i in 0..160 {
+        for j in (i % 2..200).step_by(2) {
+            let lo = [f64::from(i), f64::from(j)];
+            walls(&mut out, &rectangle(lo, [lo[0] + 1.0, lo[1] + 1.0]), 0.0, 1.0, None);
+        }
+    }
+    let start = std::time::Instant::now();
+    let loops = section(&Mesh::new(out), [0.0; 3], 0.4).expect("closed loops");
+    assert_eq!((loops.len(), loops.iter().map(Vec::len).max()), (16_000, Some(8)));
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
 }

@@ -393,10 +393,15 @@ fn section(mesh: &Mesh, corner: Vec3, h: f64) -> Option<Vec<Vec<P2>>> {
         }
     }
     let mut loops = Vec::new();
-    while let Some((&start, ends)) = out.iter_mut().find(|(_, ends)| !ends.is_empty()) {
-        let first = start.map(f64::from_bits);
-        let mut ring = vec![first];
-        let mut at = ends.pop()?;
+    // Each corner in turn starts the loops still left there, so the work grows with the sides only.
+    let starts: Vec<[u64; 2]> = out.keys().copied().collect();
+    let mut starts = starts.into_iter().peekable();
+    while let Some(&start) = starts.peek() {
+        let Some(mut at) = out.get_mut(&start)?.pop() else {
+            starts.next();
+            continue;
+        };
+        let mut ring = vec![start.map(f64::from_bits)];
         while key(at) != start {
             let from = ring[ring.len() - 1];
             ring.push(at);
@@ -406,7 +411,6 @@ fn section(mesh: &Mesh, corner: Vec3, h: f64) -> Option<Vec<Vec<P2>>> {
             at = ends.swap_remove(k);
         }
         loops.push(ring);
-        out.retain(|_, ends| !ends.is_empty());
     }
     Some(loops)
 }
@@ -434,10 +438,18 @@ fn cleaned(loops: Vec<Vec<P2>>, tol: f64) -> Option<Vec<Vec<P2>>> {
 
 /// The outline of `below` that `ring` is, or `ring` when it is none of them.
 fn going_on(below: &[Vec<P2>], ring: Vec<P2>, tol: f64) -> Vec<P2> {
+    let extent = |ring: &[P2]| {
+        ring.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |e, p| {
+            [e[0].min(p[0]), e[1].min(p[1]), e[2].max(p[0]), e[3].max(p[1])]
+        })
+    };
+    let here = extent(&ring);
     let ring = [ring];
     let same = below.iter().find(|b| {
+        // Only the outline at the same place is worth the closer look.
+        let near = extent(b).iter().zip(&here).all(|(p, q)| (p - q).abs() <= MAX_BOW + SLACK * tol);
         let b = std::slice::from_ref(*b);
-        same_section(b, &SideGrid::new(b, tol), &ring, tol)
+        near && same_section(b, &SideGrid::new(b, tol), &ring, tol)
     });
     let [ring] = ring;
     same.cloned().unwrap_or(ring)
