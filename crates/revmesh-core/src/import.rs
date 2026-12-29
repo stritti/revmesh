@@ -105,6 +105,29 @@ impl ImportOptions {
     }
 }
 
+/// RM-058: at most this many designs are staged and self-checked per import, counting the named
+/// and the points-only variant of each candidate.
+pub const MAX_STAGED_CANDIDATES: usize = 4;
+
+/// RM-058: the re-import variants tried as staged candidates after the first import, ordered so
+/// each shares its leading features with the first candidate — only the options differ, so the
+/// host (0.76.0+) reuses the shared build across candidates (see
+/// `research/rm058-staged-cache-analysis.md`). The first candidate that passes the app's rebuild
+/// check wins; the list is bounded so a part whose first candidate passes is not slowed down.
+/// Candidates sharing leading features must be verified by gate passage and measured fidelity
+/// only, never by rebuild-path differences of the shared prefix.
+#[must_use]
+pub fn staged_candidate_variants(ring_blends: bool, base: &ImportOptions) -> Vec<ImportOptions> {
+    let mut variants = Vec::new();
+    if ring_blends {
+        variants.push(ImportOptions { leave_ring_blends: true, ..base.clone() });
+    }
+    // Each variant stages up to two designs (named and points-only blends); the first candidate
+    // stages up to two as well.
+    variants.truncate(MAX_STAGED_CANDIDATES.saturating_sub(2) / 2);
+    variants
+}
+
 /// A finished import.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportResult {
@@ -1191,6 +1214,22 @@ mod tests {
         // worst-case 278 bytes per facet, a mesh at or below it can never exceed the budget.
         assert!(MAX_UNCHECKED_DESIGN_TRIANGLES as u64 * 278 <= MAX_DESIGN_BYTES);
         assert!((MAX_UNCHECKED_DESIGN_TRIANGLES as u64 + 1) * 278 > MAX_DESIGN_BYTES);
+    }
+
+    /// RM-058: the staged-candidate variants are bounded and share the first candidate's leading
+    /// features — only the options differ.
+    #[test]
+    fn staged_candidate_variants_are_bounded_and_option_only() {
+        let base = ImportOptions { units: Units::Inch, align: true, ..ImportOptions::default() };
+        assert!(staged_candidate_variants(false, &base).is_empty(), "no ring blends, no variants");
+        let variants = staged_candidate_variants(true, &base);
+        assert!(variants.len() <= (MAX_STAGED_CANDIDATES - 2) / 2, "bounded");
+        assert_eq!(variants.len(), 1);
+        assert!(variants[0].leave_ring_blends);
+        assert_eq!(variants[0].units, Units::Inch, "the variant keeps the base options");
+        assert!(variants[0].align);
+        // 2 designs for the first candidate + 2 per variant never exceed the cap.
+        assert!(2 + 2 * variants.len() <= MAX_STAGED_CANDIDATES);
     }
 
     #[test]
