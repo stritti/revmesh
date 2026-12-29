@@ -81,7 +81,7 @@ fn teeth() -> Vec<(Vec<P2>, f64)> {
 }
 
 fn layers(mesh: &Mesh) -> StackSpec {
-    recognize_layers(mesh, &Budget::unlimited()).expect("layers").0
+    recognize_layers(mesh, false, &Budget::unlimited()).expect("layers").0
 }
 
 fn arcs(spec: &StackSpec) -> Vec<Vec<usize>> {
@@ -91,7 +91,7 @@ fn arcs(spec: &StackSpec) -> Vec<Vec<usize>> {
 #[test]
 fn reads_a_rack_as_layers_of_several_outlines() {
     let mesh = rack(&teeth(), None);
-    let (spec, offset) = recognize_layers(&mesh, &Budget::unlimited()).expect("layers");
+    let (spec, offset) = recognize_layers(&mesh, false, &Budget::unlimited()).expect("layers");
     assert_eq!((spec.size, offset), ([60.0, 20.0, 15.0], [0.0; 3]));
     let spans: Vec<(f64, f64, usize)> = spec.bands.iter().map(|b| (b.from, b.to, b.islands.len())).collect();
     assert_eq!(spans, [(0.0, 5.0, 0), (5.0, 11.0, 2), (11.0, 15.0, 1)]);
@@ -123,7 +123,7 @@ fn reads_walls_with_rows_of_corners_a_hair_off() {
 #[test]
 fn refuses_a_wall_that_leans() {
     let row = |_: usize, p: P2| [p[0] + 0.02, p[1]];
-    assert!(recognize_layers(&rack(&teeth(), Some(&row)), &Budget::unlimited()).is_none());
+    assert!(recognize_layers(&rack(&teeth(), Some(&row)), false, &Budget::unlimited()).is_none());
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn leaves_files_of_several_bodies_alone() {
     let mut mesh = rack(&teeth(), None);
     let more = mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 100.0, p[1], p[2]])).collect::<Vec<_>>();
     mesh.triangles.extend(more);
-    assert!(recognize_layers(&Mesh::new(mesh.triangles), &Budget::unlimited()).is_none());
+    assert!(recognize_layers(&Mesh::new(mesh.triangles), false, &Budget::unlimited()).is_none());
 }
 
 /// Through the whole recogniser, along another axis: the design has a sketch per band with a
@@ -238,7 +238,7 @@ fn reads_long_noisy_sides_in_bounded_time() {
 
 #[test]
 fn stops_when_cancelled() {
-    assert!(recognize_layers(&rack(&teeth(), None), &Budget::new(100, || true)).is_none());
+    assert!(recognize_layers(&rack(&teeth(), None), false, &Budget::new(100, || true)).is_none());
 }
 
 /// Tracing a section takes work in proportion to its sides, however many loops they make: a

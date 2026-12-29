@@ -77,7 +77,7 @@ impl Guest for Importer {
         let locale = built_locale();
         let update = version::update_notice(env!("CARGO_PKG_VERSION"), latest_release(), locale);
         if let Some(notice) = &update {
-            log::log(log::Level::Warn, &notice.message);
+            note(log::Level::Warn, &notice.message);
         }
         let mut options = ImportOptions::from_json(&options).map_err(|e| invalid("options", e))?;
         options.locale = locale;
@@ -125,7 +125,7 @@ impl Guest for Importer {
             if let (SelfCheck::Failed(reason), Some(unnamed)) = (&check, unnamed)
                 && staged_count < import::MAX_STAGED_CANDIDATES
             {
-                log::log(log::Level::Warn, &format!("the design with named blend edges failed the rebuild check: {reason}"));
+                note(log::Level::Warn, &format!("the design with named blend edges failed the rebuild check: {reason}"));
                 if control::cancelled() {
                     return Err(PluginError::Cancelled);
                 }
@@ -142,7 +142,7 @@ impl Guest for Importer {
                     break;
                 }
                 if let SelfCheck::Failed(reason) = &check {
-                    log::log(log::Level::Warn, &format!("candidate {staged_count} failed the rebuild check: {reason}"));
+                    note(log::Level::Warn, &format!("candidate {staged_count} failed the rebuild check: {reason}"));
                 }
                 if control::cancelled() {
                     return Err(PluginError::Cancelled);
@@ -182,7 +182,7 @@ impl Guest for Importer {
                 return Err(PluginError::Cancelled);
             }
             if let SelfCheck::Failed(reason) = &check {
-                log::log(log::Level::Warn, &format!("the recognised design failed the app's rebuild check: {reason}"));
+                note(log::Level::Warn, &format!("the recognised design failed the app's rebuild check: {reason}"));
             }
             // The recognised design is checked in the app's sandbox before it is written (roadmap
             // 7.1); when the app cannot rebuild it the import falls back to the mesh body, which
@@ -210,7 +210,7 @@ impl Guest for Importer {
             }
             match solid::check(&candidate, &replies) {
                 Ok(check) => result = solid::apply(result, candidate, &check, &options),
-                Err(reason) => log::log(log::Level::Info, &format!("the part stays a mesh, no solid: {reason}")),
+                Err(reason) => note(log::Level::Info, &format!("the part stays a mesh, no solid: {reason}")),
             }
         }
         // The capability probes describe the host, not the part: they ride on the final report,
@@ -228,6 +228,11 @@ impl Guest for Importer {
         control::progress(1.0, locale.text("progress.done"));
         Ok(result.report.to_json())
     }
+}
+
+/// Writes `text` to the app's log, cut to the length it takes.
+fn note(level: log::Level, text: &str) {
+    log::log(level, import::log_text(text));
 }
 
 /// Reads and parses the file being imported (path `""`) chunk by chunk.
@@ -287,7 +292,7 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
     let mut staged = true;
     for chunk in design_json.chunks(CHUNK) {
         if let Err(error) = evaluate::stage(chunk) {
-            log::log(log::Level::Warn, &format!("the sandbox self-check is unavailable: {error:?}"));
+            note(log::Level::Warn, &format!("the sandbox self-check is unavailable: {error:?}"));
             staged = false;
             break;
         }
@@ -309,7 +314,7 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
                 Ok(reply) => SelfCheck::from_inspect_reply(reply),
                 Err(PluginError::InvalidInput(FieldFailure { field, reason })) => SelfCheck::from_invalid_input(field, reason.clone()),
                 Err(error) => {
-                    log::log(log::Level::Warn, &format!("the sandbox self-check could not run: {error:?}"));
+                    note(log::Level::Warn, &format!("the sandbox self-check could not run: {error:?}"));
                     SelfCheck::Unavailable
                 }
             };
@@ -374,7 +379,7 @@ fn name_picked_edges(design: &mut revmesh_core::design::Design) -> Option<revmes
     for body in &bodies {
         match evaluate::run("model.edges", &revmesh_core::probe::args_for("model.edges", Some(body))) {
             Ok(reply) => replies.push(reply),
-            Err(error) => log::log(log::Level::Warn, &format!("the blend edges could not be listed: {error:?}")),
+            Err(error) => note(log::Level::Warn, &format!("the blend edges could not be listed: {error:?}")),
         }
     }
     evaluate::reset();
@@ -394,7 +399,7 @@ fn solid_replies(candidate: &solid::Candidate) -> Vec<String> {
             match evaluate::run(command, &args) {
                 Ok(reply) => replies.push(reply),
                 Err(error) => {
-                    log::log(log::Level::Info, &format!("the solid could not be checked: {command}: {error:?}"));
+                    note(log::Level::Info, &format!("the solid could not be checked: {command}: {error:?}"));
                     break;
                 }
             }

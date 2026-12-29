@@ -5,8 +5,10 @@
 //! (`import`, `simplify`, `noise`, `check`); this module bounds the candidates.
 
 /// The most candidate shapes (axes, prism frames, combined/stack attempts) recognition tries
-/// before it gives up and keeps the mesh.
-pub const MAX_CANDIDATES: u64 = 16;
+/// before it gives up and keeps the mesh. A part with rounds and chamfers is recognised up to four
+/// times, as it is and as its cores: about 40 candidates, so that each is still reached. What an
+/// import may cost is bounded by the host (`limits` in `plugin.json`).
+pub const MAX_CANDIDATES: u64 = 48;
 
 /// A work budget with a cancellation callback.
 pub struct Budget {
@@ -20,7 +22,7 @@ pub struct Budget {
 }
 
 impl Budget {
-    /// A budget that never runs out and is never cancelled (tests, the corpus classifier).
+    /// A budget that never runs out and is never cancelled (tests).
     #[must_use]
     pub fn unlimited() -> Self {
         Self { work: 0, max_work: u64::MAX, is_cancelled: || false, ring_blends: true }
@@ -30,6 +32,13 @@ impl Budget {
     #[must_use]
     pub fn new(max_work: u64, is_cancelled: fn() -> bool) -> Self {
         Self { work: 0, max_work, is_cancelled, ring_blends: true }
+    }
+
+    /// The plugin's budget, never cancelled: what the corpus is measured with, so that a part counts
+    /// as recognised only when the plugin gets that far.
+    #[must_use]
+    pub fn plugin() -> Self {
+        Self::new(MAX_CANDIDATES, || false)
     }
 
     /// A budget with this one's limit, cancellation and ring-blend setting, nothing spent yet: for

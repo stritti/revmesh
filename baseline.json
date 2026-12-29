@@ -21,6 +21,11 @@
           "area": 5474.6,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 302
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -32,6 +37,11 @@
           "area": 1778.4,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 112
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -43,6 +53,11 @@
           "area": 2956.9,
           "blocker": null,
           "curved_pct": 0.8,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 620
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -54,6 +69,11 @@
           "area": 3489.6,
           "blocker": null,
           "curved_pct": 8.4,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0009,
+            "vertices": 520
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -65,6 +85,11 @@
           "area": 7082.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 456
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -76,6 +101,11 @@
           "area": 2864.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0001,
+            "rms": 0.0,
+            "vertices": 1716
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -87,6 +117,11 @@
           "area": 2620.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 16
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -100,6 +135,11 @@
           "area": 17749.9,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0007,
+            "rms": 0.0004,
+            "vertices": 252
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -224,6 +264,11 @@
           "area": 291.3,
           "blocker": null,
           "curved_pct": 38.6,
+          "exact_deviation": {
+            "max": 0.0099,
+            "rms": 0.0032,
+            "vertices": 1378
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -314,6 +359,11 @@
           "area": 1728.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0009,
+            "rms": 0.0004,
+            "vertices": 320
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -323,21 +373,29 @@
         },
         "hexagon-a4-paper-tray-modular-design.stl": {
           "area": 20860.3,
-          "blocker": "reason.combined.volume",
-          "core_share": 0.996,
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "solid",
-          "reason": "reason.combined.volume",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 95,
-          "stage": "volume",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.001,
+            "rms": 0.0005,
+            "vertices": 703
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "area": 103801.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0147,
+            "rms": 0.0061,
+            "vertices": 3354
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -398,6 +456,11 @@
           "area": 86265.1,
           "blocker": null,
           "curved_pct": 0.1,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 5520
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -409,6 +472,11 @@
           "area": 2596.2,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0008,
+            "rms": 0.0005,
+            "vertices": 494
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -522,20 +590,29 @@
         },
         "prusa-steel-sheet-holder.stl": {
           "area": 36334.2,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.83,
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.face.touches",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0007,
+            "rms": 0.0001,
+            "vertices": 968
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "puzzle-box-easy-to-print-hard-to-solve.stl": {
           "area": 39549.2,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0003,
+            "rms": 0.0002,
+            "vertices": 120
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -545,7 +622,7 @@
         },
         "simple-yet-elegant-organic-catchall-tray-set.stl": {
           "area": 52543.6,
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 30.8,
           "outcome": "mesh",
           "reason": "reason.face.no_top_outline",
@@ -558,6 +635,11 @@
           "area": 29635.6,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0789,
+            "rms": 0.0085,
+            "vertices": 9886
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -569,6 +651,11 @@
           "area": 33015.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.1092,
+            "rms": 0.0099,
+            "vertices": 619
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -614,6 +701,11 @@
           "area": 31749.6,
           "blocker": null,
           "curved_pct": 0.8,
+          "exact_deviation": {
+            "max": 0.0008,
+            "rms": 0.0003,
+            "vertices": 1302
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -636,7 +728,7 @@
         },
         "wall-mount-solution-for-mmu2s.stl": {
           "area": 10804.8,
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 0.3,
           "outcome": "mesh",
           "reason": "reason.plate.not_closed",
@@ -730,6 +822,11 @@
           "area": 14345.9,
           "blocker": null,
           "curved_pct": 8.2,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0004,
+            "vertices": 2610
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -785,19 +882,23 @@
         },
         "corner-bracket-collection.stl": {
           "area": 11324.7,
-          "blocker": "reason.combined.edge_band",
-          "core_share": 0.788,
+          "blocker": null,
           "curved_pct": 2.8,
-          "outcome": "mesh",
-          "reason": "reason.combined.edge_band",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "edge_bands",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.1128,
+            "rms": 0.0066,
+            "vertices": 620
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "creality-ender-extruder-knob.stl": {
           "area": 4196.4,
-          "blocker": "reason.combined.tilted",
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 35.3,
           "outcome": "mesh",
           "reason": "reason.plate.not_closed",
@@ -810,6 +911,11 @@
           "area": 765.7,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0003,
+            "vertices": 134
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -844,6 +950,11 @@
           "area": 1490.6,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0149,
+            "rms": 0.0028,
+            "vertices": 524
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -890,6 +1001,11 @@
           "area": 1190.5,
           "blocker": null,
           "curved_pct": 4.8,
+          "exact_deviation": {
+            "max": 0.0006,
+            "rms": 0.0002,
+            "vertices": 1140
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -923,28 +1039,35 @@
         },
         "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
           "area": 16123.7,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.567,
+          "blocker": null,
           "curved_pct": 1.8,
-          "outcome": "solid",
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 148,
-          "stage": "cuts",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0307,
+            "rms": 0.012,
+            "vertices": 670
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "bodies",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
           "area": 999.5,
-          "blocker": "reason.combined.edge_band",
-          "core_share": 0.785,
+          "blocker": null,
           "curved_pct": 16.3,
-          "outcome": "mesh",
-          "reason": "reason.combined.edge_band",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "edge_bands",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0111,
+            "rms": 0.0008,
+            "vertices": 2186
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-skadis-spacer.stl": {
           "area": 1852.2,
@@ -1007,6 +1130,11 @@
           "area": 917.7,
           "blocker": null,
           "curved_pct": 5.0,
+          "exact_deviation": {
+            "max": 0.018,
+            "rms": 0.0041,
+            "vertices": 843
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1016,19 +1144,29 @@
         },
         "milwaukee-packout-wall-mount.stl": {
           "area": 16703.3,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 2.8,
-          "outcome": "mesh",
-          "reason": "reason.face.touches",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "faces",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.1228,
+            "rms": 0.0205,
+            "vertices": 818
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "modular-enclosure-for-3d-printer.stl": {
           "area": 2220.9,
           "blocker": null,
           "curved_pct": 0.1,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 940
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1040,6 +1178,11 @@
           "area": 34641.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0007,
+            "rms": 0.0001,
+            "vertices": 1176
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1051,6 +1194,11 @@
           "area": 1720.8,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0008,
+            "rms": 0.0002,
+            "vertices": 396
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1121,6 +1269,11 @@
           "area": 23404.9,
           "blocker": null,
           "curved_pct": 0.3,
+          "exact_deviation": {
+            "max": 0.2424,
+            "rms": 0.025,
+            "vertices": 481
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1167,6 +1320,11 @@
           "area": 3535.4,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0009,
+            "rms": 0.0002,
+            "vertices": 284
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1204,6 +1362,11 @@
           "area": 565.7,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 24
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1227,6 +1390,11 @@
           "area": 6442.0,
           "blocker": null,
           "curved_pct": 0.3,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0001,
+            "vertices": 1246
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1261,14 +1429,14 @@
     },
     "summary": {
       "by_result": {
-        "bodies": 2,
+        "bodies": 3,
         "combined": 10,
         "lathe": 1,
-        "mesh": 78,
+        "mesh": 72,
         "partial": 1,
         "plate": 5,
         "profile": 7,
-        "stack": 4
+        "stack": 9
       },
       "per_set": {
         "printables-checked": {
@@ -1280,17 +1448,18 @@
           "bodies": 2,
           "combined": 2,
           "lathe": 1,
-          "mesh": 40,
+          "mesh": 38,
           "plate": 1,
           "profile": 1,
-          "stack": 3
+          "stack": 5
         },
         "printables-typical": {
+          "bodies": 1,
           "combined": 6,
-          "mesh": 34,
+          "mesh": 30,
           "partial": 1,
           "profile": 3,
-          "stack": 1
+          "stack": 4
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1301,17 +1470,15 @@
       "refusal_reasons": {
         "reason.boss.unknown": 11,
         "reason.combined.curved": 2,
-        "reason.combined.edge_band": 5,
+        "reason.combined.edge_band": 3,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 20,
+        "reason.combined.inside": 19,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
-        "reason.combined.volume": 1,
         "reason.cutout.not_round": 1,
         "reason.cutout.not_through": 2,
         "reason.face.no_top_outline": 5,
         "reason.face.several_outlines": 5,
-        "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 5,
         "reason.outline.rounded_and_arcs": 1,
@@ -1319,7 +1486,7 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 30
+        "ok": 36
       },
       "surface_share": {
         "printables-checked": {
@@ -1327,12 +1494,12 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.1944,
-          "mean": 0.2
+          "area_weighted": 0.2265,
+          "mean": 0.24
         },
         "printables-typical": {
-          "area_weighted": 0.1754,
-          "mean": 0.2428
+          "area_weighted": 0.2666,
+          "mean": 0.3317
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1342,7 +1509,7 @@
       "total": 108
     }
   },
-  "revision": "cd28a511cf750710f62b0b17e70d029b00d155f5",
+  "revision": "35aec97f1bf9cb61c9f9332a138345bfbcef1f4c",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

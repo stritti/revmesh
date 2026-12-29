@@ -52,7 +52,8 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   # release-please bumps the versions in Cargo.toml and plugin.json; Cargo.lock has to follow,
-  # or every `--locked` build of the release PR fails.
+  # or every `--locked` build of the release PR fails. The docs' home page gets the release's
+  # recognition count in the same commit (scripts/release-rates.py).
   sync-lockfile:
     needs: release-please
     if: needs.release-please.outputs.pr_branch != ''
@@ -64,12 +65,15 @@ jobs:
           # Pushing with this token, not GITHUB_TOKEN, makes the commit start CI on the release PR.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
       - run: cargo update --workspace
-      - name: Commit Cargo.lock
+      # A failure here must not hold back Cargo.lock: CI's `--check` on the release PR reports it.
+      - name: Add the release's recognition count to the docs
+        run: python3 scripts/release-rates.py || echo "::warning::the release's recognition count was not added"
+      - name: Commit Cargo.lock and the recognition count
         run: |
-          if git diff --quiet Cargo.lock; then exit 0; fi
+          if git diff --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: sync Cargo.lock with the release version"
+          git commit -am "chore: sync Cargo.lock and the recognition count with the release version"
           git push
 
   publish-plugin:

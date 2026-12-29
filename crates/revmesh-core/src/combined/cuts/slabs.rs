@@ -589,7 +589,7 @@ pub(super) fn holds_none(section: &Section, heights: &[f64], axis: Axis, cx: &Co
         .sum();
     heights.iter().all(|&h| {
         let Some(mesh) = mesh_section_less_bands(cx, axis, h) else { return false };
-        let both: Vec<Vec<Vec<P2>>> = rings.overlay(&mesh, OverlayRule::Intersect, FillRule::EvenOdd);
+        let both: Vec<Vec<Vec<P2>>> = rings.overlay(&*mesh, OverlayRule::Intersect, FillRule::EvenOdd);
         let area: f64 = both
             .iter()
             .map(|shape| shape.iter().enumerate().map(|(k, r)| if k == 0 { area2(r).abs() } else { -area2(r).abs() }).sum::<f64>() / 2.0)
@@ -653,7 +653,7 @@ pub(super) fn slab_shapes(
     let (lo, hi) = extent;
     let near = vec![vec![[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]]];
     let hull: Vec<Vec<Vec<P2>>> = hull.overlay(&near, OverlayRule::Intersect, FillRule::EvenOdd);
-    let mut removed = hull.overlay(&mesh, OverlayRule::Difference, FillRule::EvenOdd);
+    let mut removed = hull.overlay(&*mesh, OverlayRule::Difference, FillRule::EvenOdd);
     for cut in known {
         let rings: Vec<Vec<P2>> = std::iter::once(cut.outline.clone()).chain(cut.islands.iter().cloned()).collect();
         let taken = prism_section(cut.axis, &rings, Some((cut.from, cut.to)), axis, h, size);

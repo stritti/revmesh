@@ -527,6 +527,7 @@ fn writes_the_base_and_moves_with_it() {
     let spec = StackSpec {
         size: [60.0, 40.0, 18.0],
         holes: vec![],
+        sides: vec![],
         bands: vec![
             Band {
                 outline: vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]],

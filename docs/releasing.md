@@ -25,8 +25,9 @@ The SolidCraft Workshop listing (`solidcraft-workshop.json` at the root) is publ
 repository: bump its `version` and the package `asset` name with every release, so the listing
 always points at the newest release zip.
 
-The home page shows how many corpus parts each release recognises. Before merging the release pull
-request, add the new row with `python3 scripts/release-rates.py x.y.z` and merge that change.
+The home page shows how many corpus parts each release recognises. The `sync-lockfile` job adds the
+new row to the release pull request, and CI checks it there. If that check fails, run
+`python3 scripts/release-rates.py` on the release branch and commit the result.
 
 ## One-time setup: the release token
 
