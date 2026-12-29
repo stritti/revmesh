@@ -21,6 +21,8 @@ the maintainer decides that.** Prepare, report, and wait for the go-ahead.
 - Its changelog lists what was merged. PRs are squash-merged and the PR title becomes the commit, so
   a missing entry means a wrong title. `refactor`, `test`, `ci` and `chore` are hidden on purpose.
 - `Cargo.lock` follows the version (the `sync-lockfile` job pushes it).
+- `docs/.vitepress/theme/releases.json` has the release's row (same job, checked by CI). If it is stale, run
+  `python3 scripts/release-rates.py` on the release branch and commit it there.
 - Never edit `CHANGELOG.md`, the manifest or version fields by hand.
 
 ## 2. Prepare the docs (own PR, merged before the release PR)
@@ -40,10 +42,7 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
    ```
 
    Check the older rows the same way.
-3. **Recognition per release** (home and compatibility page): `python3 scripts/release-rates.py x.y.z`
-   adds the release's row from `corpus/results.json`. Run it again if a recogniser change is merged before the
-   release PR.
-4. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`.
+3. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`.
 
 release-please updates its PR after this one is merged; check step 1 again on the new commit.
 
