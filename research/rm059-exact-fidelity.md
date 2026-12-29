@@ -1,39 +1,58 @@
-# RM-059: exact-face fidelity in the measurement runs — plumbing landed, measurement pending
+# RM-059: exact-face fidelity in the measurement runs
 
-Status: the measurement plumbing is in (`recognition_rate` example, `scripts/corpus.py`); the
-corpus run with a real SolidCraft 0.76.0 host is the next step. Sources:
-[release review](solidcraft-releases-2026-12-28.md), backlog RM-059.
+SolidCraft 0.76.0, 2026-12-29. Sources: [release review](solidcraft-releases-2026-12-28.md), backlog
+RM-059.
 
-## What landed
+## What is measured
 
-- `crates/revmesh-core/examples/recognition_rate.rs`: with `--rebuild`, every part whose design
-  SolidCraft builds now also gets one `solidcraft-cli eval` run of `pointcloud.deviation`
-  (0.74.0 #39574, answers on 0.76.0) — the source mesh's vertices against the rebuilt solid's
-  exact faces, without the export tessellation's error. The raw reply is recorded per part as
-  `exact_deviation`, beside the existing sampled distances (`source_to_rebuilt`,
-  `rebuilt_to_source`, `limit`). The reply is parsed defensively: a failed command records `null`
-  and never fails the run.
-- `scripts/corpus.py` passes `exact_deviation` through into `corpus/results.json` (optional key,
-  like `core_share`/`solid_faces`), so the vendored-set test (`printables.rs`, which compares only
-  `result`/`reason`) is unaffected.
+`recognition_rate --rebuild` measures every rebuilt design that is solids alone with
+`pointcloud.deviation`: the distance of the source mesh's vertices to the exact faces of the rebuilt
+solids, without the export tessellation's error. `corpus/results.json` keeps it per part as
+`exact_deviation`: `vertices` measured, `max` and `rms` in mm, to 0.1 µm.
 
-## Rules that stay
+The command takes a point cloud or a mesh body of the design, not a file. The first version (#387) sent
+the file's `path`; the host refused every call, and the error was dropped, so nothing was recorded.
+The source now goes into the design with `file.insert_mesh`. With several solids each vertex counts
+with the nearest one. A call that fails is named on stderr.
 
-- The sampled distances stay the **gate**; `exact_deviation` is recorded next to them until the
-  two are compared on the whole corpus (backlog RM-059).
-- `inspect.check_body` stays an extra signal only — it reports the Skådis adapter's unexportable
-  solid as closed with 0 errors (release review), so no own gate is dropped.
-- None of the new commands run in the plugin's sandbox (`EVALUATE_COMMANDS` unchanged); asking
-  SolidCraft to allow them there is a separate decision.
+## A wrong fillet
 
-## Acceptance for the first real run (SolidCraft 0.76.0, `SOLIDCRAFT_CLI` set)
+Designs of three plugin fixtures, rebuilt with the right radius and with one 0.2 mm too small:
 
-1. Verify the `pointcloud.deviation` `params` schema against the host's command list on the first
-   run (the example sends `body` + the source mesh `path`); adjust `exact_deviation` in
-   `recognition_rate.rs` if the host expects different fields.
-2. `python3 scripts/corpus.py results` regenerates `corpus/results.json` with the new field and
-   commit it in the same change.
-3. A wrong fillet below 1 % of the part's volume must show in `exact_deviation` while the sampled
-   gate still passes — that is the case the new measurement exists for.
-4. Then compare `exact_deviation` against the sampled distances across the whole corpus before any
-   gate changes.
+| Fixture, radius | Volume | Sampled max | Sampled gate | Exact max | Exact rms |
+|---|---|---|---|---|---|
+| `rim-blends`, 2.3 mm (right) | +0.000 % | 0.014 | passes | 0.0000 | 0.0000 |
+| `rim-blends`, 2.1 mm | +0.031 % | 0.084 | passes | 0.0828 | 0.0211 |
+| `rounded-box`, 5 mm (right) | +0.021 % | 0.015 | passes | 0.0000 | 0.0000 |
+| `rounded-box`, 4.8 mm | +0.268 % | 0.142 | passes | 0.1464 | 0.0750 |
+| `ring-blends`, 1 mm (right) | +0.001 % | 0.014 | passes | 0.0000 | 0.0000 |
+| `ring-blends`, 0.8 mm | +0.013 % | 0.089 | passes | 0.0828 | 0.0251 |
+
+The sampled distance of a right part is the tessellation's error, 0.01 to 0.02 mm here; the exact one
+is zero. The limit of 0.3 to 0.4 mm lets all six pass.
+
+## Corpus: exact against sampled
+
+The 28 downloaded parts that rebuild in full, largest distance from the source to the rebuild:
+
+- 17 lie within 0.0015 mm of the exact faces, where sampling reads up to 0.081 mm.
+- 11 are off by 0.0099 to 0.2424 mm. All are within their limit; `shelf-bracket` uses the largest part
+  of it (0.242 of 0.739 mm).
+- In three the exact distance is clearly larger than the sampled one: `shelf-bracket` (0.242 against
+  0.035 mm), `corner-bracket-collection` (0.113 against 0.039 mm) and `ski-and-pole-carrier-handle`
+  (0.079 against 0.066 mm). Sampling misses single vertices.
+
+## What it does not say
+
+- Only one direction: a face the rebuild has and the source lacks shows only through the sampled
+  distances.
+- Only vertices: a flat face is measured at its corners.
+
+## Decision
+
+The sampled distances stay the gate. The exact ones are good enough to tell a wrong size from
+tessellation error, so a tighter second gate from source to rebuild is worth proposing; the 11 parts
+above have to be looked at first, because export noise and a wrong dimension both show there.
+`inspect.section.measure` and `inspect.distance_to_body` are not used yet. `inspect.check_body` stays an
+extra signal: it calls the Skådis adapter's unexportable solid sound. None of these commands runs in
+the plugin's sandbox; asking SolidCraft to allow them there is a separate decision.
