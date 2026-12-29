@@ -4,7 +4,7 @@ use super::{arc_sides, mended, recognize_layers, section};
 use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2};
 use crate::mesh::{Mesh, Vec3};
-use crate::recognize::{Axis, Recognition, StackSpec, recognize};
+use crate::recognize::{ArcSide, Axis, Recognition, StackSpec, recognize};
 use crate::synth::triangulate;
 
 /// A circle's or arc's corners, `n` steps from `from` over `turn`, the last one left out.
@@ -256,4 +256,21 @@ fn traces_thousands_of_loops_in_bounded_time() {
     let loops = section(&Mesh::new(out), [0.0; 3], 0.4).expect("closed loops");
     assert_eq!((loops.len(), loops.iter().map(Vec::len).max()), (16_000, Some(8)));
     assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}
+
+/// Two quarter arcs with a tenth of a millimetre straight between them (a Skadis hook): the arcs keep
+/// their radius instead of taking the short side in.
+#[test]
+fn an_arc_leaves_the_short_straight_side_next_to_it() {
+    let quarter = |centre: P2, from: f64| {
+        (0..=20)
+            .map(move |k| (from + 4.5 * f64::from(k)).to_radians())
+            .map(move |t| [centre[0] + 2.45 * t.cos(), centre[1] + 2.45 * t.sin()])
+    };
+    let ring: Vec<P2> =
+        [[0.0, 0.0]].into_iter().chain(quarter([17.55, 2.45], -90.0)).chain(quarter([17.55, 2.55], 0.0)).chain([[0.0, 5.0]]).collect();
+    let shape = arc_sides(&ring, 2.5e-4);
+    let arcs: Vec<ArcSide> = shape.arcs.iter().flatten().copied().collect();
+    assert_eq!(arcs.len(), 2);
+    assert!(arcs.iter().all(|a| (a.r - 2.45).abs() < 1e-3), "{arcs:?}");
 }
