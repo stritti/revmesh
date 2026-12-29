@@ -846,7 +846,7 @@ fn read_arcs(ring: &[P2], tol: f64) -> Option<(Vec<P2>, Vec<Option<ArcSide>>)> {
         return None;
     }
     let (corners, mut arcs) = rounded_to_arcs(&shape.corners, &shape.radii, &shape.arcs, tol)?;
-    let corners: Vec<P2> = corners.into_iter().map(|p| p.map(snap_mm)).collect();
+    let mut corners: Vec<P2> = corners.into_iter().map(|p| p.map(snap_mm)).collect();
     let n = corners.len();
     // A drawn circle's round values, where the side's corners still lie on it: a single-
     // precision export leaves the fit a few hundred-thousandths off.
@@ -859,6 +859,15 @@ fn read_arcs(ring: &[P2], tol: f64) -> Option<(Vec<P2>, Vec<Option<ArcSide>>)> {
                 (arc.centre, arc.r) = (centre, r);
             }
         }
+    }
+    // A circle's two arcs start and end right across from each other: the solver, which holds them
+    // at the diameter, moves the centre by a multiple of what the corners lack.
+    if let [Some(a), Some(b)] = arcs[..]
+        && (a.centre[0] - b.centre[0]).hypot(a.centre[1] - b.centre[1]) <= f64::EPSILON * a.r
+        && (a.r - b.r).abs() <= f64::EPSILON * a.r
+    {
+        let ([x, y], r) = (a.centre, a.r);
+        corners = vec![[x - r, y], [x + r, y]];
     }
     Some((corners, arcs))
 }

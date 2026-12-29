@@ -471,8 +471,8 @@
       "area": 29635.6,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0789,
-        "rms": 0.0085,
+        "max": 0.0169,
+        "rms": 0.0025,
         "vertices": 9886
       }
     },
@@ -576,8 +576,8 @@
       "area": 33015.3,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.1092,
-        "rms": 0.0099,
+        "max": 0.0009,
+        "rms": 0.0002,
         "vertices": 619
       }
     },
@@ -608,8 +608,8 @@
       "area": 103801.0,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0147,
-        "rms": 0.0061,
+        "max": 0.0003,
+        "rms": 0.0,
         "vertices": 3354
       }
     },
@@ -779,8 +779,8 @@
       "area": 11324.7,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.1128,
-        "rms": 0.0066,
+        "max": 0.0095,
+        "rms": 0.0015,
         "vertices": 620
       }
     },
@@ -857,7 +857,7 @@
       "surface_share": 1.0,
       "exact_deviation": {
         "max": 0.018,
-        "rms": 0.0041,
+        "rms": 0.0036,
         "vertices": 843
       }
     },
@@ -961,8 +961,8 @@
       "area": 16703.3,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.1228,
-        "rms": 0.0205,
+        "max": 0.0374,
+        "rms": 0.0126,
         "vertices": 818
       }
     },
@@ -1066,8 +1066,8 @@
       "area": 1490.6,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0149,
-        "rms": 0.0028,
+        "max": 0.0085,
+        "rms": 0.001,
         "vertices": 524
       }
     },
@@ -1225,8 +1225,8 @@
       "area": 999.5,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0111,
-        "rms": 0.0008,
+        "max": 0.0019,
+        "rms": 0.0001,
         "vertices": 2186
       }
     },

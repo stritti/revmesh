@@ -1,6 +1,7 @@
 use super::{
     DesignBuilder, Extent, FORMAT, FeatureKind, MeshData, Operation, Plane, Profiles, fmt_number, polygon_sketch_arcs, rectangle_sketch,
 };
+use crate::design::line_arc_tangent;
 use crate::design::sketch::{Constraint, SketchCurve};
 use crate::mesh::Mesh;
 use crate::recognize::{ArcSide, SplineSide};
@@ -108,4 +109,13 @@ fn a_spline_neighbour_gets_no_false_tangent_to_an_arc() {
         polygon_sketch_arcs(&corners, &arcs, &[None, None, None], &[None, None, None], &[None, None, None], &[None, None, None], &[]);
     let tangents = tangents_of(&sketch);
     assert!(tangents.iter().any(|&(a, b)| a == 0 || b == 0), "the straight side is tangent: {tangents:?}");
+}
+
+/// SolidCraft moves the walls until a `Tangent` holds: a side whose arc has its centre 0.1 mm off the
+/// perpendicular is not tangent, although its line passes the centre at the radius to a micrometre.
+#[test]
+fn a_nearly_tangent_side_is_not_held_tangent() {
+    assert!(line_arc_tangent([0.0, 0.0], [20.0, 0.0], [20.0, 5.0], 5.0));
+    let centre = [19.9, 5.0_f64];
+    assert!(!line_arc_tangent([0.0, 0.0], [20.0, 0.0], centre, 5.0_f64.hypot(0.1)));
 }

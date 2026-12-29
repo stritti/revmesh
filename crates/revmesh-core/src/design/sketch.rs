@@ -617,16 +617,21 @@ fn add_polygons(
     }
 }
 
+/// How far along a side, in mm, an arc's centre may lie from the perpendicular at their shared
+/// corner for the two to count as tangent: what rounding corners and centre to micrometres leaves.
+const TANGENT_OFFSET: f64 = 2e-3;
+
 /// Whether the straight side from `line_from` through `corner` is tangent to the arc of radius
-/// `r` about `centre` at `corner`. The corner lies on the arc, so the side's line is tangent to
-/// the circle exactly when the centre's distance to that line equals `r` (within a small
-/// relative tolerance for the snapped output geometry); a merely gentle junction — an arc
-/// closing onto its own chord, say — is not tangent and must not get a `Tangent` constraint.
+/// `r` about `centre` at `corner`. The corner lies on the arc, so the side is tangent to it
+/// exactly when the centre lies on the perpendicular to the side there. SolidCraft's solver moves
+/// the walls until a `Tangent` constraint holds, so a side that is only nearly tangent must not get
+/// one. The centre's distance to the side's line does not tell: with a radius of 5 mm it changes by
+/// 4 µm when the centre is 0.2 mm off the perpendicular.
 #[must_use]
 pub fn line_arc_tangent(line_from: [f64; 2], corner: [f64; 2], centre: [f64; 2], r: f64) -> bool {
     let (dx, dy) = (corner[0] - line_from[0], corner[1] - line_from[1]);
-    let dist = ((centre[0] - line_from[0]) * dy - (centre[1] - line_from[1]) * dx).abs() / dx.hypot(dy);
-    (r - dist).abs() <= 1e-3 * r.max(1.0)
+    let along = ((centre[0] - corner[0]) * dx + (centre[1] - corner[1]) * dy).abs() / dx.hypot(dy);
+    along <= TANGENT_OFFSET && ((centre[0] - corner[0]).hypot(centre[1] - corner[1]) - r).abs() <= 1e-3 * r.max(1.0)
 }
 
 /// A closed polygon through `corners` (counter-clockwise) where side `i` is the arc `arcs[i]`

@@ -794,7 +794,7 @@ pub(crate) fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) ->
         }
         let (a, b) = (corners[prev], corners[j]);
         let (c, d) = (corners[next], corners[(j + 2) % n]);
-        if !line_arc_tangent(a, b, arc.centre, arc.r) || !line_arc_tangent(c, d, arc.centre, arc.r) {
+        if !line_arc_tangent(a, b, arc.centre, arc.r) || !line_arc_tangent(d, c, arc.centre, arc.r) {
             continue;
         }
         let (u, w) = ([b[0] - a[0], b[1] - a[1]], [d[0] - c[0], d[1] - c[1]]);

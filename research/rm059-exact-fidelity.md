@@ -48,6 +48,10 @@ The 28 downloaded parts that rebuild in full, largest distance from the source t
   distances.
 - Only vertices: a flat face is measured at its corners.
 
+## Causes of the 11
+
+Looked at since, one by one: [note](exact-deviation-causes-2026-12-29.md).
+
 ## Decision
 
 The sampled distances stay the gate. The exact ones are good enough to tell a wrong size from

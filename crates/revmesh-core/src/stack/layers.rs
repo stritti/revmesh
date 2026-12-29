@@ -19,6 +19,7 @@
 #![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
 
 mod sides;
+mod tangent;
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -585,9 +586,24 @@ struct Shape {
     chords: Vec<(P2, P2, Option<ArcSide>)>,
 }
 
-/// Reads `ring`'s arcs. They run through their first and last corner, so the loop stays closed.
+/// Reads `ring`'s arcs. An exact mesh is read within the tolerance, or an arc would take in the
+/// short straight side next to it and change its radius for that; where that breaks arcs up,
+/// their corners lie off by noise and the wider slack reads them.
 fn arc_sides(ring: &[P2], tol: f64) -> Shape {
-    let (n, slack) = (ring.len(), SLACK * tol);
+    let wide = arc_sides_within(ring, tol, SLACK * tol);
+    let arcs = |shape: &Shape| shape.arcs.iter().flatten().count();
+    if arcs(&wide) == 0 {
+        return wide;
+    }
+    let close = arc_sides_within(ring, tol, tol);
+    // The same arcs, with at most one straight side more next to each.
+    if arcs(&close) == arcs(&wide) && close.corners.len() <= wide.corners.len() + arcs(&wide) { close } else { wide }
+}
+
+/// Reads `ring`'s arcs with its corners off them by at most `slack`. They run through their first
+/// and last corner, so the loop stays closed.
+fn arc_sides_within(ring: &[P2], tol: f64, slack: f64) -> Shape {
+    let n = ring.len();
     // Start where no arc runs through: at the sharpest corner, on a smooth ring at its first.
     let start = (0..n)
         .filter(|&i| turn(ring, i).abs() > MAX_ARC_STEP)
@@ -628,6 +644,8 @@ fn arc_sides(ring: &[P2], tol: f64) -> Shape {
     let mut corners = Vec::new();
     let mut arcs = Vec::new();
     let mut chords = Vec::with_capacity(n);
+    // Per side the corners of `ring`, counted from `start`, it runs between.
+    let mut runs = Vec::new();
     let mut i = 0;
     while i < n {
         corners.push(at(i).map(snap_mm));
@@ -638,6 +656,7 @@ fn arc_sides(ring: &[P2], tol: f64) -> Shape {
             if let (Some(first), Some(second)) = (half(i, middle), half(middle, end)) {
                 corners.push(at(middle).map(snap_mm));
                 arcs.extend([Some(first.side), Some(second.side)]);
+                runs.extend([(i, middle), (middle, end)]);
                 chords.extend((i..middle).map(|k| (at(k), at(k + 1), Some(first.side))));
                 chords.extend((middle..end).map(|k| (at(k), at(k + 1), Some(second.side))));
                 i = end;
@@ -656,8 +675,19 @@ fn arc_sides(ring: &[P2], tol: f64) -> Shape {
             end += 1;
         }
         arcs.push(arc);
+        runs.push((i, end));
         chords.extend((i..end).map(|k| (at(k), at(k + 1), arc)));
         i = end;
+    }
+    let read: Vec<Vec<P2>> = runs.iter().map(|&(from, to)| (from..=to).map(at).collect()).collect();
+    let settled = tangent::settle(&mut corners, &mut arcs, &read, tol);
+    if tangent::join(&mut corners, &mut arcs, SLACK * tol) || settled {
+        // The run's sides are chords of the arc as it is written.
+        for (&(from, to), arc) in runs.iter().zip(&arcs) {
+            for chord in &mut chords[from..to] {
+                chord.2 = *arc;
+            }
+        }
     }
     // A loop of one arc and one side is a segment; a lone arc is none.
     if corners.len() < 2 || (corners.len() == 2 && arcs.iter().flatten().count() == 0) {
