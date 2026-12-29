@@ -12,7 +12,7 @@ matches the mesh, or as a plain mesh body. Neither of these counts as recognised
 
 CAD-like shapes with flat surfaces, extrusions, holes, pockets, slots or rotational profiles
 are good candidates, not a guarantee. A combination of unsupported features can still prevent
-a full rebuild. The main v0.13.0 refusal groups are curved surfaces and inside cuts, followed
+a full rebuild. The main v0.16.0 refusal groups are curved surfaces and inside cuts, followed
 by silhouettes and edge bands; see [Feature search](/guide/feature-search) for the pinned
 baseline and next approach, and the [roadmap](/guide/roadmap) for priorities. A recognised
 candidate that fails host rebuild is counted as mesh.
