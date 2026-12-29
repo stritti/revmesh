@@ -25,6 +25,9 @@ The SolidCraft Workshop listing (`solidcraft-workshop.json` at the root) is publ
 repository: bump its `version` and the package `asset` name with every release, so the listing
 always points at the newest release zip.
 
+The home page shows how many corpus parts each release recognises. Before merging the release pull
+request, add the new row with `python3 scripts/release-rates.py x.y.z` and merge that change.
+
 ## One-time setup: the release token
 
 Pull requests and commits made with a workflow's own `GITHUB_TOKEN` start no other workflows.

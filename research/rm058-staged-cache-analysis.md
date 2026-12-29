@@ -46,5 +46,11 @@ per-candidate `SelfCheck` verdicts and `inspect.measure` fidelity are unaffected
 candidates sharing a prefix are cheaper to stage than before — the 0.76.0 change is an
 opportunity for exactly this, not a blocker. The open caveat: candidate selection must never rely
 on rebuild-path differences of the shared prefix, only on gate passage and measured fidelity.
-Deterministic ordering, cancellation between candidates, and no slowdown when the first candidate
-passes remain the acceptance criteria from the backlog.
+
+Landed: `import::staged_candidate_variants` + `import::MAX_STAGED_CANDIDATES` plan the re-import
+variants; the plugin stages and self-checks candidates in that order (named blends, then
+points-only, then the option variants) with a shared staged-candidate counter, first pass wins,
+deterministic, cancellable between candidates, and nothing extra staged when the first candidate
+passes. Search-assembly and shell-against-plates candidates remain once the core exposes them as
+import variants; the reuse-vs-cold-session measurement on expensive-rebuild parts is still the
+gate before extending the list.
