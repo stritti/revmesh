@@ -16,7 +16,7 @@ inside SolidCraft") is the source of truth; the manifest declares what the plugi
 This skill touches SolidCraft's plugin boundary, so before committing any change here, check it
 against the host's own documentation: `docs/plugins.md` in
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) at the pinned release
-[tag `v0.76.0`](https://github.com/tangency-labs/solidcraft/blob/v0.76.0/docs/plugins.md)
+[tag `v0.77.0`](https://github.com/tangency-labs/solidcraft/blob/v0.77.0/docs/plugins.md)
 (`SOLIDCRAFT_VERSION` in `.github/workflows/ci.yml`, matching the vendored
 `crates/revmesh-plugin/wit/plugin.wit`) and at
 [`main`](https://github.com/tangency-labs/solidcraft/blob/main/docs/plugins.md) for what is
@@ -80,7 +80,7 @@ analysis. Two budgets must be kept apart:
   `max_fuel`, `max_deadline_ms`). Raising a host ceiling never auto-approves.
 - **Effective import budget**: a user-initiated import runs with 4 GiB memory *regardless of the
   declared `memory_mib`*, no fuel or deadline cap (the importer sees u64::MAX), and no total byte
-  limit on file reads or design writes (host `plugins.md` v0.76.0, Importers). Host calls do not
+  limit on file reads or design writes (host `plugins.md` v0.77.0, Importers). Host calls do not
   count against the guest deadline. So raising `memory_mib` does not give imports more memory —
   base any triangle-gate change on this effective budget, measured in the real host.
 
