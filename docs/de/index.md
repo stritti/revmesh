@@ -35,6 +35,19 @@ features:
     details: "Installiere das Plugin und importiere deine Datei direkt in SolidCraft. Du brauchst weder Python noch eine separate CAD-Toolchain."
 ---
 
+## Was revmesh erkennt, Release für Release
+
+revmesh erkennt nicht jedes Teil, und die meisten echten Teile öffnen sich noch ohne editierbare
+Maße. Wir messen das für jedes Release an denselben echten Druckteilen:
+
+<ReleaseRates view="chart" lang="de" />
+
+Ein Teil zählt nur, wenn SolidCraft die erkannte Konstruktion nachbaut und das Ergebnis zum Netz
+passt. Alle anderen Teile öffnen sich trotzdem, aber ohne editierbare Maße für das ganze Teil.
+Am besten klappt es bei einfachen Teilen mit ebenen Flächen und Bohrungen, frei geformte Teile
+werden meist nicht erkannt.
+[Ergebnis für jedes einzelne Teil ansehen](/de/guide/compatibility).
+
 ## So änderst du den Lochabstand einer Eckplatte
 
 Die [Eckplatte aus den Beispielen](/de/guide/examples#eckplatte) hat drei Bohrungen am langen

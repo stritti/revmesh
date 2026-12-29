@@ -40,7 +40,10 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
    ```
 
    Check the older rows the same way.
-3. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`.
+3. **Recognition per release** (home and compatibility page): `python3 scripts/release-rates.py x.y.z`
+   adds the release's row from `corpus/results.json`. Run it again if a recogniser change is merged before the
+   release PR.
+4. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`.
 
 release-please updates its PR after this one is merged; check step 1 again on the new commit.
 

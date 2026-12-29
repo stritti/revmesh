@@ -425,9 +425,11 @@ fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
             row["rebuilt_to_source"] = serde_json::json!(round(c.rebuilt_to_source, 4));
             row["limit"] = serde_json::json!(round(c.deviation_limit, 4));
         }
-        if let Some(exact) = &r.rebuilt.exact {
-            row["exact_deviation"] = exact.clone();
-        }
+    }
+    // RM-059: exact deviation is emitted whenever a rebuild happened, independent of --measure,
+    // so `corpus.py results` (which passes --rebuild without --measure) still records it.
+    if let Some(exact) = &r.rebuilt.exact {
+        row["exact_deviation"] = exact.clone();
     }
     if let Some(edits) = r.rebuilt.param_edits {
         row["param_edits"] = serde_json::json!(edits);
