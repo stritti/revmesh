@@ -21,6 +21,11 @@
           "area": 5474.6,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 302
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -32,6 +37,11 @@
           "area": 1778.4,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 112
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -43,6 +53,11 @@
           "area": 2956.9,
           "blocker": null,
           "curved_pct": 0.8,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 620
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -54,6 +69,11 @@
           "area": 3489.6,
           "blocker": null,
           "curved_pct": 8.4,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0009,
+            "vertices": 520
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -65,6 +85,11 @@
           "area": 7082.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 456
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -76,6 +101,11 @@
           "area": 2864.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0001,
+            "rms": 0.0,
+            "vertices": 1716
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -87,6 +117,11 @@
           "area": 2620.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 16
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -100,6 +135,11 @@
           "area": 17749.9,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0007,
+            "rms": 0.0004,
+            "vertices": 252
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -224,6 +264,11 @@
           "area": 291.3,
           "blocker": null,
           "curved_pct": 38.6,
+          "exact_deviation": {
+            "max": 0.0099,
+            "rms": 0.0032,
+            "vertices": 1378
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -314,6 +359,11 @@
           "area": 1728.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0009,
+            "rms": 0.0004,
+            "vertices": 320
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -325,6 +375,11 @@
           "area": 20860.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.001,
+            "rms": 0.0005,
+            "vertices": 703
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -336,6 +391,11 @@
           "area": 103801.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0147,
+            "rms": 0.0061,
+            "vertices": 3354
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -396,6 +456,11 @@
           "area": 86265.1,
           "blocker": null,
           "curved_pct": 0.1,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 5520
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -407,6 +472,11 @@
           "area": 2596.2,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0008,
+            "rms": 0.0005,
+            "vertices": 494
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -522,6 +592,11 @@
           "area": 36334.2,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0007,
+            "rms": 0.0001,
+            "vertices": 968
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -533,6 +608,11 @@
           "area": 39549.2,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0003,
+            "rms": 0.0002,
+            "vertices": 120
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -555,6 +635,11 @@
           "area": 29635.6,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0789,
+            "rms": 0.0085,
+            "vertices": 9886
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -566,6 +651,11 @@
           "area": 33015.3,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.1092,
+            "rms": 0.0099,
+            "vertices": 619
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -611,6 +701,11 @@
           "area": 31749.6,
           "blocker": null,
           "curved_pct": 0.8,
+          "exact_deviation": {
+            "max": 0.0008,
+            "rms": 0.0003,
+            "vertices": 1302
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -727,6 +822,11 @@
           "area": 14345.9,
           "blocker": null,
           "curved_pct": 8.2,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0004,
+            "vertices": 2610
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -784,6 +884,11 @@
           "area": 11324.7,
           "blocker": null,
           "curved_pct": 2.8,
+          "exact_deviation": {
+            "max": 0.1128,
+            "rms": 0.0066,
+            "vertices": 620
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -806,6 +911,11 @@
           "area": 765.7,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0003,
+            "vertices": 134
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -840,6 +950,11 @@
           "area": 1490.6,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0149,
+            "rms": 0.0028,
+            "vertices": 524
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -886,6 +1001,11 @@
           "area": 1190.5,
           "blocker": null,
           "curved_pct": 4.8,
+          "exact_deviation": {
+            "max": 0.0006,
+            "rms": 0.0002,
+            "vertices": 1140
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -921,6 +1041,11 @@
           "area": 16123.7,
           "blocker": null,
           "curved_pct": 1.8,
+          "exact_deviation": {
+            "max": 0.0307,
+            "rms": 0.012,
+            "vertices": 670
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -932,6 +1057,11 @@
           "area": 999.5,
           "blocker": null,
           "curved_pct": 16.3,
+          "exact_deviation": {
+            "max": 0.0111,
+            "rms": 0.0008,
+            "vertices": 2186
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1000,6 +1130,11 @@
           "area": 917.7,
           "blocker": null,
           "curved_pct": 5.0,
+          "exact_deviation": {
+            "max": 0.018,
+            "rms": 0.0041,
+            "vertices": 843
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1011,6 +1146,11 @@
           "area": 16703.3,
           "blocker": null,
           "curved_pct": 2.8,
+          "exact_deviation": {
+            "max": 0.1228,
+            "rms": 0.0205,
+            "vertices": 818
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1022,6 +1162,11 @@
           "area": 2220.9,
           "blocker": null,
           "curved_pct": 0.1,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 940
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1033,6 +1178,11 @@
           "area": 34641.0,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0007,
+            "rms": 0.0001,
+            "vertices": 1176
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1044,6 +1194,11 @@
           "area": 1720.8,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0008,
+            "rms": 0.0002,
+            "vertices": 396
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1114,6 +1269,11 @@
           "area": 23404.9,
           "blocker": null,
           "curved_pct": 0.3,
+          "exact_deviation": {
+            "max": 0.2424,
+            "rms": 0.025,
+            "vertices": 481
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1160,6 +1320,11 @@
           "area": 3535.4,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0009,
+            "rms": 0.0002,
+            "vertices": 284
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1197,6 +1362,11 @@
           "area": 565.7,
           "blocker": null,
           "curved_pct": 0.0,
+          "exact_deviation": {
+            "max": 0.0,
+            "rms": 0.0,
+            "vertices": 24
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
@@ -1220,6 +1390,11 @@
           "area": 6442.0,
           "blocker": null,
           "curved_pct": 0.3,
+          "exact_deviation": {
+            "max": 0.0012,
+            "rms": 0.0001,
+            "vertices": 1246
+          },
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
