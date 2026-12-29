@@ -796,13 +796,14 @@ pub fn classify_curved(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
     groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
     // The largest group first, but every group: a part's tilted residue is often several patches
     // (a groove here, a blend there), and the first that fits a general surface is the report.
-    groups.iter().find_map(|g| classify_group(facets, g, tol))
+    groups.iter().find_map(|g| classify_group(facets, g, tol, true))
 }
 
 /// Like [`classify_curved`], but only fits when one component covers every tilted facet — a
 /// whole-part primitive. A patch-level fit (one band of a multi-section lathe, say) returns
 /// `None` here, so callers can try a whole-part surface of revolution before settling for the
-/// patch's primitive.
+/// patch's primitive. The RM-056 split fallback is disabled: a band-level primitive must not
+/// count as whole-part coverage.
 #[must_use]
 pub fn classify_curved_whole(facets: &[Facet], tol: f64) -> Option<CurvedSurface> {
     let tilted: Vec<usize> = (0..facets.len()).filter(|&i| facets[i].1.iter().all(|c| c.abs() > 1e-4)).collect();
@@ -812,7 +813,7 @@ pub fn classify_curved_whole(facets: &[Facet], tol: f64) -> Option<CurvedSurface
     let mut groups = corner_groups(facets, &tilted, Some(SHARP_EDGE_NORMAL_DOT));
     groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
     for g in &groups {
-        if let Some(surface) = classify_group(facets, g, tol) {
+        if let Some(surface) = classify_group(facets, g, tol, false) {
             return (g.len() == tilted.len()).then_some(surface);
         }
     }
@@ -868,7 +869,7 @@ pub(crate) fn split_by_normal_angle(facets: &[Facet], group: &[usize], axis: Vec
 /// Fits one tilted component as a cylinder, sphere or cone.
 #[allow(clippy::many_single_char_names)] // the axis, basis u v, centre c, radius r, slope a, as in the geometry
 #[allow(clippy::too_many_lines)] // cylinder, sphere and cone fits with their basis recomputation
-pub(crate) fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Option<CurvedSurface> {
+pub(crate) fn classify_group(facets: &[Facet], group: &[usize], tol: f64, allow_split: bool) -> Option<CurvedSurface> {
     let atol = 4.0 * tol;
     let pts: Vec<Vec3> = group.iter().flat_map(|&i| facets[i].0.iter().copied()).collect();
     let nrms: Vec<Vec3> = group.iter().map(|&i| facets[i].1).collect();
@@ -1034,7 +1035,8 @@ pub(crate) fn classify_group(facets: &[Facet], group: &[usize], tol: f64) -> Opt
             }
         }
     }
-    fit_torus(facets, group, &pts, &vals, &vecs, atol).or_else(|| classify_group_split(facets, group, axis, tol))
+    fit_torus(facets, group, &pts, &vals, &vecs, atol)
+        .or_else(|| allow_split.then(|| classify_group_split(facets, group, axis, tol)).flatten())
 }
 
 /// RM-056: when a group fits no single surface, split it by normal-to-axis angle and try each
@@ -1050,7 +1052,7 @@ fn classify_group_split(facets: &[Facet], group: &[usize], axis: Vec3, tol: f64)
         if members.len() < 3 {
             continue;
         }
-        if let Some(surface) = classify_group(facets, members, tol)
+        if let Some(surface) = classify_group(facets, members, tol, false)
             && matches!(surface, CurvedSurface::Cylinder { .. } | CurvedSurface::Cone { .. })
         {
             return Some(surface);

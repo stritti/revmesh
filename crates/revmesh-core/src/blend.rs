@@ -317,7 +317,7 @@ pub fn classify_blends(facets: &[Facet], tol: f64) -> Vec<Blend> {
         if g.len() < 3 || !seen_first.insert(*g.first().unwrap_or(&usize::MAX)) {
             continue;
         }
-        let Some(mut surface) = classify_group(facets, &g, tol) else { continue };
+        let Some(mut surface) = classify_group(facets, &g, tol, false) else { continue };
         if matches!(surface, CurvedSurface::Cone { .. }) {
             continue; // variable radius: not a constant-radius blend
         }
