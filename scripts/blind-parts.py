@@ -28,8 +28,11 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   each tooth its own shape and some of them cut again, or a clip of bars and round ends with one
   curved outline, some with openings. Half of them are meshed with a row of corners halfway up
   their walls, up to 3 µm off, as many exporters leave them.
-- `multi`: two to four parts of the families above as one file (roadmap 10.7), side by side along a
-  random axis with a small gap, so a cut that reached past its own body would show.
+- `sided`: a base with one to three ribs along a random world axis and something cut in from the
+  side (roadmap 11.3): bores and rounded slots through the ribs, bevelled rib ends, braces, holes
+  in the base with a countersink or a drill's tip, and a blind bore into the base's edge.
+- `multi`: two to four parts of the families above but `sided` as one file (roadmap 10.7), side by side
+  along a random axis with a small gap, so a cut that reached past its own body would show.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -559,6 +562,97 @@ def layers_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
+def sided_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A part in layers with something cut in from the side: a base plate along a random axis with
+    upright ribs, bores and rounded slots through the ribs or into the base's edge, ribs with bevelled
+    ends or braces, and holes in the base with a countersink or a drill's tip."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+    made = 0
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def exprs(at: tuple[float, float, float]) -> list[str]:
+        return [num(round(c, 4)) for c in place(*at)]
+
+    def block(lo: tuple[float, float, float], size: tuple[float, float, float], operation: str) -> None:
+        nonlocal made
+        made += 1
+        length, width, height = exprs(size)
+        d.add("box", f"Block{made}", corner=exprs(lo), length=length, width=width, height=height, operation=operation)
+
+    def bore(from_: tuple[float, float, float], along: tuple[float, float, float], r: float, length: float) -> None:
+        nonlocal made
+        made += 1
+        d.add("cylinder", f"Round{made}", base=exprs(from_), axis=place(*along), radius=num(r), height=num(length), operation="cut")
+
+    ribs = rng.randint(1, 3)
+    pitch, width, base = round(rng.uniform(16, 30), 1), round(rng.uniform(24, 60), 1), round(rng.uniform(4, 9), 1)
+    block((0.0, 0.0, 0.0), (ribs * pitch, width, base), "new_body")
+    params: dict = {"family": "sided", "axis": "XYZ"[axis], "pitch": pitch, "width": width, "base": base, "ribs": [], "holes": [],
+                    "rows": False}
+    for k in range(ribs):
+        height, thick = round(rng.uniform(14, 30), 1), round(rng.uniform(2.5, 5), 1)
+        lo, run = round((k + 0.5) * pitch - thick / 2, 1), round(rng.uniform(16, width - 4), 1)
+        block((lo, 2.0, base), (thick, run, height), "join")
+        what = rng.choice(["bore", "slot", "two", "bevel", "bevel", "brace", "plain"])
+        middle, up, r = 2.0 + run / 2, round(base + height / 2, 1), round(rng.uniform(1.2, 4), 1)
+        across, start = (1.0, 0.0, 0.0), lo - 1.0
+        if what == "bore":
+            bore((start, middle, up), across, r, thick + 2.0)
+        elif what == "two":
+            bore((start, 2.0 + run / 4, up), across, min(r, 3.0), thick + 2.0)
+            bore((start, 2.0 + 3 * run / 4, up + 1.5), across, 1.5, thick + 2.0)
+        elif what == "slot":
+            half = round(rng.uniform(1, run / 2 - r - 1), 1) if run / 2 - r - 1 > 1 else 1.0
+            r = min(r, round(run / 2 - half - 1, 1))
+            bore((start, middle - half, up), across, r, thick + 2.0)
+            bore((start, middle + half, up), across, r, thick + 2.0)
+            block((start, middle - half, up - r), (thick + 2.0, 2 * half, 2 * r), "cut")
+        elif what == "bevel":
+            size, other = round(rng.uniform(3, 10), 1), round(rng.uniform(3, 10), 1)
+            edge = place(lo + thick / 2, 2.0 + run, base + height)
+            d.add("chamfer", f"Bevel{k + 1}", edge_names=[], edges=[[round(c, 4) for c in edge]], distance=num(size),
+                  **({"distance2": num(other)} if rng.random() < 0.5 else {}))
+        elif what == "brace":
+            # A brace beside the rib: a block with its outer upper edge cut off right down to the base.
+            leg = round(rng.uniform(4, (pitch - thick) / 2 - 1), 1)
+            at = round(rng.uniform(3, run - 3), 1)
+            block((lo + thick, at, base), (leg, 3.0, leg), "join")
+            edge = place(lo + thick + leg, at + 1.5, base + leg)
+            d.add("chamfer", f"Brace{k + 1}", edge_names=[], edges=[[round(c, 4) for c in edge]], distance=num(round(leg - 0.2, 1)))
+        params["ribs"].append([what, thick, height, run, r])
+        if rng.random() < 0.6:
+            # A hole beside the rib, most right through with a countersink.
+            r = round(rng.uniform(1, 2), 1)
+            at = (round(k * pitch + 3.6, 1), round(rng.uniform(5, width - 5), 1))
+            deep = round(rng.uniform(0.5, 1.4), 1) if rng.random() < 0.75 else 0.0
+            if not deep:
+                # Drilled part of the way, with the drill's tip at its end.
+                tip, end = round(0.6 * r, 2), round(rng.uniform(1.5, 2.5), 1)
+                bore((*at, base + 1.0), (0.0, 0.0, -1.0), r, round(base + 1.0 - end, 4))
+                made += 1
+                d.add("cone", f"Tip{made}", base=exprs((*at, end)), axis=place(0.0, 0.0, -1.0), radius=num(r), top_radius=num(0.0),
+                      height=num(tip), operation="cut")
+                params["holes"].append([*at, r, "drilled"])
+                continue
+            bore((*at, -1.0), (0.0, 0.0, 1.0), r, base + 2.0)
+            made += 1
+            d.add("cone", f"Sink{made}", base=exprs((*at, base)), axis=place(0.0, 0.0, -1.0), radius=num(r + deep), top_radius=num(r),
+                  height=num(deep), operation="cut")
+            params["holes"].append([*at, r, deep])
+    if rng.random() < 0.4:
+        r = round(rng.uniform(0.8, base / 2 - 0.8), 1)
+        deep = round(rng.uniform(4, 12), 1)
+        bore((round(pitch / 2, 1), -1.0, base / 2), (0.0, 1.0, 0.0), r, deep)
+        params["edge_bore"] = [r, deep]
+    return d, params
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -615,7 +709,8 @@ def build(cli: str, design: Design, path: Path, stl: Path) -> str | None:
 def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str | None, dict]:
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
-    families = [rng.choice(list(FAMILIES)) for _ in range(rng.randint(2, 4))]
+    # `sided` came later: leaving it out keeps the `multi` parts of a seed as they were.
+    families = [rng.choice([f for f in FAMILIES if f != "sided"]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -640,7 +735,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     return error, params
 
 
-FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part}
+FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part}
 
 
 def main() -> None:

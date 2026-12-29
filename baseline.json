@@ -323,16 +323,14 @@
         },
         "hexagon-a4-paper-tray-modular-design.stl": {
           "area": 20860.3,
-          "blocker": "reason.combined.volume",
-          "core_share": 0.996,
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "solid",
-          "reason": "reason.combined.volume",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 95,
-          "stage": "volume",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-365-lid-holder-kitchen-organizer.stl": {
           "area": 103801.0,
@@ -522,15 +520,14 @@
         },
         "prusa-steel-sheet-holder.stl": {
           "area": 36334.2,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.83,
+          "blocker": null,
           "curved_pct": 0.0,
-          "outcome": "mesh",
-          "reason": "reason.face.touches",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "cuts",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "puzzle-box-easy-to-print-hard-to-solve.stl": {
           "area": 39549.2,
@@ -785,15 +782,14 @@
         },
         "corner-bracket-collection.stl": {
           "area": 11324.7,
-          "blocker": "reason.combined.edge_band",
-          "core_share": 0.788,
+          "blocker": null,
           "curved_pct": 2.8,
-          "outcome": "mesh",
-          "reason": "reason.combined.edge_band",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "edge_bands",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "creality-ender-extruder-knob.stl": {
           "area": 4196.4,
@@ -923,28 +919,25 @@
         },
         "ikea-platsa-modular-dual-prusa-enclosure-minimk3.stl": {
           "area": 16123.7,
-          "blocker": "reason.combined.inside",
-          "core_share": 0.567,
+          "blocker": null,
           "curved_pct": 1.8,
-          "outcome": "solid",
-          "reason": "reason.combined.inside",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 148,
-          "stage": "cuts",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "bodies",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-skadis-skadis-wall-mount-screw-adapter.stl": {
           "area": 999.5,
-          "blocker": "reason.combined.edge_band",
-          "core_share": 0.785,
+          "blocker": null,
           "curved_pct": 16.3,
-          "outcome": "mesh",
-          "reason": "reason.combined.edge_band",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "edge_bands",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "ikea-skadis-spacer.stl": {
           "area": 1852.2,
@@ -1016,14 +1009,14 @@
         },
         "milwaukee-packout-wall-mount.stl": {
           "area": 16703.3,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 2.8,
-          "outcome": "mesh",
-          "reason": "reason.face.touches",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "faces",
-          "surface_share": 0.0
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "modular-enclosure-for-3d-printer.stl": {
           "area": 2220.9,
@@ -1261,14 +1254,14 @@
     },
     "summary": {
       "by_result": {
-        "bodies": 2,
+        "bodies": 3,
         "combined": 10,
         "lathe": 1,
-        "mesh": 78,
+        "mesh": 72,
         "partial": 1,
         "plate": 5,
         "profile": 7,
-        "stack": 4
+        "stack": 9
       },
       "per_set": {
         "printables-checked": {
@@ -1280,17 +1273,18 @@
           "bodies": 2,
           "combined": 2,
           "lathe": 1,
-          "mesh": 40,
+          "mesh": 38,
           "plate": 1,
           "profile": 1,
-          "stack": 3
+          "stack": 5
         },
         "printables-typical": {
+          "bodies": 1,
           "combined": 6,
-          "mesh": 34,
+          "mesh": 30,
           "partial": 1,
           "profile": 3,
-          "stack": 1
+          "stack": 4
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1301,17 +1295,15 @@
       "refusal_reasons": {
         "reason.boss.unknown": 11,
         "reason.combined.curved": 2,
-        "reason.combined.edge_band": 5,
+        "reason.combined.edge_band": 3,
         "reason.combined.hole": 1,
-        "reason.combined.inside": 20,
+        "reason.combined.inside": 19,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
-        "reason.combined.volume": 1,
         "reason.cutout.not_round": 1,
         "reason.cutout.not_through": 2,
         "reason.face.no_top_outline": 5,
         "reason.face.several_outlines": 5,
-        "reason.face.touches": 2,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 5,
         "reason.outline.rounded_and_arcs": 1,
@@ -1319,7 +1311,7 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 30
+        "ok": 36
       },
       "surface_share": {
         "printables-checked": {
@@ -1327,12 +1319,12 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.1944,
-          "mean": 0.2
+          "area_weighted": 0.2265,
+          "mean": 0.24
         },
         "printables-typical": {
-          "area_weighted": 0.1754,
-          "mean": 0.2428
+          "area_weighted": 0.2666,
+          "mean": 0.3317
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1342,7 +1334,7 @@
       "total": 108
     }
   },
-  "revision": "24643f39da0e0341f6aea04532b85fdc3f6dac81",
+  "revision": "d9aaed605a0ed133f95c854f12ce2cee163fef34",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

@@ -145,7 +145,7 @@ fn convert_body(body: &str, locale: Locale) -> Result<String, PluginError> {
     if import::design_has_mesh_body(&result.design) {
         // Nothing recognised (or over the recognition ceiling): the body stays, the report
         // says why — no host call changed the design.
-        log::log(log::Level::Info, &result.report.summary);
+        log::log(log::Level::Info, import::log_text(&result.report.summary));
         return Ok(result.report.to_json());
     }
     let plan = convert::plan_convert(&result.design, &existing).map_err(|e| PluginError::Unsupported(e.message(locale)))?;

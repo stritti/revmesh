@@ -297,6 +297,7 @@ fn a_boss_standing_in_a_pocket_becomes_an_island_of_the_pocket_cut() {
         volume: 5408.0,
         band_boxes: &[],
         bands_off_material: false,
+        sections: &SectionCache::default(),
     };
     let (cuts, curved, noise) = find_cuts(&inside, [20.0, 20.0, 20.0], TOL, &cx).expect("cuts");
     assert!(curved.is_empty() && noise.is_empty(), "{curved:?} {noise:?}");
@@ -358,6 +359,7 @@ fn two_bosses_with_overlapping_spans_in_one_pocket_are_both_islands() {
             volume: 5408.0,
             band_boxes: &[],
             bands_off_material: false,
+            sections: &SectionCache::default(),
         };
         let (cuts, _, _) = find_cuts(&inside, [20.0, 20.0, 20.0], TOL, &cx).expect("cuts");
         let mut spans: Vec<(f64, f64, usize)> = cuts.iter().map(|c| (c.from, c.to, c.islands.len())).collect();
@@ -482,6 +484,7 @@ fn a_removal_piece_in_a_pocket_is_no_boss() {
         volume: 5408.0,
         band_boxes: &[],
         bands_off_material: false,
+        sections: &SectionCache::default(),
     };
     let (cuts, _, _) = find_cuts(&inside, [20.0, 20.0, 20.0], TOL, &cx).expect("cuts");
     assert!(cuts.iter().all(|c| c.islands.is_empty()), "{cuts:?}");
@@ -589,6 +592,7 @@ fn a_wall_whose_top_follows_a_slope_is_one_cut() {
         volume: 3000.0,
         band_boxes: &[],
         bands_off_material: false,
+        sections: &SectionCache::default(),
     };
     let size = [20.0, 20.0, 10.0];
     let middle = slabs_read(&refs, Axis::Z, size, TOL, &cx, &[], SlabRead::Middle).expect("slabs");
@@ -602,5 +606,5 @@ fn a_wall_whose_top_follows_a_slope_is_one_cut() {
     let notch: Section = (vec![[20.0, 0.0], [20.0, 20.0], [10.0, 20.0]], vec![]);
     assert!(holds_none(&notch, &[2.5, 7.5], Axis::Z, &cx, TOL));
     let solid = under_slope(&[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]], top);
-    assert!(!holds_none(&notch, &[7.5], Axis::Z, &Context { triangles: &solid, ..cx }, TOL));
+    assert!(!holds_none(&notch, &[7.5], Axis::Z, &Context { triangles: &solid, sections: &SectionCache::default(), ..cx }, TOL));
 }

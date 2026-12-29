@@ -2,6 +2,8 @@
 
 #![allow(clippy::many_single_char_names)] // coordinates and endpoints, as in the geometry
 
+use std::rc::Rc;
+
 use super::{Axis, Context, P2, Vec3, area2};
 
 /// Where the triangle `t` (in an axis's frame) crosses the plane at `h` along it: the two points
@@ -29,13 +31,38 @@ fn crossing(p: Vec3, q: Vec3, h: f64) -> P2 {
     [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])]
 }
 
-/// The mesh's section at `h` along `axis` (in its frame), its `triangles` moved by `-corner` as
-/// they are read (no copy of the mesh): the loops their sections chain into. `None` when a point
-/// of it is not shared by exactly two triangles (the mesh is open there).
+/// The sections read so far, by axis and height. The slab reader asks for the same few hundred
+/// heights again for every piece, slab and reading: on parts with a dozen finely meshed bores
+/// sixty thousand times, nearly all of its time.
+#[derive(Default)]
+pub(crate) struct SectionCache {
+    #[allow(clippy::type_complexity)] // a section or none, by where it was read
+    read: std::cell::RefCell<std::collections::HashMap<(usize, u64, bool), Option<Rc<Vec<Vec<P2>>>>>>,
+    points: std::cell::Cell<usize>,
+}
+
+/// The most section corners kept (16 bytes each); sections past them are read anew each time.
+const MAX_KEPT_POINTS: usize = 500_000;
+
+/// [`section_less_bands`], kept for the next time it is asked for.
+pub(super) fn mesh_section_less_bands(cx: &Context, axis: Axis, h: f64) -> Option<Rc<Vec<Vec<P2>>>> {
+    let key = (axis.index(), h.to_bits(), cx.bands_off_material);
+    if let Some(known) = cx.sections.read.borrow().get(&key) {
+        return known.clone();
+    }
+    let found = section_less_bands(cx, axis, h).map(Rc::new);
+    let points = cx.sections.points.get() + found.as_ref().map_or(0, |rings| rings.iter().map(Vec::len).sum());
+    if points <= MAX_KEPT_POINTS {
+        cx.sections.points.set(points);
+        cx.sections.read.borrow_mut().insert(key, found.clone());
+    }
+    found
+}
+
 /// The mesh's material section at `h`, less the step bands' bounding boxes (roadmap 11.3):
 /// where the section plane meets a box, its rectangle comes off the material, so a treatment's
 /// own region does not stop the removal reading the wall it hangs from.
-pub(super) fn mesh_section_less_bands(cx: &Context, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
+fn section_less_bands(cx: &Context, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
     use i_overlay::core::fill_rule::FillRule;
     use i_overlay::core::overlay_rule::OverlayRule;
     use i_overlay::float::single::SingleFloatOverlay;
@@ -69,6 +96,9 @@ pub(super) fn mesh_section_less_bands(cx: &Context, axis: Axis, h: f64) -> Optio
     Some(mesh)
 }
 
+/// The mesh's section at `h` along `axis` (in its frame), its `triangles` moved by `-corner` as
+/// they are read (no copy of the mesh): the loops their sections chain into. `None` when a point
+/// of it is not shared by exactly two triangles (the mesh is open there).
 pub(crate) fn mesh_section(triangles: &[[Vec3; 3]], corner: Vec3, axis: Axis, h: f64) -> Option<Vec<Vec<P2>>> {
     let key = |p: P2| (p[0].to_bits(), p[1].to_bits());
     let mut next: std::collections::HashMap<(u64, u64), Vec<P2>> = std::collections::HashMap::new();

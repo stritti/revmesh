@@ -3166,7 +3166,12 @@ fn the_volume_gate_precedes_band_scoring() {
         islands: vec![],
         arcs: vec![],
     };
-    let spec = |bands: usize, h: f64| StackSpec { size: [10.0, 10.0, h * bands as f64], bands: vec![band(h); bands], holes: vec![] };
+    let spec = |bands: usize, h: f64| StackSpec {
+        size: [10.0, 10.0, h * bands as f64],
+        bands: vec![band(h); bands],
+        holes: vec![],
+        sides: vec![],
+    };
     let measured = 10.0 * 10.0 * 5.0; // 500 mm³
     let valid = spec(1, 5.0); // volume 500: matches
     let invalid_fewer = spec(1, 4.0); // volume 400: off the gate, fewer... same bands, wrong volume

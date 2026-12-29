@@ -136,6 +136,57 @@ impl Band {
     }
 }
 
+/// Something cut into a stack across its axis or tapering along it (roadmap 11.3), in the stack's
+/// frame: its axis Z, its bounding box's lowest corner at the origin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SideCut {
+    /// What is cut.
+    pub shape: SideShape,
+    /// The volume it takes out of the bands, in mm³.
+    pub volume: f64,
+}
+
+/// The shape of a [`SideCut`]. It may run on past the bands into the air.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SideShape {
+    /// A round bore square to the axis.
+    Bore {
+        /// The middle of its first end.
+        from: Vec3,
+        /// Its unit direction.
+        dir: Vec3,
+        /// Its radius.
+        r: f64,
+        /// Its length.
+        len: f64,
+    },
+    /// A cone along the axis: a countersink or a drill tip.
+    Cone {
+        /// The middle of its wide end.
+        from: Vec3,
+        /// The unit direction to its narrow end.
+        dir: Vec3,
+        /// The radius of its wide end.
+        r: f64,
+        /// The radius of its narrow end, 0 for a tip.
+        top_r: f64,
+        /// Its length.
+        len: f64,
+    },
+    /// An outline run square to the axis: a window, a slot or a bevel.
+    Prism {
+        /// The frame's axis it runs along: 0 or 1.
+        along: usize,
+        /// Its corners, counter-clockwise, as (the frame's other coordinate across the axis,
+        /// height along it).
+        outline: Vec<[f64; 2]>,
+        /// Per side from corner `i` to `i + 1` its arc, `None` for a straight one.
+        arcs: Vec<Option<ArcSide>>,
+        /// Where it starts and ends.
+        span: [f64; 2],
+    },
+}
+
 /// The signed area of a ring of corners (counter-clockwise positive).
 fn ring_area(r: &[[f64; 2]]) -> f64 {
     (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>() / 2.0
@@ -152,13 +203,17 @@ pub struct StackSpec {
     /// The round holes running right through the stack (present in every band's section),
     /// sorted by X then Y, in the axis's profile coordinates (roadmap 8.4).
     pub holes: Vec<HoleSpec>,
+    /// What is cut into the bands across the axis or tapers along it (roadmap 11.3).
+    pub sides: Vec<SideCut>,
 }
 
 impl StackSpec {
     /// The volume of the part, in mm³: what SolidCraft measures once it has rebuilt the design.
     #[must_use]
     pub fn volume(&self) -> f64 {
-        self.bands.iter().map(|b| b.area_rebuilt() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum()
+        let bands: f64 =
+            self.bands.iter().map(|b| b.area_rebuilt() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum();
+        bands - self.sides.iter().map(|s| s.volume).sum::<f64>()
     }
 
     /// The volume as meshed — each opening its polygon, not its fitted circle — which the
@@ -192,6 +247,9 @@ impl StackSpec {
         if let Some(holes) = count(self.holes.len(), "hole") {
             parts.push(holes);
         }
+        if let Some(sides) = count(self.sides.len(), "side_cut") {
+            parts.push(sides);
+        }
         if let Some(c) = self.bands.last().and_then(|b| b.chamfer) {
             let w = locale.decimal(&fmt_number(c.w));
             let h = locale.decimal(&fmt_number(c.h));
@@ -214,7 +272,8 @@ impl StackSpec {
     /// `cutout_<n>_<i>_len`/`_angle` — and an extrusion along the plane's normal from its start,
     /// the first a new body and the next joined to it; then a move to where the part is, and the
     /// top band's top edges chamfered (a bevel or a roof, roadmap 3.12) as `Chamfer1`, driven by
-    /// `chamfer` (a 45° one) or `chamfer_w` and `chamfer_h`.
+    /// `chamfer` (a 45° one) or `chamfer_w` and `chamfer_h`. What is cut in from the side comes
+    /// before the move, see [`side_features`].
     #[must_use]
     pub fn to_design_on(&self, name: &str, at: Vec3, axis: Axis) -> Design {
         let mut b = DesignBuilder::new(name);
@@ -276,6 +335,7 @@ impl StackSpec {
                 },
             );
         }
+        side_features(&mut b, axis, &self.sides);
         let translate = base_translate(axis, at, &format!("extrude_{a}1_0"));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
         if let Some(top) = self.bands.last().filter(|band| band.chamfer.is_some()) {
@@ -322,6 +382,126 @@ fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usiz
         polygons.iter().enumerate().map(|(j, poly)| dimensioned_polygon_params(b, &prefix(j), poly)).unzip();
     let outline = (1..=band.outline.len()).map(|i| format!("l{i}")).collect();
     (polygons_sketch_dimensioned(&polygons, &lens, &angles), vec![outline])
+}
+
+/// The cuts across a stack's axis or tapering along it (roadmap 11.3), in the part's own frame as
+/// its sketches are: a bore as a cylinder `SideHole<n>` with `side_hole_<n>_d`, `_len` and the middle
+/// of its end `_x`, `_y`, `_z`; a countersink as a cone `Sink<n>` with `sink_<n>_d`, `_tip_d`, `_len`
+/// and the same; any other as the extrusion `SideCut<n>` of its outline over `side_cut_<n>_len` from
+/// `side_cut_<n>_0`.
+fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
+    let end = |b: &mut DesignBuilder, p: &str, from: Vec3, len: f64| {
+        for (l, v) in ["x", "y", "z"].iter().zip(axis.unrotate(from)) {
+            b.param(Param::user(format!("{p}_{l}"), snap_mm(v)));
+        }
+        b.param(Param::user(format!("{p}_len"), len));
+        ["x", "y", "z"].map(|l| format!("{p}_{l}"))
+    };
+    let (mut bores, mut cones, mut prisms) = (0, 0, 0);
+    for side in sides {
+        match &side.shape {
+            SideShape::Bore { from, dir, r, len } => {
+                bores += 1;
+                let p = format!("side_hole_{bores}");
+                b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
+                let base = end(b, &p, *from, *len);
+                b.feature(
+                    format!("SideHole{bores}"),
+                    vec![],
+                    FeatureKind::Cylinder {
+                        base,
+                        axis: axis.unrotate(*dir),
+                        radius: format!("{p}_d / 2"),
+                        height: format!("{p}_len"),
+                        operation: Operation::Cut,
+                    },
+                );
+            }
+            SideShape::Cone { from, dir, r, top_r, len } => {
+                cones += 1;
+                let p = format!("sink_{cones}");
+                b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
+                let top_radius = if *top_r > 0.0 {
+                    b.param(Param::user(format!("{p}_tip_d"), snap_mm(2.0 * top_r)));
+                    format!("{p}_tip_d / 2")
+                } else {
+                    "0".to_owned()
+                };
+                let base = end(b, &p, *from, *len);
+                b.feature(
+                    format!("Sink{cones}"),
+                    vec![],
+                    FeatureKind::Cone {
+                        base,
+                        axis: axis.unrotate(*dir),
+                        radius: format!("{p}_d / 2"),
+                        top_radius,
+                        height: format!("{p}_len"),
+                        operation: Operation::Cut,
+                    },
+                );
+            }
+            SideShape::Prism { along, outline, arcs, span } => {
+                prisms += 1;
+                let p = format!("side_cut_{prisms}");
+                let (plane, outline, arcs, span) = on_origin_plane(axis, *along, outline, arcs, *span);
+                b.param(Param::user(format!("{p}_len"), snap_mm(span[1] - span[0]))).param(Param::user(format!("{p}_0"), snap_mm(span[0])));
+                let sketch = if arcs.iter().any(Option::is_some) {
+                    loops_sketch(vec![arc_loop_sketch(b, &p, &outline, &arcs)]).0
+                } else {
+                    let (lens, angle) = dimensioned_polygon_params(b, &p, &outline);
+                    polygons_sketch_dimensioned(&[outline], &[lens], &[angle])
+                };
+                let sketch = b.feature(
+                    format!("SideCut{prisms}Sketch"),
+                    vec![],
+                    FeatureKind::Sketch { plane: Plane::Origin { name: plane.plane() }, sketch },
+                );
+                b.feature(
+                    format!("SideCut{prisms}"),
+                    vec![],
+                    FeatureKind::Extrude {
+                        sketch,
+                        profiles: Profiles::All,
+                        extent: Extent::positive(format!("{p}_len")).starting_at(format!("{p}_0")),
+                        operation: Operation::Cut,
+                    },
+                );
+            }
+        }
+    }
+}
+
+/// An outline on an origin plane: the world axis it runs along, its corners counter-clockwise, their
+/// arc sides and its span.
+type OnPlane = (Axis, Vec<[f64; 2]>, Vec<Option<ArcSide>>, [f64; 2]);
+
+/// A [`SideShape::Prism`] of a stack along `axis` as a sketch on an origin plane.
+fn on_origin_plane(axis: Axis, along: usize, outline: &[[f64; 2]], arcs: &[Option<ArcSide>], span: [f64; 2]) -> OnPlane {
+    let mut dir = [0.0; 3];
+    dir[along] = 1.0;
+    let dir = axis.unrotate(dir);
+    let world = Axis::ALL.into_iter().find(|a| dir[a.index()].abs() > 0.5).unwrap_or(Axis::Z);
+    let place = |t: f64, p: [f64; 2]| {
+        let mut q = [0.0, 0.0, p[1]];
+        (q[along], q[1 - along]) = (t, p[0]);
+        world.rotate(axis.unrotate(q))
+    };
+    let flat = |p: [f64; 2]| {
+        let q = place(0.0, p);
+        [snap_mm(q[0]), snap_mm(q[1])]
+    };
+    let ends = span.map(|t| place(t, [0.0; 2])[2]);
+    let mut corners: Vec<[f64; 2]> = outline.iter().map(|p| flat(*p)).collect();
+    let mut arcs: Vec<Option<ArcSide>> = arcs.iter().map(|a| a.map(|a| ArcSide { centre: flat(a.centre), ..a })).collect();
+    // Seen from the other side the corners run the other way round; turning them back turns each
+    // arc twice.
+    if ring_area(&corners) < 0.0 {
+        corners.reverse();
+        arcs.reverse();
+        arcs.rotate_left(1);
+    }
+    (world, corners, arcs, [ends[0].min(ends[1]), ends[0].max(ends[1])])
 }
 
 /// The holes right through the stack (roadmap 8.4) as `Hole<n>` features, drilled from the +axis

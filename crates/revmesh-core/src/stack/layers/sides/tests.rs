@@ -1,0 +1,259 @@
+use std::f64::consts::PI;
+
+use super::{FrameCut, clipped, completed, in_a_row, simple, size_of, taken};
+use crate::budget::Budget;
+use crate::combined::silhouette::P2;
+use crate::mesh::{Mesh, Vec3};
+use crate::recognize::{Axis, SideShape, StackSpec};
+use crate::stack::layers::recognize_layers;
+use crate::synth::{prism, triangulate};
+
+fn circle(centre: P2, r: f64, n: usize) -> Vec<P2> {
+    (0..n)
+        .map(|i| {
+            let (s, c) = (2.0 * PI * i as f64 / n as f64).sin_cos();
+            [centre[0] + r * c, centre[1] + r * s]
+        })
+        .collect()
+}
+
+fn rectangle(lo: P2, hi: P2) -> Vec<P2> {
+    vec![lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]]
+}
+
+/// `outline` and the openings in it, as (Y, Z), run along X for 12 mm: in layers along Z, whatever
+/// is round or slanted in it is cut from the side.
+fn along_x(outline: &[P2], openings: &[Vec<P2>]) -> Mesh {
+    let flat = prism(outline, openings, 12.0, [0.0; 3]);
+    Mesh::new(flat.triangles.iter().map(|t| t.map(|p| [p[2], p[0], p[1]])).collect())
+}
+
+fn read(mesh: &Mesh) -> Option<StackSpec> {
+    recognize_layers(mesh, true, &Budget::unlimited()).map(|(spec, _)| spec)
+}
+
+fn spans(spec: &StackSpec) -> Vec<[f64; 2]> {
+    spec.bands.iter().map(|b| [b.from, b.to]).collect()
+}
+
+fn close(a: f64, b: f64, by: f64) {
+    assert!((a - b).abs() <= by, "{a} for {b}");
+}
+
+/// A base with a rib on it, the rib with a bore through it and a bevelled edge.
+fn ribbed() -> Mesh {
+    let outline = [[0.0, 0.0], [40.0, 0.0], [40.0, 5.0], [30.0, 5.0], [30.0, 21.0], [26.0, 25.0], [10.0, 25.0], [10.0, 5.0], [0.0, 5.0]];
+    along_x(&outline, &[circle([18.0, 14.0], 3.0, 48)])
+}
+
+#[test]
+fn reads_a_bore_and_a_bevel_across_the_layers() {
+    let mesh = ribbed();
+    assert!(recognize_layers(&mesh, false, &Budget::unlimited()).is_none(), "no plain layers");
+    let spec = read(&mesh).expect("layers with cuts");
+    assert_eq!(spans(&spec), [[0.0, 5.0], [5.0, 25.0]]);
+    assert_eq!(spec.sides.len(), 2);
+    let bore = spec.sides.iter().find_map(|s| match &s.shape {
+        SideShape::Bore { from, dir, r, len } => Some((*from, *dir, *r, *len)),
+        _ => None,
+    });
+    // It runs on into the air on both sides.
+    assert_eq!(bore, Some(([-1.0, 18.0, 14.0], [1.0, 0.0, 0.0], 3.0, 14.0)));
+    let bevel = spec.sides.iter().find(|s| matches!(s.shape, SideShape::Prism { .. })).expect("a bevel");
+    let SideShape::Prism { along, outline, span, .. } = &bevel.shape else { unreachable!() };
+    assert_eq!((*along, *span), (0, [-1.0, 13.0]));
+    assert!(outline.contains(&[30.0, 21.0]) && outline.contains(&[26.0, 25.0]), "{outline:?}");
+    close(bevel.volume, 12.0 * 8.0, 0.1);
+    close(spec.volume(), 12.0 * (200.0 + 400.0 - 8.0 - 9.0 * PI), 2.0);
+}
+
+/// Where a brace ends in the wall it holds there is no flat face to show it.
+#[test]
+fn finds_the_level_a_brace_ends_at() {
+    let outline = [[0.0, 0.0], [40.0, 0.0], [40.0, 5.0], [30.0, 5.0], [20.0, 15.0], [20.0, 25.0], [10.0, 25.0], [10.0, 5.0], [0.0, 5.0]];
+    let spec = read(&along_x(&outline, &[])).expect("layers");
+    assert_eq!(spans(&spec), [[0.0, 5.0], [5.0, 15.0], [15.0, 25.0]]);
+    assert_eq!(spec.sides.len(), 1);
+    close(spec.volume(), 12.0 * (200.0 + 200.0 + 50.0), 0.1);
+}
+
+/// Two cuts that are deepest at different heights: no single height shows the layer whole.
+#[test]
+fn puts_a_layer_together_from_several_heights() {
+    let left = [[0.0, 0.0], [8.0, 0.0], [8.0, 20.0], [4.0, 20.0], [0.0, 10.0]];
+    let right = [[8.0, 0.0], [32.0, 0.0], [40.0, 10.0], [40.0, 20.0], [30.0, 20.0], [30.0, 16.0], [8.0, 16.0]];
+    // One outline: bevelled at the upper left and at the lower right, a step in the middle.
+    let outline = [left[0], right[1], right[2], right[3], right[4], right[5], right[6], left[2], left[3], left[4]];
+    let spec = read(&along_x(&outline, &[])).expect("layers");
+    assert_eq!(spans(&spec), [[0.0, 16.0], [16.0, 20.0]]);
+    assert_eq!(spec.bands[0].outline.iter().map(|p| p[1]).fold(0.0, f64::max), 40.0);
+    let area = 20.0 * 40.0 - 4.0 * 22.0 - 4.0 * 10.0 / 2.0 - 8.0 * 10.0 / 2.0;
+    close(spec.volume(), 12.0 * area, 0.5);
+}
+
+/// A plate with a round opening from `low` to `high` wide, and its walls as `n` facets.
+fn sunk(low: f64, high: f64, cone: [f64; 2], n: usize) -> Mesh {
+    let outer = rectangle([0.0, 0.0], [30.0, 20.0]);
+    let (narrow, wide) = (circle([12.0, 9.0], low, n), circle([12.0, 9.0], high, n));
+    let mut out = Vec::new();
+    for [a, b, c] in triangulate(&outer, std::slice::from_ref(&narrow)) {
+        out.push([a, c, b].map(|p| [p[0], p[1], 0.0]));
+    }
+    for t in triangulate(&outer, std::slice::from_ref(&wide)) {
+        out.push(t.map(|p| [p[0], p[1], cone[1]]));
+    }
+    let mut wall = |lower: &[P2], z: f64, upper: &[P2], to: f64, inward: bool| {
+        for i in 0..lower.len() {
+            let j = (i + 1) % lower.len();
+            let (a, b) = ([lower[i][0], lower[i][1], z], [lower[j][0], lower[j][1], z]);
+            let (c, d) = ([upper[j][0], upper[j][1], to], [upper[i][0], upper[i][1], to]);
+            for t in [[a, b, c], [a, c, d]] {
+                out.push(if inward { [t[0], t[2], t[1]] } else { t });
+            }
+        }
+    };
+    wall(&outer, 0.0, &outer, cone[1], false);
+    wall(&narrow, 0.0, &narrow, cone[0], true);
+    wall(&narrow, cone[0], &wide, cone[1], true);
+    Mesh::new(out)
+}
+
+#[test]
+fn reads_a_countersink() {
+    let mesh = sunk(2.0, 4.0, [6.0, 8.0], 64);
+    let spec = read(&mesh).expect("a sunk hole");
+    assert_eq!((spans(&spec), spec.holes.len(), spec.sides.len()), (vec![[0.0, 8.0]], 1, 1));
+    let SideShape::Cone { from, dir, r, top_r, len } = spec.sides[0].shape else { panic!("{:?}", spec.sides) };
+    // Past the plate's face, and into the bore: 45° on either side.
+    assert_eq!((dir, r + 0.0, from), ([0.0, 0.0, -1.0], 5.0, [12.0, 9.0, 9.0]));
+    close(r - top_r, len, 1e-9);
+    assert!(top_r > 0.0 && top_r < 2.0, "{top_r}");
+    let cone = PI * 2.0 / 3.0 * (4.0 + 8.0 + 16.0);
+    close(spec.volume(), 4800.0 - PI * 4.0 * 6.0 - cone, 1.0);
+    // Upside down the narrow end is above.
+    let turned = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0], -p[1], -p[2]])).collect());
+    let spec = read(&turned).expect("a sunk hole");
+    assert!(matches!(spec.sides[0].shape, SideShape::Cone { dir: [0.0, 0.0, 1.0], .. }), "{:?}", spec.sides);
+}
+
+/// A cone standing out of the layers is no cut into them.
+#[test]
+fn refuses_a_tapered_post() {
+    let base = rectangle([0.0, 0.0], [30.0, 20.0]);
+    let (foot, top) = (circle([12.0, 9.0], 5.0, 48), circle([12.0, 9.0], 3.0, 48));
+    let mut out: Vec<[Vec3; 3]> = prism(&base, &[], 4.0, [0.0; 3]).triangles;
+    out.retain(|t| !t.iter().all(|p| p[2] > 3.0));
+    out.extend(triangulate(&base, std::slice::from_ref(&foot)).into_iter().map(|t| t.map(|p| [p[0], p[1], 4.0])));
+    out.extend(triangulate(&top, &[]).into_iter().map(|t| t.map(|p| [p[0], p[1], 12.0])));
+    for i in 0..foot.len() {
+        let j = (i + 1) % foot.len();
+        let at = |p: P2, z: f64| [p[0], p[1], z];
+        out.push([at(foot[i], 4.0), at(foot[j], 4.0), at(top[j], 12.0)]);
+        out.push([at(foot[i], 4.0), at(top[j], 12.0), at(top[i], 12.0)]);
+    }
+    assert!(read(&Mesh::new(out)).is_none());
+}
+
+/// A roof round all over leaves no layer to cut from.
+#[test]
+fn refuses_a_round_roof() {
+    let mut outline = vec![[0.0, 0.0], [20.0, 0.0]];
+    outline.extend(circle([10.0, 5.0], 10.0, 64).into_iter().take(33));
+    assert!(read(&along_x(&outline, &[])).is_none());
+}
+
+/// The design cuts the same place whichever way the part stands.
+#[test]
+fn writes_the_cuts_where_they_are_along_each_axis() {
+    let mesh = ribbed();
+    for axis in Axis::ALL {
+        let turned = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| axis.unrotate(p))).collect());
+        let spec = read(&Mesh::new(turned.triangles.iter().map(|t| t.map(|p| axis.rotate(p))).collect())).expect("layers");
+        let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], axis).to_json()).expect("json");
+        let value = |name: &str| {
+            let params = json["params"].as_array().expect("params");
+            let param = params.iter().find(|p| p["name"] == name).unwrap_or_else(|| panic!("{name} in {params:?}"));
+            param["expression"].as_str().or(param["expr"].as_str()).expect("text").trim_end_matches(" mm").parse::<f64>().expect("a number")
+        };
+        let from = axis.unrotate([-1.0, 18.0, 14.0]);
+        assert_eq!(["x", "y", "z"].map(|l| value(&format!("side_hole_1_{l}"))), from, "{axis:?}");
+        assert_eq!((value("side_hole_1_d"), value("side_hole_1_len")), (6.0, 14.0));
+        // The bevel's sketch, back in the frame, has the bevel's corners.
+        let features = json["features"].as_array().expect("features");
+        let sketch = features.iter().find(|f| f["name"] == "SideCut1Sketch").expect("the bevel's sketch");
+        let across = axis.unrotate([1.0, 0.0, 0.0]);
+        let plane = Axis::ALL.into_iter().find(|a| across[a.index()].abs() > 0.5).expect("an axis");
+        let corners: Vec<Vec3> = sketch["sketch"]["points"]
+            .as_array()
+            .expect("points")
+            .iter()
+            .map(|p| [0, 1].map(|k| p["pos"][k].as_f64().expect("a coordinate")))
+            .map(|p| axis.rotate(plane.unrotate([p[0], p[1], 0.0])))
+            .collect();
+        for wanted in [[30.0, 21.0], [26.0, 25.0]] {
+            assert!(corners.iter().any(|c| (c[1] - wanted[0]).hypot(c[2] - wanted[1]) < 1e-6), "{axis:?}: {corners:?}");
+        }
+        assert!(features.iter().any(|f| f["name"] == "SideHole1" && f["type"] == "cylinder"));
+        // It starts where the part's side is, a millimetre out.
+        let ends = [-1.0, 13.0].map(|t: f64| axis.unrotate([t, 0.0, 0.0])[plane.index()]);
+        close(value("side_cut_1_0"), ends[0].min(ends[1]), 1e-9);
+        close(value("side_cut_1_len"), 14.0, 1e-9);
+    }
+}
+
+/// The summary names the cuts.
+#[test]
+fn reports_the_cuts() {
+    let spec = read(&ribbed()).expect("layers");
+    let one = StackSpec { sides: spec.sides[..1].to_vec(), ..spec.clone() };
+    assert!(spec.describe(Axis::Z).contains('2') && spec.describe(Axis::Z) != one.describe(Axis::Z), "{}", spec.describe(Axis::Z));
+}
+
+#[test]
+fn stops_when_cancelled() {
+    assert!(recognize_layers(&ribbed(), true, &Budget::new(100, || true)).is_none());
+}
+
+#[test]
+fn takes_the_shared_volume_of_two_cuts_once() {
+    let ring = [rectangle([0.0, 0.0], [20.0, 20.0])];
+    let layers = [super::Layer { from: 0.0, to: 10.0, rings: &ring }];
+    let box_along = |along: usize| FrameCut::Prism { along, ring: rectangle([8.0, 3.0], [12.0, 7.0]), span: [-5.0, 25.0] };
+    let (a, b) = (box_along(0), box_along(1));
+    close(taken(&[&a], &layers), 4.0 * 4.0 * 20.0, 1e-6);
+    close(taken(&[&a, &b], &layers), 64.0, 1e-6);
+    // Outside the layer there is nothing to take.
+    assert_eq!(taken(&[&FrameCut::Cone { centre: [5.0, 5.0], low: [11.0, 0.0], high: [14.0, 3.0] }], &layers), 0.0);
+    close(taken(&[&FrameCut::Cone { centre: [5.0, 5.0], low: [2.0, 0.0], high: [5.0, 3.0] }], &layers), 9.0 * PI, 0.05);
+}
+
+#[test]
+fn completes_a_section_with_what_another_height_has() {
+    let square = |x: f64, w: f64| rectangle([x, 0.0], [x + w, 10.0]);
+    let whole = vec![square(0.0, 10.0), square(20.0, 10.0)];
+    let area = |rings: &[Vec<P2>], other: &[Vec<P2>]| size_of(&completed(rings.to_vec(), other, 0.001).expect("rings"));
+    // Nothing more, a hair more, a wider reading, a third outline, a bridge, an overlap.
+    close(area(&whole, &[square(0.0, 9.0)]), 200.0, 1e-9);
+    close(area(&whole, &[square(0.0, 10.02)]), 200.0, 1e-9);
+    close(area(&whole, &[square(0.0, 12.0)]), 220.0, 1e-9);
+    close(area(&whole, &[square(40.0, 5.0)]), 250.0, 1e-9);
+    close(area(&whole, &[square(0.0, 30.0)]), 300.0, 1e-9);
+    close(area(&whole, &[square(-5.0, 10.0), square(20.0, 5.0)]), 250.0, 1e-6);
+    // An opening filled at the other height.
+    let mut hole = circle([5.0, 5.0], 2.0, 24);
+    hole.reverse();
+    close(area(&[square(0.0, 10.0), hole], &[square(0.0, 10.0)]), 100.0, 1e-9);
+}
+
+#[test]
+fn puts_the_sides_of_a_profile_in_a_row() {
+    let up = [0.0, 1.0];
+    // Two sides given in any order and direction, the open space above them.
+    let row = in_a_row(&[([5.0, 0.0], [9.0, 0.0], up), ([5.0, 0.0], [0.0, 0.0], up)], 0.01);
+    assert_eq!(row, Some((vec![[0.0, 0.0], [5.0, 0.0], [9.0, 0.0]], false)));
+    // Two separate lines are no profile.
+    assert_eq!(in_a_row(&[([0.0, 0.0], [1.0, 0.0], up), ([5.0, 0.0], [9.0, 0.0], up)], 0.01), None);
+    assert!(simple(&rectangle([0.0, 0.0], [1.0, 1.0])));
+    assert!(!simple(&[[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]]));
+    close(size_of(&[clipped(&rectangle([0.0, 0.0], [4.0, 4.0]), &rectangle([2.0, 2.0], [6.0, 6.0]))]), 4.0, 1e-12);
+}

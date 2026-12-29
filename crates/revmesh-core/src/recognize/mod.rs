@@ -42,7 +42,7 @@ pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
     ProfileSpec, SideBossSpec, SlotSpec, SplineSide, TopEdgeFillet, Wall,
 };
-pub use stack::{Band, Chamfer, HoleGeom, StackSpec};
+pub use stack::{Band, Chamfer, HoleGeom, SideCut, SideShape, StackSpec};
 pub(crate) use to_design::search_design;
 
 use std::borrow::Cow;
@@ -696,7 +696,7 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
     } else {
         mesh
     };
-    match recognize(mesh) {
+    match recognize_with_budget(mesh, &mut crate::budget::Budget::plugin()) {
         Recognition::Plate { .. } => ("plate", None),
         Recognition::Profile { .. } => ("profile", None),
         Recognition::Combined { .. } => ("combined", None),
@@ -912,9 +912,13 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         if blends
             && budget.spend(1)
             && let Some((mended, _)) = crate::stack::layers::mended(mesh)
-            && let Some(found) = recognize_layered(&mended, &AxisFrames::new(&mended), max_rotated_triangles, budget)
         {
-            return found;
+            let frames = AxisFrames::new(&mended);
+            for sides in [false, true] {
+                if let Some(found) = recognize_layered(&mended, &frames, max_rotated_triangles, sides, budget) {
+                    return found;
+                }
+            }
         }
         return Recognition::Unrecognized { reason: why };
     }
@@ -1062,7 +1066,7 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
-        best = recognize_layered(mesh, &frames, max_rotated_triangles, budget);
+        best = recognize_layered(mesh, &frames, max_rotated_triangles, false, budget);
     }
     // No later attempt needs these meshes. Release them before a slanted or blended
     // attempt allocates another mesh and starts its own recognition.
@@ -1090,22 +1094,32 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             return found;
         }
     }
+    // Layers with something cut in from the side come after the blends: a round or a chamfer is
+    // better written as one, and the blends' own cores come through here too. The whole part's own
+    // attempt is not charged: the cores before it can spend all of the plugin's candidates, and it
+    // runs once at most.
+    if best.is_none() && if blends { !budget.cancelled() } else { budget.spend(1) } {
+        best = recognize_layered(mesh, &AxisFrames::new(mesh), max_rotated_triangles, true, budget);
+    }
     best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
 }
 
-/// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]).
+/// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]), with
+/// `sides` also one with cuts across them, countersinks or bevels.
 fn recognize_layered(
     mesh: &Mesh,
     frames: &AxisFrames,
     max_rotated_triangles: usize,
+    sides: bool,
     budget: &crate::budget::Budget,
 ) -> Option<Recognition> {
-    if !crate::ablation::on(crate::ablation::Mechanism::Layers) {
+    use crate::ablation::{Mechanism, on};
+    if !on(Mechanism::Layers) || (sides && !on(Mechanism::LayerSides)) {
         return None;
     }
     let mut best: Option<(StackSpec, Vec3, Axis)> = None;
     for axis in axes_to_try(mesh, max_rotated_triangles) {
-        let Some((spec, offset)) = crate::stack::layers::recognize_layers(frames.get(axis), budget) else { continue };
+        let Some((spec, offset)) = crate::stack::layers::recognize_layers(frames.get(axis), sides, budget) else { continue };
         if best.as_ref().is_none_or(|(b, ..)| spec.bands.len() < b.bands.len()) {
             best = Some((spec, offset, axis));
         }
