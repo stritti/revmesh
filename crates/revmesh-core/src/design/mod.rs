@@ -503,6 +503,22 @@ pub enum Plane {
         /// The plane's name.
         name: &'static str,
     },
+    /// A plane placed anywhere.
+    Custom {
+        /// Where it lies.
+        plane: PlaneFrame,
+    },
+}
+
+/// Where a placed sketch plane lies: its origin and the directions of the sketch's X and Y.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlaneFrame {
+    /// The sketch's origin, in mm.
+    pub origin: [f64; 3],
+    /// The unit direction of its X.
+    pub x_dir: [f64; 3],
+    /// The unit direction of its Y, square to X.
+    pub y_dir: [f64; 3],
 }
 
 /// Which profiles of a sketch an extrusion uses.

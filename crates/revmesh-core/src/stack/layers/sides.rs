@@ -21,6 +21,7 @@ use crate::combined::silhouette::{P2, area2, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
 use crate::plate::geometry::fit_circle;
 use crate::recognize::{SideCut, SideShape};
+use crate::stack::Band;
 
 /// At most this many facets: a layer's section is cut from all of them at many heights.
 pub(super) const MAX_FACETS: usize = 50_000;
@@ -57,6 +58,8 @@ const RUN_ON: [f64; 3] = [1.0, 0.25, 0.05];
 /// Heights a cut's volume is summed over, in each layer.
 const SLICES: usize = 48;
 
+/// The sine of the angle below which two cuts run the same way.
+const SAME_WAY: f64 = 1e-4;
 /// The share of the cuts' volume the sum over [`SLICES`] may be off by.
 const SLICE_ERROR: f64 = 0.005;
 
@@ -84,9 +87,49 @@ enum FrameCut {
     Bore { centre: Vec3, dir: Vec3, r: f64, span: [f64; 2] },
     /// A cone round the vertical through `centre`, from (height, radius) `low` to `high`.
     Cone { centre: P2, low: [f64; 2], high: [f64; 2] },
-    /// `ring`, counter-clockwise as (the other horizontal coordinate, height), run along X (0) or
-    /// Y (1) over `span`.
-    Prism { along: usize, ring: Vec<P2>, span: [f64; 2] },
+    /// `ring`, counter-clockwise as (place across `along`, height), run over `span`.
+    Prism { along: Along, ring: Vec<P2>, span: [f64; 2] },
+}
+
+/// The horizontal direction a prism runs in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Along {
+    /// Its unit direction.
+    dir: P2,
+    /// The horizontal unit direction across it its profile is measured in.
+    side: P2,
+}
+
+impl Along {
+    /// X (0) or Y (1), the profile measured along the other.
+    fn axis(k: usize) -> Self {
+        if k == 0 { Self { dir: [1.0, 0.0], side: [0.0, 1.0] } } else { Self { dir: [0.0, 1.0], side: [1.0, 0.0] } }
+    }
+
+    /// `d`: one of the two, or any other horizontal direction.
+    fn of(d: Vec3) -> Self {
+        (0..2).find(|&k| d[k] > 1.0 - 1e-9).map_or(Self { dir: [d[0], d[1]], side: [-d[1], d[0]] }, Self::axis)
+    }
+
+    /// How far `p` lies along it.
+    fn t(&self, p: Vec3) -> f64 {
+        p[0] * self.dir[0] + p[1] * self.dir[1]
+    }
+
+    /// `p` in the profile.
+    fn flat(&self, p: Vec3) -> P2 {
+        [p[0] * self.side[0] + p[1] * self.side[1], p[2]]
+    }
+
+    /// The point `t` along it and `s` across.
+    fn at(&self, t: f64, s: f64) -> P2 {
+        [t * self.dir[0] + s * self.side[0], t * self.dir[1] + s * self.side[1]]
+    }
+
+    /// Whether `t` along and `s` across run the way X and Y do.
+    fn turns_left(&self) -> bool {
+        self.dir[0] * self.side[1] > self.dir[1] * self.side[0]
+    }
 }
 
 /// Which facets make a level: those truly flat, unless they are the crown (or the bottom) of a round
@@ -306,7 +349,15 @@ fn completed(whole: Vec<Vec<P2>>, other: &[Vec<P2>], tol: f64) -> Option<Vec<Vec
         let shapes: Vec<Vec<Vec<P2>>> = a.to_vec().overlay(&b.to_vec(), OverlayRule::Difference, FillRule::EvenOdd);
         shapes.iter().any(|shape| {
             let size: f64 = shape.iter().enumerate().map(|(k, r)| area2(r).abs() / if k == 0 { 2.0 } else { -2.0 }).sum();
-            size > (SLACK * tol + MAX_BOW / 2.0) * shape.iter().map(|r| around(r)).sum::<f64>()
+            let around: f64 = shape.iter().map(|r| around(r)).sum();
+            // Wide for its length; or deep somewhere, as a strip is that trails hairs along the walls both
+            // have.
+            let deep = |p: &P2| {
+                b.iter()
+                    .flat_map(|r| (0..r.len()).map(move |i| segment_distance(*p, r[i], r[(i + 1) % r.len()])))
+                    .all(|off| off > SLACK * tol + MAX_BOW)
+            };
+            size > (SLACK * tol + MAX_BOW / 2.0) * around || size > SLACK * tol * around && shape.iter().flatten().any(deep)
         })
     };
     if !more(other, &whole) {
@@ -404,6 +455,11 @@ pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], tol: f64, budget: &Bud
         if budget.cancelled() {
             return None;
         }
+        // A step of micrometres an export leaves in a wall between two levels is no cut.
+        let (low, high) = extent(patch.iter().flat_map(|&i| aside[i]).map(|p| p[2]));
+        if high - low <= SLACK * tol {
+            continue;
+        }
         if let Some(cut) = read(patch) {
             found.push(cut);
             continue;
@@ -448,7 +504,10 @@ impl Sides {
     pub(super) fn agree(&self, mesh: &Mesh, corner: Vec3, layers: &[Layer], leaning: &Leaning, bows: &[Bow], tol: f64) -> bool {
         layers.iter().all(|layer| {
             let whole = size_of(layer.rings);
-            heights_between([layer.from, layer.to], leaning, tol).into_iter().skip(2).all(|h| {
+            // Next to a level a step of micrometres may still hold, see [`read`].
+            let near = (SLACK * tol).min((layer.to - layer.from) / 4.0);
+            let clear = |h: &f64| *h >= layer.from + near && *h <= layer.to - near;
+            heights_between([layer.from, layer.to], leaning, tol).into_iter().skip(2).filter(clear).all(|h| {
                 let Some(rings) = section(mesh, corner, h) else { return true };
                 let mut left = whole;
                 let mut off = SLACK * tol * rings.iter().map(|r| around(r)).sum::<f64>();
@@ -483,6 +542,68 @@ impl Sides {
             SideCut { shape: cut.shape(tol), volume }
         };
         self.cuts.into_iter().map(write).collect()
+    }
+}
+
+/// Gives the walls of slanted prisms and the outlines' walls along and across them the very same
+/// places. Rounded to micrometres one by one, a cut would end a fraction of one beside the edge it
+/// starts at and one wall would lie in several planes from layer to layer, and SolidCraft can
+/// neither keep them apart nor make them one. Along X and Y the rounding does that.
+pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) {
+    // The directions, and per direction the places across it, each as first met.
+    let mut known: Vec<(Along, Vec<f64>, [f64; 2])> = Vec::new();
+    for cut in sides {
+        let SideShape::Prism { dir, side, outline, span, .. } = &mut cut.shape else { continue };
+        if dir.contains(&0.0) {
+            continue;
+        }
+        let own = Along { dir: *dir, side: *side };
+        let same = |a: &Along| (a.dir[0] * dir[1] - a.dir[1] * dir[0]).abs() <= SAME_WAY && a.dir[0] * dir[0] + a.dir[1] * dir[1] > 0.0;
+        let k = known.iter().position(|(a, ..)| same(a)).unwrap_or_else(|| {
+            known.push((own, Vec::new(), *span));
+            known.len() - 1
+        });
+        let (along, places, reach) = &mut known[k];
+        // Turned to the shared direction about the middle of the cut.
+        let middle = f64::midpoint(span[0], span[1]);
+        for p in outline.iter_mut() {
+            let at = own.at(middle, p[0]);
+            let place = along.flat([at[0], at[1], 0.0])[0];
+            p[0] = places.iter().copied().find(|q| (q - place).abs() <= slack).unwrap_or_else(|| {
+                places.push(place);
+                place
+            });
+        }
+        (*dir, *side) = (along.dir, along.side);
+        *reach = [reach[0].min(span[0]), reach[1].max(span[1])];
+    }
+    for (along, across, reach) in &mut known {
+        let mut loops: Vec<&mut Vec<P2>> =
+            bands.iter_mut().flat_map(|b| std::iter::once(&mut b.outline).chain(&mut b.islands).chain(&mut b.cutouts)).collect();
+        let flat = |p: P2| [along.t([p[0], p[1], 0.0]), along.flat([p[0], p[1], 0.0])[0]];
+        // The walls along and across the cuts: their places in either direction.
+        let mut places = [Vec::new(), std::mem::take(across)];
+        for ring in &loops {
+            for i in 0..ring.len() {
+                let (a, b) = (flat(ring[i]), flat(ring[(i + 1) % ring.len()]));
+                for k in 0..2 {
+                    let wall = (a[k] - b[k]).abs() <= slack && (a[1 - k] - b[1 - k]).abs() > 2.0 * slack;
+                    if wall && !places[k].iter().any(|q| (q - a[k]).abs() <= slack) {
+                        places[k].push(a[k]);
+                    }
+                }
+            }
+        }
+        for p in loops.iter_mut().flat_map(|ring| ring.iter_mut()) {
+            let at = flat(*p);
+            if at[0] < reach[0] - slack || at[0] > reach[1] + slack {
+                continue;
+            }
+            let shared = [0, 1].map(|k| places[k].iter().copied().find(|q| (q - at[k]).abs() <= slack));
+            if shared != [None; 2] {
+                *p = along.at(shared[0].unwrap_or(at[0]), shared[1].unwrap_or(at[1]));
+            }
+        }
     }
 }
 
@@ -562,20 +683,14 @@ fn direction(facets: &[[Vec3; 3]]) -> Option<Vec3> {
     Some(d)
 }
 
-/// `facets` as a shape run along the horizontal `d`: its walls and its span along `d`. `None` where
-/// one is neither along `d` nor square to it at an end of the span.
+/// `facets` as a shape run along the horizontal `d`: its walls and its span along `d`, without the
+/// faces square to `d` at the span's ends. A facet on a round wall may have its corners at three
+/// places round it and lean to `d`, so whether the walls run along `d` is told by their corners
+/// lying on one profile, not by their normals.
 fn run_along(facets: &[[Vec3; 3]], d: Vec3, slack: f64) -> Option<(Vec<&[Vec3; 3]>, [f64; 2])> {
     let (lo, hi) = extent(facets.iter().flatten().map(|p| dot(*p, d)));
-    let mut walls = Vec::with_capacity(facets.len());
-    for t in facets {
-        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-        let longest = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
-        if dot(n, d).abs() <= slack * longest {
-            walls.push(t);
-        } else if !t.iter().all(|p| dot(*p, d) - lo <= slack) && !t.iter().all(|p| hi - dot(*p, d) <= slack) {
-            return None;
-        }
-    }
+    let at_end = |t: &[Vec3; 3]| [lo, hi].iter().any(|end| t.iter().all(|p| (dot(*p, d) - end).abs() <= slack));
+    let walls: Vec<&[Vec3; 3]> = facets.iter().filter(|t| !at_end(t)).collect();
     (!walls.is_empty() && hi - lo > slack).then_some((walls, [lo, hi]))
 }
 
@@ -627,16 +742,16 @@ fn bore(facets: &[[Vec3; 3]], tol: f64) -> Option<(FrameCut, f64)> {
     Some((FrameCut::Bore { centre, dir: d, r, span: [lo, hi] }, bowed))
 }
 
-/// Any other shape run along X or Y: a window, a slot or a bevel. Where its walls leave its profile
+/// Any other shape run in one horizontal direction: a window, a slot or a bevel. Where its walls leave its profile
 /// open, it is closed along the layers' surface, square to it.
 fn prism(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> Option<(FrameCut, f64)> {
     let slack = SLACK * tol;
     let d = direction(facets)?;
-    let along = (0..2).find(|&k| d[k] > 1.0 - 1e-9)?;
+    let along = Along::of(d);
     let (walls, span) = run_along(facets, d, slack)?;
-    let flat = |p: Vec3| [p[1 - along], p[2]];
+    let flat = |p: Vec3| along.flat(p);
     let (path, closed) = profile(&walls, flat, slack)
-        .or_else(|| span.iter().find_map(|end| rim(&walls, |p| (p[along] - end).abs() <= slack, flat, slack)))?;
+        .or_else(|| span.iter().find_map(|end| rim(&walls, |p| (along.t(p) - end).abs() <= slack, flat, slack)))?;
     // Seen along them the walls may be chords of a profile with other corners at its far end.
     let mut bowed = 0.0;
     for t in &walls {
@@ -681,22 +796,27 @@ fn prism(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> Option<(FrameCut, 
     let of = |ring: &[P2]| FrameCut::Prism { along, ring: drop_collinear(ring, tol / 2.0), span };
     let (tight, wide) = (of(&ring), of(&pushed));
     let more = taken(&[&wide], layers) - taken(&[&tight], layers);
-    let free = simple(&pushed) && more.abs() <= SLICE_ERROR * taken(&[&tight], layers);
+    // What [`outward`] lets lie before the air; [`Sides::agree`] checks what is written.
+    let film = MAX_BOW * closing.windows(2).map(|w| distance(w[0], w[1])).sum::<f64>() * (span[1] - span[0]);
+    let free = simple(&pushed) && more.abs() <= SLICE_ERROR * taken(&[&tight], layers) + film;
     Some((if free { wide } else { tight }, bowed))
 }
 
-/// How far the side `a`–`b` of a counter-clockwise profile may move out of it through air only.
-fn outward(a: P2, b: P2, along: usize, span: [f64; 2], layers: &[Layer], slack: f64) -> P2 {
+/// How far the side `a`–`b` of a counter-clockwise profile may move out of it through air only. Up to
+/// [`MAX_BOW`] of material may lie before the air: a facet that close to the wall the side lies on
+/// counts as the wall's, and the profile ends short of it. Left standing it would be a sheet of its own.
+fn outward(a: P2, b: P2, along: Along, span: [f64; 2], layers: &[Layer], slack: f64) -> P2 {
     let len = distance(a, b);
     if len <= slack {
         return [0.0; 2];
     }
     let n = [(b[1] - a[1]) / len, (a[0] - b[0]) / len];
-    let free = RUN_ON.into_iter().find(|m| {
-        let o = [n[0] * m, n[1] * m];
-        let ring = vec![a, [a[0] + o[0], a[1] + o[1]], [b[0] + o[0], b[1] + o[1]], b];
-        taken(&[&FrameCut::Prism { along, ring, span }], layers) <= slack * m * (span[1] - span[0]).max(len)
-    });
+    let air = |from: f64, to: f64| {
+        let at = |p: P2, m: f64| [p[0] + n[0] * m, p[1] + n[1] * m];
+        let ring = vec![at(a, from), at(a, to), at(b, to), at(b, from)];
+        taken(&[&FrameCut::Prism { along, ring, span }], layers) <= slack * (to - from) * (span[1] - span[0]).max(len)
+    };
+    let free = RUN_ON.into_iter().find(|&m| air(0.0, m) || (m > 2.0 * MAX_BOW && air(MAX_BOW + slack, m)));
     free.map_or([0.0; 2], |m| [n[0] * m, n[1] * m])
 }
 
@@ -840,9 +960,10 @@ fn run_on(cut: FrameCut, layers: &[Layer], tol: f64) -> FrameCut {
     }
 }
 
-/// `span` with either end run on as far as the shape `of` it, about `size` across, meets only air.
+/// `span` with either end run on as far as the shape `of` it, about `size` across, meets only air: a
+/// film as thin as the slack may lie before it, where the end was read a hair short of the wall.
 fn longer(span: [f64; 2], size: f64, of: &dyn Fn([f64; 2]) -> FrameCut, layers: &[Layer], slack: f64) -> [f64; 2] {
-    let free = |m: &f64, more: [f64; 2]| taken(&[&of(more)], layers) <= slack * m * size;
+    let free = |m: &f64, more: [f64; 2]| taken(&[&of(more)], layers) <= slack * m.max(size) * size;
     let low = RUN_ON.into_iter().find(|m| free(m, [span[0] - m, span[0]])).unwrap_or(0.0);
     let high = RUN_ON.into_iter().find(|m| free(m, [span[1], span[1] + m])).unwrap_or(0.0);
     [span[0] - low, span[1] + high]
@@ -885,9 +1006,9 @@ impl FrameCut {
                 at.as_chunks::<2>()
                     .0
                     .iter()
-                    .map(|s| match along {
-                        0 => vec![[span[0], s[0]], [span[1], s[0]], [span[1], s[1]], [span[0], s[1]]],
-                        _ => vec![[s[0], span[0]], [s[1], span[0]], [s[1], span[1]], [s[0], span[1]]],
+                    .map(|s| {
+                        let [a, b, c, d] = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(i, j)| along.at(span[i], s[j]));
+                        if along.turns_left() { vec![a, b, c, d] } else { vec![a, d, c, b] }
                     })
                     .collect()
             }
@@ -931,7 +1052,7 @@ impl FrameCut {
             }
             Self::Prism { along, ring, span } => {
                 let read = arc_sides(&ring, tol);
-                SideShape::Prism { along, outline: read.corners, arcs: read.arcs, span: span.map(snap_mm) }
+                SideShape::Prism { dir: along.dir, side: along.side, outline: read.corners, arcs: read.arcs, span: span.map(snap_mm) }
             }
         }
     }

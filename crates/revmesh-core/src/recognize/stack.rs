@@ -7,7 +7,7 @@ use super::to_design::{Base, Placement, base_translate, bbox_base, dimensioned_p
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, HoleKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, loops_sketch,
+    Design, DesignBuilder, Extent, FeatureKind, HoleKind, Operation, Param, Plane, PlaneFrame, Profiles, Sketch, fmt_number, loops_sketch,
     polygons_sketch_dimensioned,
 };
 use crate::mesh::{Vec3, snap_mm};
@@ -175,10 +175,13 @@ pub enum SideShape {
     },
     /// An outline run square to the axis: a window, a slot or a bevel.
     Prism {
-        /// The frame's axis it runs along: 0 or 1.
-        along: usize,
-        /// Its corners, counter-clockwise, as (the frame's other coordinate across the axis,
-        /// height along it).
+        /// The unit direction across the stack's axis it runs in, in the frame's (u, v): one of
+        /// the two, or slanted.
+        dir: [f64; 2],
+        /// The unit direction across that the outline is measured in: the frame's other coordinate, or
+        /// for a slanted one a quarter turn on from `dir`.
+        side: [f64; 2],
+        /// Its corners, counter-clockwise, as (place along `side`, height along the stack's axis).
         outline: Vec<[f64; 2]>,
         /// Per side from corner `i` to `i + 1` its arc, `None` for a straight one.
         arcs: Vec<Option<ArcSide>>,
@@ -441,10 +444,20 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                     },
                 );
             }
-            SideShape::Prism { along, outline, arcs, span } => {
+            SideShape::Prism { dir, side, outline, arcs, span } => {
                 prisms += 1;
                 let p = format!("side_cut_{prisms}");
-                let (plane, outline, arcs, span) = on_origin_plane(axis, *along, outline, arcs, *span);
+                let (plane, outline, arcs, span) = if let Some(along) = dir.iter().position(|d| *d >= 1.0) {
+                    let (world, outline, arcs, span) = on_origin_plane(axis, along, outline, arcs, *span);
+                    (Plane::Origin { name: world.plane() }, outline, arcs, span)
+                } else {
+                    // `side`, the stack's axis and `dir` are a right-handed frame: the sketch has the
+                    // outline's own coordinates and the cut runs along the plane's normal.
+                    let x_dir = axis.unrotate([side[0], side[1], 0.0]);
+                    let y_dir = axis.unrotate([0.0, 0.0, 1.0]);
+                    let plane = Plane::Custom { plane: PlaneFrame { origin: [0.0; 3], x_dir, y_dir } };
+                    (plane, outline.clone(), arcs.clone(), *span)
+                };
                 b.param(Param::user(format!("{p}_len"), snap_mm(span[1] - span[0]))).param(Param::user(format!("{p}_0"), snap_mm(span[0])));
                 let sketch = if arcs.iter().any(Option::is_some) {
                     loops_sketch(vec![arc_loop_sketch(b, &p, &outline, &arcs)]).0
@@ -452,11 +465,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                     let (lens, angle) = dimensioned_polygon_params(b, &p, &outline);
                     polygons_sketch_dimensioned(&[outline], &[lens], &[angle])
                 };
-                let sketch = b.feature(
-                    format!("SideCut{prisms}Sketch"),
-                    vec![],
-                    FeatureKind::Sketch { plane: Plane::Origin { name: plane.plane() }, sketch },
-                );
+                let sketch = b.feature(format!("SideCut{prisms}Sketch"), vec![], FeatureKind::Sketch { plane, sketch });
                 b.feature(
                     format!("SideCut{prisms}"),
                     vec![],

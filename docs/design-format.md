@@ -106,7 +106,7 @@ In a design of several bodies a feature that changes material also names the onl
 
 ## Planes
 
-A sketch's `plane` names one of the origin planes. Their axes, as SolidCraft defines them
+A sketch's `plane` names one of the origin planes (only a side cut at an angle has a plane of its own). Their axes, as SolidCraft defines them
 (`solidcore-record`'s `Plane`): `XY` sketches (x, y) with normal +Z, `YZ` sketches (y, z) with
 normal +X, and `XZ` sketches (x, -z) with normal +Y. An extrusion with `direction: "positive"`
 runs along the plane normal, so a sketch on `YZ` extrudes along +X and one on `XZ` along +Y.
@@ -237,7 +237,9 @@ What is cut into the bands from another side (roadmap 11.3) follows the bands an
 countersink or a drill's tip is a `cone` cut `Sink<n>`, driven by `sink_<n>_d`, `_tip_d` (none
 for a tip, whose `top_radius` is 0), `_len` and its position. A slot, window, bevel or brace is a sketch
 `SideCut<n>Sketch` on an origin plane and an `extrude` cut `SideCut<n>` from `side_cut_<n>_0` over
-`side_cut_<n>_len`. Where only air follows, a cut runs on up to 1 mm past the bands, so that none of
+`side_cut_<n>_len`. One that runs at an angle to the part's axes is drawn on a plane of its own through
+the origin (`"plane": {"type": "custom", "plane": {"origin", "x_dir", "y_dir"}}`), with `y_dir` along
+the bands' axis. Where only air follows, a cut runs on up to 1 mm past the bands, so that none of
 its faces lies in one of theirs; a countersink's narrow end likewise runs on into its bore.
 
 ## Cut-outs

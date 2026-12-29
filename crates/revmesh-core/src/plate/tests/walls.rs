@@ -5,7 +5,7 @@ use crate::plate::walls::{Walls, resample};
 use crate::recognize::{ArcSide, Axis, HoleSpec, PlateSpec, Recognition, recognize};
 use crate::synth;
 
-use super::{banded, found, reason, spec};
+use super::{banded, found, found_layers, plate_reason, reason, spec};
 
 #[test]
 fn recognises_walls_meshed_in_bands() {
@@ -103,8 +103,12 @@ fn sheared_walls_are_not_vertical() {
     let outline = [[0.0, 0.0], [80.0, 0.0], [80.0, 50.0], [0.0, 50.0]];
     let ring = synth::rings(&[HoleSpec { x: 40.0, y: 25.0, d: 8.0, head: None, blind: None }], 32);
     let leaning_hole = sheared(&outline, &ring, 5.0, [0.0; 2], [0.5, 0.0]);
-    let why = reason(&leaning_hole);
+    let why = plate_reason(&leaning_hole);
     assert!(why.contains("not vertical") || why.contains("straight through"), "{why}");
+    // In layers along Y it is a cut running at an angle.
+    let layers = found_layers(&leaning_hole);
+    assert_eq!((layers.bands.len(), layers.sides.len()), (1, 1));
+    assert!((layers.volume() - leaning_hole.volume()).abs() < 2.0, "{} for {}", layers.volume(), leaning_hole.volume());
     let leaning_block = sheared(&outline, &[], 5.0, [0.5, 0.0], [0.0; 2]);
     let Recognition::Profile { profile, offset, axis } = recognize(&leaning_block) else {
         panic!("not recognised: {:?}", recognize(&leaning_block))
@@ -216,8 +220,12 @@ fn a_facet_across_a_corner_is_no_wall() {
     }
     let mesh = Mesh::new(t);
     assert!(mesh.volume() > 0.0);
-    let why = reason(&mesh);
+    let why = plate_reason(&mesh);
     assert!(why.contains("not vertical"), "{why}");
+    // In layers the corner is cut off at an angle.
+    let layers = found_layers(&mesh);
+    assert_eq!((layers.bands.len(), layers.sides.len()), (1, 1));
+    assert!((layers.volume() - mesh.volume()).abs() < 1e-3, "{} for {}", layers.volume(), mesh.volume());
 }
 
 /// A shallow spline's tolerance-based polyline has few points over a long side; the wall grid's

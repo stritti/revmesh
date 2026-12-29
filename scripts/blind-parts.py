@@ -31,7 +31,10 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `sided`: a base with one to three ribs along a random world axis and something cut in from the
   side (roadmap 11.3): bores and rounded slots through the ribs, bevelled rib ends, braces, holes
   in the base with a countersink or a drill's tip, and a blind bore into the base's edge.
-- `multi`: two to four parts of the families above but `sided` as one file (roadmap 10.7), side by side
+- `skewed`: an upright arm at a random angle on a base plate, along a random world axis, with
+  windows, grooves and cut-off ends running square through the arm, so slanted to every axis:
+  polygons, some with a rounded side (roadmap 11.3).
+- `multi`: two to four parts of the families above but `sided` and `skewed` as one file (roadmap 10.7), side by side
   along a random axis with a small gap, so a cut that reached past its own body would show.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
@@ -43,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import struct
@@ -653,6 +657,83 @@ def sided_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
+def skewed_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """An upright arm at a random angle on a base plate along a random axis, with one to three shapes
+    cut square through the arm."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+    angle = math.radians(rng.uniform(8, 82))
+    c, s = math.cos(angle), math.sin(angle)
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def sketch(label: str, plane: dict, corners: list[tuple[float, float]], bulge: float) -> int:
+        """A closed outline of lines; with `bulge` its first side is an arc standing out by that."""
+        points = [{"id": "origin", "pos": [0.0, 0.0], "fixed": True}]
+        points += [{"id": f"p{i + 1}", "pos": list(q), "fixed": True} for i, q in enumerate(corners)]
+        n = len(corners)
+        curves: list[dict] = []
+        for i in range(n):
+            a, b = i + 1, (i + 1) % n + 1
+            if i == 0 and bulge:
+                (ax, ay), (bx, by) = corners[0], corners[1]
+                half = math.hypot(bx - ax, by - ay) / 2
+                back = (half * half - bulge * bulge) / (2 * bulge)
+                nx, ny = -(by - ay) / (2 * half), (bx - ax) / (2 * half)
+                points.append({"id": f"p{n + 1}", "pos": [(ax + bx) / 2 + nx * back, (ay + by) / 2 + ny * back], "fixed": True})
+                curves.append({"type": "arc", "id": "a1", "c": n + 1, "a": a, "b": b, "construction": False})
+            else:
+                curves.append({"type": "line", "id": f"l{i + 1}", "a": a, "b": b, "construction": False})
+        d.add("sketch", label, plane={"type": "custom", "plane": plane},
+              sketch={"points": points, "curves": curves, "constraints": [], "links": [],
+                      "counters": {"a": 1, "l": n, "p": n + 1}})
+        return len(d.features)
+
+    def extrude(label: str, of: int, start: float, length: float, operation: str) -> None:
+        d.add("extrude", label, sketch=of, profiles={"type": "all"}, operation=operation,
+              extent={"distance": f"{length:g}", "convention": "total_distance", "direction": "positive", "start_offset": f"{start:g}"})
+
+    long, thick = round(rng.uniform(30, 70), 1), round(rng.uniform(3, 9), 1)
+    base, height = round(rng.uniform(3, 8), 1), round(rng.uniform(16, 40), 1)
+    # The arm lies along (c, s), its profile's X; its own thickness along (-s, c) from 0.
+    flat = {"origin": [0.0, 0.0, 0.0], "x_dir": place(1.0, 0.0, 0.0), "y_dir": place(0.0, 1.0, 0.0)}
+    arm = [(0.0, 0.0), (long * c, long * s), (long * c - thick * s, long * s + thick * c), (-thick * s, thick * c)]
+    if rng.random() < 0.7:
+        lo_u, hi_u, hi_v = -thick * s - 4.0, long * c + 4.0, long * s + thick * c + 4.0
+        plate = sketch("PlateSketch", flat, [(lo_u, -4.0), (hi_u, -4.0), (hi_u, hi_v), (lo_u, hi_v)], 0.0)
+        extrude("Plate", plate, 0.0, base, "new_body")
+    else:
+        base = 0.0
+    extrude("Arm", sketch("ArmSketch", flat, arm, 0.0), base, height, "join" if base else "new_body")
+    # Sketch X along the arm and Y up: the normal is (s, -c), out of the arm at its thickness 0.
+    upright = {"origin": [0.0, 0.0, 0.0], "x_dir": place(c, s, 0.0), "y_dir": place(0.0, 0.0, 1.0)}
+    params: dict = {"family": "skewed", "axis": "XYZ"[axis], "angle": round(math.degrees(angle), 2), "arm": [long, thick, height],
+                    "base": base, "cuts": []}
+    slots = rng.randint(1, 3)
+    pitch = long / slots
+    for k in range(slots):
+        what = rng.choice(["window", "window", "groove", "corner"] if k == slots - 1 else ["window", "groove"])
+        middle, wide = (k + 0.5) * pitch, round(rng.uniform(0.3, 0.7) * pitch, 1)
+        low, high = base + rng.uniform(0.2, 0.4) * height, base + rng.uniform(0.6, 0.8) * height
+        slope = rng.uniform(0.1, 0.35) * wide
+        top = base + height
+        if what == "window":
+            ring = [(middle - wide / 2, low), (middle + wide / 2, low), (middle + wide / 2 - slope, high), (middle - wide / 2 + slope, high)]
+        elif what == "groove":
+            ring = [(middle - wide / 2 + slope, low), (middle + wide / 2 - slope, low), (middle + wide / 2, top + 1.0), (middle - wide / 2, top + 1.0)]
+        else:
+            ring = [(long - wide, top + 1.0), (long + 1.0, low), (long + 1.0, top + 1.0)]
+        bulge = round(rng.uniform(0.08, 0.2) * wide, 2) if what != "corner" and rng.random() < 0.5 else 0.0
+        ring = [(round(x, 3), round(y, 3)) for x, y in ring]
+        extrude(f"Cut{k + 1}", sketch(f"Cut{k + 1}Sketch", upright, ring, bulge), -thick - 1.0, thick + 2.0, "cut")
+        params["cuts"].append([what, wide, bulge])
+    return d, params
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -710,7 +791,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # `sided` came later: leaving it out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f != "sided"]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -735,7 +816,8 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     return error, params
 
 
-FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part}
+FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
+            "skewed": skewed_part}
 
 
 def main() -> None:
