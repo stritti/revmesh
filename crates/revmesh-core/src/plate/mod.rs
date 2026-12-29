@@ -37,7 +37,7 @@
 
 mod bosses;
 mod faces;
-mod geometry;
+pub(crate) mod geometry;
 pub(crate) use geometry::{Rng, fit_circle, ransac_circle};
 mod holes;
 mod outline;

@@ -143,11 +143,13 @@ pub enum LossKind {
     Solid,
     /// The file holds several separate bodies, each imported on its own ([`crate::bodies`]).
     Bodies,
+    /// The mesh misses a few facets; the recognised part closes these small holes.
+    Mended,
 }
 
 impl LossKind {
     /// Every kind, for the catalog tests.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Smoothed,
         Self::Deviation,
         Self::Unrecognized,
@@ -163,6 +165,7 @@ impl LossKind {
         Self::Approximate,
         Self::Solid,
         Self::Bodies,
+        Self::Mended,
     ];
 
     /// The stable code SolidCraft sees (`revmesh.<kind>`).
@@ -184,6 +187,7 @@ impl LossKind {
             Self::Approximate => "revmesh.approximate",
             Self::Solid => "revmesh.solid",
             Self::Bodies => "revmesh.bodies",
+            Self::Mended => "revmesh.mended",
         }
     }
 
@@ -201,7 +205,8 @@ impl LossKind {
             | Self::Aligned
             | Self::Noisy
             | Self::Solid
-            | Self::Bodies => Severity::Info,
+            | Self::Bodies
+            | Self::Mended => Severity::Info,
         }
     }
 
@@ -223,6 +228,7 @@ impl LossKind {
             Self::Approximate => "report.approximate",
             Self::Solid => "report.solid",
             Self::Bodies => "report.bodies",
+            Self::Mended => "report.mended",
         }
     }
 }
@@ -353,6 +359,7 @@ mod tests {
                 "revmesh.approximate",
                 "revmesh.solid",
                 "revmesh.bodies",
+                "revmesh.mended",
             ]
         );
     }

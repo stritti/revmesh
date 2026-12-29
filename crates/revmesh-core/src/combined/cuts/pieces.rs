@@ -289,7 +289,7 @@ pub(super) fn meet_open_runs(cuts: &mut [Cut], open: &[(usize, Option<bool>)], s
             if let [shape] = &union[..]
                 && let [ring] = &shape[..]
             {
-                let mut ring: Vec<P2> = silhouette::drop_collinear(ring.clone(), tol).into_iter().map(|p| p.map(snap_mm)).collect();
+                let mut ring: Vec<P2> = silhouette::drop_collinear(ring, tol).into_iter().map(|p| p.map(snap_mm)).collect();
                 if area2(&ring) < 0.0 {
                     ring.reverse();
                 }
@@ -439,7 +439,7 @@ pub(super) fn boss_island(facets: &[&Facet], tol: f64, cuts: &[Cut]) -> Option<(
         if rings.len() != 1 {
             continue;
         }
-        let mut ring = silhouette::drop_collinear(rings.into_iter().next()?, tol);
+        let mut ring = silhouette::drop_collinear(rings.first()?, tol);
         if area2(&ring) < 0.0 {
             ring.reverse();
         }

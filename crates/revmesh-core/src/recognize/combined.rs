@@ -65,7 +65,7 @@ impl Extrusion {
 
 /// The ring through `corners` with each arc side `arcs[i]` traced by chords of 4096 per full
 /// turn.
-fn traced(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Vec<[f64; 2]> {
+pub(super) fn traced(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Vec<[f64; 2]> {
     if arcs.iter().all(Option::is_none) {
         return corners.to_vec();
     }
@@ -2150,7 +2150,7 @@ fn arc_outline_sketch(b: &mut DesignBuilder, a: char, e: &Extrusion) -> Sketch {
 }
 
 /// A loop of straight and arc sides, dimensioned by `<prefix>_<i>_len` and `<prefix>_arc_<i>_d`.
-fn arc_loop_sketch(b: &mut DesignBuilder, prefix: &str, corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Sketch {
+pub(super) fn arc_loop_sketch(b: &mut DesignBuilder, prefix: &str, corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Sketch {
     let (dim, arc_equals) = arc_polygon_dim(corners, arcs);
     let lens = side_len_params(b, prefix, corners, arcs, &[], &dim);
     let arc_params = arc_side_params(b, &format!("{prefix}_arc"), arcs, &dim);

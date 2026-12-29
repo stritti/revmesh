@@ -15,6 +15,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, c, p, q, as in the geometry
 
+pub(crate) mod layers;
 #[cfg(test)]
 mod tests;
 
@@ -123,7 +124,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
             {
                 last.to = to;
             }
-            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None }),
+            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None, islands: Vec::new(), arcs: Vec::new() }),
         }
     }
     if bands.len() < 2 {
@@ -377,7 +378,7 @@ fn section(facets: &[Facet], z: f64, tol: f64) -> Result<Vec<Vec<P2>>, Reason> {
         }
     }
     let rings = chain(&pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
-    Ok(rings.into_iter().map(|r| drop_collinear(r, tol)).filter(|r| r.len() >= 3).collect())
+    Ok(rings.into_iter().map(|r| drop_collinear(&r, tol)).filter(|r| r.len() >= 3).collect())
 }
 
 /// The top band's footprint when the roof's chamfer consumes its walls (its height equals the
@@ -411,7 +412,7 @@ fn roof_footprint(slanted: &[SlantedPlane], tol: f64) -> Result<Vec<Vec<P2>>, Re
         pieces.push((a, b));
     }
     let rings = chain(&pieces, tol).map_err(|_| Reason::new("reason.stack.section_open"))?;
-    let mut rings: Vec<Vec<P2>> = rings.into_iter().map(|r| drop_collinear(r, tol)).filter(|r| r.len() >= 3).collect();
+    let mut rings: Vec<Vec<P2>> = rings.into_iter().map(|r| drop_collinear(&r, tol)).filter(|r| r.len() >= 3).collect();
     for r in &mut rings {
         if area2(r) < 0.0 {
             r.reverse();

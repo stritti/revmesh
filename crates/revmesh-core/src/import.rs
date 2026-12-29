@@ -452,7 +452,14 @@ fn recognised_result(
 ) -> ImportResult {
     // The per-face surface deviation between the mesh and the recognised faces,
     // computed in the sandbox for every recognised kind (roadmap 5.4).
-    recognised_report(design, summary, change, &crate::recognize::deviations(mesh, found), body, locale)
+    let mut result = recognised_report(design, summary, change, &crate::recognize::deviations(mesh, found), body, locale);
+    // Only a part in layers is read from a mesh with holes, and only from small ones it can prove.
+    if matches!(found, Recognition::Stack { .. })
+        && let Some((_, filled @ 1..)) = crate::stack::layers::mended(mesh)
+    {
+        result.report.push(LossItem::new(LossKind::Mended, body.to_owned(), locale, &[("count", &filled)]));
+    }
+    result
 }
 
 /// [`recognised_result`] from the measured `deviations`: per face, or per body for a file of several
