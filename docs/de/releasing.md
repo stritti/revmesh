@@ -26,6 +26,10 @@ Das SolidCraft-Workshop-Listing (`solidcraft-workshop.json` im Root) wird aus di
 veröffentlicht: `version` und der Package-`asset`-Name müssen bei jedem Release mitgezogen werden,
 sodass das Listing immer auf das neueste Release-Zip zeigt.
 
+Die Startseite zeigt, wie viele Korpus-Teile jedes Release erkennt. Trage vor dem Mergen des
+Release-Pull-Requests die neue Zeile mit `python3 scripts/release-rates.py x.y.z` ein und merge
+diese Änderung.
+
 ## Einmalige Einrichtung: das Release-Token
 
 Pull Requests und Commits, die mit dem eigenen `GITHUB_TOKEN` eines Workflows erstellt werden, starten
