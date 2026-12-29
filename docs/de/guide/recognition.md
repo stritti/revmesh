@@ -7,6 +7,7 @@
 | Eine Kontur mit Kreisbogen-Seiten (eine Wölbung, das runde Ende eines Stadions, eine konkave Kerbe) | `Sketch1` (die Kontur auf XY, jede Bogen-Seite eine `arc`-Kurve mit einer `Diameter`-Bemaßung, jede gerade Seite eine `Length`-Bemaßung), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `outline_<i>_len` pro gerader Seite, `arc_<i>_d` pro Bogen-Seite (deren Mittelpunkt ein freier Skizzenpunkt) |
 | Eine runde Kontur (ein Kreis ganz herum) | `Sketch1` (der Kreis auf XY als zwei `arc`-Kurven um einen gemeinsamen Mittelpunkt, eine `Diameter`-Bemaßung an der ersten), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `arc_1_d` |
 | Eine elliptische Kontur (eine Ellipse ganz herum) | `Sketch1` (die Ellipse auf XY als eine `ellipse`-Kurve um ihren freien Mittelpunkt durch das Ende der Hauptachse, eine Konstruktions-Mittellinie mit einer `Length`-Bemaßung, eine `Radius`-Bemaßung an der Kurve, ein `Angle` von der verknüpften X-Achse), `Extrude1` und `Move1` | `extrude_len`, `extrude_0`, `ellipse_a`, `ellipse_b` (die Halbachsen), `ellipse_angle` (die Hauptachse von +X) |
+| Jede dieser Konturen, entlang X oder Y extrudiert (ein stehendes Teil) | `Sketch1` auf der YZ- oder XZ-Ebene, `Extrude1` entlang dieser Achse, `Move1` | `extrude_len`, `extrude_0` (entlang der Achse); die Basis der Bounding Box `base_<l>`, `base_c<l>` quer zur Profilebene; die Positionen der Bohrungen und Langlöcher heißen nach den Weltachsen der Profilebene, etwa `hole_1_y`, `hole_1_z` bei einer X-Extrusion |
 | Runde vertikale Durchgangsbohrungen (8 oder mehr Facetten, die gleichmäßig um den Kreis laufen; ein Rand mit wenigen Ecken neben dem Kreis wird auf dem Rest per fixed-seed RANSAC-Kreis eingepasst) | `Hole1`, `Hole2`, … von links nach rechts nummeriert | `hole_<n>_x`, `hole_<n>_y` (an der Basis des Teils verankert — ihre Mitte oder die nähere Kante, siehe unten), `hole_<n>_d` |
 | Eine Durchgangsbohrung mit Senkung (Counterbore), deren Senkung auf der Ober- oder Unterseite sitzt | `Hole<n>` vom Typ Counterbore (von dieser Fläche gebohrt) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (von dieser Fläche) |
 | Eine Durchgangsbohrung mit Kegelsenkung (Countersink) auf der Ober- oder Unterseite — der Kegel darf sich durch die ganze Platte ziehen (Roadmap 8.4) | `Hole<n>` vom Typ Countersink | `hole_<n>_d`, `hole_<n>_csk_d` (an der Fläche), `hole_<n>_csk_angle` (der volle Kegelwinkel) |
@@ -42,6 +43,15 @@
 Die [Beispiele](/de/guide/examples) zeigen das an konkreten STL-Dateien. Die Parameternamen sind die von
 mesh2cad, und das Teil bleibt an seiner Stelle in der Datei. Eine gefaste Ecke ist einfach eine weitere
 gerade Seite, kommt also exakt rüber.
+
+Eine Kontur wird zuerst entlang Z versucht, dann X, dann Y; eine Box ist also immer eine Platte
+entlang Z. Bei einer Y-Extrusion zeigt die senkrechte Skizzenachse nach -Z, der Winkel eines
+Langlochs läuft dort also von +X nach -Z.
+
+Ein Gitter geht vor einem Lochkreis, weil vier Eckbohrungen beides sind. Zwei Bohrungen sind nie ein
+Muster, und ein Muster, in dem eine Bohrung fehlt oder versetzt ist, bleibt bei einzelnen Bohrungen.
+Nur neben einem vollständigen Gitter darf eine weitere Bohrung desselben Durchmessers liegen, wenn
+sie mit ihm keine Zeile oder Spalte teilt. Sacklöcher und Bohrungen mit Senkung bleiben immer einzeln.
 
 Die Positionen folgen der Basis des Teils (Roadmap 8.1): was auf seiner Mitte sitzt, wird als
 Mitte der Basis geschrieben, alles andere als Abstand zur näheren Kante, und ein zentriertes

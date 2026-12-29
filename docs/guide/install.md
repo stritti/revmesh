@@ -30,13 +30,15 @@ it in one command (CI job `example-cli`). Or unpack the zip into the per-user pl
 
 | revmesh | SolidCraft target and CI CLI | Design format |
 |---|---|---|
+| 0.16.0 | 0.77.0 | `solidcraft/107` |
+| 0.15.0 | 0.75.0 | `solidcraft/104` |
+| 0.14.0 | 0.74.0 | `solidcraft/103` |
 | 0.13.0 | 0.68.0 | `solidcraft/96` |
 | 0.12.0 | 0.67.1 | `solidcraft/95` |
 
 The plugin interface comes from the listed SolidCraft target for each release. Plugin support
 is experimental: a different SolidCraft version may refuse the package or need a different
-revmesh version. See also [Compatibility](https://github.com/stritti/revmesh#compatibility)
-in the README.
+revmesh version.
 
 To build the plugin yourself, see [Development](/development) and the
 [README](https://github.com/stritti/revmesh#build-from-source).

@@ -39,7 +39,7 @@ gh api -X POST repos/stritti/revmesh/actions/workflows/solidcraft-version.yml/di
    git diff origin/main...HEAD -- '*.md' '*.rs' ':!.agents' ':!.claude' ':!.github' ':!.vibe' | grep '^-.*[0-9]\.[0-9]'
    ```
 
-   Typical: the compatibility rows of released versions (`README.md`, `docs/guide/install.md`, German
+   Typical: the compatibility rows of released versions (`docs/guide/install.md`, German
    page), "The bump from A to B (SolidCraft …)" in `docs/design-format.md`, "verified in" notes, and
    dated files in `research/`. A released version's row is what its tag says:
    `git show v<x.y.z>:.github/workflows/ci.yml | grep SOLIDCRAFT_VERSION`.

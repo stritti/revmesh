@@ -32,7 +32,7 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
 1. **Roadmap**, EN and DE: every `unreleased` or `unveröffentlicht` mark on merged work becomes `vX.Y.Z`;
    the baseline line at the top too. If older marks were missed, find the first tag that holds the
    work: `git tag --contains <commit> --sort=v:refname | head -1`. See `roadmap-maintenance`.
-2. **Compatibility tables** in `README.md`, `docs/guide/install.md` and `docs/de/guide/install.md`: add a
+2. **Compatibility tables** in `docs/guide/install.md` and `docs/de/guide/install.md`: add a
    row for the release. Take each row's values from its own revision, not from the current files:
 
    ```sh
@@ -42,7 +42,8 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
    ```
 
    Check the older rows the same way.
-3. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`.
+3. **Numbers in the text** (parts converted, refusal groups) match `baseline.json`. The README's introduction names
+   the newest release and its count of recognised parts (`docs/.vitepress/theme/releases.json`).
 
 release-please updates its PR after this one is merged; check step 1 again on the new commit.
 

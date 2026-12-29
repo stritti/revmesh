@@ -7,6 +7,7 @@
 | An outline with circular arc sides (a bulge, a stadium's round end, a concave notch) | `Sketch1` (the outline on XY, each arc side an `arc` curve with a `Diameter` dimension, each straight side a `Length` dimension), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `outline_<i>_len` per straight side, `arc_<i>_d` per arc side (its centre a free sketch point) |
 | A round outline (a circle all the way round) | `Sketch1` (the circle on XY as two `arc` curves about one shared centre point, one `Diameter` dimension on the first), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `arc_1_d` |
 | An elliptical outline (one ellipse all the way round) | `Sketch1` (the ellipse on XY as one `ellipse` curve about its free centre point through the major-axis end, a construction centreline with a `Length` dimension, a `Radius` dimension on the curve, an `Angle` from the linked X axis), `Extrude1` and `Move1` | `extrude_len`, `extrude_0`, `ellipse_a`, `ellipse_b` (the semi-axes), `ellipse_angle` (the major axis from +X) |
+| Any of those outlines extruded along X or Y (a part standing upright) | `Sketch1` on the YZ or XZ plane, `Extrude1` along that axis, `Move1` | `extrude_len`, `extrude_0` (along the axis); the bounding box's base `base_<l>`, `base_c<l>` across the profile plane; the holes' and slots' positions named after the profile plane's world axes, such as `hole_1_y`, `hole_1_z` on an X extrusion |
 | Round vertical through holes (8 or more facets going evenly round the circle; a rim with a few corners off the circle is fitted on the rest by a fixed-seed RANSAC circle) | `Hole1`, `Hole2`, … numbered from left to right | `hole_<n>_x`, `hole_<n>_y` (anchored on the part's base — its centre or nearer edge, see below), `hole_<n>_d` |
 | A counterbored through hole, its counterbore on the top or the bottom face | `Hole<n>` of type counterbore (drilled from that face) | `hole_<n>_d`, `hole_<n>_cbore_d`, `hole_<n>_cbore_depth` (from that face) |
 | A countersunk through hole, on the top or the bottom face — the cone may run right through the plate (roadmap 8.4) | `Hole<n>` of type countersink | `hole_<n>_d`, `hole_<n>_csk_d` (at the face), `hole_<n>_csk_angle` (the cone's full angle) |
@@ -42,6 +43,14 @@
 The [examples](/guide/examples) show these on concrete STL files. The parameter names are
 mesh2cad's, and the part stays where it is in the file. A chamfered
 corner is simply one more straight side, so it comes over exactly.
+
+An outline is tried along Z first, then X, then Y, so a box is always a plate along Z. On a Y
+extrusion the sketch's vertical axis is -Z, so a slot's angle runs from +X towards -Z.
+
+A grid wins over a bolt circle, because four corner holes are both. Two holes are never a pattern,
+and a pattern with one hole missing or out of place stays single holes. Only a complete grid may
+have one more hole of the same diameter beside it, if that hole shares no row or column with it.
+Blind, counterbored and countersunk holes always stay single holes.
 
 The positions follow the part's base (roadmap 8.1): what sits on its centre is written as the
 base's middle, anything else as its distance from the nearer edge, and a hole grid or row
