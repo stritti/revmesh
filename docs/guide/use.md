@@ -6,9 +6,10 @@
    revmesh is reached through the Insert tab or the Plugins menu.
 2. The dialog asks for **Units** — `mm` (the default — mesh files are unitless and read as
    millimetres) or `inch`, converted to millimetres (× 25.4) and noted in the report — and for
-   **Align slanted parts to the axes**: with it, a part whose axis lies slanted in the file is
-   written as a parametric part aligned to the axes (its corner where it was), reported as
-   `revmesh.aligned`; without it such a part stays a mesh (roadmap 8.5).
+   **Align slanted parts to the axes**: a part lying askew in the file is built straight and
+   turned to where it lies by its last feature, `Turn1` (its parameter `turn` is the angle),
+   reported as `revmesh.slanted`; with this option the turn is left out and the part stays
+   straight, its corner where it was, reported as `revmesh.aligned` (roadmap 8.5).
    **Approximate unrecognisable parts** (off by default) may write a recognised core while
    omitting unsupported geometry; this is not a verified complete or hybrid reconstruction.
    Keep the source file and review the report before using the approximation.

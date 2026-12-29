@@ -11,10 +11,9 @@
 //! Like mesh2cad, which tries a prism along X, Y and Z, [`recognize`] tries each axis: the mesh
 //! is rotated so the axis becomes Z (see [`Axis`]), the Z pipeline runs unchanged, and the result
 //! is rotated back. Z is tried first, so an axis-aligned box keeps the `base_*` plate mesh2cad's
-//! box vocabulary writes for it. When no principal axis fits, the prism's own axis is fitted by
-//! RANSAC (roadmap 6.1, `axis::prism_axes`) and the part is recognised in that frame as
-//! [`Recognition::Slanted`] — kept as a mesh on import, as a slanted prism cannot be written at
-//! the pinned SolidCraft version.
+//! box vocabulary writes for it. A part lying askew in the file is laid straight first (roadmap
+//! 6.1, `turned`), recognised there by the same recognisers as [`Recognition::Turned`], and turned
+//! back by the design's last feature.
 //!
 //! When no prism fits, a part may still be the intersection of outlines extruded along two or
 //! three axes (a [`CombinedSpec`], see `crate::combined`), as mesh2cad's boolean of extrusions
@@ -29,8 +28,9 @@ mod stack;
 #[cfg(test)]
 pub(crate) mod tests;
 mod to_design;
+mod turned;
 
-pub use axis::{Axis, Frame};
+pub use axis::Axis;
 #[cfg(test)]
 pub(crate) use combined::simple_ring_for_test as combined_simple_ring_for_test;
 pub use combined::{CombinedHole, CombinedSpec, CurvedCut, Cut, CutEdge, Extrusion, StepEdge, TopEdge};
@@ -44,12 +44,13 @@ pub use spec::{
 };
 pub use stack::{Band, Chamfer, HoleGeom, SideCut, SideShape, StackSpec};
 pub(crate) use to_design::search_design;
+pub use turned::Turn;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
-use crate::plate::{WELD_GRID_TOL, adaptive_tolerance, tolerance};
+use crate::plate::{WELD_GRID_TOL, tolerance};
 use crate::reason::Reason;
 
 /// The per-face surface deviation report for a recognised part (roadmap 5.4): a plate's or a
@@ -62,12 +63,7 @@ pub(crate) fn deviations(mesh: &Mesh, found: &Recognition) -> Vec<(String, f64)>
         Recognition::Profile { axis, .. } => crate::plate::face_deviations(&axis.rotate_mesh(mesh)),
         Recognition::Combined { spec, .. } => combined_deviations(mesh, spec),
         Recognition::Stack { spec, axis, .. } => stack_deviations(mesh, spec, *axis),
-        // The mesh rotated into the prism's frame is a Z prism there.
-        Recognition::Slanted { frame, .. } => crate::plate::face_deviations(&frame.rotate_mesh(mesh)),
-        Recognition::SlantedCombined { spec, frame, .. } => {
-            let rotated = frame.rotate_mesh(mesh);
-            deviations(&rotated, &Recognition::Combined { spec: (**spec).clone(), offset: [0.0; 3] })
-        }
+        Recognition::Turned { inner, turn } => deviations(&turn.undo_mesh(mesh), inner),
         // The rounds' surfaces are no walls of the sharp core; its deviations are not the mesh's.
         Recognition::Blended { .. } | Recognition::Lathe { .. } | Recognition::Unrecognized { .. } => Vec::new(),
     }
@@ -278,30 +274,13 @@ pub enum Recognition {
         /// The axis the outlines are stacked along.
         axis: Axis,
     },
-    /// A prism along an axis slanted in the file (roadmap 6.1): the two dominant parallel
-    /// planes were found by fixed-seed RANSAC (`axis::prism_axes`), the mesh was rotated so
-    /// their normal is +Z, and the Z pipeline recognised it there. SolidCraft's origin-plane
-    /// sketches with translate-only moves cannot place a slanted prism at the pinned version,
-    /// so the import keeps the mesh and reports what was recognised.
-    Slanted {
-        /// What the Z pipeline found in `frame` (a plate or a profile whose corner is at the
-        /// origin there).
-        prism: Box<Prism>,
-        /// The proper rotation taking the file to that frame (the prism axis becomes +Z).
-        frame: Frame,
-        /// Where the prism's corner was in the file.
-        offset: Vec3,
-    },
-    /// A combined part (an intersection of extrusions, roadmap 3.12) found by the combined
-    /// pipeline in a slanted frame `frame` (roadmap 9.2): kept a mesh on import unless the
-    /// `align` option writes it aligned to the axes (roadmap 8.5).
-    SlantedCombined {
-        /// What the combined pipeline found in `frame`.
-        spec: Box<CombinedSpec>,
-        /// The proper rotation taking the file to that frame.
-        frame: Frame,
-        /// Where the part's bounding box corner was in the file.
-        offset: Vec3,
+    /// A part lying askew in the file (roadmap 6.1, 9.2): read in the frame its own faces are
+    /// square to, by any of the recognisers, and turned back by the design's last feature.
+    Turned {
+        /// The part laid straight.
+        inner: Box<Recognition>,
+        /// The turn from there to where it lies in the file.
+        turn: Turn,
     },
     /// A part whose constant-radius blends were taken out (roadmap 11.4, RM-034): `inner` is what
     /// the recognisers found in the sharp core ([`crate::sharp_core`]), `rounds` the edge rounds
@@ -644,8 +623,7 @@ impl Recognition {
             Self::Profile { profile, .. } => profile.volume(),
             Self::Combined { spec, .. } => spec.volume(),
             Self::Stack { spec, .. } => spec.volume(),
-            Self::Slanted { prism, .. } => prism.volume(),
-            Self::SlantedCombined { spec, .. } => spec.volume(),
+            Self::Turned { inner, .. } => inner.volume(),
             Self::Blended { volume, .. } => *volume,
             Self::Lathe { spec, .. } => spec.volume(),
             Self::Unrecognized { .. } => 0.0,
@@ -656,7 +634,7 @@ impl Recognition {
 /// What the import makes of `mesh`, for the real-corpus report (roadmap 8.3): the verdict —
 /// `"plate"`, `"profile"`, `"combined"`, `"stack"`, `"lathe"`, `"search"`, `"bodies"` (several bodies,
 /// each recognised), `"partial"` (recognised once its unknown
-/// features are plugged, roadmap 8.2), `"slanted"` (recognised but kept a mesh) or `"mesh"` —
+/// features are plugged, roadmap 8.2) or `"mesh"`, for a part lying askew what it is laid straight —
 /// and the refusal code when the mesh is kept. The importer's own policies apply first, so the
 /// report measures actual import outcomes, exactly as `import_mesh_owned` applies them: above
 /// [`crate::import::MAX_RECOGNITION_TRIANGLES`] the mesh is simplified losslessly once (up to
@@ -696,19 +674,23 @@ pub fn classify_with(mesh: &Mesh, approximate: bool) -> (&'static str, Option<&'
     } else {
         mesh
     };
-    match recognize_with_budget(mesh, &mut crate::budget::Budget::plugin()) {
+    let found = match recognize_with_budget(mesh, &mut crate::budget::Budget::plugin()) {
+        Recognition::Turned { inner, .. } => *inner,
+        found => found,
+    };
+    match found {
         Recognition::Plate { .. } => ("plate", None),
         Recognition::Profile { .. } => ("profile", None),
         Recognition::Combined { .. } => ("combined", None),
         Recognition::Stack { .. } => ("stack", None),
         Recognition::Lathe { .. } => ("lathe", None),
-        Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } => ("slanted", None),
         Recognition::Blended { inner, .. } => match *inner {
             Recognition::Plate { .. } => ("plate", None),
             Recognition::Profile { .. } => ("profile", None),
             Recognition::Stack { .. } => ("stack", None),
             _ => ("combined", None),
         },
+        Recognition::Turned { .. } => unreachable!("a part is turned once"),
         Recognition::Unrecognized { reason } => {
             // RM-047: the staged host rebuild's acceptance policy, shared with the import — a
             // part the search assembles within the whole-model gates on a topologically sound
@@ -919,6 +901,15 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
                     return found;
                 }
             }
+            drop(frames);
+            if let Some(turn) = turned::askew(&mended).filter(|_| mesh.triangles.len() <= max_rotated_triangles).map(|a| a.turn)
+                && let straight = turn.undo_mesh(&mended)
+                && let Some(found) = [false, true]
+                    .into_iter()
+                    .find_map(|sides| recognize_layered(&straight, &AxisFrames::new(&straight), max_rotated_triangles, sides, budget))
+            {
+                return found.turned(turn);
+            }
         }
         return Recognition::Unrecognized { reason: why };
     }
@@ -966,40 +957,15 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
             }
         }
     }
-    // Roadmap 6.1: an arbitrary prism axis when no principal axis fits — the dominant parallel
-    // plane pairs by fixed-seed RANSAC (`axis::prism_axes`), the mesh rotated so their normal
-    // is +Z. Recognition-side only: a slanted prism cannot be written at the pinned version
-    // (origin-plane sketches, translate-only moves), so it is reported as slanted and the
-    // import keeps the mesh. The frames are computed once and shared with the slanted-combined
-    // attempt below, which would otherwise re-run the same RANSAC on the same mesh.
-    // RM-054 (roadmap 9.1): the prism-axis RANSAC runs at the rigid tolerance first (thin parts
-    // must keep their cap-separation check) and again at the adaptive tolerance lifted by the
-    // mesh's own tessellation fineness, so coarsely exported STLs add candidates without thin
-    // extrusions losing theirs. Candidates are merged, near-duplicates removed.
-    let slant_frames: Vec<Frame> = if mesh.triangles.len() <= max_rotated_triangles {
-        let mut frames = axis::prism_axes(mesh, tolerance(scale));
-        for f in axis::prism_axes(mesh, adaptive_tolerance(mesh)) {
-            // Deduplicate: skip a frame whose axis is parallel to an existing one.
-            if !frames.iter().any(|g| crate::mesh::dot(g.axis(), f.axis()).abs() > 0.9999) {
-                frames.push(f);
-            }
-        }
-        frames
-    } else {
-        Vec::new()
-    };
-    {
-        // Up to three candidate axes, largest plane first; the first that recognises wins.
-        // A prism wins over a combination in the same frame, as on the world axes.
-        for frame in &slant_frames {
-            if !budget.spend(1) {
-                return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
-            }
-            let rotated = frame.rotate_mesh(mesh);
-            if let Ok(prism) = crate::plate::recognize_plate(&rotated, false) {
-                let offset = frame.unrotate(prism.offset()).map(crate::mesh::snap_mm);
-                return Recognition::Slanted { prism: Box::new(prism), frame: frame.clone(), offset };
-            }
+    // A part lying askew (roadmap 6.1, 9.2) is read in its own frame before the recognisers below
+    // try it where it lies, when next to nothing of it is square to the world's axes: they have
+    // little to find there.
+    let askew = if blends && mesh.triangles.len() <= max_rotated_triangles { turned::askew(mesh) } else { None };
+    if let Some(askew) = askew.as_ref().filter(|a| a.mostly) {
+        match recognize_turned(mesh, &askew.turn, max_rotated_triangles, budget) {
+            // Why it is refused in its own frame says more than that it lies askew.
+            Recognition::Unrecognized { reason: why } => reason = Some(why),
+            found => return found,
         }
     }
     // Roadmap 11.5: a whole part turned about a world axis. Tried right after the prisms (which
@@ -1071,21 +1037,6 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // No later attempt needs these meshes. Release them before a slanted or blended
     // attempt allocates another mesh and starts its own recognition.
     drop(frames);
-    if best.is_none() && !slant_frames.is_empty() {
-        // A combined part slanted in the file (roadmap 9.2): the principal frames, the combined
-        // pipeline — deferred until the world-axis combined and stack attempts have failed, so
-        // a part representable on the world axes keeps its exact placement (review finding).
-        for frame in &slant_frames {
-            if !budget.spend(1) {
-                return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
-            }
-            let rotated = frame.rotate_mesh(mesh);
-            if let Ok((spec, off)) = crate::combined::recognize_combined(&rotated) {
-                let offset = frame.unrotate(off).map(crate::mesh::snap_mm);
-                return Recognition::SlantedCombined { spec: Box::new(spec), frame: frame.clone(), offset };
-            }
-        }
-    }
     if best.is_none() && blends {
         // The attempts that leave blends in the mesh again come last, so that a part another
         // recogniser takes does not pay for them (and after the lathe, so a turned part does not
@@ -1101,7 +1052,28 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     if best.is_none() && if blends { !budget.cancelled() } else { budget.spend(1) } {
         best = recognize_layered(mesh, &AxisFrames::new(mesh), max_rotated_triangles, true, budget);
     }
+    // Partly square to the world's axes, a part turned on the print bed for one: tried where it
+    // lies above, and in its own frame last.
+    if best.is_none()
+        && let Some(askew) = askew.filter(|a| !a.mostly)
+        && let found = recognize_turned(mesh, &askew.turn, max_rotated_triangles, budget)
+        && !matches!(found, Recognition::Unrecognized { .. })
+    {
+        return found;
+    }
     best.unwrap_or_else(|| Recognition::Unrecognized { reason: reason.unwrap_or(Reason::new("reason.unknown")) })
+}
+
+/// The part laid straight by undoing `turn`, recognised there as any part is. On a budget of its
+/// own: it runs once at most, and what was tried where the part lies must not cost it.
+fn recognize_turned(mesh: &Mesh, turn: &Turn, max_rotated_triangles: usize, budget: &crate::budget::Budget) -> Recognition {
+    if budget.cancelled() || !crate::ablation::on(crate::ablation::Mechanism::Askew) {
+        return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
+    }
+    match recognize_inner(&turn.undo_mesh(mesh), max_rotated_triangles, &mut budget.fresh(), true) {
+        refused @ Recognition::Unrecognized { .. } => refused,
+        found => found.turned(turn.clone()),
+    }
 }
 
 /// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]), with
@@ -1130,7 +1102,7 @@ fn recognize_layered(
 /// Roadmap 11.4 (RM-034): the part with its constant-radius blends taken out — the sharp core
 /// ([`crate::sharp_core`]) — recognised as any part is, the rounds filleted again by the design.
 /// Tried last, so a part another recogniser takes as it is keeps that result. The core must be
-/// a whole recognition (not slanted), and the part's volume — the core's recognised volume less
+/// a whole recognition, and the part's volume — the core's recognised volume less
 /// what the fillets take away (or plus what they fill in) — must match the mesh's within the gate.
 ///
 /// The rounds and chamfers round holes and bosses ([`crate::ring_core`]) are taken out first,

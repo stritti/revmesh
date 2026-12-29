@@ -38,7 +38,7 @@
 mod bosses;
 mod faces;
 pub(crate) mod geometry;
-pub(crate) use geometry::{Rng, fit_circle, ransac_circle};
+pub(crate) use geometry::{fit_circle, ransac_circle};
 mod holes;
 mod outline;
 mod prism;
@@ -168,41 +168,6 @@ const ANGLE_HUNDREDTHS: f64 = 100.0;
 /// whose largest size is `scale`. STL coordinates have about seven significant digits.
 pub(crate) fn tolerance(scale: f64) -> f64 {
     (scale * REL_TOLERANCE).max(MIN_TOLERANCE)
-}
-
-/// The tessellation fineness of a mesh: the median edge length over all triangle edges
-/// (roadmap 9.1 / RM-054). A coarsely exported STL has long edges; a finely tessellated one short.
-/// Deterministic: sorts a copy of the edge lengths.
-fn median_edge_length(mesh: &crate::mesh::Mesh) -> Option<f64> {
-    let mut edges: Vec<f64> = Vec::with_capacity(mesh.triangles.len() * 3);
-    for t in &mesh.triangles {
-        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-            edges.push(crate::mesh::length(crate::mesh::sub(a, b)));
-        }
-    }
-    if edges.is_empty() {
-        return None;
-    }
-    edges.sort_by(f64::total_cmp);
-    let n = edges.len();
-    Some(if n % 2 == 1 { edges[n / 2] } else { f64::midpoint(edges[n / 2 - 1], edges[n / 2]) })
-}
-
-/// The share of the median edge length that lifts the tolerance floor for a coarsely
-/// tessellated mesh (RM-054): a facet's corners can lie up to about half an edge inside its
-/// true surface, so a mesh whose median edge is long needs a proportionally larger tolerance.
-/// Kept small enough that the rigid tolerance still dominates for fine meshes.
-const TESS_TOL_SHARE: f64 = 0.02;
-
-/// Adaptive fit tolerance (roadmap 9.1 / RM-054, two-pass tolerance learning): the rigid
-/// `tolerance(scale)` as a floor, lifted by the mesh's own tessellation fineness. A clean,
-/// finely exported CAD mesh keeps the rigid tolerance; a coarsely exported STL gets a
-/// proportionally larger one so its long chord facets are not rejected as non-circular.
-/// Never below the rigid tolerance — exactness for fine meshes is preserved.
-pub(crate) fn adaptive_tolerance(mesh: &crate::mesh::Mesh) -> f64 {
-    let scale = mesh.bounds().map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
-    let rigid = tolerance(scale);
-    median_edge_length(mesh).map_or(rigid, |med| rigid.max(med * TESS_TOL_SHARE))
 }
 
 use crate::geom2d::P2;
@@ -441,44 +406,5 @@ mod draft_tests {
         // so the top SolidCraft builds stays where it was, above zero.
         let angle = super::draft_angle(50.0, 0.1, 0.101).expect("an angle");
         assert!(50.0 - 0.101 * angle.to_radians().tan() > 0.0);
-    }
-}
-
-#[cfg(test)]
-mod adaptive_tol_tests {
-    use super::{adaptive_tolerance, tolerance};
-    use crate::mesh::Mesh;
-
-    /// A finely tessellated mesh keeps the rigid tolerance (adaptive == rigid).
-    #[test]
-    fn fine_mesh_keeps_rigid_tolerance() {
-        // A 10 mm part meshed with ~0.01 mm edges: median edge * 0.02 = 0.0002 < rigid 0.001.
-        let mesh = Mesh::new(vec![
-            [[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0]],
-            [[0.0, 0.0, 10.0], [0.01, 0.0, 10.0], [0.0, 0.01, 10.0]],
-        ]);
-        let rigid = tolerance(10.0);
-        let adapt = adaptive_tolerance(&mesh);
-        assert!((adapt - rigid).abs() < 1e-12, "adaptive {adapt} should equal rigid {rigid} for fine mesh");
-    }
-
-    /// A coarsely tessellated mesh gets a lifted tolerance (adaptive > rigid).
-    #[test]
-    fn coarse_mesh_gets_lifted_tolerance() {
-        // A 10 mm cube with 5 mm edges: median edge 5 mm, TESS_TOL_SHARE * 5 = 0.1 mm > rigid 1e-3.
-        let mesh =
-            Mesh::new(vec![[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]], [[0.0, 0.0, 10.0], [5.0, 0.0, 10.0], [0.0, 5.0, 10.0]]]);
-        let rigid = tolerance(10.0);
-        let adapt = adaptive_tolerance(&mesh);
-        assert!(adapt > rigid, "adaptive {adapt} should exceed rigid {rigid} for coarse mesh");
-        assert!(adapt <= 5.0 * 0.02 + 1e-12, "adaptive {adapt} should be about median_edge * share");
-    }
-
-    /// The adaptive tolerance is never below the rigid one.
-    #[test]
-    fn adaptive_never_below_rigid() {
-        let mesh = Mesh::new(vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]]);
-        let scale = 1.0;
-        assert!(adaptive_tolerance(&mesh) >= tolerance(scale) - 1e-15);
     }
 }

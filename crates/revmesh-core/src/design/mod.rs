@@ -158,6 +158,18 @@ pub struct Feature {
     pub kind: FeatureKind,
 }
 
+/// The turn of a [`FeatureKind::Move`]: right-handed about an axis through a point, before the
+/// translation.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MoveTurn {
+    /// The axis's direction.
+    pub rotate_axis: [f64; 3],
+    /// The angle, as an expression.
+    pub angle: String,
+    /// A point on the axis, as three expressions.
+    pub origin: [String; 3],
+}
+
 /// The kinds of feature revmesh writes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -292,12 +304,15 @@ pub enum FeatureKind {
         /// What it does to existing bodies.
         operation: Operation,
     },
-    /// A move of whole bodies, by a translation whose three parts are expressions.
+    /// A move of whole bodies: a turn, if any, then a translation whose three parts are expressions.
     Move {
         /// The bodies it moves.
         bodies: Vec<String>,
         /// The translation along X, Y and Z.
         translate: [String; 3],
+        /// The turn before it, if any.
+        #[serde(flatten, skip_serializing_if = "Option::is_none")]
+        turn: Option<MoveTurn>,
     },
     /// A mesh body turned into a solid (SolidCraft's `mesh.convert`): planar facets merged, a run
     /// of facets within `tolerance` of an arc rebuilt as a cylinder. Not parametric; partial

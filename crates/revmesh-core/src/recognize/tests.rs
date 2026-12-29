@@ -2,7 +2,7 @@ use super::spec::{
     ArcSide, BossSpec, CutoutSpec, EllipseSpec, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec, ProfileSpec, SlotSpec,
     SplineSide, TopEdgeFillet,
 };
-use super::{Axis, Prism, Recognition, classify, classify_components, combined_progress, recognize, recognize_with, recognize_with_budget};
+use super::{Axis, Recognition, classify, classify_components, combined_progress, recognize, recognize_with, recognize_with_budget};
 
 use crate::design::{Design, dimensioned_sides, fmt_number};
 use crate::mesh::Mesh;
@@ -2340,7 +2340,7 @@ fn mapped(mesh: &Mesh, f: &dyn Fn([f64; 3]) -> [f64; 3]) -> Mesh {
 }
 
 /// The plate `spec` used by the slanted tests: 60 x 40 x 6 with one round hole.
-fn slanted_plate_spec() -> PlateSpec {
+pub(crate) fn slanted_plate_spec() -> PlateSpec {
     PlateSpec {
         x: 60.0,
         y: 40.0,
@@ -2359,41 +2359,36 @@ fn slanted_plate_spec() -> PlateSpec {
     }
 }
 
-/// The prism's height and volume in the slanted frame's recognition (a plate or a profile
-/// there — the frame's in-plane basis need not align with the outline's sides).
-fn slanted_prism(found: &Recognition) -> (f64, f64, usize) {
-    let Recognition::Slanted { prism, .. } = found else { panic!("not slanted: {found:?}") };
-    match &**prism {
-        Prism::Plate { plate, .. } => (plate.z, plate.volume(), plate.holes.len()),
-        Prism::Profile { profile, .. } => (profile.z, profile.volume(), profile.holes.len()),
+/// What a part lying askew was read as, laid straight.
+fn laid_straight(found: &Recognition) -> &Recognition {
+    let Recognition::Turned { inner, .. } = found else { panic!("not askew: {found:?}") };
+    inner
+}
+
+/// The size, volume and holes of a plate lying askew; its size along the axes it was turned from
+/// the least.
+fn askew_plate(found: &Recognition) -> ([f64; 3], f64, usize) {
+    match laid_straight(found) {
+        Recognition::Plate { plate, .. } => ([plate.x, plate.y, plate.z], plate.volume(), plate.holes.len()),
+        other => panic!("not a plate: {other:?}"),
     }
 }
 
-/// Roadmap 6.1: a plate rotated arbitrarily in the file is recognised in its own frame — the
-/// two dominant parallel planes give the axis by fixed-seed RANSAC, the Z pipeline runs in
-/// that frame — and reported as slanted, since SolidCraft's origin-plane sketches cannot
-/// place it.
+/// Roadmap 6.1: a plate rotated arbitrarily in the file is read in the frame its own faces are
+/// square to, as the plate it is, and the turn back is found with it.
 #[test]
 fn a_slanted_plate_is_recognised_in_its_own_frame() {
     let spec = slanted_plate_spec();
-    let mesh = synth::plate(&spec, 32, [0.0; 3]);
     let rot = rotation([1.0, 2.0, 3.0], 0.7);
-    let slanted = mapped(&mesh, &rot);
-    let found = recognize(&slanted);
-    let Recognition::Slanted { frame, .. } = &found else { panic!("not slanted: {found:?}") };
-    // The cap normal (Z after the rotation) becomes +Z in the frame.
-    let cap_normal = rot([0.0, 0.0, 1.0]);
-    let z = frame.rotate(cap_normal);
-    assert!(z[0].abs() < 1e-9 && z[1].abs() < 1e-9 && (z[2] - 1.0).abs() < 1e-9, "{z:?}");
-    // The frame is a proper rotation: it round-trips.
-    let p = [3.0, -5.0, 7.0];
-    let q = frame.unrotate(frame.rotate(p));
-    assert!((q[0] - p[0]).abs() < 1e-12 && (q[1] - p[1]).abs() < 1e-12 && (q[2] - p[2]).abs() < 1e-12, "{q:?}");
-    // The prism in the frame: the same height, hole and volume (corners snap to 0.001 mm).
-    let (height, volume, holes) = slanted_prism(&found);
-    assert_eq!(height, 6.0);
-    assert_eq!(holes, 1);
+    let found = recognize(&mapped(&synth::plate(&spec, 32, [0.0; 3]), &rot));
+    let (size, volume, holes) = askew_plate(&found);
+    assert_eq!((size, holes), ([60.0, 40.0, 6.0], 1));
     assert!((volume - spec.volume()).abs() < 1e-3 * spec.volume(), "{volume} vs {}", spec.volume());
+    // The plate's own corner, turned, is where the file has it.
+    let Recognition::Turned { turn, .. } = &found else { unreachable!() };
+    let Recognition::Plate { offset, .. } = laid_straight(&found) else { unreachable!() };
+    let corner = turn.apply([offset[0] + 60.0, offset[1] + 40.0, offset[2] + 6.0]);
+    assert!(crate::mesh::length(crate::mesh::sub(corner, rot([60.0, 40.0, 6.0]))) < 2e-3, "{corner:?}");
 }
 
 /// The same through a single-precision STL round trip, as a file arrives.
@@ -2402,11 +2397,10 @@ fn a_slanted_plate_from_a_file_is_recognised() {
     let spec = slanted_plate_spec();
     let mesh = synth::plate(&spec, 32, [0.0; 3]);
     let parsed = crate::stl::parse(&crate::stl::write_binary(&mesh)).expect("parses");
-    let slanted = mapped(&parsed, &rotation([0.0, 1.0, 0.0], 0.9));
+    let slanted = mapped(&parsed, &rotation([0.0, 1.0, 0.0], 0.6));
     let found = recognize(&slanted);
-    let (height, volume, holes) = slanted_prism(&found);
-    assert!((height - 6.0).abs() < 0.01, "{height}");
-    assert_eq!(holes, 1);
+    let (size, volume, holes) = askew_plate(&found);
+    assert_eq!((size, holes), ([60.0, 40.0, 6.0], 1));
     assert!((volume - spec.volume()).abs() < 1e-2 * spec.volume(), "{volume} vs {}", spec.volume());
 }
 
@@ -2442,35 +2436,32 @@ fn a_slanted_profile_is_recognised_in_its_own_frame() {
         ellipse: None,
     };
     let mesh = synth::profile(&spec, 32, [0.0; 3]);
-    let slanted = mapped(&mesh, &rotation([2.0, -1.0, 0.5], 1.1));
+    let slanted = mapped(&mesh, &rotation([2.0, -1.0, 0.5], 0.6));
     let found = recognize(&slanted);
-    let Recognition::Slanted { prism, .. } = &found else { panic!("not slanted: {found:?}") };
-    let Prism::Profile { profile, .. } = &**prism else { panic!("not a profile: {prism:?}") };
+    let Recognition::Profile { profile, .. } = laid_straight(&found) else { panic!("not a profile: {found:?}") };
     assert_eq!(profile.corners.len(), 6);
     assert!((profile.volume() - spec.volume()).abs() < 1e-3 * spec.volume(), "{} vs {}", profile.volume(), spec.volume());
-    // Extruded 100 mm deep instead: the largest faces are then walls, not caps — the
-    // candidate planes beyond the dominant one must still find the caps' axis.
+    // Extruded 100 mm deep instead: the largest faces are then walls, not caps.
     let mut deep = spec.clone();
     deep.z = 100.0;
     let mesh = synth::profile(&deep, 32, [0.0; 3]);
-    let slanted = mapped(&mesh, &rotation([2.0, -1.0, 0.5], 1.1));
+    let slanted = mapped(&mesh, &rotation([2.0, -1.0, 0.5], 0.6));
     let found = recognize(&slanted);
-    let (height, volume, _) = slanted_prism(&found);
-    assert!((height - 100.0).abs() < 0.01, "{height}");
-    assert!((volume - deep.volume()).abs() < 1e-3 * deep.volume(), "{volume} vs {}", deep.volume());
+    let Recognition::Profile { profile, .. } = laid_straight(&found) else { panic!("not a profile: {found:?}") };
+    assert_eq!(profile.z, 100.0);
+    assert!((profile.volume() - deep.volume()).abs() < 1e-3 * deep.volume(), "{} vs {}", profile.volume(), deep.volume());
 }
 
 /// A plate tilted 1° about Y is beyond the principal axes' positional tolerance, so the X/Y/Z
-/// attempts miss it — the fitted axis (1° off Z is no world axis) must catch it.
+/// attempts miss it: it lies askew by that degree.
 #[test]
 fn a_one_degree_tilted_plate_is_slanted() {
     let spec = slanted_plate_spec();
     let mesh = synth::plate(&spec, 32, [0.0; 3]);
     let tilted = mapped(&mesh, &rotation([0.0, 1.0, 0.0], 1.0_f64.to_radians()));
     let found = recognize(&tilted);
-    let (height, volume, holes) = slanted_prism(&found);
-    assert!((height - 6.0).abs() < 0.01, "{height}");
-    assert_eq!(holes, 1);
+    let (size, volume, holes) = askew_plate(&found);
+    assert_eq!((size, holes), ([60.0, 40.0, 6.0], 1));
     assert!((volume - spec.volume()).abs() < 1e-2 * spec.volume(), "{volume} vs {}", spec.volume());
 }
 

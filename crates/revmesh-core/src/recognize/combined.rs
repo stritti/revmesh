@@ -1316,7 +1316,7 @@ impl CombinedSpec {
         self.step_feature(&mut b, &extrude_ids);
         self.cut_edge_feature(&mut b);
         let translate = [Axis::X, Axis::Y, Axis::Z].map(|axis| self.origin(axis));
-        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
+        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate, turn: None });
         b.build()
     }
 

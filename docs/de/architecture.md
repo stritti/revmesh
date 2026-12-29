@@ -29,7 +29,8 @@ crates/
     src/ply.rs         PLY, ASCII und binary little-endian
     src/mesh.rs        Dreieckssuppe, Bounds, Volumen, Fläche
     src/recognize/     was die Erkennung findet (`Recognition`), die Extrusionsachse und die
-                       Rotationen, die sie auf Z ausrichten (axis.rs), die Specs (spec.rs) und
+                       Rotationen, die sie auf Z ausrichten (axis.rs), die Drehung eines schräg in
+                       der Datei liegenden Teils (turned.rs), die Specs (spec.rs) und
                        PlateSpec/ProfileSpec → Design (to_design.rs)
     src/plate/         der Platten-Erkenner, eine Datei pro Concern: mod.rs (Einstieg, gemeinsame
                        Konstanten), geometry.rs (2D-Messungen), faces.rs und walls.rs (Flächen-

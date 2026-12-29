@@ -44,11 +44,13 @@ pub enum Mechanism {
     Layers,
     /// Roadmap 11.3: cuts across a part in layers, countersinks and bevels, set aside and written.
     LayerSides,
+    /// Roadmap 6.1: a part lying askew in the file laid straight, recognised and turned back.
+    Askew,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 15] = [
+    pub const ALL: [Mechanism; 16] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -64,6 +66,7 @@ impl Mechanism {
         Mechanism::Search,
         Mechanism::Layers,
         Mechanism::LayerSides,
+        Mechanism::Askew,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -85,6 +88,7 @@ impl Mechanism {
             Mechanism::Search => "search",
             Mechanism::Layers => "layers",
             Mechanism::LayerSides => "layer_sides",
+            Mechanism::Askew => "askew",
         }
     }
 

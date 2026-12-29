@@ -388,6 +388,7 @@ impl PlateSpec {
             FeatureKind::Move {
                 bodies: vec!["Body1".into()],
                 translate: ["base_cx - base_x / 2".into(), "base_cy - base_y / 2".into(), "base_z0".into()],
+                turn: None,
             },
         );
         if self.edge_fillet_r.is_some() {
@@ -603,7 +604,11 @@ impl ProfileSpec {
                 operation: Operation::NewBody,
             },
         );
-        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate: base_translate(axis, at, "extrude_0") });
+        b.feature(
+            "Move1",
+            vec![],
+            FeatureKind::Move { bodies: vec!["Body1".into()], translate: base_translate(axis, at, "extrude_0"), turn: None },
+        );
         if self.edge_fillet_r.is_some() && self.corners.len() == 4 {
             // A box rounded all over along X or Y: all twelve edges, as the Z plate's
             // `edge_fillet_r` (see `PlateSpec::to_design_at`) — the four along the axis between

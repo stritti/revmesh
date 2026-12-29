@@ -230,7 +230,7 @@ impl LatheSpec {
         );
         let mut translate = at.map(|c| fmt_number(snap_mm(c)));
         translate[a] = "revolve_0".into();
-        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
+        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate, turn: None });
         // The holes, cut as cylinders in place: the lathe frame's x, y, z are the world's
         // u, v (across the axis, from it) and a (along it, from the low end).
         let (u, v) = ((a + 1) % 3, (a + 2) % 3);

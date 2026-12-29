@@ -61,7 +61,7 @@ Every `LOST` part needs an explanation or a fix before the PR. Tuned on one seed
 fresh one.
 
 **No blind family has the feature?** (`scripts/blind-parts.py` lists them: box, lathe, terrace,
-bowl, rim, layers, sided, skewed, multi.) Then the blind run says nothing about the change. Add a family that builds the feature from
+bowl, rim, layers, sided, skewed, askew, multi.) Then the blind run says nothing about the change. Add a family that builds the feature from
 SolidCraft's own features, never through revmesh's writers, and measure base against it first.
 
 ## 2. Update the corpus results

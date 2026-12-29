@@ -123,7 +123,12 @@ impl FeatureKind {
             Self::Chamfer { distance, distance2, .. } => std::iter::once(distance).chain(distance2).for_each(f),
             Self::Sphere { centre, radius, .. } => centre.iter_mut().chain([radius]).for_each(f),
             Self::Box { corner, length, width, height, .. } => corner.iter_mut().chain([length, width, height]).for_each(f),
-            Self::Move { translate, .. } => translate.iter_mut().for_each(f),
+            Self::Move { translate, turn, .. } => {
+                translate.iter_mut().for_each(&mut *f);
+                if let Some(turn) = turn {
+                    turn.origin.iter_mut().chain([&mut turn.angle]).for_each(f);
+                }
+            }
             Self::Fillet { radius, .. } => f(radius),
         }
     }

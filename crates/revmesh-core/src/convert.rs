@@ -508,7 +508,7 @@ mod tests {
         for operation in [Operation::Cut, Operation::Join, Operation::Intersect] {
             assert!(boxed(operation).modifies_existing_solid(), "{operation:?}");
         }
-        let moved = FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()] };
+        let moved = FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()], turn: None };
         assert!(!moved.modifies_existing_solid(), "a move names its bodies itself");
         let fillet = FeatureKind::Fillet { edge_names: vec![], edges: vec![], radius: "1".into() };
         assert!(!fillet.modifies_existing_solid(), "a fillet names its edges itself");
