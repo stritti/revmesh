@@ -176,6 +176,9 @@ fn level(mesh: &mut Mesh, axis: usize, width: f64) {
 /// world's axes do: the direction most of its flat surface faces, and square to that the next. Of
 /// the 24 ways to lay that frame on the axes it is the one that turns the part least.
 pub(crate) fn askew(mesh: &Mesh) -> Option<Askew> {
+    if !crate::ablation::on(crate::ablation::Mechanism::Askew) {
+        return None;
+    }
     let mut facets: Vec<(f64, Vec3)> = mesh
         .triangles
         .iter()

@@ -871,12 +871,20 @@ pub fn topology_ok(mesh: &Mesh) -> bool {
 }
 
 fn recognize_with(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget) -> Recognition {
-    recognize_inner(mesh, max_rotated_triangles, budget, true)
+    recognize_inner(mesh, max_rotated_triangles, budget, true, true)
 }
 
-/// [`recognize_with`], with the sharp-core attempt (`blends`) or without it (on a sharp core).
+/// [`recognize_with`], with the sharp-core attempt (`blends`) or without it (on a sharp core), and
+/// with the part's own frame tried (`turns`) or not (in that frame, and on a sharp core).
 #[allow(clippy::too_many_lines)] // the axis and recogniser loop, as before, plus the blend attempt
-fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate::budget::Budget, blends: bool) -> Recognition {
+fn recognize_inner(
+    mesh: &Mesh,
+    max_rotated_triangles: usize,
+    budget: &mut crate::budget::Budget,
+    blends: bool,
+    turns: bool,
+) -> Recognition {
+    let turns = turns && mesh.triangles.len() <= max_rotated_triangles;
     // Topology gate (roadmap 6.6, ComplexGen's closed face loops): every edge must belong to
     // exactly two facets, in opposite directions, so the recognised faces close into loops.
     // Refused before any axis is tried; a twisted or non-manifold fake never reaches the
@@ -902,7 +910,8 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
                 }
             }
             drop(frames);
-            if let Some(turn) = turned::askew(&mended).filter(|_| mesh.triangles.len() <= max_rotated_triangles).map(|a| a.turn)
+            if turns
+                && let Some(turn) = turned::askew(&mended).map(|a| a.turn)
                 && let straight = turn.undo_mesh(&mended)
                 && let Some(found) = [false, true]
                     .into_iter()
@@ -914,7 +923,7 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
         return Recognition::Unrecognized { reason: why };
     }
     let mut reason: Option<Reason> = None;
-    let frames = AxisFrames::new(mesh);
+    let mut frames = AxisFrames::new(mesh);
     for axis in axes_to_try(mesh, max_rotated_triangles) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
@@ -960,8 +969,10 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
     // A part lying askew (roadmap 6.1, 9.2) is read in its own frame before the recognisers below
     // try it where it lies, when next to nothing of it is square to the world's axes: they have
     // little to find there.
-    let askew = if blends && mesh.triangles.len() <= max_rotated_triangles { turned::askew(mesh) } else { None };
+    let askew = if turns { turned::askew(mesh) } else { None };
     if let Some(askew) = askew.as_ref().filter(|a| a.mostly) {
+        // The rotated copies are made again if they are still needed after it.
+        frames = AxisFrames::new(mesh);
         match recognize_turned(mesh, &askew.turn, max_rotated_triangles, budget) {
             // Why it is refused in its own frame says more than that it lies askew.
             Recognition::Unrecognized { reason: why } => reason = Some(why),
@@ -1067,10 +1078,10 @@ fn recognize_inner(mesh: &Mesh, max_rotated_triangles: usize, budget: &mut crate
 /// The part laid straight by undoing `turn`, recognised there as any part is. On a budget of its
 /// own: it runs once at most, and what was tried where the part lies must not cost it.
 fn recognize_turned(mesh: &Mesh, turn: &Turn, max_rotated_triangles: usize, budget: &crate::budget::Budget) -> Recognition {
-    if budget.cancelled() || !crate::ablation::on(crate::ablation::Mechanism::Askew) {
+    if budget.cancelled() {
         return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
     }
-    match recognize_inner(&turn.undo_mesh(mesh), max_rotated_triangles, &mut budget.fresh(), true) {
+    match recognize_inner(&turn.undo_mesh(mesh), max_rotated_triangles, &mut budget.fresh(), true, false) {
         refused @ Recognition::Unrecognized { .. } => refused,
         found => found.turned(turn.clone()),
     }
@@ -1190,7 +1201,7 @@ fn blended_core(
     // The upright corners the rims ran round are plain edge rounds now.
     let sharp = if rims.is_empty() { None } else { sharp_core(&core, tol, budget) };
     let (core, corners) = sharp.map_or((core, Vec::new()), |sharp| (Cow::Owned(sharp.mesh), sharp.rounds));
-    let inner = recognize_inner(&core, max_rotated_triangles, budget, false);
+    let inner = recognize_inner(&core, max_rotated_triangles, budget, false, false);
     if !matches!(inner, Recognition::Plate { .. } | Recognition::Profile { .. } | Recognition::Combined { .. } | Recognition::Stack { .. })
     {
         return Err(refused);

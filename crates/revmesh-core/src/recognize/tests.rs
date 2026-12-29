@@ -2452,6 +2452,37 @@ fn a_slanted_profile_is_recognised_in_its_own_frame() {
     assert!((profile.volume() - deep.volume()).abs() < 1e-3 * deep.volume(), "{} vs {}", profile.volume(), deep.volume());
 }
 
+/// Regular outlines have several frames as good as each other: the part is still turned once.
+#[test]
+fn a_slanted_regular_prism_is_turned_once() {
+    for sides in [3_u32, 6, 8] {
+        let corners: Vec<[f64; 2]> = (0..sides)
+            .map(|i| (std::f64::consts::TAU * f64::from(i) / f64::from(sides) + 0.2).sin_cos())
+            .map(|(s, c)| [20.0 + 20.0 * c, 20.0 + 20.0 * s])
+            .collect();
+        let spec = ProfileSpec {
+            edge_fillet_r: None,
+            corners,
+            z: 12.0,
+            holes: vec![],
+            slots: vec![],
+            pads: vec![],
+            pockets: vec![],
+            outline_pockets: Vec::new(),
+            bosses: vec![],
+            cutouts: vec![],
+            arcs: Vec::new(),
+            splines: Vec::new(),
+            outline_fillet_rs: vec![],
+            ellipse: None,
+        };
+        let found = recognize(&mapped(&synth::profile(&spec, 32, [0.0; 3]), &rotation([2.0, -1.0, 0.5], 0.6)));
+        let inner = laid_straight(&found);
+        assert!(!matches!(inner, Recognition::Turned { .. }), "{sides} sides: {inner:?}");
+        assert!((found.volume() - spec.volume()).abs() < 1e-3 * spec.volume(), "{sides} sides: {} vs {}", found.volume(), spec.volume());
+    }
+}
+
 /// A plate tilted 1° about Y is beyond the principal axes' positional tolerance, so the X/Y/Z
 /// attempts miss it: it lies askew by that degree.
 #[test]
