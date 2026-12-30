@@ -107,7 +107,39 @@ pub struct Cut {
     pub islands: Vec<Vec<[f64; 2]>>,
 }
 
+/// A point on each edge of the rim `cut` has at the height `z`: a Z-cut's outline is the loop's plan; a
+/// cut along X or Y is sliced at the level, its rim running round each range's rectangle.
+fn rim_picks(cut: &Cut, z: f64) -> Vec<Vec3> {
+    if cut.axis == Axis::Z {
+        let ends = cut.outline.iter().zip(cut.outline.iter().cycle().skip(1));
+        return ends.map(|(a, c)| [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), z]).collect();
+    }
+    let mid_span = f64::midpoint(cut.from, cut.to);
+    let round = |&(lo, hi): &(f64, f64)| {
+        let mid_range = f64::midpoint(lo, hi);
+        match cut.axis {
+            Axis::X => [[mid_span, lo, z], [mid_span, hi, z], [cut.from, mid_range, z], [cut.to, mid_range, z]],
+            _ => [[lo, mid_span, z], [hi, mid_span, z], [mid_range, cut.from, z], [mid_range, cut.to, z]],
+        }
+    };
+    cut.rim_ranges(z, 1e-6).iter().flat_map(round).collect()
+}
+
 impl Cut {
+    /// Whether the cut takes the material at `p` and all round it.
+    fn holds(&self, p: Vec3, tol: f64) -> bool {
+        let q = self.axis.rotate(p);
+        let at = [q[0], q[1]];
+        let within = |ring: &[[f64; 2]]| crate::combined::inside_ring(ring, at);
+        let clear =
+            |ring: &[[f64; 2]]| (0..ring.len()).all(|i| crate::combined::segment_distance(at, ring[i], ring[(i + 1) % ring.len()]) > tol);
+        q[2] > self.from + tol
+            && q[2] < self.to - tol
+            && within(&self.outline)
+            && clear(&self.outline)
+            && self.islands.iter().all(|ring| !within(ring) && clear(ring))
+    }
+
     /// The ranges across its profile a cut along X or Y spans at the world height `h` (roadmap
     /// 11.3): the outline's own side at that height where it has one (the rim its floor or
     /// ceiling leaves), else the slice through its walls, merged where they touch. Empty at
@@ -1320,6 +1352,26 @@ impl CombinedSpec {
         b.build()
     }
 
+    /// Whether a cut takes away the middle of an edge a treatment runs along, where the design would
+    /// pick it: the band was read as cuts already, and the edge is not there to treat.
+    #[must_use]
+    pub fn cuts_off_treated_edge(&self, tol: f64) -> bool {
+        let mut picks: Vec<Vec3> = Vec::new();
+        if let Some(e) = self.extrusions.iter().find(|e| e.axis == Axis::Z) {
+            for (edge, z) in [(&self.top_edge, self.size[2]), (&self.bottom_edge, 0.0)] {
+                let carried = edge.iter().flat_map(|t| t.carried.iter().enumerate()).filter(|(_, c)| **c);
+                picks.extend(carried.map(|(i, _)| {
+                    let (a, c) = (e.outline[i], e.outline[(i + 1) % e.outline.len()]);
+                    [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), z]
+                }));
+            }
+        }
+        picks.extend(self.cut_edges.iter().filter_map(|e| Some(rim_picks(self.cuts.get(e.cut)?, e.z))).flatten());
+        // A cut opens on the box's faces: a pick there is looked at just below them.
+        let below = |p: &Vec3| [0, 1, 2].map(|k| p[k].clamp(4.0 * tol, (self.size[k] - 4.0 * tol).max(4.0 * tol)));
+        picks.iter().map(below).any(|p| self.cuts.iter().any(|cut| cut.holds(p, tol)))
+    }
+
     /// A round or 45° chamfer along a cut's floor (or ceiling) rim (roadmap 11.3), after the
     /// step edges: one fillet or chamfer of the rim's edges, picked by the midpoints of the
     /// rim loop's sides — the host re-finds each edge by its pick point (the blends' way, no
@@ -1327,27 +1379,7 @@ impl CombinedSpec {
     fn cut_edge_feature(&self, b: &mut DesignBuilder) {
         for (n, e) in self.cut_edges.iter().enumerate() {
             let Some(cut) = self.cuts.get(e.cut) else { continue };
-            // The rim loop's sides at the level: a Z-cut's outline is the loop's plan; a cut
-            // along X or Y is sliced at the level, its rim running round each range's rectangle.
-            let edges: Vec<Vec3> = match cut.axis {
-                Axis::Z => (0..cut.outline.len())
-                    .map(|i| {
-                        let (a, c) = (cut.outline[i], cut.outline[(i + 1) % cut.outline.len()]);
-                        [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), e.z]
-                    })
-                    .collect(),
-                Axis::X | Axis::Y => cut
-                    .rim_ranges(e.z, 1e-6)
-                    .iter()
-                    .flat_map(|&(lo, hi)| {
-                        let (mid_span, mid_range) = (f64::midpoint(cut.from, cut.to), f64::midpoint(lo, hi));
-                        match cut.axis {
-                            Axis::X => [[mid_span, lo, e.z], [mid_span, hi, e.z], [cut.from, mid_range, e.z], [cut.to, mid_range, e.z]],
-                            _ => [[lo, mid_span, e.z], [hi, mid_span, e.z], [mid_range, cut.from, e.z], [mid_range, cut.to, e.z]],
-                        }
-                    })
-                    .collect(),
-            };
+            let edges = rim_picks(cut, e.z);
             if edges.is_empty() {
                 continue;
             }
@@ -1358,9 +1390,13 @@ impl CombinedSpec {
             };
             b.param(Param::user(&param, e.r));
             if e.chamfer {
-                b.feature(feature, vec![], FeatureKind::Chamfer { edge_names: vec![], edges, distance: param.clone(), distance2: None });
+                b.feature(
+                    feature,
+                    vec![],
+                    FeatureKind::Chamfer { edge_names: vec![], edges, distance: param.clone(), distance2: None, tangent_chain: None },
+                );
             } else {
-                b.feature(feature, vec![], FeatureKind::Fillet { edge_names: vec![], edges, radius: param.clone() });
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names: vec![], edges, radius: param.clone(), tangent_chain: None });
             }
         }
     }
@@ -1396,10 +1432,20 @@ impl CombinedSpec {
                 b.feature(
                     feature,
                     vec![],
-                    FeatureKind::Chamfer { edge_names: vec![name], edges: vec![p], distance: param.clone(), distance2: None },
+                    FeatureKind::Chamfer {
+                        edge_names: vec![name],
+                        edges: vec![p],
+                        distance: param.clone(),
+                        distance2: None,
+                        tangent_chain: None,
+                    },
                 );
             } else {
-                b.feature(feature, vec![], FeatureKind::Fillet { edge_names: vec![name], edges: vec![p], radius: param });
+                b.feature(
+                    feature,
+                    vec![],
+                    FeatureKind::Fillet { edge_names: vec![name], edges: vec![p], radius: param, tangent_chain: None },
+                );
             }
         }
     }
@@ -1479,9 +1525,9 @@ impl CombinedSpec {
         };
         let kind = |edge_names: Vec<String>, edges: Vec<Vec3>| {
             if t.chamfer.is_some() {
-                FeatureKind::Chamfer { edge_names, edges, distance: distance.clone(), distance2: distance2.clone() }
+                FeatureKind::Chamfer { edge_names, edges, distance: distance.clone(), distance2: distance2.clone(), tangent_chain: None }
             } else {
-                FeatureKind::Fillet { edge_names, edges, radius: param.clone() }
+                FeatureKind::Fillet { edge_names, edges, radius: param.clone(), tangent_chain: None }
             }
         };
         if !edges.is_empty() {

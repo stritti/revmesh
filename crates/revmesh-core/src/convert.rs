@@ -538,7 +538,7 @@ mod tests {
         }
         let moved = FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()], turn: None };
         assert!(!moved.modifies_existing_solid(), "a move names its bodies itself");
-        let fillet = FeatureKind::Fillet { edge_names: vec![], edges: vec![], radius: "1".into() };
+        let fillet = FeatureKind::Fillet { edge_names: vec![], edges: vec![], radius: "1".into(), tangent_chain: None };
         assert!(!fillet.modifies_existing_solid(), "a fillet names its edges itself");
     }
 

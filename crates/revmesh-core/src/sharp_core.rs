@@ -47,7 +47,7 @@ const SPAN_EPS: f64 = 0.02;
 
 /// A fold is a small part of its face: with facets covering more than this many times the area they
 /// add up to, the image lies over itself. (Real folds measured: up to 1.06.)
-const MAX_FOLD: f64 = 1.5;
+pub(crate) const MAX_FOLD: f64 = 1.5;
 
 /// A facet whose normal's share of a face's is this close to one lies on the face (0.8°).
 const FLAT: f64 = 1e-4;
@@ -700,7 +700,7 @@ fn map_region(
             }
         }
     }
-    let chunk = untangle(repaired, planes, &comp_planes, &on)?;
+    let chunk = untangle(repaired, planes, &comp_planes, &on, MAX_FOLD)?;
     Some((chunk, vmap))
 }
 
@@ -708,12 +708,13 @@ fn map_region(
 /// the face overlap and some mapped facets turn over. Per face holding a turned facet, the facets
 /// on it are read as one region in the face's plane — the points covered with a positive winding —
 /// and triangulated afresh, every corner the facets had on its outline kept. `None` where that
-/// region cannot be triangulated.
+/// region cannot be triangulated or its facets cover more than `max_fold` times its area.
 pub(crate) fn untangle(
     chunk: Vec<[Vec3; 3]>,
     planes: &[Face],
     comp_planes: &[usize],
     on: &dyn Fn(Vec3) -> Vec<usize>,
+    max_fold: f64,
 ) -> Option<Vec<[Vec3; 3]>> {
     use i_overlay::core::fill_rule::FillRule;
     use i_overlay::float::simplify::SimplifyShape;
@@ -742,7 +743,7 @@ pub(crate) fn untangle(
         let n = planes[f].normal;
         let doubled = |t: &[Vec3; 3]| cross(sub(t[1], t[0]), sub(t[2], t[0]));
         let (net, gross) = tris.iter().map(doubled).fold((0.0, 0.0), |(net, gross), c| (net + dot(c, n), gross + length(c)));
-        if gross > MAX_FOLD * net {
+        if gross > max_fold * net {
             return None;
         }
         let helper = if n[0].abs() < 0.6 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
@@ -1527,7 +1528,7 @@ pub fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Opti
         let on = |q: Vec3| -> Vec<usize> {
             cancelled.iter().copied().filter(|&f| (dot(planes[f].normal, q) - planes[f].offset).abs() <= ptol).collect()
         };
-        out = untangle(out, &planes, &cancelled, &on)?;
+        out = untangle(out, &planes, &cancelled, &on, MAX_FOLD)?;
     }
     // The rounds: per two-face piece, the sharp edge it rounds — the core's edges on the faces'
     // intersection line. A fillet rounds a whole edge, so the round must run along all of it:
@@ -1703,6 +1704,8 @@ fn covers(spans: &mut [(f64, f64)], lo: f64, hi: f64, slack: f64, gap: f64) -> b
 struct BlendStage {
     fillets: Vec<(f64, Vec<Vec3>)>,
     chamfers: Vec<((f64, f64), Vec<Vec3>)>,
+    /// Whether a rim of the stage goes on sharp where its blend stops, so the picks name every edge.
+    stops_short: bool,
 }
 
 impl BlendStage {
@@ -1755,6 +1758,7 @@ pub fn push_blends(
     for chunk in rims.chunk_by(|a, b| a.axis == b.axis).rev() {
         let mut stage = BlendStage::default();
         for rim in chunk {
+            stage.stops_short |= rim.stops_short;
             match rim.kind {
                 RimKind::Round { radius } => stage.fillet(radius, rim.picks()),
                 RimKind::Chamfer { level, upright } => {
@@ -1787,12 +1791,13 @@ pub fn push_blends(
     let chamfers: usize = stages.iter().map(|s| s.chamfers.len()).sum();
     let (mut f, mut c) = (0, 0);
     for mut stage in stages {
+        let tangent_chain = stage.stops_short.then_some(false);
         stage.fillets.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (radius, edges) in stage.fillets {
             f += 1;
             let param = if fillets == 1 { "blend_r".to_owned() } else { format!("blend_r_{f}") };
             design.params.push(crate::design::Param::user(param.clone(), radius));
-            let kind = crate::design::FeatureKind::Fillet { edge_names: vec![], edges, radius: param };
+            let kind = crate::design::FeatureKind::Fillet { edge_names: vec![], edges, radius: param, tangent_chain };
             design.push_feature(format!("Blend{f}"), vec![], kind);
         }
         stage.chamfers.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
@@ -1805,7 +1810,7 @@ pub fn push_blends(
                 design.params.push(crate::design::Param::user(p2.clone(), second));
                 p2
             });
-            let kind = crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2 };
+            let kind = crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2, tangent_chain };
             design.push_feature(format!("BlendChamfer{c}"), vec![], kind);
         }
     }
@@ -1855,7 +1860,7 @@ mod tests {
             let [a, b, c, d] = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
             let e = [-x, 5.0, 0.0];
             let face = Face { normal: [0.0, 0.0, 1.0], offset: 0.0 };
-            untangle(vec![[a, b, e], [b, c, e], [c, d, e], [d, a, e]], &[face], &[0], &|_| vec![0])
+            untangle(vec![[a, b, e], [b, c, e], [c, d, e], [d, a, e]], &[face], &[0], &|_| vec![0], MAX_FOLD)
         };
         let area = |tris: Vec<[Vec3; 3]>| tris.iter().map(|t| cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] / 2.0).sum::<f64>();
         assert!((area(folded(-5.0).expect("no fold")) - 100.0).abs() < 1e-6);
@@ -1901,6 +1906,25 @@ mod tests {
         let mut design = crate::design::DesignBuilder::new("t").build();
         push_blends(&mut design, &[round(2.0, 0.0), round(3.0, 5.0)], &[], &[], &[]);
         assert!(design.params.iter().any(|p| p.name == "blend_r_1") && design.params.iter().any(|p| p.name == "blend_r_2"));
+    }
+
+    #[test]
+    fn a_rim_stopping_short_is_not_followed_round_the_corner() {
+        let rim = |stops_short: bool| crate::rim_core::RimBlend {
+            axis: 2,
+            kind: crate::rim_core::RimKind::Round { radius: 1.0 },
+            concave: false,
+            face_up: true,
+            sides: vec![vec![[0.0, 0.0, 5.0], [10.0, 0.0, 5.0]]],
+            stops_short,
+            volume: -1.0,
+        };
+        for (stops_short, chain) in [(false, None), (true, Some(false))] {
+            let mut design = crate::design::DesignBuilder::new("t").build();
+            push_blends(&mut design, &[], &[], &[rim(stops_short)], &[]);
+            let kind = &design.features[0].kind;
+            assert!(matches!(kind, crate::design::FeatureKind::Fillet { tangent_chain, .. } if *tangent_chain == chain), "{kind:?}");
+        }
     }
 
     #[test]

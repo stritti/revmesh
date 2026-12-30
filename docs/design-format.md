@@ -92,7 +92,7 @@ to features (sketch dimensions) and are driven by an expression.
 | `extrude` | `sketch` (feature id), `profiles: {"type":"all"}`, `extent: {distance, convention:"total_distance", direction:"positive"}`, `operation: "new_body"` | `body_names` lists the body it creates. A cut through everything both ways from its sketch: `extent: {distance: "0", convention: "total_distance", direction: "symmetric", through_all: true}`, `operation: "cut"`. |
 | `revolve` | `sketch` (feature id), `profiles: {"type":"all"}`, `axis: {"type":"world","axis":"Z"}` (or `X`, `Y`), `angle: "360 deg"`, `operation: "new_body"` | A whole-part lathe (roadmap 11.5): the meridian profile sketched on the origin plane holding the axis (`XZ` for Z at sketch `(-r, -h)`, `XY` for X at `(h, -r)` and for Y at `(r, h)`), sides dimensioned as an outline's (`profile_<i>_len`, `arc_<i>_d`), held on the axis (a solid profile's corner on the axis `coincident` with the origin, a bored one's low inner corner a `distance_x`/`distance_y` from it driven by `revolve_r`), turned a full turn about the world axis through the origin, then a `move` to the part's axis (`revolve_0` where it starts along it). Straight round holes through the lathe that are no part of the turn (bolt holes on a pitch circle, cross holes at any angle about the axis; issue #290) follow the move as `cylinder` cuts in place, each with `hole_<n>_d` and `hole_<n>_len`. |
 | `hole` | `position` (numbers), `at` (three expressions), `direction`, `diameter`, `depth` (a blind hole's, from the face; through all without it), `hole: {"type":"simple"}`, `{"type":"counterbore", cb_diameter, cb_depth}` or `{"type":"countersink", cs_diameter, cs_angle}` | `at` follows parameters; `position` is the pick SolidCraft starts from. A hole whose counterbore or countersink is on the bottom face starts there with `direction: [0, 0, 1]`. A headed hole opening on a step's level (a pocket floor facing up) is drilled from that level: `at`'s axis expression is the level's face `<top> - pocket_<n>_depth`, and a rounded rim there is filleted on the pocket's start edge (`F<Pocket<n>>:start\|F<hole>:bore:side:0`), written after that pocket. `cs_angle` is the cone's full angle; a parameter in degrees drives it. |
-| `fillet` | `edge_names`, `edges` (one point per edge), `radius` | See below. |
+| `fillet` | `edge_names`, `edges` (one point per edge), `radius`, `tangent_chain: false` where the picked edges alone are treated | See below. |
 | `box` | `corner` (three expressions: the lowest corner), `length` (X), `width` (Y), `height` (Z), `operation: "join"` or `"cut"` | SolidCraft's box primitive. |
 | `cylinder` | `base` (three expressions: the bottom face's centre), `axis: [0, 0, 1]`, `radius`, `height`, `operation: "join"` | SolidCraft's own cylinder primitive saves `radius` as `"(10 mm) / 2"` when given a diameter; revmesh writes `"boss_<n>_d / 2"`. |
 | `sphere` | `center` (three expressions), `radius`, `operation: "cut"` | SolidCraft's sphere primitive spells the field `center` (as its probe schema does); revmesh writes curved removal volumes as `ccut_<n>_x/_y/_z` and `ccut_<n>_r`. |
@@ -422,7 +422,10 @@ plane–plane rounds and the rounds and chamfers round holes and bosses are mapp
 edges and circles they replace, the sharp core is recognised as any part is, and its design ends
 with the blends written back. So are rounds and chamfers along any other rim of a face across an axis —
 an outline with rounded corners, a pocket's or window's mouth, a pocket's floor — whose straight
-and round sides are one band in the mesh (`revmesh_core::rim_core`). The blends come back in the
+and round sides are one band in the mesh (`revmesh_core::rim_core`). The band may end on a wall at any
+angle, as a step's edge running into a higher block does. Where the sharp edge goes on past such an end
+without a corner, its fillet or chamfer says `"tangent_chain": false`, or SolidCraft would follow the edge
+round; one that stops midway along an edge is not read at all. The blends come back in the
 reverse order they were taken out: first the upright corners, then the rims running round them,
 each side of a rim picked by its own point. Rounds of one radius (within 0.01 mm), along straight edges or
 round circles, share one `fillet` (`Blend1` with `blend_r`, or `Blend<g>` with `blend_r_<g>`);
@@ -470,7 +473,9 @@ them and a blind hole with a drill tip: layers with cuts from the side, roadmap 
 `sided-017` of `scripts/blind-parts.py --seed 60618 --families sided --count 26`, built by SolidCraft
 0.77.0. `tapered.stl` (a plate with a drafted window and a hexagonal pocket whose walls lean by 45°: layers
 that taper, roadmap 11.3) is part `tapered-005` of `scripts/blind-parts.py --seed 1202 --families tapered
---count 10`, built the same way.
+--count 10`, built the same way. `ledge.stl` (a plate chamfered along two edges, one of which ends at a slanted
+block: roadmap 11.4) is part `ledge-005` of `scripts/blind-parts.py --seed 1303 --families ledge --count 10`,
+built the same way.
 
 ## Edge names: required for robust fillets
 

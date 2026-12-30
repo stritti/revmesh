@@ -47,7 +47,8 @@
 //! `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
 //! first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 //! error after one is raised by 1 mm, RM-024) — one SolidCraft run per parameter, so it is the
-//! slowest measurement.
+//! slowest measurement. The edges of fillets and chamfers are named first, as the plugin names them
+//! before it writes the design: a point alone does not follow an edge a parameter moves.
 //! Flags go before the directory, in any order.
 
 use std::path::{Path, PathBuf};
@@ -183,9 +184,36 @@ fn exact_distances(cli: &str, design_path: &Path, source: &Path) -> Result<serde
     Ok(serde_json::json!({ "vertices": measured.len(), "max": round(measured.iter().copied().fold(0.0, f64::max)), "rms": round(rms) }))
 }
 
+/// `design` with the edges its fillets and chamfers pick by points named, as the plugin writes it
+/// (`revmesh_core::edge_names`), at a path of its own. `None` when there is nothing to name, the edges
+/// cannot be listed, or SolidCraft cannot build the named design: the plugin keeps the points then.
+fn with_named_edges(cli: &str, design: &revmesh_core::design::Design, design_path: &Path) -> Option<PathBuf> {
+    let (core, bodies) = revmesh_core::edge_names::unnamed_edge_core(design)?;
+    let core_path = design_path.with_extension("core.json");
+    std::fs::write(&core_path, core.to_json()).expect("design written");
+    let replies: Vec<String> = bodies
+        .iter()
+        .filter_map(|body| {
+            let args = serde_json::json!({ "body": body }).to_string();
+            let out = Command::new(cli).arg("exec").arg("--in").arg(&core_path).args(["model.edges", &args]).output().ok()?;
+            out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        })
+        .collect();
+    let mut named = design.clone();
+    if revmesh_core::edge_names::name_picked_edges(&mut named, &replies) == 0 {
+        return None;
+    }
+    let path = design_path.with_extension("named.json");
+    std::fs::write(&path, named.to_json()).expect("design written");
+    let out = Command::new(cli).arg("eval").arg("--in").arg(&path).arg("--quiet").output().ok()?;
+    out.status.success().then_some(path)
+}
+
 /// RM-024: of the design's first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 /// error after one is raised by 1 mm (`solidcraft-cli eval` with a `parameters.change` script).
 fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &Path) -> [usize; 2] {
+    let named = with_named_edges(cli, design, design_path);
+    let design_path = named.as_deref().unwrap_or(design_path);
     let mut ok = 0;
     let mut of = 0;
     let plain = design.params.iter().filter(|p| !p.model).filter_map(|p| Some((p, p.expr.strip_suffix(" mm")?.parse::<f64>().ok()?)));
