@@ -1,7 +1,9 @@
 # Geometriegeleitete Feature-Suche
 
 Forschungsplan nach [v0.13.0](/de/guide/roadmap), 20.12.2026. Roadmap 12 / RM-045–052.
-Vorgeschlagener zweiter Rekonstruktionspfad, noch keine verfügbare Plugin-Funktion.
+Zweiter Rekonstruktionspfad hinter den Erkennern. Seit v0.14.0 versucht der Import den ersten
+Teil davon, die begrenzte Suche, wenn alle Erkenner ein Teil ablehnen; bisher erkennt das kein
+weiteres Teil des Korpus. Die übrigen Teile werden nur außerhalb des Plugins gemessen.
 
 ## Warum ein anderer Ansatz?
 
@@ -34,8 +36,8 @@ Achse; ~0,2 s pro vollem Feld, nativ gemessen an einer 528-Dreieck-Platte mit `c
 -p revmesh-core --example occupancy-budget`). Das WASM-Budget wird nachgemessen, wenn die Suche
 (RM-047) ihn verwendet.
 
-Die erste begrenzte Greedy-Schleife ist nativ implementiert (`revmesh_core::search`, RM-047,
-nur Messung): jeder stabile Querschnitts-Track wird ein typisierter Extrusionsvorschlag (Profil
+Die erste begrenzte Greedy-Schleife ist nativ implementiert (`revmesh_core::search`, RM-047):
+jeder stabile Querschnitts-Track wird ein typisierter Extrusionsvorschlag (Profil
 mit Kontur und Löchern, Intervall von Event zu Event, Per-Level-Check als Evidenz), abgelehnt,
 wenn sich sein Profil nicht wiederholt (`IoU` < 0,95 irgendwo) oder sein Solid ein genommenes
 überlappen würde (koinzidente Flächen heben sich per Parität auf — doppeltes Material ist kein

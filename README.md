@@ -16,7 +16,7 @@ For example, the [corner plate](https://stritti.github.io/revmesh/guide/examples
 with its three holes as a pattern. Change the parameter `hole_row_1_pitch` from 22 mm to another
 value, and SolidCraft moves the holes.
 
-**revmesh does not recognise every part.** v0.16.0 rebuilds 35 of the 108 real printed parts we
+**revmesh does not recognise every part.** v0.17.0 rebuilds 39 of the 108 real printed parts we
 measure every release with ([all results](https://stritti.github.io/revmesh/guide/compatibility)).
 Parts with flat faces, holes and pockets do best; freely curved shapes usually fail. The project is
 in early development.
@@ -67,6 +67,7 @@ If you only need a solid from a mesh that is already in your design, use SolidCr
 - **Cuts and additions:** slots, cut-outs, pockets, steps, bosses and pads
 - **Edges:** many rounds and chamfers
 - **Several separate bodies** in one file, each on its own
+- **Parts lying askew** in the file, turned about any axis
 
 Each of these has conditions. [What the import recognises](docs/guide/recognition.md) lists them with
 the features and parameters you get, and what is still missing.

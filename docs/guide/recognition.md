@@ -133,7 +133,9 @@ recognised.
 
 These variants are not generally supported; constrained variants can be recognised.
 Since v0.12.0 whole-part lathes are written as revolve; v0.13.0 adds curved blind-cut profiles,
-sphere/cone cuts and additional pocket-rim cases. The opt-in approximated core is not a verified
+sphere/cone cuts and additional pocket-rim cases, v0.15.0 rounds and chamfers along rims with
+rounded corners, v0.16.0 parts in layers with cuts from the side, and v0.17.0 side cuts at any angle
+and parts lying askew. The opt-in approximated core is not a verified
 complete hybrid. Planned result classes: [Feature search](/guide/feature-search).
 
 - a whole closed curve that is no circle or ellipse in one run, and curved sides too rough for

@@ -1,7 +1,9 @@
 # Geometry-guided feature search
 
 Research plan after [v0.13.0](/guide/roadmap), 2026-12-20. Roadmap 12 / RM-045–052.
-This is a proposed second path, not a feature already available in the plugin.
+This is a second path behind the recognisers. Since v0.14.0 the import tries its first slice, the
+bounded search, after every recogniser has refused a part; so far that recognises no further part of the
+corpus. The other slices are measured outside the plugin only.
 
 ## Why change the approach?
 
@@ -70,8 +72,8 @@ prefer reduced local error without increasing other errors, then shortlist for s
 Recompute residuals after each accepted step. Preserve the best **validated** result, not the last
 or best raster-scoring candidate. Backtrack or stop on no progress, cancellation or budget.
 
-The first bounded greedy loop is implemented natively (`revmesh_core::search`, RM-047,
-measurement only): every stable section track becomes a typed extrusion proposal (profile with
+The first bounded greedy loop is implemented natively (`revmesh_core::search`, RM-047):
+every stable section track becomes a typed extrusion proposal (profile with
 outline and holes, interval event to event, per-level check as evidence), rejected when its
 profile does not repeat (`IoU` < 0.95 somewhere) or its solid would overlap a taken one
 (coincident surfaces cancel by parity — double material is not progress), and the accepted
