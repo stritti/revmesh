@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/stritti/revmesh/compare/v0.16.0...v0.17.0) (2026-12-30)
+
+
+### Features
+
+* **recognize:** write parts lying askew in the file as a design (roadmap 6.1) ([#400](https://github.com/stritti/revmesh/issues/400)) ([ac96769](https://github.com/stritti/revmesh/commit/ac96769e056bd50b459015563aa26ce999b7ab29))
+* **stack:** read side cuts at any angle across the layers (roadmap 11.3) ([#399](https://github.com/stritti/revmesh/issues/399)) ([b023bb3](https://github.com/stritti/revmesh/commit/b023bb39306f8cd3cd34bae6ede854ea649abc34))
+
+
+### Bug Fixes
+
+* **core:** keep arcs from moving walls in the rebuilt sketch ([#398](https://github.com/stritti/revmesh/issues/398)) ([230f49f](https://github.com/stritti/revmesh/commit/230f49f69ae2fc723cde8b788f0c35d9abe7de70))
+
+
+### Documentation
+
+* shorten the README and bring README and roadmap up to date ([#396](https://github.com/stritti/revmesh/issues/396)) ([df00862](https://github.com/stritti/revmesh/commit/df008624c59a3f669f3c64f9bb045c65f4c5b3eb))
+
 ## [0.16.0](https://github.com/stritti/revmesh/compare/v0.15.0...v0.16.0) (2026-12-29)
 
 
