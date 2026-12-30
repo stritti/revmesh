@@ -34,10 +34,13 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `skewed`: an upright arm at a random angle on a base plate, along a random world axis, with
   windows, grooves and cut-off ends running square through the arm, so slanted to every axis:
   polygons, some with a rounded side (roadmap 11.3).
-- `askew`: a part of one of the families above, turned in the file as a whole (roadmap 6.1): half
+- `tapered`: a base along a random world axis with walls that lean all along an outline (roadmap 11.3):
+  drafted bosses, pockets and windows, bosses with a tapered top, and a bevel along part of the base's
+  edges, all of them with straight, slanted and rounded sides.
+- `askew`: a part of one of the families above but `tapered`, turned in the file as a whole (roadmap 6.1): half
   of them about Z, as a part turned on the print bed, half about any axis.
-- `multi`: two to four parts of the families above but `sided`, `skewed` and `askew` as one file (roadmap 10.7), side by side
-  along a random axis with a small gap, so a cut that reached past its own body would show.
+- `multi`: two to four parts of the families above but `sided`, `skewed`, `tapered` and `askew` as one file (roadmap 10.7),
+  side by side along a random axis with a small gap, so a cut that reached past its own body would show.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -736,6 +739,111 @@ def skewed_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
+def tapered_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A part in layers along a random axis with walls leaning all along an outline or part of it: a base
+    whose upper edges are bevelled in part, and drafted bosses, pockets, stacked feet and windows on it."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def extrude(label: str, corners: list[tuple[float, float]], r: float, start: float, length: float, operation: str,
+                taper: float = 0.0) -> None:
+        """Extrudes a convex outline, with `r` its corners rounded, tapered by `taper` degrees."""
+        n = len(corners)
+        points = [{"id": "origin", "pos": [0.0, 0.0], "fixed": True}]
+        curves: list[dict] = []
+
+        def point(p: tuple[float, float]) -> int:
+            points.append({"id": f"p{len(points)}", "pos": [p[0], p[1]], "fixed": True})
+            return len(points) - 1
+
+        ends = []
+        for i, (x, y) in enumerate(corners):
+            (ax, ay), (bx, by) = corners[i - 1], corners[(i + 1) % n]
+            la, lb = math.hypot(ax - x, ay - y), math.hypot(bx - x, by - y)
+            (ux, uy), (wx, wy) = ((ax - x) / la, (ay - y) / la), ((bx - x) / lb, (by - y) / lb)
+            if not r:
+                k = point((x, y))
+                ends.append((k, k))
+                continue
+            half = math.acos(max(-1.0, min(1.0, ux * wx + uy * wy))) / 2
+            back, out = r / math.tan(half), r / math.sin(half)
+            mx, my = ux + wx, uy + wy
+            m = math.hypot(mx, my)
+            a, b = point((x + ux * back, y + uy * back)), point((x + wx * back, y + wy * back))
+            centre = point((x + mx / m * out, y + my / m * out))
+            curves.append({"type": "arc", "id": f"a{i + 1}", "c": centre, "a": a, "b": b, "construction": False})
+            ends.append((a, b))
+        for i in range(n):
+            curves.append({"type": "line", "id": f"l{i + 1}", "a": ends[i][1], "b": ends[(i + 1) % n][0], "construction": False})
+        d.add("sketch", f"{label}Sketch",
+              plane={"type": "custom", "plane": {"origin": [0.0, 0.0, 0.0], "x_dir": place(1.0, 0.0, 0.0), "y_dir": place(0.0, 1.0, 0.0)}},
+              sketch={"points": points, "curves": curves, "constraints": [], "links": [],
+                      "counters": {"a": n, "l": n, "p": len(points) - 1}})
+        extent = {"distance": f"{length:g}", "convention": "total_distance", "direction": "positive", "start_offset": f"{start:g}"}
+        if taper:
+            extent["taper"] = f"{taper:g} deg"
+        d.add("extrude", label, sketch=len(d.features), profiles={"type": "all"}, operation=operation, extent=extent)
+
+    def outline(cx: float, cy: float, size: float) -> tuple[list[tuple[float, float]], float]:
+        """A rectangle, a turned one, a hexagon or a trapezium about (cx, cy), and its corners' radius."""
+        what = rng.choice(["rectangle", "rectangle", "turned", "hexagon", "trapezium"])
+        w, h = size, round(rng.uniform(0.6, 1.0) * size, 1)
+        if what == "hexagon":
+            turn = rng.uniform(0, 1)
+            ring = [(cx + size / 2 * math.cos(turn + k * math.pi / 3), cy + size / 2 * math.sin(turn + k * math.pi / 3)) for k in range(6)]
+        else:
+            lean = round(rng.uniform(1, 0.2 * w), 1) if what == "trapezium" else 0.0
+            turn = rng.uniform(0.1, 1.4) if what == "turned" else 0.0
+            c, s = math.cos(turn), math.sin(turn)
+            flat = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2 - lean, h / 2), (-w / 2 + lean, h / 2)]
+            ring = [(cx + x * c - y * s, cy + x * s + y * c) for x, y in flat]
+        return ring, round(rng.uniform(0.1, 0.25) * size, 1) if rng.random() < 0.5 else 0.0
+
+    cells = rng.randint(1, 3)
+    pitch, base = round(rng.uniform(20, 34), 1), round(rng.uniform(4, 9), 1)
+    length = round(cells * pitch, 1)
+    r = round(rng.uniform(2, 5), 1) if rng.random() < 0.5 else 0.0
+    extrude("Base", [(0.0, 0.0), (length, 0.0), (length, pitch), (0.0, pitch)], r, 0.0, base, "new_body")
+    params: dict = {"family": "tapered", "axis": "XYZ"[axis], "length": length, "pitch": pitch, "base": base, "r": r, "edges": [], "cells": []}
+    for k in range(cells):
+        size = round(rng.uniform(0.45, 0.6) * pitch, 1)
+        ring, round_ = outline((k + 0.5) * pitch, pitch / 2, size)
+        angle = rng.choice([45.0, 30.0, round(rng.uniform(1, 12), 1), round(rng.uniform(1, 12), 1)])
+        # No taper runs an outline to a point: at most a sixth of its size on either side, and less than its corners' radius.
+        most = min(size / 6, 0.8 * round_ or size) / math.tan(math.radians(angle))
+        what = rng.choice(["boss", "boss", "pocket", "window", "foot", "plain"])
+        if what == "boss":
+            tall = round(min(most, rng.uniform(3, 14)), 1)
+            extrude(f"Boss{k + 1}", ring, round_, base, tall, "join", -angle)
+        elif what == "pocket":
+            deep = round(min(most, rng.uniform(0.4, 0.7) * base), 1)
+            extrude(f"Pocket{k + 1}", ring, round_, round(base - deep, 1), deep, "cut", angle)
+        elif what == "window":
+            angle = round(rng.uniform(1, 12), 1)
+            extrude(f"Window{k + 1}", ring, round_, 0.0, base, "cut", rng.choice([-1, 1]) * min(angle, 6.0))
+        elif what == "foot":
+            low, straight = round(min(most, rng.uniform(1, 4)), 1), round(rng.uniform(1, 6), 1)
+            extrude(f"Foot{k + 1}", ring, round_, base, straight, "join")
+            extrude(f"Top{k + 1}", ring, round_, round(base + straight, 1), low, "join", -angle)
+        else:
+            extrude(f"Boss{k + 1}", ring, round_, base, round(rng.uniform(3, 14), 1), "join")
+        params["cells"].append([what, len(ring), size, round_, angle])
+    if rng.random() < 0.6:
+        # With rounded corners the bevel runs on along the whole edge by itself.
+        spots = [(length / 2, 0.0), (length, pitch / 2), (length / 2, pitch), (0.0, pitch / 2)]
+        chosen = spots[:1] if r else rng.sample(spots, rng.randint(1, 3))
+        width = round(min(rng.uniform(0.5, 2.0), 0.8 * r or 2.0), 1)
+        d.add("chamfer", "Bevel", edge_names=[], edges=[[round(c, 4) for c in place(*at, base)] for at in chosen], distance=num(width))
+        params["edges"] = [width, len(chosen)]
+    return d, params
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -793,7 +901,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "askew")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -820,7 +928,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f != "askew"])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -831,7 +939,7 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
-            "skewed": skewed_part, "askew": askew_part}
+            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part}
 
 
 def main() -> None:

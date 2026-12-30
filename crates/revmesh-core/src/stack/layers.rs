@@ -21,6 +21,7 @@
 mod shared;
 mod sides;
 mod tangent;
+mod tapers;
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -89,8 +90,111 @@ const MAX_ARC_TURN: f64 = std::f64::consts::PI + MAX_ARC_STEP / 2.0;
 /// The layers `mesh` is built of along Z, its bounding box's lowest corner at the origin, and
 /// where that corner was; `None` when it is no such part. With `sides`, what is cut into the layers
 /// across their axis or tapers along it (cross bores, windows, bevels, countersinks) is set aside
-/// and written as cuts of its own ([`sides`]).
+/// and written as cuts of its own ([`sides`]). Walls that are none of those but lean between two level
+/// rims make it read once more, with layers there that run from one outline into another ([`tapers`]).
 pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -> Option<(StackSpec, Vec3)> {
+    let mut slopes = Vec::new();
+    let found = read_layers(mesh, with_sides, &[], &mut slopes, budget);
+    if found.is_some() || slopes.is_empty() || !crate::ablation::on(crate::ablation::Mechanism::LayerTapers) {
+        return found;
+    }
+    read_layers(mesh, with_sides, &slopes, &mut Vec::new(), budget)
+}
+
+/// A layer as read from the mesh.
+struct Section {
+    from: f64,
+    to: f64,
+    /// Its loops where it begins, the material on their left.
+    rings: Vec<Vec<P2>>,
+    /// The same loops where it ends, point for point, if they are others there.
+    top: Option<Vec<Vec<P2>>>,
+    grid: SideGrid,
+}
+
+impl Section {
+    /// How far up in it the height `h` lies, 0 to 1.
+    fn share(&self, h: f64) -> f64 {
+        if self.top.is_some() { ((h - self.from) / (self.to - self.from)).clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    fn holds(&self, h: f64, slack: f64) -> bool {
+        h >= self.from - slack && h <= self.to + slack
+    }
+
+    /// The volume between its loops.
+    fn volume(&self) -> f64 {
+        let area = |share: f64| tapers::between(&self.rings, self.top.as_deref(), share).iter().map(|r| area2(r) / 2.0).sum::<f64>();
+        (self.to - self.from) * if self.top.is_some() { (area(0.0) + 4.0 * area(0.5) + area(1.0)) / 6.0 } else { area(0.0) }
+    }
+
+    fn layer(&self) -> sides::Layer<'_> {
+        sides::Layer { from: self.from, to: self.to, rings: &self.rings, top: self.top.as_deref() }
+    }
+}
+
+/// The part's layers between `levels`: one section each, or two where one of `slopes` crosses it. With
+/// `leaning`, what is cut into them from the side is left out of their sections.
+fn sections_of(
+    mesh: &Mesh,
+    corner: Vec3,
+    levels: &[f64],
+    slopes: &[tapers::Slope],
+    leaning: Option<&sides::Leaning>,
+    tol: f64,
+    budget: &Budget,
+) -> Option<Vec<Section>> {
+    let mut sections: Vec<Section> = Vec::new();
+    let mut count = 0;
+    for w in levels.windows(2) {
+        if budget.cancelled() {
+            return None;
+        }
+        if slopes.iter().any(|s| s.crosses(w[0], w[1])) {
+            let at = sides::AT_LEVEL.min((w[1] - w[0]) / 16.0);
+            let [low, high] = [w[0] + at, w[1] - at].map(|h| band_loops(mesh, corner, h, tol));
+            let ruled = tapers::Ruled::of(&low?, &high?, at, w[1] - w[0], tol)?;
+            let grid = SideGrid::of(ruled.sides, tol);
+            let [rings, top] = ruled.rings;
+            count += 2 * loop_sides(&rings, tol);
+            if count > MAX_SIDES {
+                return None;
+            }
+            sections.push(Section { from: w[0], to: w[1], rings, top: Some(top), grid });
+            continue;
+        }
+        let rings = match leaning {
+            Some(leaning) => sides::whole_section(mesh, corner, [w[0], w[1]], leaning, tol)?,
+            None => band_section(mesh, corner, w[0], w[1], tol)?,
+        };
+        match sections.last_mut() {
+            Some(s) if s.top.is_none() && same_section(&s.rings, &s.grid, &rings, tol) => s.to = w[1],
+            last => {
+                // An outline that goes on from the band below stays that very outline: read twice, it
+                // would be off by a hair and leave a step of micrometres between the bands.
+                let below = last.map_or(&[][..], |s| s.top.as_deref().unwrap_or(&s.rings));
+                let rings: Vec<Vec<P2>> = rings.into_iter().map(|ring| going_on(below, ring, tol)).collect();
+                count += loop_sides(&rings, tol);
+                if count > MAX_SIDES {
+                    return None;
+                }
+                let grid = SideGrid::new(&rings, tol);
+                sections.push(Section { from: w[0], to: w[1], rings, top: None, grid });
+            }
+        }
+    }
+    Some(sections)
+}
+
+/// [`recognize_layers`] with the walls `slopes` between layers of their own; those it cannot read are
+/// left in `left`.
+fn read_layers(
+    mesh: &Mesh,
+    with_sides: bool,
+    slopes: &[tapers::Slope],
+    left: &mut Vec<tapers::Slope>,
+    budget: &Budget,
+) -> Option<(StackSpec, Vec3)> {
     let bounds = mesh.bounds()?;
     if mesh.triangles.len() > MAX_FACETS || !in_one_piece(mesh) {
         return None;
@@ -105,45 +209,21 @@ pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -
     let making = with_sides.then(|| sides::level_facets(mesh, slack));
     let (levels, walls) = split(mesh, bounds.min, size[2], slack, making.as_deref())?;
     let leaning = if with_sides { sides::Leaning::of(&walls, slack) } else { sides::Leaning::default() };
-    let levels = if with_sides { sides::with_hidden(mesh, bounds.min, &levels, &leaning, tol) } else { levels };
+    let mut levels = if with_sides { sides::with_hidden(mesh, bounds.min, &levels, &leaning, tol) } else { levels };
+    for h in slopes.iter().flat_map(|s| &s.rims) {
+        if !levels.iter().any(|level| (level - h).abs() <= slack) {
+            levels.push(snap_mm(*h));
+        }
+    }
+    levels.sort_by(f64::total_cmp);
     if levels.len() > MAX_LEVELS {
         return None;
     }
 
-    let mut sections: Vec<(f64, f64, Vec<Vec<P2>>, SideGrid)> = Vec::new();
-    let mut count = 0;
-    for w in levels.windows(2) {
-        if budget.cancelled() {
-            return None;
-        }
-        let rings = if with_sides {
-            sides::whole_section(mesh, bounds.min, [w[0], w[1]], &leaning, tol)?
-        } else {
-            band_section(mesh, bounds.min, w[0], w[1], tol)?
-        };
-        match sections.last_mut() {
-            Some((_, to, last, grid)) if same_section(last, grid, &rings, tol) => *to = w[1],
-            last => {
-                // An outline that goes on from the band below stays that very outline: read twice, it
-                // would be off by a hair and leave a step of micrometres between the bands.
-                let below = last.map_or(&[][..], |(_, _, below, _)| below);
-                let rings: Vec<Vec<P2>> = rings.into_iter().map(|ring| going_on(below, ring, tol)).collect();
-                count += loop_sides(&rings, tol);
-                if count > MAX_SIDES {
-                    return None;
-                }
-                let grid = SideGrid::new(&rings, tol);
-                sections.push((w[0], w[1], rings, grid));
-            }
-        }
-    }
+    let sections = sections_of(mesh, bounds.min, &levels, slopes, with_sides.then_some(&leaning), tol, budget)?;
     // How far `p` lies inside the curve of the wall it is on; `None` where it is on no wall.
     let depth = |p: Vec3| {
-        sections
-            .iter()
-            .filter(|(from, to, ..)| p[2] >= from - slack && p[2] <= to + slack)
-            .filter_map(|(_, _, _, grid)| grid.depth([p[0], p[1]]))
-            .min_by(f64::total_cmp)
+        sections.iter().filter(|s| s.holds(p[2], slack)).filter_map(|s| s.grid.depth([p[0], p[1]], s.share(p[2]))).min_by(f64::total_cmp)
     };
     // What the facets leave out of the curved walls, at most.
     let mut bows = Vec::new();
@@ -166,14 +246,13 @@ pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -
     }
     // The polygons as meshed must hold the mesh's volume within what the slack and the chords leave
     // over its surface; the written design (arcs and circles for them) within the usual gate.
-    let meshed: f64 = sections.iter().map(|(from, to, rings, _)| rings.iter().map(|r| area2(r) / 2.0).sum::<f64>() * (to - from)).sum();
+    let meshed: f64 = sections.iter().map(Section::volume).sum();
     let surface: f64 = mesh.triangles.iter().map(area).sum();
     let measured = mesh.volume();
     let bowed: f64 = bows.iter().map(|b| b.volume).sum();
     let cut = if with_sides {
-        let layers: Vec<sides::Layer> =
-            sections.iter().map(|(from, to, rings, _)| sides::Layer { from: *from, to: *to, rings: rings.as_slice() }).collect();
-        let cut = sides::read(&aside, &layers, tol, budget)?;
+        let layers: Vec<sides::Layer> = sections.iter().map(Section::layer).collect();
+        let cut = sides::read(&aside, &layers, left, tol, budget)?;
         if !cut.agree(mesh, bounds.min, &layers, &leaning, &bows, tol) {
             return None;
         }
@@ -185,14 +264,22 @@ pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -
         return None;
     }
     let mut bands: Vec<Band> = Vec::with_capacity(sections.len());
-    for (from, to, rings, _) in sections {
+    // Until all corners are settled, a layer's section at its end is a band of its own after it.
+    let mut ruled = Vec::new();
+    for Section { from, to, rings, top, .. } in sections {
         let next = band(from, to, rings, bands.last(), tol);
         bands.push(next);
+        if let Some(top) = top {
+            ruled.push(bands.len() - 1);
+            let next = band(to, to, top, bands.last(), tol);
+            bands.push(next);
+        }
     }
     let (holes, centres) = settle_openings(&mut bands, tol);
     let mut sides = cut.written(&centres, tol);
     let known = sides::align(&mut bands, &mut sides, slack);
     shared::walls(&mut bands, known, slack);
+    let bands = tapers::settle(bands, &ruled, slack)?;
     let spec = StackSpec { size, bands, holes, sides };
     crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
 }
@@ -216,13 +303,16 @@ fn settle_openings(bands: &mut [Band], tol: f64) -> (Vec<HoleSpec>, Vec<P2>) {
 }
 
 /// How far `p` lies from the nearest wall of the bands at its height.
-fn off_walls(sections: &[(f64, f64, Vec<Vec<P2>>, SideGrid)], p: Vec3, slack: f64) -> f64 {
-    sections
-        .iter()
-        .filter(|(from, to, ..)| p[2] >= from - slack && p[2] <= to + slack)
-        .flat_map(|(_, _, rings, _)| rings)
-        .flat_map(|r| (0..r.len()).map(|i| segment_distance([p[0], p[1]], r[i], r[(i + 1) % r.len()])))
-        .fold(f64::INFINITY, f64::min)
+fn off_walls(sections: &[Section], p: Vec3, slack: f64) -> f64 {
+    let q = [p[0], p[1]];
+    let off = |s: &Section| {
+        if s.top.is_some() {
+            return tapers::off_sides(&s.grid.sides, q, s.share(p[2]));
+        }
+        let sides = s.rings.iter().flat_map(|r| (0..r.len()).map(|i| segment_distance(q, r[i], r[(i + 1) % r.len()])));
+        sides.fold(f64::INFINITY, f64::min)
+    };
+    sections.iter().filter(|s| s.holds(p[2], slack)).map(off).fold(f64::INFINITY, f64::min)
 }
 
 /// Whether every facet hangs together with every other by shared corners. Several bodies are
@@ -552,10 +642,10 @@ fn same_section(a: &[Vec<P2>], grid: &SideGrid, b: &[Vec<P2>], tol: f64) -> bool
     // size are the same loops.
     a.len() == b.len()
         && sizes_a.iter().zip(&sizes_b).all(|(a, b)| (a - b).abs() <= SAME_AREA * a.abs().max(b.abs()))
-        && b.iter().flatten().all(|p| grid.depth(*p).is_some())
+        && b.iter().flatten().all(|p| grid.depth(*p, 0.0).is_some())
         && {
             let grid = SideGrid::new(b, tol);
-            a.iter().flatten().all(|p| grid.depth(*p).is_some())
+            a.iter().flatten().all(|p| grid.depth(*p, 0.0).is_some())
         }
 }
 
@@ -592,7 +682,7 @@ fn band(from: f64, to: f64, rings: Vec<Vec<P2>>, below: Option<&Band>, tol: f64)
         }
     }
     let outline = if outlines.is_empty() { Vec::new() } else { outlines.remove(0) };
-    Band { outline, cutouts, holes, from, to, chamfer: None, islands: outlines, arcs }
+    Band { outline, cutouts, holes, from, to, chamfer: None, islands: outlines, arcs, top: None }
 }
 
 /// A loop with each run of short sides on one circle as one arc side.
@@ -831,21 +921,29 @@ struct SideGrid {
     cell: f64,
     columns: usize,
     rows: usize,
-    cells: Vec<Vec<(P2, P2, Option<ArcSide>)>>,
+    /// Each side at the layer's start and end.
+    sides: Vec<[(P2, P2, Option<ArcSide>); 2]>,
+    /// Per cell the sides that reach it, by index.
+    cells: Vec<Vec<usize>>,
     reach: f64,
 }
 
 impl SideGrid {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // cell counts, bounded below
     fn new(rings: &[Vec<P2>], tol: f64) -> Self {
+        Self::of(rings.iter().flat_map(|r| arc_sides(r, tol).chords).map(|side| [side, side]).collect(), tol)
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // cell counts, bounded below
+    fn of(sides: Vec<[(P2, P2, Option<ArcSide>); 2]>, tol: f64) -> Self {
         let reach = SLACK * tol;
-        let sides: Vec<(P2, P2, Option<ArcSide>)> = rings.iter().flat_map(|r| arc_sides(r, tol).chords).collect();
         // A curved side's box holds the facets inside it too.
         let spans: Vec<(P2, P2)> = sides
             .iter()
-            .map(|(a, b, arc)| {
-                let more = reach + arc.map_or(0.0, |arc| max_bow(arc.r));
-                ([a[0].min(b[0]) - more, a[1].min(b[1]) - more], [a[0].max(b[0]) + more, a[1].max(b[1]) + more])
+            .map(|[(a, b, arc), (c, d, other)]| {
+                let more = reach + arc.iter().chain(other).map(|arc| max_bow(arc.r)).fold(0.0, f64::max);
+                let of = |k: usize| extent([a[k], b[k], c[k], d[k]]);
+                let (x, y) = (of(0), of(1));
+                ([x.0 - more, y.0 - more], [x.1 + more, y.1 + more])
             })
             .collect();
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
@@ -859,8 +957,8 @@ impl SideGrid {
         let cell = across / (sides.len() as f64).sqrt().ceil().clamp(1.0, 128.0);
         let count = |k: usize| (((hi[k] - lo[k]) / cell).ceil() as usize).max(1);
         let (columns, rows) = (count(0), count(1));
-        let mut grid = Self { lo, cell, columns, rows, cells: vec![Vec::new(); columns * rows], reach };
-        for (side, (from, to)) in sides.into_iter().zip(spans) {
+        let mut grid = Self { lo, cell, columns, rows, sides, cells: vec![Vec::new(); columns * rows], reach };
+        for (side, (from, to)) in spans.into_iter().enumerate() {
             let (from, to) = (grid.column_row(from), grid.column_row(to));
             for row in from.1..=to.1 {
                 for column in from.0..=to.0 {
@@ -877,19 +975,21 @@ impl SideGrid {
         (index(0, self.columns), index(1, self.rows))
     }
 
-    /// How far `p` lies inside the curve of the side it is on: 0 within reach of the side's chord or
+    /// How far `p`, `share` of the way up the layer, lies inside the curve of the side it is on: 0 within reach of the side's chord or
     /// arc, at most [`MAX_BOW`] and what an arc's coarsest side leaves; `None` on no side.
-    fn depth(&self, p: P2) -> Option<f64> {
+    fn depth(&self, p: P2, share: f64) -> Option<f64> {
         let (column, row) = self.column_row(p);
         let mut found: Option<f64> = None;
-        for (a, b, arc) in &self.cells[row * self.columns + column] {
-            if segment_distance(p, *a, *b) <= self.reach {
+        for &side in &self.cells[row * self.columns + column] {
+            let side = self.sides[side];
+            let (a, b, arc) = if share > 0.0 { tapers::side_between(side, share) } else { side[0] };
+            if segment_distance(p, a, b) <= self.reach {
                 return Some(0.0);
             }
             // An arc's own corners may lie twice the reach off it (see `arc_through`).
             let Some(arc) = arc else { continue };
             let from = |q: P2| [q[0] - arc.centre[0], q[1] - arc.centre[1]];
-            let (u, v, w) = (from(*a), from(*b), from(p));
+            let (u, v, w) = (from(a), from(b), from(p));
             let turn = if arc.cw { -1.0 } else { 1.0 };
             let margin = -self.reach * arc.r;
             let beside = (u[0] * w[1] - u[1] * w[0]) * turn >= margin && (w[0] * v[1] - w[1] * v[0]) * turn >= margin;
@@ -901,6 +1001,10 @@ impl SideGrid {
         }
         found
     }
+}
+
+fn extent(values: impl IntoIterator<Item = f64>) -> (f64, f64) {
+    values.into_iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
 }
 
 /// The deepest a facet of an arc of radius `r` may lie inside it.

@@ -538,6 +538,7 @@ fn writes_the_base_and_moves_with_it() {
                 chamfer: None,
                 islands: vec![],
                 arcs: vec![],
+                top: None,
             },
             Band {
                 outline: vec![[20.0, 10.0], [40.0, 10.0], [40.0, 30.0], [20.0, 30.0]],
@@ -548,6 +549,7 @@ fn writes_the_base_and_moves_with_it() {
                 chamfer: None,
                 islands: vec![],
                 arcs: vec![],
+                top: None,
             },
         ],
     };

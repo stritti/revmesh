@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::tapers::Slope;
 use super::{
     Corner, MAX_ARC_STEP, MAX_BOW, SLACK, arc_sides, area, band_loops, cleaned, corner_of, distance, loop_sides, max_bow, section,
 };
@@ -35,7 +36,7 @@ const MAX_HEIGHTS: usize = 8;
 
 /// How close to a level, in millimetres, a section is read besides: under half a micrometre, so
 /// that a bevel beginning in the level is where the level has it.
-const AT_LEVEL: f64 = 2e-4;
+pub(super) const AT_LEVEL: f64 = 2e-4;
 
 /// The narrow flat side at a bore's crown is at most this many times as wide as its neighbours.
 const MAX_CROWN: f64 = 2.5;
@@ -63,11 +64,20 @@ const SAME_WAY: f64 = 1e-4;
 /// The share of the cuts' volume the sum over [`SLICES`] may be off by.
 const SLICE_ERROR: f64 = 0.005;
 
-/// A layer: its span and its section's rings, the material on their left.
+/// A layer: its span and its section's rings, the material on their left, with those at its end where
+/// they are others there.
 pub(super) struct Layer<'a> {
     pub from: f64,
     pub to: f64,
     pub rings: &'a [Vec<P2>],
+    pub top: Option<&'a [Vec<P2>]>,
+}
+
+impl Layer<'_> {
+    /// Its section at the height `h`.
+    fn at(&self, h: f64) -> std::borrow::Cow<'_, [Vec<P2>]> {
+        super::tapers::between(self.rings, self.top, (h - self.from) / (self.to - self.from))
+    }
 }
 
 /// The cuts read, the volume they take out of the layers as meshed, and how far that may be off
@@ -437,8 +447,9 @@ impl Bow {
 }
 
 /// Reads `aside`, the facets on none of the walls of `layers`, as cuts into them; `None` when some
-/// patch of them is no cut this reader knows.
-pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], tol: f64, budget: &Budget) -> Option<Sides> {
+/// patch of them is no cut this reader knows. Those patches are left in `left` if all of them are walls
+/// between level rims.
+pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], left: &mut Vec<Slope>, tol: f64, budget: &Budget) -> Option<Sides> {
     let needle: Vec<bool> = aside.iter().map(|t| is_needle(t, tol)).collect();
     let at = by_edge(aside);
     let together = patches(aside, &at, |_, _| true);
@@ -472,12 +483,22 @@ pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], tol: f64, budget: &Bud
             held[i] = true;
         }
         let parts: Vec<&Vec<usize>> = apart.iter().filter(|p| held[p[0]] && !needle[p[0]]).collect();
-        if parts.len() < 2 {
-            return None;
+        let whole = [patch];
+        for part in if parts.len() < 2 { whole.to_vec() } else { parts } {
+            if let Some(cut) = if part.len() < patch.len() { read(part) } else { None } {
+                found.push(cut);
+                continue;
+            }
+            let facets: Vec<[Vec3; 3]> = part.iter().map(|&i| aside[i]).collect();
+            let Some(slope) = Slope::of(&facets, tol) else {
+                left.clear();
+                return None;
+            };
+            left.push(slope);
         }
-        for part in parts {
-            found.push(read(part)?);
-        }
+    }
+    if !left.is_empty() {
+        return None;
     }
     if found.len() > MAX_CUTS {
         return None;
@@ -503,26 +524,26 @@ impl Sides {
     /// the layers' own walls.
     pub(super) fn agree(&self, mesh: &Mesh, corner: Vec3, layers: &[Layer], leaning: &Leaning, bows: &[Bow], tol: f64) -> bool {
         layers.iter().all(|layer| {
-            let whole = size_of(layer.rings);
             // Next to a level a step of micrometres may still hold, see [`read`].
             let near = (SLACK * tol).min((layer.to - layer.from) / 4.0);
             let clear = |h: &f64| *h >= layer.from + near && *h <= layer.to - near;
             heights_between([layer.from, layer.to], leaning, tol).into_iter().skip(2).filter(clear).all(|h| {
                 let Some(rings) = section(mesh, corner, h) else { return true };
-                let mut left = whole;
+                let whole = layer.at(h);
+                let mut left = size_of(&whole);
                 let mut off = SLACK * tol * rings.iter().map(|r| around(r)).sum::<f64>();
                 off += bows.iter().chain(&self.bows).map(|b| b.at(h)).sum::<f64>();
                 let here: Vec<&FrameCut> =
                     self.cuts.iter().map(|c| &c.0).filter(|c| (c.heights().0..=c.heights().1).contains(&h)).collect();
                 for (i, cut) in here.iter().enumerate() {
                     let pieces = cut.section(h);
-                    left -= pieces.iter().map(|p| shared(layer.rings, p)).sum::<f64>();
+                    left -= pieces.iter().map(|p| shared(&whole, p)).sum::<f64>();
                     off += cut.unsure(h);
                     // What two take out together counts once.
                     for other in &here[i + 1..] {
                         let with = other.section(h);
                         let both = pieces.iter().flat_map(|a| with.iter().map(|b| clipped(a, b))).filter(|p| p.len() >= 3);
-                        left += both.map(|p| shared(layer.rings, &p)).sum::<f64>();
+                        left += both.map(|p| shared(&whole, &p)).sum::<f64>();
                     }
                 }
                 (left - size_of(&rings)).abs() <= off
@@ -1080,7 +1101,8 @@ fn taken(cuts: &[&FrameCut], layers: &[Layer]) -> f64 {
                 let with = other.section(h);
                 pieces = pieces.iter().flat_map(|a| with.iter().map(|b| clipped(a, b))).filter(|p| p.len() >= 3).collect();
             }
-            sum += step * pieces.iter().map(|p| shared(layer.rings, p)).sum::<f64>();
+            let whole = layer.at(h);
+            sum += step * pieces.iter().map(|p| shared(&whole, p)).sum::<f64>();
         }
     }
     sum
@@ -1117,7 +1139,7 @@ fn clipped(ring: &[P2], piece: &[P2]) -> Vec<P2> {
 }
 
 /// Whether the facet `t` is a line rather than a face: it says nothing its neighbours do not.
-fn is_needle(t: &[Vec3; 3], tol: f64) -> bool {
+pub(super) fn is_needle(t: &[Vec3; 3], tol: f64) -> bool {
     let longest = (0..3).map(|i| length(sub(t[(i + 1) % 3], t[i]))).fold(0.0, f64::max);
     2.0 * area(t) <= tol * longest
 }
@@ -1144,7 +1166,7 @@ fn around(ring: &[P2]) -> f64 {
     (0..ring.len()).map(|i| distance(ring[i], ring[(i + 1) % ring.len()])).sum()
 }
 
-fn unit_normal(t: &[Vec3; 3]) -> Option<Vec3> {
+pub(super) fn unit_normal(t: &[Vec3; 3]) -> Option<Vec3> {
     let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
     let len = length(n);
     (len > 0.0).then(|| n.map(|c| c / len))
@@ -1155,7 +1177,7 @@ fn edge(p: Vec3, q: Vec3) -> (Corner, Corner) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-fn by_edge(triangles: &[[Vec3; 3]]) -> HashMap<(Corner, Corner), Vec<usize>> {
+pub(super) fn by_edge(triangles: &[[Vec3; 3]]) -> HashMap<(Corner, Corner), Vec<usize>> {
     let mut at: HashMap<(Corner, Corner), Vec<usize>> = HashMap::with_capacity(2 * triangles.len());
     for (i, t) in triangles.iter().enumerate() {
         for e in 0..3 {

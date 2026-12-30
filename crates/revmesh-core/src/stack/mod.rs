@@ -124,7 +124,7 @@ pub(crate) fn recognize_stack(mesh: &Mesh) -> Result<(StackSpec, Vec3), Reason> 
             {
                 last.to = to;
             }
-            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None, islands: Vec::new(), arcs: Vec::new() }),
+            _ => bands.push(Band { outline, cutouts, holes, from, to, chamfer: None, islands: Vec::new(), arcs: Vec::new(), top: None }),
         }
     }
     if bands.len() < 2 {

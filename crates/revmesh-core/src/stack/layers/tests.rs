@@ -3,6 +3,7 @@ use std::f64::consts::PI;
 use super::{arc_sides, mended, recognize_layers, section};
 use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2};
+use crate::design::{DesignBuilder, FeatureKind, Plane};
 use crate::mesh::{Mesh, Vec3};
 use crate::recognize::{ArcSide, Axis, Recognition, StackSpec, recognize};
 use crate::synth::triangulate;
@@ -273,4 +274,180 @@ fn an_arc_leaves_the_short_straight_side_next_to_it() {
     let arcs: Vec<ArcSide> = shape.arcs.iter().flatten().copied().collect();
     assert_eq!(arcs.len(), 2);
     assert!(arcs.iter().all(|a| (a.r - 2.45).abs() < 1e-3), "{arcs:?}");
+}
+
+/// A rectangle about `middle` with corners rounded by `r`, `n` steps each; sharp where `r` is 0.
+fn rounded(middle: P2, size: P2, r: f64, n: usize) -> Vec<P2> {
+    let (x, y) = (size[0] / 2.0 - r, size[1] / 2.0 - r);
+    let corners = [[x, y], [-x, y], [-x, -y], [x, -y]].map(|c| [middle[0] + c[0], middle[1] + c[1]]);
+    if r == 0.0 {
+        return corners.to_vec();
+    }
+    let turned = corners.iter().enumerate();
+    turned
+        .flat_map(|(k, c)| {
+            let from = PI / 2.0 * k as f64;
+            let mut corner = arc(*c, r, from, PI / 2.0, n);
+            corner.push([c[0] + r * (from + PI / 2.0).cos(), c[1] + r * (from + PI / 2.0).sin()]);
+            corner
+        })
+        .collect()
+}
+
+/// Walls between the rings `low` and `high`, corner for corner; the material inside them, or outside
+/// with `opening`.
+fn leaning_walls(out: &mut Vec<[Vec3; 3]>, low: &[P2], high: &[P2], [from, to]: [f64; 2], opening: bool) {
+    let n = low.len();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (a, b) = ([low[i][0], low[i][1], from], [low[j][0], low[j][1], from]);
+        let (c, d) = ([high[j][0], high[j][1], to], [high[i][0], high[i][1], to]);
+        out.extend([[a, b, c], [a, c, d]].map(|[p, q, r]| if opening { [p, r, q] } else { [p, q, r] }));
+    }
+}
+
+/// Outlines with an opening each, `[outline, opening]` at every height, walls between them.
+fn through(sections: &[([Vec<P2>; 2], f64)]) -> Mesh {
+    let mut out = Vec::new();
+    for pair in sections.windows(2) {
+        let ((low, from), (high, to)) = (&pair[0], &pair[1]);
+        leaning_walls(&mut out, &low[0], &high[0], [*from, *to], false);
+        leaning_walls(&mut out, &low[1], &high[1], [*from, *to], true);
+    }
+    for (([outline, opening], h), up) in [(&sections[0], false), (&sections[sections.len() - 1], true)] {
+        for [a, b, c] in triangulate(outline, std::slice::from_ref(opening)) {
+            out.push(if up { [a, b, c] } else { [a, c, b] }.map(|p| [p[0], p[1], *h]));
+        }
+    }
+    Mesh::new(out)
+}
+
+fn with_sides(mesh: &Mesh) -> Option<StackSpec> {
+    recognize_layers(mesh, true, &Budget::unlimited()).map(|(spec, _)| spec)
+}
+
+const MIDDLE: P2 = [20.0, 15.0];
+
+/// A plate with a bevel round its outline and a window that widens in the same layer.
+fn bevelled_plate(high: Vec<P2>) -> Mesh {
+    let window = |w: f64| rounded(MIDDLE, [w, w], 0.0, 1);
+    let plate = |r: Vec<P2>, w: f64| [r, window(w)];
+    let low = rounded(MIDDLE, [40.0, 30.0], 5.0, 12);
+    through(&[(plate(low.clone(), 8.0), 0.0), (plate(low, 8.0), 5.0), (plate(high, 12.0), 7.0)])
+}
+
+fn names(spec: &StackSpec) -> (Vec<String>, String) {
+    let design = spec.to_design_on("part", [0.0; 3], Axis::Z);
+    (design.features.iter().map(|f| f.name.clone()).collect(), design.to_json())
+}
+
+#[test]
+fn reads_a_bevel_all_round_as_a_drafted_layer() {
+    let mesh = bevelled_plate(rounded(MIDDLE, [36.0, 26.0], 3.0, 12));
+    let spec = with_sides(&mesh).expect("layers");
+    let bands: Vec<(f64, f64, bool)> = spec.bands.iter().map(|b| (b.from, b.to, b.top.is_some())).collect();
+    assert_eq!(bands, [(0.0, 5.0, false), (5.0, 7.0, true)]);
+    let top = spec.bands[1].top.as_ref().expect("another section at its end");
+    assert_eq!((top.outline.len(), top.cutouts[0].len()), (8, 4), "arcs stay arcs");
+    assert!((spec.volume() - mesh.volume()).abs() < 2e-3 * mesh.volume(), "{} for {}", spec.volume(), mesh.volume());
+
+    // Both change evenly: an extrusion with a draft each, 45° in and 45° out.
+    let (names, json) = names(&spec);
+    assert!(["Extrude2", "Cutout2"].iter().all(|n| names.iter().any(|m| m == n)), "{names:?}");
+    assert!(json.contains("extrude_z2_taper") && json.contains("cutout_2_taper"), "{json}");
+    assert!(!json.contains("loft"));
+}
+
+#[test]
+fn writes_a_bevel_of_two_widths_as_a_loft() {
+    // 2 mm in along X, 1 mm along Y: sharp corners, or the arcs would be no circles.
+    let window = || rounded(MIDDLE, [8.0, 8.0], 0.0, 1);
+    let outline = |w: f64, d: f64| [rounded(MIDDLE, [w, d], 0.0, 1), window()];
+    let mesh = through(&[(outline(40.0, 30.0), 0.0), (outline(40.0, 30.0), 5.0), (outline(36.0, 28.0), 7.0)]);
+    let spec = with_sides(&mesh).expect("layers");
+    assert!((spec.volume() - mesh.volume()).abs() < 1e-6 * mesh.volume(), "{} for {}", spec.volume(), mesh.volume());
+    for axis in [Axis::X, Axis::Y, Axis::Z] {
+        let json = spec.to_design_on("part", [0.0; 3], axis).to_json();
+        assert!(json.contains("\"loft\"") && json.contains("\"placed\"") && json.contains("outline_2_top"), "{json}");
+    }
+}
+
+#[test]
+fn a_drafted_post_and_a_cone_taper() {
+    let base = rectangle([0.0, 0.0], [60.0, 20.0]);
+    let posts = [
+        (rounded([15.0, 10.0], [12.0, 10.0], 0.0, 1), rounded([15.0, 10.0], [10.0, 8.0], 0.0, 1)),
+        (arc([45.0, 10.0], 5.0, 0.0, 2.0 * PI, 48), arc([45.0, 10.0], 3.0, 0.0, 2.0 * PI, 48)),
+    ];
+    let mut out: Vec<[Vec3; 3]> = triangulate(&base, &[]).into_iter().map(|[a, b, c]| [a, c, b].map(|p| [p[0], p[1], 0.0])).collect();
+    let feet: Vec<Vec<P2>> = posts.iter().map(|p| p.0.clone()).collect();
+    out.extend(triangulate(&base, &feet).into_iter().map(|t| t.map(|p| [p[0], p[1], 5.0])));
+    walls(&mut out, &base, 0.0, 5.0, None);
+    for (low, high) in &posts {
+        leaning_walls(&mut out, low, high, [5.0, 11.0], false);
+        out.extend(triangulate(high, &[]).into_iter().map(|t| t.map(|p| [p[0], p[1], 11.0])));
+    }
+    let mesh = Mesh::new(out);
+    let spec = with_sides(&mesh).expect("layers");
+    let top = spec.bands[1].top.as_ref().expect("both posts lean");
+    let mut radii: Vec<f64> = spec.bands[1].arcs.iter().chain(&top.arcs).flatten().flatten().map(|a| a.r).collect();
+    radii.sort_by(f64::total_cmp);
+    assert!(radii.iter().zip([3.0, 3.0, 5.0, 5.0]).all(|(a, b)| (a - b).abs() < 1e-3), "{radii:?}");
+    let (names, json) = names(&spec);
+    assert!(names.iter().any(|n| n == "Extrude2Island1"), "{names:?}");
+    assert!(json.contains("extrude_z2_taper") && json.contains("island_2_1_taper"), "{json}");
+}
+
+/// In a file of several bodies a loft follows its own sketches and parameters.
+#[test]
+fn a_loft_in_a_second_body_names_its_own_sketches() {
+    let outline = |w: f64, d: f64| [rounded(MIDDLE, [w, d], 0.0, 1), rounded(MIDDLE, [8.0, 8.0], 0.0, 1)];
+    let mesh = through(&[(outline(40.0, 30.0), 0.0), (outline(40.0, 30.0), 5.0), (outline(36.0, 28.0), 7.0)]);
+    let one = with_sides(&mesh).expect("layers").to_design_on("part", [0.0; 3], Axis::Z);
+    let mut both = DesignBuilder::new("").build();
+    both.append(one.clone(), "Body1");
+    both.append(one.clone(), "Body2");
+    let second = &both.features[one.features.len()..];
+    let mut lofts = 0;
+    for f in second {
+        if let FeatureKind::Loft { sections, .. } = &f.kind {
+            lofts += 1;
+            for section in sections {
+                let sketch = second.iter().find(|s| s.id == section.sketch).expect("its own sketch");
+                let FeatureKind::Sketch { plane: Plane::Placed { origin, .. }, .. } = &sketch.kind else { panic!("{sketch:?}") };
+                assert!(origin[2].contains("body2_"), "{origin:?}");
+            }
+        }
+    }
+    assert_eq!(lofts, 1);
+}
+
+/// Rounded to micrometres, the sides of a drafted outline seem to move by different amounts: they are
+/// still one draft of 3°.
+#[test]
+fn a_draft_off_by_micrometres_is_one_round_angle() {
+    let by = 10.0 * 3.0_f64.to_radians().tan();
+    let micron = |r: Vec<P2>| r.into_iter().map(|p| p.map(|c| (c * 1e3).round() / 1e3)).collect::<Vec<P2>>();
+    let window = || rounded(MIDDLE, [4.0, 4.0], 0.0, 1);
+    let low = micron(rounded(MIDDLE, [36.0, 26.0], 4.0, 12));
+    let high = micron(rounded(MIDDLE, [36.0 - 2.0 * by, 26.0 - 2.0 * by], 4.0 - by, 12));
+    let mesh = through(&[([low, window()], 0.0), ([high, window()], 10.0)]);
+    let design = with_sides(&mesh).expect("a layer").to_design_on("part", [0.0; 3], Axis::Z);
+    let taper = design.params.iter().find(|p| p.name == "extrude_z1_taper").expect("a draft");
+    assert_eq!(taper.expr, "-3 deg");
+    assert!(!design.to_json().contains("\"loft\""));
+}
+
+/// Sides that turn on the way up are no walls ruled between two like outlines.
+#[test]
+fn refuses_a_layer_that_twists() {
+    let low = rounded(MIDDLE, [36.0, 26.0], 0.0, 1);
+    let twisted = low.iter().map(|p| {
+        let (sin, cos) = 0.2_f64.sin_cos();
+        let q = [p[0] - MIDDLE[0], p[1] - MIDDLE[1]];
+        [MIDDLE[0] + 0.7 * (q[0] * cos - q[1] * sin), MIDDLE[1] + 0.7 * (q[0] * sin + q[1] * cos)]
+    });
+    let window = || rounded(MIDDLE, [4.0, 4.0], 0.0, 1);
+    let mesh = through(&[([low.clone(), window()], 0.0), ([twisted.collect(), window()], 7.0)]);
+    assert!(with_sides(&mesh).is_none());
 }

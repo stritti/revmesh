@@ -348,7 +348,17 @@ mod tests {
     const SLACK: f64 = 0.005;
 
     fn band(outline: Vec<P2>, arcs: Vec<Option<ArcSide>>, from: f64) -> Band {
-        Band { outline, cutouts: Vec::new(), holes: Vec::new(), from, to: from + 2.0, chamfer: None, islands: Vec::new(), arcs: vec![arcs] }
+        Band {
+            outline,
+            cutouts: Vec::new(),
+            holes: Vec::new(),
+            from,
+            to: from + 2.0,
+            chamfer: None,
+            islands: Vec::new(),
+            arcs: vec![arcs],
+            top: None,
+        }
     }
 
     /// `p` turned by 17° and rounded to micrometres.

@@ -1,5 +1,7 @@
 //! A stack of outlines, each extruded over its own span along one axis, and its design.
 
+mod tapered;
+
 use super::axis::Axis;
 use super::combined::arc_loop_sketch;
 use super::spec::{ArcSide, HoleSpec};
@@ -89,11 +91,14 @@ pub struct Band {
     /// that loop's side from corner `i` to `i + 1` when it is a circular arc. Empty when every
     /// side is straight.
     pub arcs: Vec<Vec<Option<ArcSide>>>,
+    /// Where its section runs evenly into another one on the way up (a bevel all round, a drafted
+    /// wall), that one at `to`: as many loops, each with its corners in the same order.
+    pub top: Option<Box<Band>>,
 }
 
 impl Band {
     /// Its loops but the round holes, all counter-clockwise, in the order of `arcs`.
-    fn loops(&self) -> impl Iterator<Item = &Vec<[f64; 2]>> {
+    pub(crate) fn loops(&self) -> impl Iterator<Item = &Vec<[f64; 2]>> {
         std::iter::once(&self.outline).chain(&self.islands).chain(&self.cutouts)
     }
 
@@ -133,6 +138,16 @@ impl Band {
             a += ring_area(&h.ring) - std::f64::consts::PI * h.r * h.r;
         }
         a
+    }
+
+    /// The volume the design rebuilds.
+    fn volume(&self) -> f64 {
+        // The area of a section whose sides move evenly changes with the square of the height.
+        let area = self.top.as_ref().map_or_else(
+            || self.area_rebuilt(),
+            |top| (self.area_rebuilt() + 4.0 * tapered::halfway(self, top).area_rebuilt() + top.area_rebuilt()) / 6.0,
+        );
+        area * (self.to - self.from)
     }
 }
 
@@ -214,8 +229,7 @@ impl StackSpec {
     /// The volume of the part, in mm³: what SolidCraft measures once it has rebuilt the design.
     #[must_use]
     pub fn volume(&self) -> f64 {
-        let bands: f64 =
-            self.bands.iter().map(|b| b.area_rebuilt() * (b.to - b.from) - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum();
+        let bands: f64 = self.bands.iter().map(|b| b.volume() - b.chamfer.map_or(0.0, |c| c.removed(&b.outline))).sum();
         bands - self.sides.iter().map(|s| s.volume).sum::<f64>()
     }
 
@@ -275,7 +289,8 @@ impl StackSpec {
     /// `cutout_<n>_<i>_len`/`_angle` — and an extrusion along the plane's normal from its start,
     /// the first a new body and the next joined to it; then a move to where the part is, and the
     /// top band's top edges chamfered (a bevel or a roof, roadmap 3.12) as `Chamfer1`, driven by
-    /// `chamfer` (a 45° one) or `chamfer_w` and `chamfer_h`. What is cut in from the side comes
+    /// `chamfer` (a 45° one) or `chamfer_w` and `chamfer_h`. A band whose section changes on the way up is
+    /// written as `tapered` says. What is cut in from the side comes
     /// before the move, see `side_features`.
     #[must_use]
     pub fn to_design_on(&self, name: &str, at: Vec3, axis: Axis) -> Design {
@@ -322,6 +337,10 @@ impl StackSpec {
         let mut top_extrude = 0;
         for (k, band) in self.bands.iter().enumerate() {
             let n = k + 1;
+            if let Some(top) = &band.top {
+                tapered::features(&mut b, axis, n, band, top, &mut cutout_n);
+                continue;
+            }
             let (sketch, outlines) = band_sketch(&mut b, band, n, &mut cutout_n);
             let sketch =
                 b.feature(format!("Sketch{n}"), vec![], FeatureKind::Sketch { plane: Plane::Origin { name: axis.plane() }, sketch });

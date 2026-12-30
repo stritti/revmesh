@@ -136,9 +136,9 @@ fn reads_a_countersink() {
     assert!(matches!(spec.sides[0].shape, SideShape::Cone { dir: [0.0, 0.0, 1.0], .. }), "{:?}", spec.sides);
 }
 
-/// A cone standing out of the layers is no cut into them.
+/// A cone standing out of the layers is no cut into them, but a layer that narrows.
 #[test]
-fn refuses_a_tapered_post() {
+fn a_tapered_post_is_a_layer_of_its_own() {
     let base = rectangle([0.0, 0.0], [30.0, 20.0]);
     let (foot, top) = (circle([12.0, 9.0], 5.0, 48), circle([12.0, 9.0], 3.0, 48));
     let mut out: Vec<[Vec3; 3]> = prism(&base, &[], 4.0, [0.0; 3]).triangles;
@@ -151,7 +151,9 @@ fn refuses_a_tapered_post() {
         out.push([at(foot[i], 4.0), at(foot[j], 4.0), at(top[j], 12.0)]);
         out.push([at(foot[i], 4.0), at(top[j], 12.0), at(top[i], 12.0)]);
     }
-    assert!(read(&Mesh::new(out)).is_none());
+    let spec = read(&Mesh::new(out)).expect("a plate and a post");
+    assert_eq!((spans(&spec), spec.sides.len()), (vec![[0.0, 4.0], [4.0, 12.0]], 0));
+    assert!(spec.bands[1].top.is_some());
 }
 
 /// A roof round all over leaves no layer to cut from.
@@ -279,7 +281,7 @@ fn stops_when_cancelled() {
 #[test]
 fn takes_the_shared_volume_of_two_cuts_once() {
     let ring = [rectangle([0.0, 0.0], [20.0, 20.0])];
-    let layers = [super::Layer { from: 0.0, to: 10.0, rings: &ring }];
+    let layers = [super::Layer { from: 0.0, to: 10.0, rings: &ring, top: None }];
     let box_along =
         |along: usize| FrameCut::Prism { along: Along::axis(along), ring: rectangle([8.0, 3.0], [12.0, 7.0]), span: [-5.0, 25.0] };
     let (a, b) = (box_along(0), box_along(1));
