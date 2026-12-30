@@ -428,16 +428,19 @@
         },
         "ipad-halter-ipad-mount.stl": {
           "area": 35155.9,
-          "blocker": "reason.combined.hole",
-          "core_share": 0.952,
+          "blocker": null,
           "curved_pct": 0.7,
-          "outcome": "solid",
-          "reason": "reason.combined.hole",
-          "rebuild": null,
-          "result": "mesh",
-          "solid_faces": 59,
-          "stage": "holes_and_arcs",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0195,
+            "rms": 0.0034,
+            "vertices": 777
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "kitchen-foil-tray-holder.stl": {
           "area": 146706.7,
@@ -1279,13 +1282,13 @@
         },
         "remix-bambu-lab-spool-adapter-for-overture-cardb.stl": {
           "area": 33912.1,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 3.7,
           "outcome": "mesh",
-          "reason": "reason.face.several_outlines",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "faces",
+          "reason": null,
+          "rebuild": "failed",
+          "result": "stack",
+          "stage": "recognised",
           "surface_share": 0.0
         },
         "reversible-hinge.stl": {
@@ -1331,14 +1334,19 @@
         },
         "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
           "area": 2841.7,
-          "blocker": "reason.combined.inside",
+          "blocker": null,
           "curved_pct": 29.4,
-          "outcome": "partial",
-          "reason": "reason.combined.inside",
+          "exact_deviation": {
+            "max": 0.0027,
+            "rms": 0.0005,
+            "vertices": 5561
+          },
+          "outcome": "full",
+          "reason": null,
           "rebuild": "ok",
-          "result": "partial",
-          "stage": "cuts",
-          "surface_share": 0.925
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "super-simple-universal-controller-wall-mount-ps4.stl": {
           "area": 11533.6,
@@ -1467,11 +1475,10 @@
         "bodies": 4,
         "combined": 13,
         "lathe": 1,
-        "mesh": 63,
-        "partial": 1,
+        "mesh": 61,
         "plate": 5,
         "profile": 7,
-        "stack": 14
+        "stack": 17
       },
       "per_set": {
         "printables-checked": {
@@ -1483,18 +1490,17 @@
           "bodies": 2,
           "combined": 4,
           "lathe": 1,
-          "mesh": 33,
+          "mesh": 32,
           "plate": 1,
           "profile": 1,
-          "stack": 8
+          "stack": 9
         },
         "printables-typical": {
           "bodies": 2,
           "combined": 7,
-          "mesh": 26,
-          "partial": 1,
+          "mesh": 25,
           "profile": 3,
-          "stack": 6
+          "stack": 8
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1506,14 +1512,13 @@
         "reason.boss.unknown": 10,
         "reason.combined.curved": 2,
         "reason.combined.edge_band": 1,
-        "reason.combined.hole": 1,
-        "reason.combined.inside": 16,
+        "reason.combined.inside": 15,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_round": 1,
         "reason.cutout.not_through": 2,
         "reason.face.no_top_outline": 4,
-        "reason.face.several_outlines": 5,
+        "reason.face.several_outlines": 4,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 5,
         "reason.outline.rounded_and_arcs": 1,
@@ -1521,7 +1526,8 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 45
+        "failed": 1,
+        "ok": 46
       },
       "surface_share": {
         "printables-checked": {
@@ -1529,12 +1535,12 @@
           "mean": 1.0
         },
         "printables-holdout": {
-          "area_weighted": 0.3613,
-          "mean": 0.34
+          "area_weighted": 0.381,
+          "mean": 0.36
         },
         "printables-typical": {
-          "area_weighted": 0.3502,
-          "mean": 0.4206
+          "area_weighted": 0.3506,
+          "mean": 0.4222
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1544,7 +1550,7 @@
       "total": 108
     }
   },
-  "revision": "9afb0ce41e7457c333640f2bc45e8921b1d141e2",
+  "revision": "a46d393eaf3f3f602463b27571dc9e09cc865a01",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

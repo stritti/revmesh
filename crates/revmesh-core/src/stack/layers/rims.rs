@@ -146,6 +146,11 @@ impl End {
     /// Whether every corner of the facet `t` lies on a rim of `kind` along some side it faces, beside
     /// that side or nearest to it: by a corner of the outline the nearest one may not be its own.
     fn holds(&self, kind: RimKind, (t, normal): &([Vec3; 3], Vec3), slack: f64) -> bool {
+        // Most facets lie too deep: no need to look at the sides.
+        let deepest = upright(kind) * (1.0 + OFF_PROFILE) + slack;
+        if t.iter().any(|p| !(-slack..=deepest).contains(&self.below(*p))) {
+            return false;
+        }
         let level = normal[0].hypot(normal[1]) <= NEARLY_LEVEL;
         let faced: Vec<&Chord> = self.chords.iter().filter(|c| level || c.facing(*normal) >= FACING).collect();
         t.iter().all(|p| {
@@ -158,11 +163,9 @@ impl End {
                 })
                 .collect();
             let least = offs.iter().map(|o| o.0).fold(f64::INFINITY, f64::min);
-            below >= -slack
-                && offs
-                    .iter()
-                    .filter(|(off, beside, _)| *beside || *off <= least + slack)
-                    .any(|&(inside, _, unsure)| on(kind, &[Place { inside, below, unsure }], slack))
+            offs.iter()
+                .filter(|(off, beside, _)| *beside || *off <= least + slack)
+                .any(|&(inside, _, unsure)| on(kind, &[Place { inside, below, unsure }], slack))
         })
     }
 
@@ -312,23 +315,27 @@ pub(super) fn take(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> (Vec<Rim
         let by = |facet, normal| ends.iter().map(|e| e.places(&facet, normal, slack)).collect();
         let mut left: Vec<Placed> = leaning.into_iter().map(|(facet, normal)| Placed { facet, normal, by: by(facet, normal) }).collect();
         let mut refused: Vec<(usize, RimKind)> = Vec::new();
+        let mut votes = votes(&left, slack);
         while rims.len() + refused.len() < MAX_RIMS {
-            let Some((k, first)) = likeliest(&left, &refused, slack) else { break };
+            votes.retain(|v| !refused.iter().any(|r| r.0 == v.0 && same(r.1, v.1, slack)));
+            let Some(&(k, first, _)) = votes.iter().max_by(|a, b| a.2.total_cmp(&b.2)) else { break };
             let kind = settled(first, left.iter().filter_map(|l| Some((area(&l.facet), l.by[k].as_ref()?, l.normal))), slack);
-            let (with, without): (Vec<_>, Vec<_>) = left
-                .into_iter()
-                .partition(|l| l.by[k].is_some_and(|p| on(kind, &p, slack)) || ends[k].holds(kind, &(l.facet, l.normal), slack));
-            left = without;
-            if !whole(kind, with.iter().filter_map(|l| l.by[k].as_ref()), slack) {
+            let lies = |l: &Placed| l.by[k].is_some_and(|p| on(kind, &p, slack)) || ends[k].holds(kind, &(l.facet, l.normal), slack);
+            let its: Vec<bool> = left.iter().map(lies).collect();
+            let picked = left.iter().zip(&its).filter(|(_, its)| **its);
+            if !whole(kind, picked.filter_map(|(l, _)| l.by[k].as_ref()), slack) {
                 refused.push((k, first));
-                left.extend(with);
                 continue;
             }
+            let mut its = its.into_iter();
+            let (with, without): (Vec<_>, Vec<_>) = left.into_iter().partition(|_| its.next() == Some(true));
+            left = without;
             let kind = exact(kind, with.iter().filter_map(|l| l.by[k].as_ref()), slack);
             let (level, others): (Vec<_>, Vec<_>) = nearly.into_iter().partition(|t| ends[k].holds(kind, t, slack));
             nearly = others;
             let facets = with.into_iter().map(|l| l.facet).chain(level.into_iter().map(|l| l.0)).collect();
             rims.push(Rim { layer: ends[k].layer, up, kind, facets });
+            votes = self::votes(&left, slack);
         }
         rest.extend(nearly.into_iter().map(|l| l.0));
         rest.extend(left.into_iter().map(|l| l.facet));
@@ -336,8 +343,8 @@ pub(super) fn take(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> (Vec<Rim
     (rims, rest)
 }
 
-/// The end and the size most of `left`, by area, lies on, but for those `refused`.
-fn likeliest(left: &[Placed], refused: &[(usize, RimKind)], slack: f64) -> Option<(usize, RimKind)> {
+/// The ends and sizes `left` may lie on, each with the area that does.
+fn votes(left: &[Placed], slack: f64) -> Vec<(usize, RimKind, f64)> {
     let mut votes: Vec<(usize, RimKind, f64)> = Vec::new();
     for Placed { facet, normal, by } in left {
         for (k, places) in by.iter().enumerate().filter_map(|(k, p)| Some((k, p.as_ref()?))) {
@@ -349,8 +356,7 @@ fn likeliest(left: &[Placed], refused: &[(usize, RimKind)], slack: f64) -> Optio
             }
         }
     }
-    votes.retain(|v| !refused.iter().any(|r| r.0 == v.0 && same(r.1, v.1, slack)));
-    votes.iter().max_by(|a, b| a.2.total_cmp(&b.2)).map(|v| (v.0, v.1))
+    votes
 }
 
 /// `first`, its size the mean over the facets that agree with it, by their area.

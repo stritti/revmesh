@@ -52,7 +52,7 @@ use std::collections::HashMap;
 use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
 use crate::plate::{WELD_GRID_TOL, tolerance};
 use crate::reason::Reason;
-use crate::stack::layers::{Layered, Reads, recognize_layers};
+use crate::stack::layers::{Kept, Layered, Reads, recognize_layers};
 
 /// The per-face surface deviation report for a recognised part (roadmap 5.4): a plate's or a
 /// profile's walls measured in the Z frame (another axis's profile is rotated into it), a
@@ -1103,9 +1103,11 @@ fn recognize_layered(
         on(Mechanism::Layers) && (reads < Reads::Cuts || on(Mechanism::LayerSides)) && (reads < Reads::Rims || on(Mechanism::LayerRims))
     };
     let mut best: Option<(Layered, Axis)> = None;
+    let kept: Vec<(Axis, Kept)> = axes_to_try(mesh, max_rotated_triangles).map(|axis| (axis, Kept::default())).collect();
     for &reads in reads.iter().filter(|r| switched_on(**r)) {
-        for axis in axes_to_try(mesh, max_rotated_triangles) {
-            let Some(found) = recognize_layers(frames.get(axis), reads, budget) else { continue };
+        for (axis, kept) in &kept {
+            let axis = *axis;
+            let Some(found) = recognize_layers(frames.get(axis), reads, kept, budget) else { continue };
             if best.as_ref().is_none_or(|(b, _)| found.spec.bands.len() < b.spec.bands.len()) {
                 best = Some((found, axis));
             }

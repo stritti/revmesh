@@ -461,7 +461,6 @@ pub(super) fn read(
     tol: f64,
     budget: &Budget,
 ) -> Option<Sides> {
-    let with_rims = walls.is_some();
     let needle: Vec<bool> = aside.iter().map(|t| is_needle(t, tol)).collect();
     let at = by_edge(aside);
     let together = patches(aside, &at, |_, _| true);
@@ -469,17 +468,18 @@ pub(super) fn read(
         return None;
     }
     let cut_of = |facets: &[[Vec3; 3]]| cone(facets, tol).or_else(|| bore(facets, tol)).or_else(|| prism(facets, layers, tol));
+    // A patch as a cut, or else as what of it is rims and what is not.
     let read = |patch: &[usize]| {
         let facets: Vec<[Vec3; 3]> = patch.iter().filter(|&&i| !needle[i]).map(|&i| aside[i]).collect();
+        let Some(walls) = walls else { return (cut_of(&facets), None) };
         // A band all along an edge is a rim, though the piece at one straight side may pass for a cut.
-        let rim = with_rims
-            && cone(&facets, tol).is_none()
-            && matches!(rims::take(&facets, layers, tol), (along, rest) if rest.is_empty() && !along.is_empty());
+        let along = rims::take(&facets, layers, tol);
+        let rim = along.1.is_empty() && !along.0.is_empty() && cone(&facets, tol).is_none();
         if rim {
-            return None;
+            return (None, Some(along));
         }
         // The first facets of a cut's round may have been taken for the wall it begins at.
-        cut_of(&facets).or_else(|| cut_of(&grown(&facets, walls?)?))
+        (cut_of(&facets).or_else(|| cut_of(&grown(&facets, walls)?)), Some(along))
     };
     let mut rims = Vec::new();
     let mut found: Vec<(FrameCut, f64)> = Vec::new();
@@ -493,7 +493,8 @@ pub(super) fn read(
         if high - low <= SLACK * tol {
             continue;
         }
-        if let Some(cut) = read(patch) {
+        let (cut, mut along) = read(patch);
+        if let Some(cut) = cut {
             found.push(cut);
             continue;
         }
@@ -507,17 +508,20 @@ pub(super) fn read(
         let parts: Vec<&Vec<usize>> = apart.iter().filter(|p| held[p[0]] && !needle[p[0]]).collect();
         let whole = [patch];
         for part in if parts.len() < 2 { whole.to_vec() } else { parts } {
-            if let Some(cut) = if part.len() < patch.len() { read(part) } else { None } {
-                found.push(cut);
-                continue;
+            if part.len() < patch.len() {
+                let (cut, part_along) = read(part);
+                if let Some(cut) = cut {
+                    found.push(cut);
+                    continue;
+                }
+                along = part_along;
             }
             let facets: Vec<[Vec3; 3]> = part.iter().map(|&i| aside[i]).collect();
             let (low, high) = extent(facets.iter().flatten().map(|p| p[2]));
             if part.len() < patch.len() && high - low <= SLACK * tol {
                 continue;
             }
-            if with_rims
-                && let (along, rest) = rims::take(&facets, layers, tol)
+            if let Some((along, rest)) = along.take()
                 && !along.is_empty()
                 && let Some(others) = beside_rims(&rest, cut_of)
             {

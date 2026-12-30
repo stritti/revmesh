@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use super::super::sides::Layer;
-use super::super::{Reads, recognize_layers};
+use super::super::{Kept, Reads, recognize_layers};
 use super::{P2, Rim, take};
 use crate::budget::Budget;
 use crate::mesh::{Mesh, Vec3};
@@ -57,8 +57,8 @@ fn slotted() -> Mesh {
 #[test]
 fn reads_a_round_a_slot_has_cut() {
     let mesh = slotted();
-    assert!(recognize_layers(&mesh, Reads::Cuts, &Budget::unlimited()).is_none(), "cuts alone do not say it");
-    let rims = recognize_layers(&mesh, Reads::Rims, &Budget::unlimited()).expect("layers with rims").rims;
+    assert!(recognize_layers(&mesh, Reads::Cuts, &Kept::default(), &Budget::unlimited()).is_none(), "cuts alone do not say it");
+    let rims = recognize_layers(&mesh, Reads::Rims, &Kept::default(), &Budget::unlimited()).expect("layers with rims").rims;
     assert_eq!(rims.len(), 1);
     let rim = &rims[0];
     assert!(matches!(rim.kind, RimKind::Round { radius } if (radius - 1.0).abs() < TOL), "{:?}", rim.kind);
@@ -75,7 +75,7 @@ fn reads_a_round_a_slot_has_cut() {
 fn turns_the_rims_back_to_the_file() {
     let flat = slotted();
     for (axis, along) in [(Axis::X, 0), (Axis::Y, 1), (Axis::Z, 2)] {
-        let rims = recognize_layers(&flat, Reads::Rims, &Budget::unlimited()).expect("layers with rims").rims;
+        let rims = recognize_layers(&flat, Reads::Rims, &Kept::default(), &Budget::unlimited()).expect("layers with rims").rims;
         let rims = rims_in_file(rims, axis).expect("a world axis");
         let level = axis.unrotate([0.0, 0.0, 8.0])[along];
         assert_eq!((rims[0].axis, rims[0].face_up), (along, level > 0.0));
