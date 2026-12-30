@@ -6,7 +6,7 @@ use super::{P2, Rim, take};
 use crate::budget::Budget;
 use crate::import::{ImportOptions, import_mesh};
 use crate::mesh::{Mesh, Vec3};
-use crate::recognize::{Axis, rims_in_file};
+use crate::recognize::{Axis, rims_fit, rims_in_file};
 use crate::rim_core::RimKind;
 use crate::synth::triangulate;
 
@@ -124,6 +124,40 @@ fn leaves_a_slope_that_reaches_no_edge() {
     let (rims, rest) = take(&facets, &[Layer { from: 0.0, to: 5.0, rings: &rings, top: None }], TOL);
     assert_eq!(rims.len(), 0);
     assert_eq!(rest.len(), 2);
+}
+
+/// An interruption much narrower than the edge still parts it: the design picks each piece.
+#[test]
+fn a_narrow_cut_parts_an_edge() {
+    let rings = plate();
+    let layers = [Layer { from: 0.0, to: 5.0, rings: &rings, top: None }];
+    let mut facets = Vec::new();
+    for [from, to] in [[0.0, 19.9], [20.1, 40.0]] {
+        quad(&mut facets, [[from, 0.0, 4.0], [to, 0.0, 4.0], [to, 1.0, 5.0], [from, 1.0, 5.0]]);
+    }
+    let (rims, _) = take(&facets, &layers, TOL);
+    let cut = |_: f64| vec![vec![[19.9, -1.0], [20.1, -1.0], [20.1, 21.0], [19.9, 21.0]]];
+    let written = rims[0].written(&layers, &cut, TOL).expect("a rim");
+    let ends: Vec<[f64; 2]> = written.sides.iter().map(|s| [s[0][0], s[1][0]]).collect();
+    assert_eq!(ends.len(), 2, "{ends:?}");
+    for (got, want) in ends.iter().flatten().zip([0.0, 19.9, 20.1, 40.0]) {
+        assert!((got - want).abs() < 1e-6, "{ends:?}");
+    }
+}
+
+/// SolidCraft takes a chamfer's first distance from the face that looks up most, which changes along a rim
+/// lying sideways.
+#[test]
+fn a_chamfer_of_two_widths_is_written_along_z_only() {
+    let rings = plate();
+    let layers = [Layer { from: 0.0, to: 5.0, rings: &rings, top: None }];
+    let mut facets = Vec::new();
+    quad(&mut facets, [[0.0, 0.0, 4.0], [40.0, 0.0, 4.0], [40.0, 2.0, 5.0], [0.0, 2.0, 5.0]]);
+    let (uneven, _) = take(&facets, &layers, TOL);
+    let uneven = [uneven[0].written(&layers, &|_| Vec::new(), TOL).expect("a rim")];
+    let even = [front(&rings, 40.0).0[0].written(&layers, &|_| Vec::new(), TOL).expect("a rim")];
+    assert!(rims_fit(&uneven, Axis::Z) && !rims_fit(&uneven, Axis::X) && !rims_fit(&uneven, Axis::Y));
+    assert!(rims_fit(&even, Axis::X));
 }
 
 /// Where SolidCraft refuses a design with these rims the plugin tries again without: not the same once more.

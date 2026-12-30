@@ -35,11 +35,8 @@ const BESIDE_EDGE: f64 = 0.1;
 /// The most of an edge, as a share of the size, that may lie sharp in the mesh and yet be treated.
 const SHARP: f64 = 0.25;
 
-/// Pieces an edge is looked at in for what is free of it.
+/// Pieces a stretch without facets is looked at in for how much of it is material.
 const PIECES: usize = 64;
-
-/// Halvings of the piece a free part of an edge ends in.
-const HALVINGS: usize = 40;
 
 /// The facets of one round or chamfer along the edges at one layer's end.
 pub(super) struct Rim {
@@ -462,7 +459,7 @@ impl Rim {
             for side in sides_of(ring, tol) {
                 let mut spans = self.spans(&side, slack);
                 spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-                for (from, to) in free_parts(&side, &free) {
+                for (from, to) in free_parts(&side, &[next, &taken], 2.0 * slack, 4.0 * slack, &free) {
                     let mut reach = from;
                     let mut held = 0.0;
                     for &(a, b) in &spans {
@@ -685,36 +682,51 @@ fn point(side: &Side, at: f64) -> (P2, P2) {
     last
 }
 
-/// The parts of `side` at which `free` holds, by the way along it.
-fn free_parts(side: &Side, free: &dyn Fn(P2, P2) -> bool) -> Vec<(f64, f64)> {
-    let whole = way(side);
-    let at = |s: f64| {
-        let (p, out) = point(side, s);
-        free(p, out)
-    };
-    // Looked at in the middle of each piece: at a corner the next side has a say.
-    let places: Vec<f64> = (0..PIECES).map(|k| whole * (k as f64 + 0.5) / PIECES as f64).collect();
-    let mut out: Vec<(f64, f64)> = Vec::new();
-    let mut open = at(places[0]).then_some(0.0);
-    for w in places.windows(2) {
-        let (before, after) = (open.is_some(), at(w[1]));
-        if before == after {
+/// The parts of `side` at which `free` holds, by the way along it. It can only change where the line
+/// `inset` inside the side crosses one of `borders`; parts no longer than `least` are not told apart.
+fn free_parts(side: &Side, borders: &[&[Vec<P2>]], inset: f64, least: f64, free: &dyn Fn(P2, P2) -> bool) -> Vec<(f64, f64)> {
+    let mut places = vec![0.0];
+    let mut before = 0.0;
+    for w in side.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let len = distance(a, b);
+        if len <= 0.0 {
             continue;
         }
-        let (mut low, mut high) = (w[0], w[1]);
-        for _ in 0..HALVINGS {
-            let middle = f64::midpoint(low, high);
-            if at(middle) == before { low = middle } else { high = middle }
+        let along = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+        let from = [a[0] - inset * along[1], a[1] + inset * along[0]];
+        // How far along the line and to its left a corner lies.
+        let at = |p: P2| {
+            let d = [p[0] - from[0], p[1] - from[1]];
+            (d[0] * along[0] + d[1] * along[1], d[1] * along[0] - d[0] * along[1])
+        };
+        for ring in borders.iter().copied().flatten() {
+            for (i, p) in ring.iter().enumerate() {
+                let ((x, y), (u, v)) = (at(*p), at(ring[(i + 1) % ring.len()]));
+                if (y > 0.0) != (v > 0.0) {
+                    let cross = x + (u - x) * y / (y - v);
+                    if cross > 0.0 && cross < len {
+                        places.push(before + cross);
+                    }
+                }
+            }
         }
-        if let Some(from) = open.take() {
-            out.push((from, low));
-        } else {
-            open = Some(high);
+        before += len;
+        places.push(before);
+    }
+    places.sort_by(f64::total_cmp);
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for w in places.windows(2).filter(|w| w[1] > w[0]) {
+        let (p, way_out) = point(side, f64::midpoint(w[0], w[1]));
+        if !free(p, way_out) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(part) if w[0] - part.1 <= least => part.1 = w[1],
+            _ => out.push((w[0], w[1])),
         }
     }
-    if let Some(from) = open {
-        out.push((from, whole));
-    }
+    out.retain(|part| part.1 - part.0 > least);
     out
 }
 

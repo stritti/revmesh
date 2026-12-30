@@ -1109,6 +1109,9 @@ fn recognize_layered(
         for (axis, kept) in &kept {
             let axis = *axis;
             let Some(found) = recognize_layers(frames.get(axis), reads, kept, budget) else { continue };
+            if !rims_fit(&found.rims, axis) {
+                continue;
+            }
             if best.as_ref().is_none_or(|(b, _)| found.spec.bands.len() < b.spec.bands.len()) {
                 best = Some((found, axis));
             }
@@ -1126,6 +1129,13 @@ fn recognize_layered(
     let rims = rims_in_file(rims, axis)?;
     let volume = stack.volume() + rims.iter().map(|r| r.volume).sum::<f64>();
     Some(Recognition::Blended { inner: Box::new(stack), rounds: Vec::new(), rings: Vec::new(), rims, corners: Vec::new(), volume })
+}
+
+/// Whether the design can write `rims` along `axis`. A chamfer's distances that differ are written along
+/// the face facing up most: only along Z is that the same one all round.
+pub(crate) fn rims_fit(rims: &[crate::rim_core::RimBlend], axis: Axis) -> bool {
+    use crate::rim_core::RimKind;
+    axis == Axis::Z || rims.iter().all(|r| !matches!(r.kind, RimKind::Chamfer { level, upright } if (level - upright).abs() >= 0.01))
 }
 
 /// `rims`, read with `axis` turned up, as they lie in the file.
