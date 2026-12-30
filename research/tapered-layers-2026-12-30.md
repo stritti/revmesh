@@ -48,5 +48,10 @@ seed 77310 was drawn afterwards.
   (`ultimate-card-box`, `kitchen-foil`, `reversible-hinge`, `gridfinity-box`, `snap-fit-modular-hinge`,
   `parametric-rugged-box`). Most of these parts have a second blocker.
 - Rounds instead of bevels at the end of a layer (`star-grip`, `ender-3-v3-seke-bed-handle`).
-- One blind part is recognised but SolidCraft refuses the loft ("extremely small radius of curvature"). It
-  is imported as a mesh. Three more have two overlapping bosses with different drafts.
+- Four of the 40 blind parts still fail. In two a rounded corner has shrunk so far at the narrow end that its
+  arc reads as three short sides. Reading it with the sides of the wide end was tried: one of them is
+  recognised then, but SolidCraft refuses the design, so the change was dropped. In the third a corner of the
+  narrow end sticks out of the plate's edge. The fourth is recognised, but SolidCraft fails on its small
+  radii, so it is imported as a mesh.
+- Making a draft one exact angle also where the next layer goes on from it was tried and dropped: no part
+  gained, one lost.

@@ -930,8 +930,8 @@
       "area": 8666.5,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.003,
-        "rms": 0.0005,
+        "max": 0.0413,
+        "rms": 0.0048,
         "vertices": 199
       }
     },
@@ -1137,15 +1137,20 @@
       "solid_faces": 84
     },
     "print-in-place-simple-hinge-no-supports-needed.stl": {
-      "result": "mesh",
-      "reason": "reason.face.no_top_outline",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "bodies",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "unchecked",
       "curved_pct": 3.7,
       "area": 5913.9,
-      "surface_share": 0.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0017,
+        "rms": 0.0004,
+        "vertices": 1138
+      }
     },
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
       "result": "partial",
@@ -1270,16 +1275,20 @@
       "surface_share": 0.0
     },
     "flashforge-adventurer-5m-enclosure.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.1,
       "area": 22493.9,
-      "surface_share": 0.0,
-      "core_share": 0.895
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0018,
+        "rms": 0.0004,
+        "vertices": 422
+      }
     },
     "modular-enclosure-for-3d-printer.stl": {
       "result": "profile",
