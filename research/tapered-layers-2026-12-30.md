@@ -29,12 +29,15 @@ along the layers makes such a band, so the reader refused the part. No blind fam
 
 | | Before | After |
 |---|---|---|
-| Corpus, full | 39 of 108 | @C@ of 108 |
+| Corpus, full | 39 of 108 | 40 of 108, and one more rebuilt but unchecked |
 | Blind `tapered`, seeds 1201–1204, 10 parts each | 4 | 36 of 40 |
 | Blind, all 11 families, seed 77310, 87 parts | 67 | 74 |
 | of these `tapered`, 8 parts | 1 | 8 |
 
-@G@ No part was lost in the corpus or in the blind runs. The recognition time of seven refused parts, the
+Gained: `flashforge-adventurer-5m-enclosure`, largest exact distance 0.0018 mm. The print-in-place
+`simple-hinge` is now recognised and rebuilt too (0.0017 mm), but counts as unchecked: none of the four
+dimension edits tried on it rebuilds. All four are in its other leaf, which has no tapering layer.
+No part was lost in the corpus or in the blind runs. The recognition time of seven refused parts, the
 slowest at 30 s, did not change measurably.
 
 `tapered` is a new family in `scripts/blind-parts.py`: a plate with bosses, pockets, windows and feet with

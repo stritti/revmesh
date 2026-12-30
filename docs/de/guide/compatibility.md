@@ -13,7 +13,7 @@ SolidCrafts eigene Umwandlung zum Netz passt, sonst als Netzkörper. Beides zäh
 CAD-nahe Formen mit ebenen Flächen, Extrusionen, Bohrungen, Taschen, Langlöchern oder
 Rotationsprofilen sind gute Kandidaten, keine Garantie. Kombinationen nicht unterstützter
 Features können einen vollständigen Rebuild verhindern. Hauptgruppen der Ablehnungen in
-v0.16.0 sind gekrümmte Flächen und innere Schnitte, gefolgt von Silhouetten und Kantenbändern.
+v0.17.0 sind gekrümmte Flächen und innere Schnitte, gefolgt von Silhouetten und Kantenbändern.
 [Feature-Suche](/de/guide/feature-search) enthält Release-Baseline und neuen Ansatz,
 die [Roadmap](/de/guide/roadmap) die Prioritäten. Ein erkannter Kandidat mit fehlgeschlagenem
 Host-Rebuild zählt als Mesh.
@@ -65,8 +65,8 @@ Repositorys. Was ihre Ergebnisse für die nächste Erkenner-Arbeit bedeuten, ste
 
 50 weitere Teile, genauso ausgewählt, aus zehn anderen Suchen (holder, hook, stand, cover, box,
 handle, tray, organizer, plug, mount), keines schon in einem anderen Satz. Ursprünglicher Holdout; sieben Teile wurden im Schnittversuch vom 20.12.2026 untersucht.
-Diesen Satz zur Regression behalten und einen neuen versiegelten Holdout für unverzerrte
-Evaluation anlegen.
+Der Satz dient nur noch der Regression. Für die unverzerrte Bewertung gibt es einen eigenen
+versiegelten Satz, der in jedem CI-Lauf gemessen und nur als Summe ausgewiesen wird.
 
 <Corpus view="parts" set="printables-holdout" lang="de" />
 

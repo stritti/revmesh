@@ -12,7 +12,7 @@ matches the mesh, or as a plain mesh body. Neither of these counts as recognised
 
 CAD-like shapes with flat surfaces, extrusions, holes, pockets, slots or rotational profiles
 are good candidates, not a guarantee. A combination of unsupported features can still prevent
-a full rebuild. The main v0.16.0 refusal groups are curved surfaces and inside cuts, followed
+a full rebuild. The main v0.17.0 refusal groups are curved surfaces and inside cuts, followed
 by silhouettes and edge bands; see [Feature search](/guide/feature-search) for the pinned
 baseline and next approach, and the [roadmap](/guide/roadmap) for priorities. A recognised
 candidate that fails host rebuild is counted as mesh.
@@ -64,7 +64,8 @@ results say about the next recogniser work is in
 
 50 more parts chosen the same way from ten other searches (holder, hook, stand, cover, box,
 handle, tray, organizer, plug, mount), none already in another set. Originally held out; seven parts were inspected during the 2026-12-20 section probe.
-Retain this set for regression and establish a new sealed holdout for unbiased evaluation.
+The set now serves regression only. Unbiased evaluation uses a separate sealed set, which is
+measured in every CI run and reported only as a total.
 
 <Corpus view="parts" set="printables-holdout" />
 

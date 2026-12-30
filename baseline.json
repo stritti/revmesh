@@ -972,23 +972,27 @@
         },
         "flashforge-adventurer-5m-enclosure.stl": {
           "area": 22493.9,
-          "blocker": "reason.combined.edge_band",
-          "core_share": 0.895,
+          "blocker": null,
           "curved_pct": 0.1,
-          "outcome": "mesh",
-          "reason": "reason.combined.edge_band",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "edge_bands",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0018,
+            "rms": 0.0004,
+            "vertices": 422
+          },
+          "outcome": "full",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "stack",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "framework-laptop-16-trackpad-spacer.stl": {
           "area": 8666.5,
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "max": 0.003,
-            "rms": 0.0005,
+            "max": 0.0413,
+            "rms": 0.0048,
             "vertices": 199
           },
           "outcome": "full",
@@ -1236,14 +1240,19 @@
         },
         "print-in-place-simple-hinge-no-supports-needed.stl": {
           "area": 5913.9,
-          "blocker": "reason.combined.curved_surface",
+          "blocker": null,
           "curved_pct": 3.7,
-          "outcome": "mesh",
-          "reason": "reason.face.no_top_outline",
-          "rebuild": null,
-          "result": "mesh",
-          "stage": "faces",
-          "surface_share": 0.0
+          "exact_deviation": {
+            "max": 0.0017,
+            "rms": 0.0004,
+            "vertices": 1138
+          },
+          "outcome": "unchecked",
+          "reason": null,
+          "rebuild": "ok",
+          "result": "bodies",
+          "stage": "recognised",
+          "surface_share": 1.0
         },
         "professional-ender-3-v2-extruder-motor-knob.stl": {
           "area": 4467.7,
@@ -1444,14 +1453,14 @@
     },
     "summary": {
       "by_result": {
-        "bodies": 3,
+        "bodies": 4,
         "combined": 10,
         "lathe": 1,
-        "mesh": 68,
+        "mesh": 66,
         "partial": 1,
         "plate": 5,
         "profile": 7,
-        "stack": 13
+        "stack": 14
       },
       "per_set": {
         "printables-checked": {
@@ -1469,12 +1478,12 @@
           "stack": 7
         },
         "printables-typical": {
-          "bodies": 1,
+          "bodies": 2,
           "combined": 6,
-          "mesh": 28,
+          "mesh": 26,
           "partial": 1,
           "profile": 3,
-          "stack": 6
+          "stack": 7
         },
         "prusa-mk3s": {
           "combined": 1,
@@ -1485,14 +1494,14 @@
       "refusal_reasons": {
         "reason.boss.unknown": 10,
         "reason.combined.curved": 2,
-        "reason.combined.edge_band": 3,
+        "reason.combined.edge_band": 2,
         "reason.combined.hole": 1,
         "reason.combined.inside": 17,
         "reason.combined.too_many_inside": 2,
         "reason.combined.top_edge_unsupported": 1,
         "reason.cutout.not_round": 1,
         "reason.cutout.not_through": 2,
-        "reason.face.no_top_outline": 5,
+        "reason.face.no_top_outline": 4,
         "reason.face.several_outlines": 5,
         "reason.hole.no_floor": 1,
         "reason.mesh.not_manifold": 5,
@@ -1501,7 +1510,7 @@
         "reason.plate.top_edge_unsupported": 2
       },
       "solidcraft_rebuild": {
-        "ok": 40
+        "ok": 42
       },
       "surface_share": {
         "printables-checked": {
@@ -1513,8 +1522,8 @@
           "mean": 0.28
         },
         "printables-typical": {
-          "area_weighted": 0.2928,
-          "mean": 0.3761
+          "area_weighted": 0.3502,
+          "mean": 0.4206
         },
         "prusa-mk3s": {
           "area_weighted": 0.3343,
@@ -1524,7 +1533,7 @@
       "total": 108
     }
   },
-  "revision": "4c1ec57cc9f48aeeb6dd2f530467c48d6833a544",
+  "revision": "c544567fada71b0abd42ef51638bf25564e112e6",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"
