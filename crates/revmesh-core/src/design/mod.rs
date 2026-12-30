@@ -199,6 +199,13 @@ pub enum FeatureKind {
         /// What it does to existing bodies.
         operation: Operation,
     },
+    /// A solid through two sections, its walls ruled between them.
+    Loft {
+        /// The sections in order.
+        sections: Vec<LoftSection>,
+        /// What the loft does to existing bodies.
+        operation: Operation,
+    },
     /// Every profile of a sketch turned a full turn about a world axis through the origin
     /// (roadmap 11.5): a turned part.
     Revolve {
@@ -523,6 +530,15 @@ pub enum Plane {
         /// Where it lies.
         plane: PlaneFrame,
     },
+    /// A plane whose origin follows the design's parameters.
+    Placed {
+        /// Its origin, each coordinate an expression.
+        origin: [String; 3],
+        /// The direction of the sketch's X in world coordinates.
+        x_dir: [f64; 3],
+        /// The direction of the sketch's Y in world coordinates.
+        y_dir: [f64; 3],
+    },
 }
 
 /// Where a placed sketch plane lies: its origin and the directions of the sketch's X and Y.
@@ -562,13 +578,32 @@ pub struct Extent {
     /// Where it starts along the sketch normal, if not on the sketch plane.
     #[serde(skip_serializing_if = "Option::is_none")]
     start_offset: Option<String>,
+    /// The draft angle of its walls: positive where the far end is larger.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taper: Option<String>,
+}
+
+/// One section of a [`FeatureKind::Loft`].
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LoftSection {
+    /// The sketch's feature id.
+    pub sketch: u32,
+    /// Its profiles.
+    pub profiles: Profiles,
 }
 
 impl Extent {
     /// `distance` along the sketch normal.
     #[must_use]
     pub fn positive(distance: impl Into<String>) -> Self {
-        Self { distance: distance.into(), convention: "total_distance", direction: "positive", through_all: false, start_offset: None }
+        Self {
+            distance: distance.into(),
+            convention: "total_distance",
+            direction: "positive",
+            through_all: false,
+            start_offset: None,
+            taper: None,
+        }
     }
 
     /// The same extent, starting `offset` along the sketch normal from the sketch plane.
@@ -578,10 +613,24 @@ impl Extent {
         self
     }
 
+    /// The same extent, its walls drafted by the angle `taper`.
+    #[must_use]
+    pub fn tapered(mut self, taper: impl Into<String>) -> Self {
+        self.taper = Some(taper.into());
+        self
+    }
+
     /// Through everything, both ways from the sketch plane.
     #[must_use]
     pub fn through_all() -> Self {
-        Self { distance: "0".into(), convention: "total_distance", direction: "symmetric", through_all: true, start_offset: None }
+        Self {
+            distance: "0".into(),
+            convention: "total_distance",
+            direction: "symmetric",
+            through_all: true,
+            start_offset: None,
+            taper: None,
+        }
     }
 }
 
@@ -601,7 +650,8 @@ impl FeatureKind {
             | Self::Cone { operation, .. }
             | Self::Sphere { operation, .. }
             | Self::Box { operation, .. }
-            | Self::Revolve { operation, .. } => *operation != Operation::NewBody,
+            | Self::Revolve { operation, .. }
+            | Self::Loft { operation, .. } => *operation != Operation::NewBody,
             Self::Hole { .. } | Self::Pattern { .. } | Self::Combine { .. } => true,
             Self::MeshImport { .. }
             | Self::MeshConvert { .. }

@@ -245,6 +245,18 @@ Bänder. Wo nur Luft folgt, läuft ein
 Schnitt bis zu 1 mm über die Bänder hinaus, damit keine seiner Flächen in einer der ihren liegt; ebenso
 läuft das enge Ende einer Senkung in ihre Bohrung hinein.
 
+Ein Band, dessen Schnitt sich nach oben ändert (eine umlaufende Fase, ein Zapfen, eine Tasche oder ein
+Fenster mit Entformschräge, ein breiter werdender Fuß; Roadmap 11.3), wird Schleife für Schleife
+geschrieben: der Umriss als `Extrude<k>`, jede Insel als `Extrude<k>Island<j>`, jede Öffnung als eigener
+Schnitt `Cutout<n>`. Eine Schleife, deren Seiten alle um denselben Betrag wandern, ist ihre Skizze am Anfang
+des Bands, extrudiert mit `extent.taper`, einem Winkel, der positiv ist, wo das ferne Ende größer ist:
+`extrude_<a><k>_taper`, `island_<k>_<j>_taper` oder `cutout_<n>_taper`. Wandern die Seiten verschieden weit, ist
+sie ein `loft` durch zwei Skizzen, `{"type": "loft", "operation", "sections": [{"sketch": <id>,
+"profiles": {"type": "all"}}, …]}`, die zweite mit dem Namen `…Top` und Maßen `<Schleife>_top_…`. Beide liegen
+auf Ebenen, deren Ursprung den Parametern des Bands folgt (`"plane": {"type": "placed", "origin",
+"x_dir", "y_dir"}`, die Koordinaten von `origin` sind Ausdrücke). Zwischen geraden Seiten, die parallel zu
+sich selbst bleiben, sind die Wände eines Lofts Ebenen.
+
 ## Ausschnitte
 
 Die Ausschnitte aus geraden Seiten sind eine Skizze, `CutoutsSketch`, aus geschlossenen Schleifen in
@@ -451,6 +463,9 @@ Zähnen entlang X, einer mit rundem Ende und zwei mit einem Aufsatz, die Wände 
 (Schichten entlang Y mit Schrägen als Streben, einer Bohrung quer dazu und einem Sackloch mit
 Bohrerspitze: Schichten mit seitlichen Schnitten, Roadmap 11.3) ist das Teil `sided-017` aus
 `scripts/blind-parts.py --seed 60618 --families sided --count 26`, gebaut von SolidCraft 0.77.0.
+`tapered.stl` (eine Platte mit einem Fenster mit Entformschräge und einer Sechskanttasche, deren Wände um
+45° geneigt sind: Schichten mit schrägen Wänden, Roadmap 11.3) ist das Teil `tapered-005` aus
+`scripts/blind-parts.py --seed 1202 --families tapered --count 10`, ebenso gebaut.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

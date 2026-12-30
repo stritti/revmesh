@@ -68,6 +68,7 @@ impl Feature {
         self.id += base;
         match &mut self.kind {
             FeatureKind::Extrude { sketch, .. } | FeatureKind::Revolve { sketch, .. } => *sketch += base,
+            FeatureKind::Loft { sections, .. } => sections.iter_mut().for_each(|s| s.sketch += base),
             FeatureKind::Pattern { features, .. } => features.iter_mut().for_each(|f| *f += base),
             FeatureKind::Fillet { edge_names, .. } | FeatureKind::Chamfer { edge_names, .. } => {
                 for name in edge_names {
@@ -95,11 +96,16 @@ impl FeatureKind {
     /// variant on purpose: an expression missed here would keep naming another body's parameter.
     fn each_expression(&mut self, f: &mut dyn FnMut(&mut String)) {
         match self {
-            Self::MeshImport { .. } | Self::MeshConvert { .. } | Self::Combine { .. } => {}
-            Self::Sketch { sketch, .. } => sketch.each_expression(f),
+            Self::MeshImport { .. } | Self::MeshConvert { .. } | Self::Combine { .. } | Self::Loft { .. } => {}
+            Self::Sketch { plane, sketch } => {
+                if let super::Plane::Placed { origin, .. } = plane {
+                    origin.iter_mut().for_each(&mut *f);
+                }
+                sketch.each_expression(f);
+            }
             Self::Extrude { extent, .. } => {
                 f(&mut extent.distance);
-                extent.start_offset.iter_mut().for_each(f);
+                extent.start_offset.iter_mut().chain(&mut extent.taper).for_each(f);
             }
             Self::Revolve { angle, .. } => f(angle),
             Self::Hole { at, diameter, depth, hole, .. } => {

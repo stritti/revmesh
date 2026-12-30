@@ -217,6 +217,13 @@ pub fn plan_convert(design: &Design, doc: &ExistingDoc) -> Result<ConvertPlan, C
         if let FeatureKind::Extrude { sketch, .. } | FeatureKind::Revolve { sketch, .. } = &feature.kind {
             obj.insert("sketch".into(), json!(map_id(*sketch)));
         }
+        if let Some(sections) = obj.get_mut("sections").and_then(Value::as_array_mut) {
+            for section in sections {
+                if let Some(id) = section.get("sketch").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) {
+                    section["sketch"] = json!(map_id(id));
+                }
+            }
+        }
         if let FeatureKind::Pattern { features, .. } = &feature.kind {
             obj.insert("features".into(), json!(features.iter().map(|&f| map_id(f)).collect::<Vec<_>>()));
         }
@@ -396,6 +403,27 @@ mod tests {
         let command = command_param(&plan.user_params[0]);
         assert!(command.get("expr").is_none() && command.get("model").is_none());
         assert!(command.get("expression").is_some() && command.get("name").is_some());
+    }
+
+    #[test]
+    fn a_loft_follows_its_renumbered_sketches() {
+        use crate::design::{DesignBuilder, LoftSection, Operation, Plane, Profiles, polygon_sketch};
+        let mut b = DesignBuilder::new("loft");
+        let sections = ["A", "B"].map(|name| LoftSection {
+            sketch: b.feature(
+                name,
+                vec![],
+                FeatureKind::Sketch { plane: Plane::Origin { name: "XY" }, sketch: polygon_sketch(&[[0.0, 0.0], [9.0, 0.0], [0.0, 9.0]]) },
+            ),
+            profiles: Profiles::All,
+        });
+        b.feature("Loft", vec!["Body1".into()], FeatureKind::Loft { sections: sections.to_vec(), operation: Operation::NewBody });
+        let plan = plan_convert(&b.build(), &doc()).expect("a plan");
+        let loft = plan.steps.iter().find(|s| s.feature["type"] == "loft").expect("a loft");
+        let sketches: Vec<u64> =
+            plan.steps.iter().filter(|s| s.feature["type"] == "sketch").filter_map(|s| s.feature["id"].as_u64()).collect();
+        let used: Vec<u64> = loft.feature["sections"].as_array().expect("sections").iter().filter_map(|s| s["sketch"].as_u64()).collect();
+        assert_eq!(used, sketches);
     }
 
     #[test]

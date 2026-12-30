@@ -3187,6 +3187,7 @@ fn the_volume_gate_precedes_band_scoring() {
         chamfer: None,
         islands: vec![],
         arcs: vec![],
+        top: None,
     };
     let spec = |bands: usize, h: f64| StackSpec {
         size: [10.0, 10.0, h * bands as f64],
