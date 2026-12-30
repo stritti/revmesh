@@ -11,7 +11,7 @@ use super::sides::{Layer, is_needle, unit_normal};
 use super::{MAX_ARC_STEP, MAX_BOW, P2, SLACK, arc_sides, area, area2, distance, segment_distance, turn};
 use crate::mesh::{Vec3, sub};
 use crate::recognize::ArcSide;
-use crate::rim_core::{RimBlend, RimKind};
+use crate::rim_core::{RimBlend, RimKind, RimReader};
 
 /// At most this many rims of different level, kind or size.
 const MAX_RIMS: usize = 32;
@@ -28,6 +28,12 @@ const MITRE: f64 = 6.0;
 
 /// How far off its profile a corner may lie, as a share of the size, besides the slack.
 const OFF_PROFILE: f64 = 0.01;
+
+/// How far inside an edge, as a share of the size, its treatment is looked for.
+const BESIDE_EDGE: f64 = 0.1;
+
+/// The most of an edge, as a share of the size, that may lie sharp in the mesh and yet be treated.
+const SHARP: f64 = 0.25;
 
 /// Pieces an edge is looked at in for what is free of it.
 const PIECES: usize = 64;
@@ -448,6 +454,9 @@ impl Rim {
             let at = [p[0] - 2.0 * slack * out[0], p[1] - 2.0 * slack * out[1]];
             next.iter().filter(|r| super::sides::holds(r, at)).count() % 2 == 0 && !taken.iter().any(|r| super::sides::holds(r, at))
         };
+        let own = layers[self.layer].rings;
+        let there =
+            |p: P2| own.iter().filter(|r| super::sides::holds(r, p)).count() % 2 == 1 && !taken.iter().any(|r| super::sides::holds(r, p));
         let (mut covered, mut bare) = (Vec::new(), Vec::new());
         for ring in layers[self.layer].rings {
             for side in sides_of(ring, tol) {
@@ -467,12 +476,11 @@ impl Rim {
                     if len <= slack {
                         continue;
                     }
-                    let open = len - held;
                     let size = level(self.kind);
                     let piece = between(&side, from, to);
-                    if held >= 0.9 * len || open <= 2.0 * size + slack && held > 0.5 * len {
+                    if held > 0.5 * len && self.sharp(&piece, &there) <= SHARP * size + slack {
                         covered.push(piece);
-                    } else if held <= 0.1 * len || held <= size + slack {
+                    } else if held <= size + slack {
                         bare.push(piece);
                     } else {
                         return None;
@@ -492,8 +500,39 @@ impl Rim {
             face_up: self.up,
             sides: covered.into_iter().map(|s| s.into_iter().map(|p| [p[0], p[1], height]).collect()).collect(),
             stops_short,
+            read_by: RimReader::Layers,
             volume: -self.volume(layers),
         })
+    }
+
+    /// How much of `piece`, an edge the design would treat, its facets leave sharp: looked at a little
+    /// inside the edge, where a treated one has its facets all along and `there` holds in the material.
+    fn sharp(&self, piece: &Side, there: &dyn Fn(P2) -> bool) -> f64 {
+        let inset = BESIDE_EDGE * level(self.kind);
+        let mut open = 0.0;
+        for w in piece.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let len = distance(a, b);
+            if len <= 0.0 {
+                continue;
+            }
+            let along = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+            let from = [a[0] - inset * along[1], a[1] + inset * along[0]];
+            let mut held: Vec<(f64, f64)> = self.facets.iter().filter_map(|t| within(t, from, along, len)).collect();
+            held.sort_by(|a, b| a.0.total_cmp(&b.0));
+            held.push((len, len));
+            let mut reach = 0.0;
+            for (start, end) in held {
+                if start > reach {
+                    let step = (start - reach) / PIECES as f64;
+                    let at = |k: usize| reach + (k as f64 + 0.5) * step;
+                    let bare = (0..PIECES).filter(|&k| there([from[0] + at(k) * along[0], from[1] + at(k) * along[1]])).count();
+                    open += bare as f64 * step;
+                }
+                reach = f64::max(reach, end);
+            }
+        }
+        open
     }
 
     /// The parts of `side`, by the way along it, its facets lie beside.
@@ -528,6 +567,27 @@ impl Rim {
         }
         out
     }
+}
+
+/// The part of the line from `from` the way `len` `along` that `t` covers seen along Z.
+fn within(t: &[Vec3; 3], from: P2, along: P2, len: f64) -> Option<(f64, f64)> {
+    let [a, b, c] = t.map(|p| [p[0], p[1]]);
+    let turned = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    let (mut low, mut high) = (0.0_f64, len);
+    for (p, q) in [(a, b), (b, c), (c, a)] {
+        let side = [(q[0] - p[0]) * turned.signum(), (q[1] - p[1]) * turned.signum()];
+        // Inside where `off + s * rise` is not negative.
+        let off = side[0] * (from[1] - p[1]) - side[1] * (from[0] - p[0]);
+        let rise = side[0] * along[1] - side[1] * along[0];
+        if rise > 0.0 {
+            low = low.max(-off / rise);
+        } else if rise < 0.0 {
+            high = high.min(-off / rise);
+        } else if off < 0.0 {
+            return None;
+        }
+    }
+    (low < high).then_some((low, high))
 }
 
 /// The area `t` covers seen along Z.

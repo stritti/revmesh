@@ -57,6 +57,8 @@ pub struct Bodies {
     pub bodies: Vec<Body>,
     /// Whether a body's design has ring blends ([`ImportResult::ring_blends`]).
     pub ring_blends: bool,
+    /// Whether some body's were read at the ends of its layers ([`ImportResult::layer_rims`]).
+    pub layer_rims: bool,
 }
 
 /// The separate bodies of `mesh`, in the order of their first facets; `None` for a single body, for
@@ -100,13 +102,14 @@ pub fn recognise(mesh: &Mesh, options: &ImportOptions, budget: &Budget) -> Optio
         }
         imports[i] = Some(result);
     }
-    let mut out = Bodies { design: DesignBuilder::new("").build(), bodies: Vec::new(), ring_blends: false };
+    let mut out = Bodies { design: DesignBuilder::new("").build(), bodies: Vec::new(), ring_blends: false, layer_rims: false };
     for (i, (piece, result)) in pieces.into_iter().zip(imports.into_iter().flatten()).enumerate() {
         let name = body_name(i);
         let recognised = !import::design_is_mesh_body(&result.design);
         let design = if recognised { result.design } else { crate::solid::with_conversion(result.design)? };
         out.design.append(design, &name);
         out.ring_blends |= result.ring_blends;
+        out.layer_rims |= result.layer_rims;
         let metrics = result.report.details.metrics;
         // What keeps a body a mesh is told per body; notes on a recognised one are summed up.
         let items = result.report.items.into_iter().filter(|item| item.severity == Severity::Degraded);
@@ -152,6 +155,7 @@ impl Bodies {
         let mut result = import::recognised_report(self.design, summary, change, &deviations, body, locale);
         result.report.items.insert(0, note);
         result.ring_blends = self.ring_blends;
+        result.layer_rims = self.layer_rims;
         result
     }
 

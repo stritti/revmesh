@@ -1100,7 +1100,8 @@ fn recognize_layered(
 ) -> Option<Recognition> {
     use crate::ablation::{Mechanism, on};
     let switched_on = |reads: Reads| {
-        on(Mechanism::Layers) && (reads < Reads::Cuts || on(Mechanism::LayerSides)) && (reads < Reads::Rims || on(Mechanism::LayerRims))
+        let rims = budget.layer_rims() && on(Mechanism::LayerRims);
+        on(Mechanism::Layers) && (reads < Reads::Cuts || on(Mechanism::LayerSides)) && (reads < Reads::Rims || rims)
     };
     let mut best: Option<(Layered, Axis)> = None;
     let kept: Vec<(Axis, Kept)> = axes_to_try(mesh, max_rotated_triangles).map(|axis| (axis, Kept::default())).collect();

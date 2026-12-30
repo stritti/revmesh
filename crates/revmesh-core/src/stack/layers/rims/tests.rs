@@ -4,6 +4,7 @@ use super::super::sides::Layer;
 use super::super::{Kept, Reads, recognize_layers};
 use super::{P2, Rim, take};
 use crate::budget::Budget;
+use crate::import::{ImportOptions, import_mesh};
 use crate::mesh::{Mesh, Vec3};
 use crate::recognize::{Axis, rims_in_file};
 use crate::rim_core::RimKind;
@@ -102,6 +103,11 @@ fn refuses_an_edge_covered_in_part() {
     let (all, rest) = front(&rings, 40.0);
     assert_eq!(rest, Vec::<[Vec3; 3]>::new());
     assert_eq!(all[0].written(&layers, &uncut, TOL).expect("a rim").sides, [[[0.0, 0.0, 5.0], [40.0, 0.0, 5.0]]]);
+    // Two millimetres left sharp are twice the chamfer's size, and still no whole edge.
+    for to in [38.0, 39.5, 3.0] {
+        let (most, _) = front(&rings, to);
+        assert!(most[0].written(&layers, &uncut, TOL).is_none(), "{to}");
+    }
     let (part, _) = front(&rings, 24.0);
     assert!(part[0].written(&layers, &uncut, TOL).is_none(), "the design would run on to the edge's end");
     // Where a cut has taken the rest of the edge there is nothing left to cover.
@@ -118,4 +124,20 @@ fn leaves_a_slope_that_reaches_no_edge() {
     let (rims, rest) = take(&facets, &[Layer { from: 0.0, to: 5.0, rings: &rings, top: None }], TOL);
     assert_eq!(rims.len(), 0);
     assert_eq!(rest.len(), 2);
+}
+
+/// Where SolidCraft refuses a design with these rims the plugin tries again without: not the same once more.
+#[test]
+fn an_import_can_leave_the_rims_in_the_mesh() {
+    let bytes = include_bytes!("../../../../../../plugin/revmesh/tests/crossed.stl");
+    let mesh = crate::stl::parse(bytes).expect("an STL");
+    let with = import_mesh(&mesh, "crossed.stl", &ImportOptions::default());
+    assert!(with.ring_blends && with.layer_rims, "the plugin only tries again where this says so");
+    let without = import_mesh(
+        &mesh,
+        "crossed.stl",
+        &ImportOptions { leave_ring_blends: true, leave_layer_rims: with.layer_rims, ..ImportOptions::default() },
+    );
+    assert!(!without.ring_blends);
+    assert_ne!(with.design, without.design);
 }

@@ -92,6 +92,10 @@ pub struct ImportOptions {
     /// ([`ImportResult::ring_blends`]).
     #[serde(skip)]
     pub leave_ring_blends: bool,
+    /// Leave the rounds and chamfers at a layer's end unread too: set with [`Self::leave_ring_blends`] when
+    /// the design the app refused had them from there ([`ImportResult::layer_rims`]).
+    #[serde(skip)]
+    pub leave_layer_rims: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
     /// built for.
     #[serde(skip)]
@@ -117,10 +121,10 @@ pub const MAX_STAGED_CANDIDATES: usize = 4;
 /// Candidates sharing leading features must be verified by gate passage and measured fidelity
 /// only, never by rebuild-path differences of the shared prefix.
 #[must_use]
-pub fn staged_candidate_variants(ring_blends: bool, base: &ImportOptions) -> Vec<ImportOptions> {
+pub fn staged_candidate_variants(ring_blends: bool, layer_rims: bool, base: &ImportOptions) -> Vec<ImportOptions> {
     let mut variants = Vec::new();
     if ring_blends {
-        variants.push(ImportOptions { leave_ring_blends: true, ..base.clone() });
+        variants.push(ImportOptions { leave_ring_blends: true, leave_layer_rims: layer_rims, ..base.clone() });
     }
     // Each variant stages up to two designs (named and points-only blends); the first candidate
     // stages up to two as well.
@@ -139,6 +143,9 @@ pub struct ImportResult {
     /// (`crate::ring_core`, `crate::rim_core`): when the app cannot rebuild it, the import is tried again with
     /// [`ImportOptions::leave_ring_blends`].
     pub ring_blends: bool,
+    /// Whether those were read at the ends of its layers (`crate::stack::layers`), so that the next try must
+    /// leave them out as well ([`ImportOptions::leave_layer_rims`]).
+    pub layer_rims: bool,
     /// For a mesh of several bodies that stays a mesh: the bodies taken apart, some of them left
     /// for the solid fallback ([`crate::solid::candidate`]).
     pub split: Option<Box<crate::bodies::Bodies>>,
@@ -330,6 +337,9 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
     if options.leave_ring_blends {
         budget.leave_ring_blends();
     }
+    if options.leave_layer_rims {
+        budget.leave_layer_rims();
+    }
     let found = recognize_with_budget(mesh, budget);
     let recognised = match &found {
         // Roadmap 8.5: the `align` option leaves out the turn back, so the part lies straight,
@@ -350,6 +360,7 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
             } else {
                 &found
             };
+            result.layer_rims = matches!(straight, Recognition::Blended { rims, .. } if rims.iter().any(|r| r.read_by == crate::rim_core::RimReader::Layers));
             result.ring_blends = matches!(straight, Recognition::Blended { rings, rims, .. } if !rings.is_empty() || !rims.is_empty());
             result
         }
@@ -503,7 +514,7 @@ pub(crate) fn recognised_report(
     // whole-model gates compare the rebuilt geometry with the source, which only an actual
     // host rebuild can (the self-check fills in that rebuild, the evaluation track the gates).
     report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
-    ImportResult { design, report, ring_blends: false, split: None }
+    ImportResult { design, report, ring_blends: false, layer_rims: false, split: None }
 }
 
 /// The faces' deviations as the report lists them: in the order found while the list stays
@@ -559,7 +570,7 @@ fn search_result(found: &crate::search::SearchResult, mesh: &Mesh, locale: Local
     let mut report = LossReport::new(summary);
     report.details.metrics.volume_error = Some(change);
     report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
-    Some(ImportResult { design, report, ring_blends: false, split: None })
+    Some(ImportResult { design, report, ring_blends: false, layer_rims: false, split: None })
 }
 
 fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, body: &str, locale: Locale) -> Option<ImportResult> {
@@ -616,7 +627,7 @@ fn mesh_import(mesh: Mesh, file_name: &str, body: &str, locale: Locale) -> Impor
     report.details.outcome = Some(crate::outcome::Outcome::mesh());
     let mut b = DesignBuilder::new("");
     b.feature(body, vec![body.to_owned()], FeatureKind::MeshImport { file: file_name.to_owned(), meshes: vec![MeshData::new(body, mesh)] });
-    ImportResult { design: b.build(), report, ring_blends: false, split: None }
+    ImportResult { design: b.build(), report, ring_blends: false, layer_rims: false, split: None }
 }
 
 /// What the app's sandbox self-check said about a recognised design (roadmap 7.1): the plugin
@@ -1218,11 +1229,12 @@ mod tests {
     #[test]
     fn staged_candidate_variants_are_bounded_and_option_only() {
         let base = ImportOptions { units: Units::Inch, align: true, ..ImportOptions::default() };
-        assert!(staged_candidate_variants(false, &base).is_empty(), "no ring blends, no variants");
-        let variants = staged_candidate_variants(true, &base);
+        assert!(staged_candidate_variants(false, false, &base).is_empty(), "no ring blends, no variants");
+        let variants = staged_candidate_variants(true, false, &base);
         assert!(variants.len() <= (MAX_STAGED_CANDIDATES - 2) / 2, "bounded");
         assert_eq!(variants.len(), 1);
-        assert!(variants[0].leave_ring_blends);
+        assert!(variants[0].leave_ring_blends && !variants[0].leave_layer_rims);
+        assert!(staged_candidate_variants(true, true, &base)[0].leave_layer_rims, "not the same rims again");
         assert_eq!(variants[0].units, Units::Inch, "the variant keeps the base options");
         assert!(variants[0].align);
         // 2 designs for the first candidate + 2 per variant never exceed the cap.

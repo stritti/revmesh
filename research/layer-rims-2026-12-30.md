@@ -30,6 +30,9 @@ mesh's edges and gives up there.
   and the volume must match too.
 - **Written as features.** The part in layers comes first, then a fillet or chamfer on the sharp edges, with
   `tangent_chain: false` where the edge goes on untreated.
+- **The plugin's second try.** When SolidCraft cannot rebuild a design with rounds or chamfers taken out, the plugin tries
+  again without them. It leaves the layers' rims out only if the first design had them from there: one blind part
+  whose first design fails is rebuilt with them on the second try.
 - **The last reading tried.** Plain layers and layers with cuts come first. A band that reads as a cut keeps doing so
   unless the rim explains all of it.
 - **Openings that stay the same in a tapering layer** use the corners of its lower end at both ends. Before, two
