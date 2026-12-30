@@ -423,7 +423,10 @@ Kontur mit gerundeten Ecken, der Mündung einer Tasche oder eines Fensters, eine
 deren gerade und runde Seiten im Netz ein Band sind (`revmesh_core::rim_core`). Das Band
 darf in beliebigem Winkel an einer Wand enden, wie an der Kante einer Stufe, die in einen höheren Block läuft.
 Geht die scharfe Kante dort ohne Ecke weiter, steht am Fillet oder an der Fase `"tangent_chain": false`, sonst
-würde SolidCraft der Kante folgen; eine Behandlung, die mitten auf einer Kante aufhört, wird nicht gelesen. Die Übergänge
+würde SolidCraft der Kante folgen; eine Behandlung, die mitten auf einer Kante aufhört, wird nicht gelesen.
+In einem Teil aus Schichten werden die Rundungen und Fasen an den Kanten eines Schichtendes danach gelesen, wie weit
+jede Facette von ihnen entfernt liegt (`revmesh_core::stack::layers`); Nuten, Kerben und runde Ausschnitte dürfen sie
+also zerteilt haben. Geschrieben werden sie genauso. Die Übergänge
 kommen in umgekehrter Reihenfolge zurück: zuerst die senkrechten Ecken, dann die Kanten, die um
 sie laufen, jede Seite einer Kante über einen eigenen Punkt gewählt.
 Rundungen eines Radius (auf 0,01 mm), entlang gerader Kanten oder um Kreise, teilen sich ein
@@ -470,7 +473,9 @@ Bohrerspitze: Schichten mit seitlichen Schnitten, Roadmap 11.3) ist das Teil `si
 45° geneigt sind: Schichten mit schrägen Wänden, Roadmap 11.3) ist das Teil `tapered-005` aus
 `scripts/blind-parts.py --seed 1202 --families tapered --count 10`, ebenso gebaut. `ledge.stl` (eine Platte mit
 Fasen an zwei Kanten, von denen eine an einem schrägen Block endet: Roadmap 11.4) ist das Teil `ledge-005` aus
-`scripts/blind-parts.py --seed 1303 --families ledge --count 10`, ebenso gebaut.
+`scripts/blind-parts.py --seed 1303 --families ledge --count 10`, ebenso gebaut. `crossed.stl` (eine ringsum gefaste
+Scheibe, danach von zwei Nuten und einer Kerbe geschnitten: Roadmap 11.4) ist das Teil `crossed-003` aus
+`scripts/blind-parts.py --seed 41 --families crossed --count 24`, ebenso gebaut.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

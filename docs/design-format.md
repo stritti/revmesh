@@ -425,7 +425,9 @@ an outline with rounded corners, a pocket's or window's mouth, a pocket's floor 
 and round sides are one band in the mesh (`revmesh_core::rim_core`). The band may end on a wall at any
 angle, as a step's edge running into a higher block does. Where the sharp edge goes on past such an end
 without a corner, its fillet or chamfer says `"tangent_chain": false`, or SolidCraft would follow the edge
-round; one that stops midway along an edge is not read at all. The blends come back in the
+round; one that stops midway along an edge is not read at all. In a part of layers the rounds and chamfers along
+the edges at a layer's end are read by how far each facet lies from them (`revmesh_core::stack::layers`), so that
+slots, notches and round bites may have cut them into pieces; they are written the same way. The blends come back in the
 reverse order they were taken out: first the upright corners, then the rims running round them,
 each side of a rim picked by its own point. Rounds of one radius (within 0.01 mm), along straight edges or
 round circles, share one `fillet` (`Blend1` with `blend_r`, or `Blend<g>` with `blend_r_<g>`);
@@ -475,7 +477,8 @@ them and a blind hole with a drill tip: layers with cuts from the side, roadmap 
 that taper, roadmap 11.3) is part `tapered-005` of `scripts/blind-parts.py --seed 1202 --families tapered
 --count 10`, built the same way. `ledge.stl` (a plate chamfered along two edges, one of which ends at a slanted
 block: roadmap 11.4) is part `ledge-005` of `scripts/blind-parts.py --seed 1303 --families ledge --count 10`,
-built the same way.
+built the same way. `crossed.stl` (a disc chamfered all round and then cut by two slots and a notch: roadmap 11.4)
+is part `crossed-003` of `scripts/blind-parts.py --seed 41 --families crossed --count 24`, built the same way.
 
 ## Edge names: required for robust fillets
 

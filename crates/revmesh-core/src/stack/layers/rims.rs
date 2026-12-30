@@ -102,20 +102,25 @@ impl Chord {
     /// How far `q` lies from the chord's side. Round a corner the material goes on beyond, two rims
     /// meet in a mitre, and the distance is that from the wall going on.
     fn off(&self, q: P2) -> f64 {
+        self.beside(q).0
+    }
+
+    /// [`Self::off`], and whether `q` lies beside the side, not past an end of it.
+    fn beside(&self, q: P2) -> (f64, bool) {
         let [a, b] = self.ends;
         let off = segment_distance(q, a, b);
         let along = [b[0] - a[0], b[1] - a[1]];
         let len = distance(a, b);
         let at = ((q[0] - a[0]) * along[0] + (q[1] - a[1]) * along[1]) / (len * len);
         if !(at < 0.0 && self.open[0] || at > 1.0 && self.open[1]) {
-            return off;
+            return (off, (0.0..=1.0).contains(&at));
         }
         let wall = if let Some(arc) = self.arc {
             (distance(q, arc.centre) - arc.r).abs()
         } else {
             ((q[0] - a[0]) * along[1] - (q[1] - a[1]) * along[0]).abs() / len
         };
-        if off <= MITRE * wall { wall } else { off }
+        if off <= MITRE * wall { (wall, true) } else { (off, false) }
     }
 }
 
@@ -138,15 +143,26 @@ impl End {
         if self.up { self.level - p[2] } else { p[2] - self.level }
     }
 
-    /// Whether every corner of the facet `t` lies on a rim of `kind` along some side it faces: by a
-    /// corner of the outline the nearest one may not be its own.
+    /// Whether every corner of the facet `t` lies on a rim of `kind` along some side it faces, beside
+    /// that side or nearest to it: by a corner of the outline the nearest one may not be its own.
     fn holds(&self, kind: RimKind, (t, normal): &([Vec3; 3], Vec3), slack: f64) -> bool {
         let level = normal[0].hypot(normal[1]) <= NEARLY_LEVEL;
-        let beside: Vec<&Chord> = self.chords.iter().filter(|c| level || c.facing(*normal) >= FACING).collect();
+        let faced: Vec<&Chord> = self.chords.iter().filter(|c| level || c.facing(*normal) >= FACING).collect();
         t.iter().all(|p| {
             let below = self.below(*p);
-            let at = |chord: &Chord| Place { inside: chord.off([p[0], p[1]]), below, unsure: chord.bow };
-            below >= -slack && beside.iter().any(|chord| on(kind, &[at(chord)], slack))
+            let offs: Vec<(f64, bool, f64)> = faced
+                .iter()
+                .map(|chord| {
+                    let (off, beside) = chord.beside([p[0], p[1]]);
+                    (off, beside, chord.bow)
+                })
+                .collect();
+            let least = offs.iter().map(|o| o.0).fold(f64::INFINITY, f64::min);
+            below >= -slack
+                && offs
+                    .iter()
+                    .filter(|(off, beside, _)| *beside || *off <= least + slack)
+                    .any(|&(inside, _, unsure)| on(kind, &[Place { inside, below, unsure }], slack))
         })
     }
 
@@ -382,6 +398,12 @@ impl Rim {
             })
         };
         let more: Vec<[Vec3; 3]> = walls.iter().copied().filter(ours).collect();
+        // Then they are the ones that reach down to where the wall begins.
+        let tall = more.iter().flatten().map(|p| end.below(*p)).fold(upright(self.kind), f64::max);
+        self.kind = match self.kind {
+            RimKind::Round { .. } => RimKind::Round { radius: tall },
+            RimKind::Chamfer { level, upright } => RimKind::Chamfer { level: level * tall / upright, upright: tall },
+        };
         self.facets.extend(more);
     }
 
