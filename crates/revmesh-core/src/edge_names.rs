@@ -296,15 +296,25 @@ mod tests {
         b.feature(
             "Extrude1",
             vec!["Body1".into()],
-            FeatureKind::Fillet { edge_names: vec!["kept".into()], edges: vec![[0.0; 3]], radius: "1".into() },
+            FeatureKind::Fillet { edge_names: vec!["kept".into()], edges: vec![[0.0; 3]], radius: "1".into(), tangent_chain: None },
         );
         let mut design = b.build();
         let picks = vec![[3.0, 40.0, 30.0], [25.0, 16.0005, 6.0]];
-        design.push_feature("Blend1", vec![], FeatureKind::Fillet { edge_names: vec![], edges: picks, radius: "r".into() });
+        design.push_feature(
+            "Blend1",
+            vec![],
+            FeatureKind::Fillet { edge_names: vec![], edges: picks, radius: "r".into(), tangent_chain: None },
+        );
         design.push_feature(
             "Blend2",
             vec![],
-            FeatureKind::Chamfer { edge_names: vec![], edges: vec![[25.0, 8.0, 3.0]], distance: "c".into(), distance2: None },
+            FeatureKind::Chamfer {
+                edge_names: vec![],
+                edges: vec![[25.0, 8.0, 3.0]],
+                distance: "c".into(),
+                distance2: None,
+                tangent_chain: None,
+            },
         );
         assert_eq!(name_picked_edges(&mut design, &[edges]), 1);
         let FeatureKind::Fillet { edge_names, .. } = &design.features[1].kind else { panic!() };
@@ -323,7 +333,7 @@ mod tests {
         design.push_feature(
             "Blend1",
             vec![],
-            FeatureKind::Fillet { edge_names: vec![], edges: vec![[5.0, 0.002, 0.0]], radius: "r".into() },
+            FeatureKind::Fillet { edge_names: vec![], edges: vec![[5.0, 0.002, 0.0]], radius: "r".into(), tangent_chain: None },
         );
         // Two edges within reach of the point.
         assert_eq!(name_picked_edges(&mut design, &[reply(&[line("a", 0.0), line("b", 0.005)])]), 0);
@@ -341,15 +351,19 @@ mod tests {
         b.feature(
             "Extrude1",
             vec!["Body1".into()],
-            FeatureKind::Fillet { edge_names: vec!["x".into()], edges: vec![[0.0; 3]], radius: "1".into() },
+            FeatureKind::Fillet { edge_names: vec!["x".into()], edges: vec![[0.0; 3]], radius: "1".into(), tangent_chain: None },
         );
         let mut design = b.build();
         assert!(unnamed_edge_core(&design).is_none(), "nothing to name");
-        design.push_feature("Blend1", vec![], FeatureKind::Fillet { edge_names: vec![], edges: vec![[1.0; 3]], radius: "r".into() });
+        design.push_feature(
+            "Blend1",
+            vec![],
+            FeatureKind::Fillet { edge_names: vec![], edges: vec![[1.0; 3]], radius: "r".into(), tangent_chain: None },
+        );
         design.push_feature(
             "BlendChamfer1",
             vec![],
-            FeatureKind::Chamfer { edge_names: vec![], edges: vec![[2.0; 3]], distance: "c".into(), distance2: None },
+            FeatureKind::Chamfer { edge_names: vec![], edges: vec![[2.0; 3]], distance: "c".into(), distance2: None, tangent_chain: None },
         );
         let (core, bodies) = unnamed_edge_core(&design).expect("core");
         assert_eq!(core.features.len(), 1);
@@ -361,7 +375,11 @@ mod tests {
             vec![],
             FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()], turn: None },
         );
-        design.push_feature("Blend2", vec![], FeatureKind::Fillet { edge_names: vec![], edges: vec![[3.0; 3]], radius: "r".into() });
+        design.push_feature(
+            "Blend2",
+            vec![],
+            FeatureKind::Fillet { edge_names: vec![], edges: vec![[3.0; 3]], radius: "r".into(), tangent_chain: None },
+        );
         assert_eq!(unnamed_edge_core(&design).expect("core").0.features.len(), 1);
         assert_eq!(naming_run(&design), Some(1..3));
         let line = |x: f64| edge(&format!("e{x}"), [x - 1.0, x, x], [x, x, x], [x + 1.0, x, x], 2.0);

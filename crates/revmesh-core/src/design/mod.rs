@@ -285,6 +285,10 @@ pub enum FeatureKind {
         /// The distance along the second face, if it differs.
         #[serde(skip_serializing_if = "Option::is_none")]
         distance2: Option<String>,
+        /// Whether a picked edge takes the edges running on tangent to it along, too; SolidCraft
+        /// does unless this says `false`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tangent_chain: Option<bool>,
     },
     /// A sphere primitive: `center` is its centre (three expressions, as the host's sphere schema
     /// spells it) and `radius` its radius.
@@ -355,6 +359,10 @@ pub enum FeatureKind {
         edges: Vec<[f64; 3]>,
         /// The radius expression.
         radius: String,
+        /// Whether a picked edge takes the edges running on tangent to it along, too; SolidCraft
+        /// does unless this says `false`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tangent_chain: Option<bool>,
     },
 }
 

@@ -41,6 +41,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   of them about Z, as a part turned on the print bed, half about any axis.
 - `multi`: two to four parts of the families above but `sided`, `skewed`, `tapered` and `askew` as one file (roadmap 10.7),
   side by side along a random axis with a small gap, so a cut that reached past its own body would show.
+- `ledge`: a base along a random world axis with a higher block on it, square, slanted or round, and a round or
+  a chamfer along the base's upper edges that ends where they run into that block (roadmap 11.4).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -844,6 +846,70 @@ def tapered_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
+def ledge_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A base with a higher block across one end or a round one on its front edge, and a round or a chamfer along
+    some of the base's upper edges, which ends where they run into the block."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = round(at_u, 4), round(at_v, 4), round(at_w, 4)
+        return p
+
+    def prism(label: str, corners: list[tuple[float, float]], start: float, length: float, operation: str) -> None:
+        points = [{"id": "origin", "pos": [0.0, 0.0], "fixed": True}]
+        points += [{"id": f"p{i + 1}", "pos": [x, y], "fixed": True} for i, (x, y) in enumerate(corners)]
+        n = len(corners)
+        curves = [{"type": "line", "id": f"l{i + 1}", "a": i + 1, "b": (i + 1) % n + 1, "construction": False} for i in range(n)]
+        d.add("sketch", f"{label}Sketch",
+              plane={"type": "custom", "plane": {"origin": [0.0, 0.0, 0.0], "x_dir": place(1.0, 0.0, 0.0), "y_dir": place(0.0, 1.0, 0.0)}},
+              sketch={"points": points, "curves": curves, "constraints": [], "links": [], "counters": {"l": n, "p": n}})
+        d.add("extrude", label, sketch=len(d.features), profiles={"type": "all"}, operation=operation,
+              extent={"distance": f"{length:g}", "convention": "total_distance", "direction": "positive", "start_offset": f"{start:g}"})
+
+    length, width, base = round(rng.uniform(25, 60), 1), round(rng.uniform(14, 40), 1), round(rng.uniform(4, 12), 1)
+    tall = round(rng.uniform(3, 20), 1)
+    prism("Base", [(0.0, 0.0), (length, 0.0), (length, width), (0.0, width)], 0.0, base, "new_body")
+    what = rng.choice(["square", "square", "slanted", "slanted", "round", "middle"])
+    # Each upper edge of the base as the points its free stretches are picked at: the front, the left and the back one.
+    left = place(0.0, width / 2, base)
+    if what in ("square", "slanted"):
+        at = round(rng.uniform(0.35, 0.7) * length, 1)
+        lean = round(rng.uniform(-0.25, 0.25) * length, 1) if what == "slanted" else 0.0
+        prism("Block", [(at, 0.0), (length, 0.0), (length, width), (at + lean, width)], 0.0, base + tall, "join")
+        edges = {"front": [place(at / 2, 0.0, base)], "left": [left], "back": [place((at + lean) / 2, width, base)]}
+    elif what == "round":
+        r = round(rng.uniform(0.15, 0.3) * min(length, width * 1.5), 1)
+        at = round(rng.uniform(0.4, 0.6) * length, 1)
+        d.add("cylinder", "Block", base=[num(c) for c in place(at, round(rng.uniform(-0.3, 0.6) * r, 1), 0.0)], axis=place(0.0, 0.0, 1.0),
+              radius=num(r), height=num(base + tall), operation="join")
+        edges = {"front": [place((at - r) / 2, 0.0, base), place((at + r + length) / 2, 0.0, base)], "left": [left],
+                 "back": [place(length / 2, width, base)]}
+    else:
+        lo, hi = round(rng.uniform(0.25, 0.4) * length, 1), round(rng.uniform(0.6, 0.75) * length, 1)
+        prism("Block", [(lo, 0.0), (hi, 0.0), (hi, width), (lo, width)], 0.0, base + tall, "join")
+        edges = {side: [place(lo / 2, y, base), place((hi + length) / 2, y, base)] for side, y in (("front", 0.0), ("back", width))}
+        edges["left"] = [left]
+    corner = round(rng.uniform(1.5, 5), 1) if rng.random() < 0.4 else 0.0
+    if corner:
+        d.add("fillet", "Corners", edge_names=[], edges=[place(0.0, y, base / 2) for y in (0.0, width)], radius=num(corner))
+    chosen = rng.choice([["front"], ["back", "front"], ["back", "front", "left"], ["front", "left"], ["front"]])
+    if corner:
+        # A treatment follows a rounded corner to the next edges by itself.
+        chosen = ["back", "front", "left"]
+    size = round(rng.uniform(0.4, min(3.0, base - 1, 0.9 * corner or 3.0)), 1)
+    kind = rng.choice(["fillet", "chamfer", "chamfer"])
+    picks = [p for side in chosen for p in edges[side]]
+    if corner:
+        k = corner * (1 - 0.5**0.5)
+        picks += [place(k, y, base) for y in (k, width - k)]
+    d.add(kind, "Rim", edge_names=[], edges=picks, **{"radius" if kind == "fillet" else "distance": num(size)})
+    return d, {"family": "ledge", "axis": "XYZ"[axis], "size": [length, width, base], "block": [what, tall], "corner": corner,
+               "rim": [kind, size, chosen]}
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -901,7 +967,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -928,7 +994,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew")])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -939,7 +1005,7 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
-            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part}
+            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part}
 
 
 def main() -> None:
@@ -947,7 +1013,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join([*FAMILIES, "multi"]))
+    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f != "ledge"), "multi", "ledge"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:

@@ -583,7 +583,7 @@ fn chamfer_features(b: &mut DesignBuilder, axis: Axis, at: Vec3, top: &Band, top
         b.feature(
             "Chamfer1",
             vec![],
-            FeatureKind::Chamfer { edge_names: all.0, edges: all.1, distance: w_expr.to_owned(), distance2: None },
+            FeatureKind::Chamfer { edge_names: all.0, edges: all.1, distance: w_expr.to_owned(), distance2: None, tangent_chain: None },
         );
         return;
     }
@@ -599,7 +599,13 @@ fn chamfer_features(b: &mut DesignBuilder, axis: Axis, at: Vec3, top: &Band, top
         b.feature(
             format!("Chamfer{n}"),
             vec![],
-            FeatureKind::Chamfer { edge_names: names, edges: points, distance: first.to_owned(), distance2: Some(second.to_owned()) },
+            FeatureKind::Chamfer {
+                edge_names: names,
+                edges: points,
+                distance: first.to_owned(),
+                distance2: Some(second.to_owned()),
+                tangent_chain: None,
+            },
         );
     }
 }

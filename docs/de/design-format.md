@@ -91,7 +91,7 @@ zu Features (Skizzen-Bemaßungen) und werden von einem Ausdruck getrieben.
 | `sketch` | `plane: {"type":"origin","name":"XY"}`, `sketch: {points, curves, constraints, counters}` | Punkt 0 ist der feste Ursprung. Kurven sind `line`, `arc` und `ellipse`; Bedingungen umfassen `length`, `diameter`, `radius`, `angle` und den Rest. Kurven und Bedingungen verweisen per **Index** auf Punkte und Kurven. Eine `length`-/`diameter`-/`radius`-Bedingung nennt ihren Modell-Parameter in `param`. |
 | `extrude` | `sketch` (Feature-ID), `profiles: {"type":"all"}`, `extent: {distance, convention:"total_distance", direction:"positive"}`, `operation: "new_body"` | `body_names` listet den Body auf, den es erzeugt. Ein Schnitt durch alles in beide Richtungen von seiner Skizze: `extent: {distance: "0", convention: "total_distance", direction: "symmetric", through_all: true}`, `operation: "cut"`. |
 | `hole` | `position` (Zahlen), `at` (drei Ausdrücke), `direction`, `diameter`, `depth` (einer Sacklochbohrung, von der Fläche; durch alles ohne), `hole: {"type":"simple"}` oder `{"type":"counterbore", cb_diameter, cb_depth}` oder `{"type":"countersink", cs_diameter, cs_angle}` | `at` folgt Parametern; `position` ist die Wahl, von der SolidCraft startet. Eine Bohrung, deren Senkung oder Kegelsenkung auf der Unterseite sitzt, startet dort mit `direction: [0, 0, 1]`. Eine gesenkte Bohrung, die auf der Ebene einer Stufe öffnet (ein Taschenboden nach oben), wird von dieser Ebene gebohrt: Der Achsen-Ausdruck von `at` ist die Fläche der Ebene `<top> - pocket_<n>_depth`, und eine verrundete Kante dort wird an der Startkante der Tasche verrundet (`F<Pocket<n>>:start\|F<hole>:bore:side:0`), geschrieben nach dieser Tasche. `cs_angle` ist der volle Kegelwinkel; ein Parameter in Grad treibt ihn. |
-| `fillet` | `edge_names`, `edges` (ein Punkt pro Kante), `radius` | Siehe unten. |
+| `fillet` | `edge_names`, `edges` (ein Punkt pro Kante), `radius`, `tangent_chain: false`, wo nur die gewählten Kanten behandelt werden | Siehe unten. |
 | `box` | `corner` (drei Ausdrücke: die niedrigste Ecke), `length` (X), `width` (Y), `height` (Z), `operation: "join"` oder `"cut"` | SolidCrafts Box-Primitive. |
 | `cylinder` | `base` (drei Ausdrücke: Mittelpunkt der Grundfläche), `axis: [0, 0, 1]`, `radius`, `height`, `operation: "join"` | SolidCrafts eigener Zylinder-Primitive speichert `radius` als `"(10 mm) / 2"`, wenn man ihm einen Durchmesser gibt; revmesh schreibt `"boss_<n>_d / 2"`. |
 | `move` | `bodies: ["Body1"]`, `translate: [x, y, z]` (drei Ausdrücke) | Verschiebt den ganzen Body; spätere Features nutzen Weltkoordinaten. Die Flächennamen der Extrusion (`F2:side:l1`) bleiben danach gültig. Das Format dreht Bodies auch: `rotate_axis` (eine Richtung) und `angle` (ein Ausdruck), um `origin` (drei Ausdrücke, Standard der Ursprung); zuerst wird rechtshändig gedreht, dann verschoben. revmesh beendet damit die Konstruktion eines Teils, das schräg in der Datei liegt, als `Turn1`: `angle: "turn"`, ohne Verschiebung, um die unterste Ecke des gerade liegenden Teils (Roadmap 6.1). Die Placement-Probe misst, dass SolidCraft den Body wirklich dreht (RM-008). |
@@ -420,7 +420,10 @@ Zapfen werden auf die scharfen Kanten und Kreise abgebildet, die sie ersetzen, d
 wird wie jedes Teil erkannt, und sein Design endet mit den zurückgeschriebenen Übergängen.
 Ebenso Rundungen und Fasen entlang jeder anderen Kante einer Fläche quer zu einer Achse — einer
 Kontur mit gerundeten Ecken, der Mündung einer Tasche oder eines Fensters, eines Taschenbodens —,
-deren gerade und runde Seiten im Netz ein Band sind (`revmesh_core::rim_core`). Die Übergänge
+deren gerade und runde Seiten im Netz ein Band sind (`revmesh_core::rim_core`). Das Band
+darf in beliebigem Winkel an einer Wand enden, wie an der Kante einer Stufe, die in einen höheren Block läuft.
+Geht die scharfe Kante dort ohne Ecke weiter, steht am Fillet oder an der Fase `"tangent_chain": false`, sonst
+würde SolidCraft der Kante folgen; eine Behandlung, die mitten auf einer Kante aufhört, wird nicht gelesen. Die Übergänge
 kommen in umgekehrter Reihenfolge zurück: zuerst die senkrechten Ecken, dann die Kanten, die um
 sie laufen, jede Seite einer Kante über einen eigenen Punkt gewählt.
 Rundungen eines Radius (auf 0,01 mm), entlang gerader Kanten oder um Kreise, teilen sich ein
@@ -465,7 +468,9 @@ Bohrerspitze: Schichten mit seitlichen Schnitten, Roadmap 11.3) ist das Teil `si
 `scripts/blind-parts.py --seed 60618 --families sided --count 26`, gebaut von SolidCraft 0.78.0.
 `tapered.stl` (eine Platte mit einem Fenster mit Entformschräge und einer Sechskanttasche, deren Wände um
 45° geneigt sind: Schichten mit schrägen Wänden, Roadmap 11.3) ist das Teil `tapered-005` aus
-`scripts/blind-parts.py --seed 1202 --families tapered --count 10`, ebenso gebaut.
+`scripts/blind-parts.py --seed 1202 --families tapered --count 10`, ebenso gebaut. `ledge.stl` (eine Platte mit
+Fasen an zwei Kanten, von denen eine an einem schrägen Block endet: Roadmap 11.4) ist das Teil `ledge-005` aus
+`scripts/blind-parts.py --seed 1303 --families ledge --count 10`, ebenso gebaut.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

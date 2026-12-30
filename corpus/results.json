@@ -402,17 +402,20 @@
       "core_share": 0.865
     },
     "ultimate-card-box-v4.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 38468.1,
-      "surface_share": 0.0,
-      "core_share": 0.412,
-      "solid_faces": 67
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0001,
+        "rms": 0.0,
+        "vertices": 234
+      }
     },
     "puzzle-box-easy-to-print-hard-to-solve.stl": {
       "result": "stack",
@@ -512,17 +515,20 @@
       "surface_share": 0.0
     },
     "kitchen-foil-tray-holder.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 146706.7,
-      "surface_share": 0.0,
-      "core_share": 1.0,
-      "solid_faces": 125
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0006,
+        "rms": 0.0001,
+        "vertices": 4046
+      }
     },
     "plant-pot-traysaucer.stl": {
       "result": "mesh",
@@ -741,15 +747,20 @@
       "solid_faces": 59
     },
     "wall-mount-solution-for-mmu2s.stl": {
-      "result": "mesh",
-      "reason": "reason.plate.not_closed",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
-      "outcome": "mesh",
+      "result": "combined",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.3,
       "area": 10804.8,
-      "surface_share": 0.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0,
+        "rms": 0.0,
+        "vertices": 296
+      }
     }
   },
   "printables-typical": {
@@ -930,8 +941,8 @@
       "area": 8666.5,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0413,
-        "rms": 0.0048,
+        "max": 0.003,
+        "rms": 0.0006,
         "vertices": 199
       }
     },
@@ -1142,7 +1153,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "outcome": "unchecked",
+      "outcome": "full",
       "curved_pct": 3.7,
       "area": 5913.9,
       "surface_share": 1.0,
@@ -1248,7 +1259,7 @@
       }
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
-      "result": "stack",
+      "result": "combined",
       "reason": null,
       "stage": "recognised",
       "blocker": null,
@@ -1258,8 +1269,8 @@
       "area": 4322.7,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0044,
-        "rms": 0.0013,
+        "max": 0.0009,
+        "rms": 0.0004,
         "vertices": 307
       }
     },
