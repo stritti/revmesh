@@ -13,6 +13,8 @@
 use std::collections::{HashMap, HashSet};
 
 use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::solver::{Precision, Solver};
+use i_overlay::float::overlay::OverlayOptions;
 use i_overlay::float::simplify::SimplifyShape;
 
 pub(crate) use crate::geom2d::P2;
@@ -49,6 +51,9 @@ const MAX_CUTS: usize = 1 << 19;
 /// (a curved wall seen edge-on, stacked within a micrometre) then share their corners, and the
 /// Boolean's snapping converges fast instead of chasing sub-tolerance crossings.
 const SNAP: f64 = 0.25;
+// The Boolean widens its own snapping with every pass until no crossing is left. At its default
+// pace stacked layers of 35,000 edges kept it busy for minutes; at `Precision::LOW` they take
+// seconds, and the snapping stays far below this grid.
 
 /// At most this many (cell, item) entries in a [`Grid`]: about 30 MiB even when every entry
 /// has a cell of its own. The corpus's densest silhouette takes about 150,000.
@@ -204,7 +209,7 @@ fn union_loops(mut tris: Vec<[P2; 3]>, eps: f64) -> Result<Vec<Vec<P2>>, Reason>
             .min_by(|a, b| dist(*a, p).total_cmp(&dist(*b, p)))
             .unwrap_or(p)
     };
-    for shape in contours.simplify_shape(FillRule::NonZero) {
+    for shape in contours.simplify_shape_custom(FillRule::NonZero, OverlayOptions::default(), Solver::with_precision(Precision::LOW)) {
         for (k, ring) in shape.into_iter().enumerate() {
             let mut ring: Vec<P2> = ring.into_iter().map(exact).collect();
             ring.dedup();

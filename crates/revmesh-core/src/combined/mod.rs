@@ -31,7 +31,8 @@ mod steps;
 mod tests;
 pub(crate) mod volume;
 
-use silhouette::{P2, area2, segment_distance};
+pub(crate) use silhouette::segment_distance;
+use silhouette::{P2, area2};
 
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
 use crate::reason::Reason;
@@ -751,6 +752,9 @@ fn recognize_core(
         spec.step_edges = step_edges;
         spec.cut_edges = cut_edges;
     }
+    if spec.cuts_off_treated_edge(tol) {
+        return Err(with_core(BAND));
+    }
     // CombinedSpec::volume already takes the edge treatments out, so compare directly.
     let rounded = spec.volume();
     if !crate::check::volume_matches(rounded, measured) {
@@ -1167,7 +1171,7 @@ fn with_holes(
 }
 
 /// Whether `p` lies inside the ring (even-odd).
-fn inside_ring(ring: &[P2], p: P2) -> bool {
+pub(crate) fn inside_ring(ring: &[P2], p: P2) -> bool {
     let n = ring.len();
     let mut inside = false;
     for i in 0..n {

@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "ledge.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 6, "loss_report": {"summary": "A 28.3 x 28.1 x 17.6 mm part of outlines extruded along Y with 1 pocket"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 5936.544467047668}},
+    "tolerance": 1e-6
+  }
+}

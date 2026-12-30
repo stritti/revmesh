@@ -409,7 +409,7 @@ impl PlateSpec {
                 edge_names.push(format!("F{extrude}:side:l{i}|F{extrude}:start"));
                 edges.push([m[0], m[1], at[2]]);
             }
-            b.feature("Fillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into() });
+            b.feature("Fillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into(), tangent_chain: None });
         }
         cutout_features(&mut b, &self.cutouts, at, axis, self.z, &pl);
         // A hole coming out of a boss's top is drilled from there, so the bosses stand first.
@@ -456,7 +456,7 @@ impl PlateSpec {
                 };
                 let edge_names = idxs.iter().map(|&i| corner_side(i)).collect();
                 let edges = idxs.iter().map(|&i| [plate_corners[i][0], plate_corners[i][1], mid]).collect();
-                b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
+                b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius, tangent_chain: None });
             }
         }
         if let Some(t) = &self.top_edge_fillet {
@@ -476,9 +476,13 @@ impl PlateSpec {
                 (0..4).filter(|&i| t.edges[i]).map(|i| format!("F{extrude}:side:l{}|F{extrude}:top", i + 1)).collect();
             let edges: Vec<Vec3> = (0..4).filter(|&i| t.edges[i]).map(|i| [mids[i][0], mids[i][1], top]).collect();
             if t.chamfer {
-                b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None });
+                b.feature(
+                    feature,
+                    vec![],
+                    FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None, tangent_chain: None },
+                );
             } else {
-                b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into() });
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into(), tangent_chain: None });
             }
         }
         if let Some(t) = &self.bottom_edge_fillet {
@@ -498,9 +502,13 @@ impl PlateSpec {
                 (0..4).filter(|&i| t.edges[i]).map(|i| format!("F{extrude}:side:l{}|F{extrude}:start", i + 1)).collect();
             let edges: Vec<Vec3> = (0..4).filter(|&i| t.edges[i]).map(|i| [mids[i][0], mids[i][1], bottom]).collect();
             if t.chamfer {
-                b.feature(feature, vec![], FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None });
+                b.feature(
+                    feature,
+                    vec![],
+                    FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None, tangent_chain: None },
+                );
             } else {
-                b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into() });
+                b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into(), tangent_chain: None });
             }
         }
         b.build()
@@ -626,7 +634,11 @@ impl ProfileSpec {
                 edge_names.push(format!("F{extrude}:side:l{i}|F{extrude}:start"));
                 edges.push(axis.world(at, mid[0], mid[1], 0.0));
             }
-            b.feature("EdgeFillet1", vec![], FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into() });
+            b.feature(
+                "EdgeFillet1",
+                vec![],
+                FeatureKind::Fillet { edge_names, edges, radius: "edge_fillet_r".into(), tangent_chain: None },
+            );
         }
         if !fillet_groups.is_empty() {
             let n = self.corners.len();
@@ -646,7 +658,7 @@ impl ProfileSpec {
                     })
                     .collect();
                 let edges = idxs.iter().map(|&i| axis.world(at, self.corners[i][0], self.corners[i][1], self.z / 2.0)).collect();
-                b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
+                b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius, tangent_chain: None });
             }
         }
         cutout_features(&mut b, &self.cutouts, at, axis, self.z, &pl);
@@ -1179,7 +1191,7 @@ fn cutout_fillet_features(b: &mut DesignBuilder, p: &str, n: usize, c: &CutoutSp
             })
             .collect();
         let edges = idxs.iter().map(|&i| axis.world(at, c.corners[i][0], c.corners[i][1], z / 2.0)).collect();
-        b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius });
+        b.feature(name, vec![], FeatureKind::Fillet { edge_names, edges, radius, tangent_chain: None });
     }
 }
 
@@ -1264,6 +1276,7 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
                     edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, end_w)],
                     distance,
                     distance2,
+                    tangent_chain: None,
                 },
             );
         }
@@ -1275,6 +1288,7 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
                     edge_names: vec![format!("F{extrude}:{foot_face}|F{cylinder}:side")],
                     edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, foot_w)],
                     radius: format!("{p}_fillet"),
+                    tangent_chain: None,
                 },
             );
         }
@@ -1457,6 +1471,7 @@ fn block_features(
                     edge_names: vec![format!("F{pocket}:start|F{}:bore:side:0", rim.hole)],
                     edges: vec![axis.world(at, rim.x + rim.d / 2.0, rim.y, rim.w)],
                     radius: rim.radius.clone(),
+                    tangent_chain: None,
                 },
             );
         }
@@ -1744,6 +1759,7 @@ fn single_hole(b: &mut DesignBuilder, ctx: &HoleCtx, p: &str, h: &HoleSpec, n: u
                 edge_names: vec![format!("F{}:{face}|F{hole}:bore:side:0", ctx.extrude)],
                 edges: vec![ctx.axis.world(ctx.at, h.x + h.d / 2.0, h.y, w)],
                 radius,
+                tangent_chain: None,
             },
         );
     }

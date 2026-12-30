@@ -18,7 +18,9 @@
 //! face's height, while the border with the face stays where it is, and every border edge that
 //! moved is joined to where it was by a wall patch. A map of corners keeps a closed mesh closed,
 //! so nothing is stitched or triangulated. A band ending on a wall it does not run along (one
-//! treated edge of a box) leaves a notch in that wall, which the same patches fill.
+//! treated edge of a box) leaves a notch in that wall, which the same patches fill. Where that wall
+//! goes on beyond the rim (a step's edge running into a higher block), the patches face against it:
+//! they cover a piece of it, which is carved out of the wall instead (`ends`).
 //!
 //! Nothing is guessed: a band with one corner off its profile, bordering anything but one face
 //! and walls, or folding over when flattened stays as it is.
@@ -31,6 +33,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::geom2d::{P2, cross as cross2, dot as dot2, sub as sub2};
 use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
 use crate::surface::{Facet, corner_key};
+
+mod ends;
 
 type Key = [i64; 3];
 
@@ -93,6 +97,9 @@ pub struct RimBlend {
     /// The sharp rim's sides, each as its corners in order: two for a straight side, the
     /// chords' for a round one.
     pub sides: Vec<Vec<Vec3>>,
+    /// Whether the rim goes on beyond an end of the blend without a corner, sharp there: the blend
+    /// must not follow it.
+    pub stops_short: bool,
     /// What the blend adds to the sharp part (negative where it cuts), as meshed.
     pub volume: f64,
 }
@@ -247,6 +254,9 @@ fn offset(q: P2, segs: &[Segment], by_from: &HashMap<Key, usize>, by_to: &HashMa
         let other = line(&segs[j]);
         (own.abs().max(other.abs()), if own.abs() > other.abs() { own } else { other })
     });
+    // Where the crease ends a wall cuts the band at any angle: the band goes on along the last edge.
+    let ended = (t <= 0.0 && !by_to.contains_key(&s.from)) || (t >= 1.0 && !by_from.contains_key(&s.to));
+    let (d, mitre) = if ended { (own.abs(), own.abs()) } else { (d, mitre) };
     let slack = neighbour.map_or(s.sagitta, |&j| s.sagitta.max(segs[j].sagitta));
     let round_corner = neighbour.is_some_and(|&j| {
         let (u, v) = (sub2(s.b, s.a), sub2(segs[j].b, segs[j].a));
@@ -371,8 +381,13 @@ fn rim_sides(edges: &[(Key, Key)], at: &HashMap<Key, Vec3>, k: usize, fit: f64) 
     sides
 }
 
-/// One mapped band: the blend, the facets replacing it.
-type Mapped = (RimBlend, Vec<[Vec3; 3]>);
+/// One mapped band: the blend, the facets replacing it and the pieces of the walls it ends on that
+/// they cover.
+struct Mapped {
+    rim: RimBlend,
+    flat: Vec<[Vec3; 3]>,
+    covered: Vec<ends::Covered>,
+}
 
 /// The facets of a mesh with who lies along each edge, and what each is to the axis `k`.
 struct Tables<'a> {
@@ -470,6 +485,18 @@ impl Tables<'_> {
     }
 }
 
+/// How wide the band may be at the face by its corners there: the middle distance from the crease,
+/// first of all corners, then of those that lie beside an edge. Round an inside corner of the rim a
+/// mitred band is wider, and on a short rim most corners may be such.
+fn widths(beside: &[(Key, f64, Offset)]) -> [Option<f64>; 2] {
+    let middle = |mut d: Vec<f64>| {
+        d.sort_by(f64::total_cmp);
+        d.get(d.len() / 2).copied()
+    };
+    let level = beside.iter().filter(|x| !x.2.round_corner).map(|x| x.2.d).collect();
+    [middle(beside.iter().map(|x| x.2.d).collect()), middle(level)]
+}
+
 /// The facets `band` between the face at the height `h` and a crease at `c` mapped flat, or `None` when they are no rim blend.
 #[allow(clippy::too_many_lines)] // one band's checks, one result
 fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
@@ -537,16 +564,15 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     let (beside, between): (Vec<_>, Vec<_>) = away.into_iter().partition(|x| x.1 <= tol);
     let mut offsets: Vec<(Key, f64, Offset)> = beside.into_iter().map(|(key, w)| measure(key, w)).collect::<Option<_>>()?;
     // How wide the band is at the face, and the profile every corner lies on.
-    let mut widths: Vec<f64> = offsets.iter().map(|x| x.2.d).collect();
-    widths.sort_by(f64::total_cmp);
-    let wide = *widths.get(widths.len() / 2)?;
-    if wide <= 2.0 * fit {
-        return None;
-    }
-    let slope = wide.hypot(r);
-    let straight = |d: f64, w: f64| ((d - wide) * r + w * wide).abs() / slope;
+    let straight = |wide: f64, d: f64, w: f64| ((d - wide) * r + w * wide).abs() / wide.hypot(r);
     let round = |d: f64, w: f64| ((r - d).hypot(r - w) - r).abs();
     let on = |g: &dyn Fn(f64, f64) -> f64, (_, w, o): &(Key, f64, Offset)| g(o.d, *w).min(g(o.mitre, *w)) <= fit + o.slack;
+    let wide = widths(&offsets).into_iter().flatten().find(|&wide| {
+        wide > 2.0 * fit
+            && (offsets.iter().all(|x| on(&|d, w| straight(wide, d, w), x))
+                || (wide - r).abs() <= fit + 0.01 * r && offsets.iter().all(|x| on(&round, x)))
+    })?;
+    let straight = |d: f64, w: f64| straight(wide, d, w);
     let mut chamfer = offsets.iter().all(|x| on(&straight, x));
     let mut fillet = (wide - r).abs() <= fit + 0.01 * r && offsets.iter().all(|x| on(&round, x));
     for (key, w) in between {
@@ -575,7 +601,7 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     };
     // A cone running out to (nearly) a point is a drill's tip, no treatment of a face's edge.
     let reach = |i: usize| {
-        let along = faces.iter().map(|e| plan[&e.0][i]);
+        let along = faces.iter().flat_map(|e| [plan[&e.0][i], plan[&e.1][i]]);
         along.clone().fold(f64::NEG_INFINITY, f64::max) - along.fold(f64::INFINITY, f64::min)
     };
     if reach(0).hypot(reach(1)) < TIP * wide {
@@ -612,17 +638,19 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
         }
     }
     // Where every corner goes: the crease up to the face's height, the border with the face
-    // stays, the rest to the crease corner nearest to it. Along an end wall the band's end folds
-    // into the crease's end.
+    // stays, the rest to the crease corner nearest to it. Along an end wall the band's end goes
+    // straight up in that wall.
     let lifted = |key: &Key| {
         let mut p = at[key];
         p[k] = h;
         p
     };
     let on_face: HashSet<Key> = faces.iter().flat_map(|&(a, b, _)| [a, b]).collect();
+    let on_wall: HashSet<Key> = walls.iter().flat_map(|&(a, b, _)| [a, b]).collect();
     let mut to: HashMap<Key, Vec3> = on_crease.iter().map(|key| (*key, lifted(key))).collect();
     for (key, _, o) in &offsets {
-        to.insert(*key, if on_face.contains(key) { at[key] } else { lifted(&o.corner) });
+        let ended = if on_wall.contains(key) { lifted(key) } else { lifted(&o.corner) };
+        to.insert(*key, if on_face.contains(key) { at[key] } else { ended });
     }
     let scale = 1e-9 * (1.0 + r) * (1.0 + r);
     let normal = |tri: &[Vec3; 3]| cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
@@ -650,7 +678,7 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
         // the region between the borders is triangulated afresh, unless the borders cross.
         let normal = [0, 1, 2].map(|i| if i == k { up } else { 0.0 });
         let face = crate::sharp_core::Face { normal, offset: up * h };
-        let fresh = crate::sharp_core::untangle(out.clone(), &[face], &[0], &|_| vec![0])?;
+        let fresh = crate::sharp_core::untangle(out.clone(), &[face], &[0], &|_| vec![0], crate::sharp_core::MAX_FOLD)?;
         let area: f64 = fresh.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();
         if (area - flat).abs() <= 1e-3 * flat + scale && crate::sharp_core::closes_like(&fresh, out.iter()) {
             out = fresh;
@@ -658,7 +686,9 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
             return None;
         }
     }
-    // The border edges that moved, joined to where they were by patches in their wall.
+    // The border edges that moved, joined to where they were by patches in their wall. A patch
+    // facing against its wall covers a piece of it.
+    let mut covered: Vec<ends::Covered> = Vec::new();
     for (a, b, o) in walls {
         let (pa, pb, qa, qb) = (at[&a], at[&b], to[&a], to[&b]);
         for tri in [[pa, pb, qb], [pa, qb, qa]] {
@@ -667,22 +697,38 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
             }
             let n = normal(&tri);
             let l = length(n);
-            if l > scale && dot(n, t.facets[o].1) < 0.99 * l {
+            let along = dot(n, t.facets[o].1);
+            if l > scale && along < -0.99 * l {
+                covered.push((tri, t.facets[o].1));
+                continue;
+            }
+            if l > scale && along < 0.99 * l {
                 return None;
             }
             out.push(tri);
         }
     }
     let o = at[&crease[0].0];
-    let volume = (volume6(band.iter().map(|&f| &t.facets[f].0), o) - volume6(out.iter(), o)) / 6.0;
+    let volume = (volume6(band.iter().map(|&f| &t.facets[f].0), o) - volume6(out.iter().chain(covered.iter().map(|c| &c.0)), o)) / 6.0;
     let above: HashMap<Key, Vec3> = on_crease.iter().map(|key| (*key, lifted(key))).collect();
     let sides = rim_sides(&crease, &above, k, tol);
+    // A plain strip of a round along one straight edge, cut square where it ends in a wall (an upright
+    // corner's), is left to [`crate::sharp_core`], which takes no chamfers.
+    if let (RimKind::Round { .. }, [side]) = (kind, &sides[..])
+        && let [a, b] = side[..]
+    {
+        let along = sub(b, a);
+        let square = |(_, n): &ends::Covered| dot(*n, along).abs() >= (1.0 - 1e-6) * length(along);
+        if faces.len() == 1 && covered.is_empty() || !covered.is_empty() && covered.iter().all(square) {
+            return None;
+        }
+    }
     // A face looking up over walls below it ends in an outside corner.
     let concave = (h > c) != (up > 0.0);
     if (volume > 0.0) != concave {
         return None;
     }
-    Some((RimBlend { axis: k, kind, concave, face_up: up > 0.0, sides, volume }, out))
+    Some(Mapped { rim: RimBlend { axis: k, kind, concave, face_up: up > 0.0, sides, stops_short: false, volume }, flat: out, covered })
 }
 
 /// The bands across the axis `k` taken out of `mesh`, with the blends they were; `None` when
@@ -718,9 +764,7 @@ fn along_axis(mesh: &Mesh, k: usize, tol: f64, budget: &crate::budget::Budget) -
     }
     let tables = Tables { facets: &facets, along: &along, roles: &roles, k, tol };
     let mut seen = vec![false; facets.len()];
-    let mut used = vec![false; facets.len()];
-    let mut rims = Vec::new();
-    let mut added: Vec<[Vec3; 3]> = Vec::new();
+    let mut found: Vec<(Vec<usize>, Mapped)> = Vec::new();
     for s in 0..facets.len() {
         if seen[s] || roles[s] != Role::Slanted {
             continue;
@@ -745,21 +789,46 @@ fn along_axis(mesh: &Mesh, k: usize, tol: f64, budget: &crate::budget::Budget) -
             i += 1;
         }
         if band.len() <= MAX_BAND
-            && let Some((band, (rim, flat))) = tables.read(&band)
+            && let Some(mapped) = tables.read(&band)
         {
-            for &f in &band {
-                used[f] = true;
-            }
-            rims.push(rim);
-            added.extend(flat);
+            found.push(mapped);
         }
     }
-    if rims.is_empty() {
+    let mut core = without(&facets, &found, tol);
+    if core.is_none() {
+        // The walls some bands end on cannot be carved: those bands stay.
+        found.retain(|(_, mapped)| mapped.covered.is_empty());
+        core = without(&facets, &found, tol);
+    }
+    // A band that stops midway along an edge of the sharp part is no treatment of that edge.
+    let (mesh, mut rims) = core?;
+    let midway: Vec<bool> = rims.iter_mut().map(|rim| ends::settle(rim, &mesh, tol)).collect();
+    if !midway.contains(&true) {
+        return Some((mesh, rims));
+    }
+    let mut midway = midway.into_iter();
+    found.retain(|_| midway.next() == Some(false));
+    let (mesh, mut rims) = without(&facets, &found, tol)?;
+    (!rims.iter_mut().any(|rim| ends::settle(rim, &mesh, tol))).then_some((mesh, rims))
+}
+
+/// The mesh of `facets` with the bands `found` folded flat, and the blends they were. `None` when
+/// there are none or the walls they end on do not close again.
+fn without(facets: &[Facet], found: &[(Vec<usize>, Mapped)], tol: f64) -> Option<(Mesh, Vec<RimBlend>)> {
+    if found.is_empty() {
         return None;
     }
-    let mut out: Vec<[Vec3; 3]> = facets.iter().zip(&used).filter(|(_, u)| !**u).map(|(f, _)| f.0).collect();
-    out.extend(added);
-    Some((Mesh::new(out), rims))
+    let used: HashSet<usize> = found.iter().flat_map(|(band, _)| band.iter().copied()).collect();
+    let mut out: Vec<[Vec3; 3]> = facets.iter().enumerate().filter(|(i, _)| !used.contains(i)).map(|(_, f)| f.0).collect();
+    out.extend(found.iter().flat_map(|(_, mapped)| &mapped.flat));
+    let covered: Vec<ends::Covered> = found.iter().flat_map(|(_, mapped)| mapped.covered.iter().copied()).collect();
+    if !covered.is_empty() {
+        out = ends::seamed(ends::carved(out, covered, tol)?, tol);
+        if !crate::sharp_core::closes_like(&out, facets.iter().map(|f| &f.0)) {
+            return None;
+        }
+    }
+    Some((Mesh::new(out), found.iter().map(|(_, mapped)| mapped.rim.clone()).collect()))
 }
 
 /// The rim core of `mesh` (see the module docs), or `None` when it has no rim blend to take out
@@ -883,6 +952,98 @@ mod tests {
             out.push(t.map(|p| at(p, 4.0)));
         }
         Mesh::new(out)
+    }
+
+    /// Flat faces, each given by its corners counter-clockwise seen from outside.
+    fn solid(faces: &[Vec<Vec3>]) -> Mesh {
+        let mut out = Vec::new();
+        for face in faces {
+            let n = (1..face.len() - 1).map(|i| cross(sub(face[i], face[0]), sub(face[i + 1], face[0])));
+            let n = n.fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+            let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).expect("three axes");
+            let flat: Vec<P2> = face.iter().map(|p| [p[(k + 1) % 3], p[(k + 2) % 3]]).collect();
+            let lift =
+                |q: P2| *face.iter().zip(&flat).find(|(_, f)| dot2(sub2(**f, q), sub2(**f, q)) < 1e-18).expect("a corner of the face").0;
+            let mut ring = flat.clone();
+            if n[k] < 0.0 {
+                ring.reverse();
+            }
+            for t in crate::synth::triangulate(&ring, &[]) {
+                let [a, b, c] = t.map(lift);
+                out.push(if n[k] < 0.0 { [a, c, b] } else { [a, b, c] });
+            }
+        }
+        Mesh::new(out)
+    }
+
+    /// A 40 x 30 x 10 step with a block 10 higher from x = 25 (at the front) or `back` (at the back) on, and a
+    /// chamfer of `c` along the step's front edge that ends on that block.
+    fn ledge(back: f64, c: f64) -> Mesh {
+        // Where the block's side stands at the depth y.
+        let side = |y: f64| 25.0 + (back - 25.0) * y / 30.0;
+        let (low, high) = ([side(0.0), 0.0, 10.0 - c], [side(c), c, 10.0]);
+        solid(&[
+            vec![[0.0, 0.0, 0.0], [0.0, 30.0, 0.0], [40.0, 30.0, 0.0], [40.0, 0.0, 0.0]],
+            vec![[0.0, 0.0, 0.0], [40.0, 0.0, 0.0], [40.0, 0.0, 20.0], [25.0, 0.0, 20.0], low, [0.0, 0.0, 10.0 - c]],
+            vec![[0.0, 0.0, 10.0 - c], low, high, [0.0, c, 10.0]],
+            vec![[0.0, c, 10.0], high, [back, 30.0, 10.0], [0.0, 30.0, 10.0]],
+            vec![[0.0, 0.0, 0.0], [0.0, 0.0, 10.0 - c], [0.0, c, 10.0], [0.0, 30.0, 10.0], [0.0, 30.0, 0.0]],
+            vec![[25.0, 0.0, 20.0], [back, 30.0, 20.0], [back, 30.0, 10.0], high, low],
+            vec![[25.0, 0.0, 20.0], [40.0, 0.0, 20.0], [40.0, 30.0, 20.0], [back, 30.0, 20.0]],
+            vec![[40.0, 0.0, 0.0], [40.0, 30.0, 0.0], [40.0, 30.0, 20.0], [40.0, 0.0, 20.0]],
+            vec![[0.0, 30.0, 0.0], [0.0, 30.0, 10.0], [back, 30.0, 10.0], [back, 30.0, 20.0], [40.0, 30.0, 20.0], [40.0, 30.0, 0.0]],
+        ])
+    }
+
+    #[test]
+    fn a_chamfer_ending_on_a_higher_block_is_taken_out_of_its_wall() {
+        // The block square to the edge, leaning away from it and leaning over it.
+        for back in [25.0, 33.0, 18.0] {
+            let core = core_of(&ledge(back, 2.0)).expect("a chamfer along one edge");
+            let [rim] = &core.rims[..] else { panic!("{:?}", core.rims) };
+            assert_eq!(rim.kind, RimKind::Chamfer { level: 2.0, upright: 2.0 }, "{back}");
+            assert!(!rim.stops_short && rim.sides.len() == 1, "{rim:?}");
+            let sharp = 40.0 * 30.0 * 10.0 + 10.0 * 30.0 * f64::midpoint(15.0, 40.0 - back);
+            assert!((core.mesh.volume() - sharp).abs() < 1e-6, "{back}: {}", core.mesh.volume());
+        }
+    }
+
+    #[test]
+    fn a_chamfer_ending_on_a_slanted_block_is_recognised() {
+        let mesh = crate::stl::parse(include_bytes!("../../../plugin/revmesh/tests/ledge.stl")).expect("parses");
+        let found = crate::recognize::recognize(&mesh);
+        let Recognition::Blended { rims, volume, .. } = &found else { panic!("{found:?}") };
+        let [rim] = &rims[..] else { panic!("{rims:?}") };
+        // Along the front and round the corner to the left, sharp where the block stands.
+        assert!(matches!(rim.kind, RimKind::Chamfer { level, .. } if (level - 0.8).abs() < 1e-3), "{rim:?}");
+        assert_eq!((rim.sides.len(), rim.stops_short), (2, false), "{rim:?}");
+        assert!((volume - mesh.volume()).abs() < 1e-3 * mesh.volume(), "{volume}");
+    }
+
+    #[test]
+    fn an_edge_a_cut_took_away_is_not_treated() {
+        // Read as an outline and cuts, the chamfer along the front is cut out already: the design
+        // must not chamfer the edge that is gone.
+        let mesh = crate::stl::parse(include_bytes!("../tests/data/ledge-cuts.stl")).expect("parses");
+        let found = crate::recognize::recognize(&mesh);
+        let Recognition::Combined { spec, .. } = &found else { panic!("{found:?}") };
+        assert!(spec.top_edge.is_none() && spec.bottom_edge.is_none(), "{spec:?}");
+    }
+
+    #[test]
+    fn a_chamfer_stopping_midway_along_an_edge_stays() {
+        // A dent in a block's upper edge: the chamfer of the whole edge would cut away more.
+        let dent = solid(&[
+            vec![[0.0, 0.0, 0.0], [0.0, 30.0, 0.0], [40.0, 30.0, 0.0], [40.0, 0.0, 0.0]],
+            vec![[0.0, 0.0, 0.0], [40.0, 0.0, 0.0], [40.0, 0.0, 10.0], [25.0, 0.0, 10.0], [25.0, 0.0, 8.0], [0.0, 0.0, 8.0]],
+            vec![[0.0, 0.0, 8.0], [25.0, 0.0, 8.0], [25.0, 2.0, 10.0], [0.0, 2.0, 10.0]],
+            vec![[25.0, 0.0, 8.0], [25.0, 0.0, 10.0], [25.0, 2.0, 10.0]],
+            vec![[0.0, 2.0, 10.0], [25.0, 2.0, 10.0], [25.0, 0.0, 10.0], [40.0, 0.0, 10.0], [40.0, 30.0, 10.0], [0.0, 30.0, 10.0]],
+            vec![[0.0, 0.0, 0.0], [0.0, 0.0, 8.0], [0.0, 2.0, 10.0], [0.0, 30.0, 10.0], [0.0, 30.0, 0.0]],
+            vec![[40.0, 0.0, 0.0], [40.0, 30.0, 0.0], [40.0, 30.0, 10.0], [40.0, 0.0, 10.0]],
+            vec![[0.0, 30.0, 0.0], [0.0, 30.0, 10.0], [40.0, 30.0, 10.0], [40.0, 30.0, 0.0]],
+        ]);
+        assert!(core_of(&dent).is_none(), "no edge of the sharp block is chamfered");
     }
 
     fn closed(mesh: &Mesh) -> bool {
