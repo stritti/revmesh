@@ -52,8 +52,28 @@ No part was lost. The parts of `askew` take less time than before (198 s instead
 because next to nothing is found where they lie and every attempt there runs to its end.
 
 Corpus: full 38 → 39 of 108, none lost. `one-hand-multimeter-probe-tweezer-adapter` lies turned by 18.4°
-about Z; its layers were read once it lay straight, and the rebuild is within 0.0043 mm. No other
+about Z; its layers were read once it lay straight, and the rebuild is within 0.0044 mm. No other
 corpus part lies askew: those files come from parts laid out for printing.
+
+## Layers a micrometre beside each other
+
+CI's machine could not rebuild `one-hand-multimeter-probe-tweezer-adapter`, this one could: its three
+layers stood micrometres beside each other. Changing the design's numbers in their 13th to 15th digit
+made SolidCraft refuse it in 4 of 24 tries ("triangulation does not follow the boundary"). Four causes, the
+first three in the layer writer (`stack/layers/shared.rs`):
+
+- An outline that a notch changes is read anew as a whole, and a rounding of 1.98 mm came out as 2 mm in
+  the layer above. Stretches between corners both layers have are now taken from the layer below.
+- Corners rounded to micrometres put each side on a slanted wall in a plane of its own. Such sides now
+  share one line, as cuts and outlines already did next to a cut. Walls that lean off X or Y by a few
+  micrometres only are left alone: sharing those cost the laptop spacer of the corpus.
+- A corner of several layers was moved in one of them only. It is now one corner, held by the walls of
+  all layers.
+- A side along X or Y that ends at a slanted wall has no round length. Its dimension was rounded to
+  0.1 µm, which put the corner back up to 80 nm beside the wall. `mesh::side_len` keeps nanometres there.
+
+After that none of 28 tries fails, and none of the 119 parts of seed 71993 is lost. Corpus: still 39 of 108
+full, largest deviations moved by at most 0.5 µm.
 
 ## Still open
 

@@ -120,16 +120,19 @@ pub fn snap_dim(value: f64) -> f64 {
 }
 
 /// The length of a sketch's straight side from `a` to `b`, as its driving dimension writes it. A
-/// side along X or Y takes [`snap_dim`]. A slanted side's length is a root (a 2.5 mm chamfer's is
+/// side along X or Y between corners on whole micrometres takes [`snap_dim`]. A slanted side's length is a root (a 2.5 mm chamfer's is
 /// 3.535533…), not a number anybody drew, and it places the corner it ends in: rounded to 0.1 µm
 /// it moves that corner off the same corner drawn by another sketch of the design, and from
 /// 0.77.0 on SolidCraft refuses to join or cut bodies that miss each other by such a hair. So it
-/// keeps nanometres.
+/// keeps nanometres, and so does a side along X or Y that ends where it meets a slanted one.
 #[must_use]
 pub fn side_len(a: [f64; 2], b: [f64; 2]) -> f64 {
     let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
     let len = dx.hypot(dy);
-    if dx.abs() < 1e-9 || dy.abs() < 1e-9 { snap_dim(len) } else { (len * 1e6).round() / 1e6 }
+    // Off a whole micrometre by no more than single precision leaves.
+    let whole = |v: f64| (v - snap_mm(v)).abs() <= v.abs().max(1.0) * f64::from(f32::EPSILON);
+    let square = (dx.abs() < 1e-9 && whole(a[1]) && whole(b[1])) || (dy.abs() < 1e-9 && whole(a[0]) && whole(b[0]));
+    if square { snap_dim(len) } else { (len * 1e6).round() / 1e6 }
 }
 
 /// The step sizes a recognised value snaps to, coarsest first. A CAD part's sizes are round
@@ -194,6 +197,8 @@ pub(crate) mod tests {
         assert_eq!(side_len([0.0, 2.5], [2.5, 0.0]), 3.535_534);
         assert_eq!(side_len([0.0, 0.0], [35.000_001_9, 0.0]), 35.0);
         assert_eq!(side_len([1.0, 2.0], [1.0, 12.000_001]), 10.0);
+        // Where a slanted wall ends it, a side along X places that corner just as exactly.
+        assert_eq!(side_len([89.903_081_6, 1.0], [94.284, 1.0]), 4.380_918);
     }
 
     #[test]

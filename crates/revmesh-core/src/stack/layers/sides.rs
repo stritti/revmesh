@@ -548,8 +548,9 @@ impl Sides {
 /// Gives the walls of slanted prisms and the outlines' walls along and across them the very same
 /// places. Rounded to micrometres one by one, a cut would end a fraction of one beside the edge it
 /// starts at and one wall would lie in several planes from layer to layer, and SolidCraft can
-/// neither keep them apart nor make them one. Along X and Y the rounding does that.
-pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) {
+/// neither keep them apart nor make them one. Along X and Y the rounding does that. Returns those
+/// walls, each as two points on it.
+pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) -> Vec<(P2, P2)> {
     // The directions, and per direction the places across it, each as first met.
     let mut known: Vec<(Along, Vec<f64>, [f64; 2])> = Vec::new();
     for cut in sides {
@@ -577,6 +578,7 @@ pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) {
         (*dir, *side) = (along.dir, along.side);
         *reach = [reach[0].min(span[0]), reach[1].max(span[1])];
     }
+    let mut shared_walls = Vec::new();
     for (along, across, reach) in &mut known {
         let mut loops: Vec<&mut Vec<P2>> =
             bands.iter_mut().flat_map(|b| std::iter::once(&mut b.outline).chain(&mut b.islands).chain(&mut b.cutouts)).collect();
@@ -604,7 +606,10 @@ pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) {
                 *p = along.at(shared[0].unwrap_or(at[0]), shared[1].unwrap_or(at[1]));
             }
         }
+        shared_walls.extend(places[0].iter().map(|&t| (along.at(t, 0.0), along.at(t, 1.0))));
+        shared_walls.extend(places[1].iter().map(|&flat| (along.at(0.0, flat), along.at(1.0, flat))));
     }
+    shared_walls
 }
 
 /// A cone round a vertical, its wall facing it; with the volume its facets may miss of it. Its wide
