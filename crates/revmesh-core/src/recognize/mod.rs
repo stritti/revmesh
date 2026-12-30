@@ -916,8 +916,9 @@ fn recognize_inner(
                 && let Some(found) = [false, true]
                     .into_iter()
                     .find_map(|sides| recognize_layered(&straight, &AxisFrames::new(&straight), max_rotated_triangles, sides, budget))
+                    .and_then(|found| found.turned(turn, &mended))
             {
-                return found.turned(turn);
+                return found;
             }
         }
         return Recognition::Unrecognized { reason: why };
@@ -1083,7 +1084,7 @@ fn recognize_turned(mesh: &Mesh, turn: &Turn, max_rotated_triangles: usize, budg
     }
     match recognize_inner(&turn.undo_mesh(mesh), max_rotated_triangles, &mut budget.fresh(), true, false) {
         refused @ Recognition::Unrecognized { .. } => refused,
-        found => found.turned(turn.clone()),
+        found => found.turned(turn.clone(), mesh).unwrap_or(Recognition::Unrecognized { reason: Reason::new("reason.unknown") }),
     }
 }
 

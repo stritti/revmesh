@@ -87,6 +87,16 @@ fn a_missing_facet_is_filled_and_reported() {
     assert_eq!((spec.bands.len(), spec.holes.len()), (1, 1));
     let result = crate::import_mesh(&mesh, "gap", &crate::ImportOptions::default());
     assert!(result.report.items.iter().any(|i| i.code == "revmesh.mended" && i.message.contains("filled in: 1")));
+    // The same part lying askew in the file, leaning about X and then about Y.
+    let (sin, cos) = 0.4_f64.sin_cos();
+    let lean = |p: [f64; 3]| {
+        let (y, z) = (p[1] * cos - p[2] * sin, p[1] * sin + p[2] * cos);
+        [p[0] * cos + z * sin, y, z * cos - p[0] * sin]
+    };
+    let leaning = Mesh::new(mesh.triangles.iter().map(|t| t.map(lean)).collect());
+    assert!(matches!(recognize(&leaning), Recognition::Turned { .. }));
+    let result = crate::import_mesh(&leaning, "gap", &crate::ImportOptions::default());
+    assert!(result.report.items.iter().any(|i| i.code == "revmesh.mended" && i.message.contains("filled in: 1")));
 }
 
 /// A box with all twelve edges rounded with one radius (mesh2cad's `edge_fillet_r`): the top

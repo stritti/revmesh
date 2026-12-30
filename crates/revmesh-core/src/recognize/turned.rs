@@ -100,8 +100,11 @@ impl Turn {
     pub fn undo_mesh(&self, mesh: &Mesh) -> Mesh {
         let mut straight = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| self.undo(p))).collect());
         let reach = mesh.triangles.iter().flatten().flatten().fold(0.0, |far: f64, v| far.max(v.abs()));
+        // Far from the origin that precision is coarser than the part's own features may be.
+        let scale = mesh.bounds().map_or(0.0, |b| b.size().into_iter().fold(0.0, f64::max));
+        let width = (LEVEL_ULPS * reach * f64::from(f32::EPSILON)).min(crate::plate::tolerance(scale));
         for axis in 0..3 {
-            level(&mut straight, axis, LEVEL_ULPS * reach * f64::from(f32::EPSILON));
+            level(&mut straight, axis, width);
         }
         straight
     }
@@ -257,9 +260,10 @@ fn nearest(axes: [Vec3; 3]) -> [Vec3; 3] {
 }
 
 impl Recognition {
-    /// The part as it lies in the file, `self` being what it is laid straight.
-    pub(crate) fn turned(self, turn: Turn) -> Self {
-        Self::Turned { inner: Box::new(self), turn }
+    /// The part as it lies in the file, `self` being what it is laid straight. `None` when it has
+    /// not the volume of `mesh`, the file's own: the recognisers saw only the levelled one.
+    pub(crate) fn turned(self, turn: Turn, mesh: &Mesh) -> Option<Self> {
+        crate::check::volume_matches(self.volume(), mesh.volume()).then(|| Self::Turned { inner: Box::new(self), turn })
     }
 }
 
@@ -309,6 +313,37 @@ mod tests {
         let found = askew(&turned(&plate(), &turn([0.0, 0.0, 1.0], 30.0))).expect("askew");
         assert!(!found.mostly, "its top and bottom lie square to Z");
         assert_eq!((found.turn.axis(), found.turn.angle()), ([0.0, 0.0, 1.0], 30.0));
+    }
+
+    /// The levels' width follows the file's precision, but never past what the recognisers tell
+    /// apart: a part a kilometre from the origin keeps its 0.4 mm step.
+    #[test]
+    fn a_part_far_away_keeps_its_steps() {
+        let mut far = plate();
+        for p in far.triangles.iter_mut().flatten() {
+            *p = [p[0] + 1e6, p[1], if p[2] > 5.0 && p[0] > 30.0 { p[2] + 0.4 } else { p[2] }];
+        }
+        let levels = |mesh: &Mesh| {
+            let mut z: Vec<f64> = mesh.triangles.iter().flatten().map(|p| (p[2] * 1e3).round()).collect();
+            z.sort_by(f64::total_cmp);
+            z.dedup();
+            z.len()
+        };
+        let straight = Turn { axis: [0.0, 0.0, 1.0], angle: 30.0, about: [1e6, 0.0, 0.0] }.undo_mesh(&far);
+        assert_eq!(levels(&straight), levels(&far));
+        assert!((straight.volume() / far.volume() - 1.0).abs() < 1e-4);
+    }
+
+    /// What the recognisers made of the straight part is held against the file's own mesh.
+    #[test]
+    fn a_part_of_another_volume_is_no_turned_part() {
+        let given = turn([1.0, 2.0, 3.0], 40.0);
+        let mesh = turned(&plate(), &given);
+        let read = || crate::recognize::recognize(&plate());
+        assert!(read().turned(given.clone(), &mesh).is_some());
+        let mut thicker = mesh.clone();
+        thicker.scale_in_place(1.02);
+        assert!(read().turned(given, &thicker).is_none());
     }
 
     #[test]
