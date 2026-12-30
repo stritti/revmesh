@@ -112,7 +112,7 @@ impl Guest for Importer {
             control::progress(0.62, locale.text("progress.checking"));
             // RM-058: a bounded list of staged candidates, ordered so each shares its leading
             // features with the first — only the options or the blend naming differ, so since
-            // SolidCraft 0.77.0 the host reuses the shared build across candidates (see
+            // SolidCraft 0.78.0 the host reuses the shared build across candidates (see
             // research/rm058-staged-cache-analysis.md). The first candidate that passes the app's
             // rebuild check wins; a part whose first candidate passes stages nothing more.
             // Fillets and chamfers picked only by points get the host's own edge names first, so

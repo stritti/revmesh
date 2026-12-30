@@ -111,7 +111,7 @@ pub const MAX_STAGED_CANDIDATES: usize = 4;
 
 /// RM-058: the re-import variants tried as staged candidates after the first import, ordered so
 /// each shares its leading features with the first candidate — only the options differ, so the
-/// host (0.77.0+) reuses the shared build across candidates (see
+/// host (0.78.0+) reuses the shared build across candidates (see
 /// `research/rm058-staged-cache-analysis.md`). The first candidate that passes the app's rebuild
 /// check wins; the list is bounded so a part whose first candidate passes is not slowed down.
 /// Candidates sharing leading features must be verified by gate passage and measured fidelity
