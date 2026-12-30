@@ -3,7 +3,7 @@
   "file": "tapered.stl",
   "expect": {
     "reply": {"bodies": 1, "features": 13, "loss_report": {"summary": "A 31.2 x 4.5 x 62.4 mm part of 2 outlines stacked along Y"}},
-    "model": {"body_count": 1, "total": {"volume_mm3": 1}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 7664.666319868019}},
     "tolerance": 1e-6
   }
 }

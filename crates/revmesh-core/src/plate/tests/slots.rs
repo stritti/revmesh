@@ -189,6 +189,9 @@ fn a_slot_must_go_through() {
             }
         }
     }
-    let why = reason(&mesh);
+    let why = super::plate_reason(&mesh);
     assert!(why.contains("slot does not go straight through") || why.contains("faces differ"), "{why}");
+    // As layers it is a plate whose slot narrows on the way up.
+    let crate::recognize::Recognition::Stack { spec, .. } = crate::recognize::recognize(&mesh) else { panic!("not read as layers") };
+    assert!(spec.bands[0].top.is_some());
 }

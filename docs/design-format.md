@@ -242,6 +242,17 @@ the origin (`"plane": {"type": "custom", "plane": {"origin", "x_dir", "y_dir"}}`
 the bands' axis. Where only air follows, a cut runs on up to 1 mm past the bands, so that none of
 its faces lies in one of theirs; a countersink's narrow end likewise runs on into its bore.
 
+A band whose section changes on the way up (a bevel all round, a drafted boss, pocket or window, a foot
+that widens; roadmap 11.3) is written loop by loop: the outline as `Extrude<k>`, each island as
+`Extrude<k>Island<j>`, each opening as a cut `Cutout<n>` of its own. A loop all of whose sides move by the same
+amount is its sketch at the band's start, extruded with `extent.taper`, an angle that is positive where
+the far end is larger: `extrude_<a><k>_taper`, `island_<k>_<j>_taper` or `cutout_<n>_taper`. Where the sides move
+by different amounts, it is a `loft` through two sketches, `{"type": "loft", "operation", "sections":
+[{"sketch": <id>, "profiles": {"type": "all"}}, …]}`, the second named `…Top` and its dimensions
+`<loop>_top_…`. Both lie on planes whose origin follows the band's parameters (`"plane": {"type": "placed",
+"origin", "x_dir", "y_dir"}`, the coordinates of `origin` expressions). Between straight sides that
+stay parallel to themselves a loft's walls are planes.
+
 ## Cut-outs
 
 The cut-outs of straight sides are one sketch, `CutoutsSketch`, of closed loops in world
@@ -457,7 +468,9 @@ along X, one with a round end and two topped by another, its walls meshed with r
 --families layers`, built by SolidCraft 0.77.0. `sided.stl` (layers along Y with bracing slants, a bore across
 them and a blind hole with a drill tip: layers with cuts from the side, roadmap 11.3) is part
 `sided-017` of `scripts/blind-parts.py --seed 60618 --families sided --count 26`, built by SolidCraft
-0.77.0.
+0.77.0. `tapered.stl` (a plate with a drafted window and a hexagonal pocket whose walls lean by 45°: layers
+that taper, roadmap 11.3) is part `tapered-005` of `scripts/blind-parts.py --seed 1202 --families tapered
+--count 10`, built the same way.
 
 ## Edge names: required for robust fillets
 
