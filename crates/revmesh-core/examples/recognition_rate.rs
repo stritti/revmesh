@@ -361,8 +361,7 @@ fn solid_faces(cli: &str, path: &Path) -> Option<u64> {
 /// [`solid_faces`] for every part that stays a mesh, a few at a time: SolidCraft fits a mesh's
 /// surfaces for up to a minute.
 fn measure_solids(cli: &str, files: &[PathBuf], rows: &mut [Row]) {
-    let open: Vec<usize> =
-        (0..rows.len()).filter(|&i| matches!(rows[i].verdict, "mesh" | "slanted") || rows[i].rebuilt.verdict == Some("failed")).collect();
+    let open: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].verdict == "mesh" || rows[i].rebuilt.verdict == Some("failed")).collect();
     let next = AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let found: Vec<(usize, Option<u64>)> = std::thread::scope(|scope| {
@@ -403,7 +402,7 @@ fn outcome(verdict: &str, rebuilt: &Rebuilt) -> revmesh_core::outcome::Outcome {
     let attempt = match verdict {
         "partial" => Attempt::Hybrid,
         "approximate" => Attempt::Approximate,
-        "mesh" | "slanted" => Attempt::Mesh,
+        "mesh" => Attempt::Mesh,
         _ => Attempt::Full,
     };
     let host_rebuild = match rebuilt.verdict {
@@ -475,13 +474,9 @@ fn measure_part(path: &Path, cli: Option<&str>, edits: bool) -> Row {
     let ms = started.elapsed().as_secs_f64() * 1000.0;
     let peak_mib = f64::from(ALLOC.peak_usage_as_mb() - base);
     // A part another recogniser took is recognised, whatever the combined one makes of it.
-    let progress = if reason.is_none() && verdict != "slanted" {
-        recognize::CombinedProgress::recognised()
-    } else {
-        recognize::combined_progress(&mesh)
-    };
+    let progress = if reason.is_none() { recognize::CombinedProgress::recognised() } else { recognize::combined_progress(&mesh) };
     let rebuilt = match cli {
-        Some(cli) if !matches!(verdict, "mesh" | "slanted" | "approximate") => rebuild(cli, &bytes, &name, path, &mesh, verdict, edits),
+        Some(cli) if !matches!(verdict, "mesh" | "approximate") => rebuild(cli, &bytes, &name, path, &mesh, verdict, edits),
         Some(cli) if verdict == "mesh" && recognize::classify_with(&mesh, true).0 == "approximate" => {
             Rebuilt { core_share: core_share(cli, &bytes, &name, &mesh), ..Rebuilt::default() }
         }

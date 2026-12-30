@@ -34,7 +34,9 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `skewed`: an upright arm at a random angle on a base plate, along a random world axis, with
   windows, grooves and cut-off ends running square through the arm, so slanted to every axis:
   polygons, some with a rounded side (roadmap 11.3).
-- `multi`: two to four parts of the families above but `sided` and `skewed` as one file (roadmap 10.7), side by side
+- `askew`: a part of one of the families above, turned in the file as a whole (roadmap 6.1): half
+  of them about Z, as a part turned on the print bed, half about any axis.
+- `multi`: two to four parts of the families above but `sided`, `skewed` and `askew` as one file (roadmap 10.7), side by side
   along a random axis with a small gap, so a cut that reached past its own body would show.
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
@@ -790,8 +792,8 @@ def build(cli: str, design: Design, path: Path, stl: Path) -> str | None:
 def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str | None, dict]:
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
-    # `sided` came later: leaving it out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed")]) for _ in range(rng.randint(2, 4))]
+    # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "askew")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -816,8 +818,20 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     return error, params
 
 
+def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A part of another family, turned about a random axis by its last feature."""
+    family = rng.choice([f for f in FAMILIES if f != "askew"])
+    design, part = FAMILIES[family](rng, name)
+    axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
+    size = math.hypot(*axis)
+    axis = [x / size for x in axis]
+    angle = round(rng.uniform(5, 85), 1)
+    design.add("move", "Turn", bodies=["Body1"], translate=["0", "0", "0"], rotate_axis=axis, angle=f"{angle} deg", origin=["0", "0", "0"])
+    return design, {"family": "askew", "axis": axis, "angle": angle, "part": part}
+
+
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
-            "skewed": skewed_part}
+            "skewed": skewed_part, "askew": askew_part}
 
 
 def main() -> None:

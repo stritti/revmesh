@@ -49,8 +49,7 @@ pub struct Partial {
 /// Recognises `mesh` with its unknown features plugged: first the cap (a round along the top
 /// edge) with only the openings whose walls are not square to the faces (the ones a prism
 /// recogniser cannot read), then the cap with every opening, then the openings alone. `None`
-/// when the mesh has no such feature, plugging does not make it recognisable, or the result would
-/// be slanted (kept as a mesh anyway), and for meshes above `MAX_ROTATED_TRIANGLES`.
+/// when the mesh has no such feature, plugging does not make it recognisable, and for meshes above `MAX_ROTATED_TRIANGLES`.
 #[must_use]
 pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
     // Each try recognises the whole part once more; above the rotated-axis ceiling that would
@@ -75,7 +74,7 @@ pub fn recognize_partially(mesh: &Mesh) -> Option<Partial> {
         }
         let Some((plugged, plugs)) = found.plug(mesh, &chosen, with_cap) else { continue };
         match recognize(&plugged) {
-            Recognition::Unrecognized { .. } | Recognition::Slanted { .. } | Recognition::SlantedCombined { .. } => {}
+            Recognition::Unrecognized { .. } => {}
             recognition => return Some(Partial { recognition, plugs, plugged }),
         }
     }

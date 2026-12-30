@@ -359,7 +359,7 @@ mod tests {
         design.push_feature(
             "Move1",
             vec![],
-            FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()] },
+            FeatureKind::Move { bodies: vec!["Body1".into()], translate: ["1".into(), "0".into(), "0".into()], turn: None },
         );
         design.push_feature("Blend2", vec![], FeatureKind::Fillet { edge_names: vec![], edges: vec![[3.0; 3]], radius: "r".into() });
         assert_eq!(unnamed_edge_core(&design).expect("core").0.features.len(), 1);

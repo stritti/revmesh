@@ -65,7 +65,7 @@ whether the edge is above or below. A wrong guess swaps the two widths, and it c
 - **Parts lying askew in the file.** Eight of the nine `skewed` parts missing in seed 62583 have no base
   plate. The importer recognises them as a slanted plate or outline and then keeps the mesh, because
   "SolidCraft sketches on its origin planes only". That no longer holds: the custom plane used here builds.
-  Writing `Recognition::Slanted` and `SlantedCombined` on such planes is the next general step.
+  Done since, for every recogniser, by one turn at the end: [Parts lying askew](askew-parts-2026-12-29.md).
 - Two features on one arm that run into each other, or windows whose rounded corners meet a bevel.
 - Convex additions: posts tapering outwards, pins, lettering.
 - Countersunk or chamfered cross holes.

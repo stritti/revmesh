@@ -46,7 +46,7 @@
               "type": "boolean",
               "title": "Align slanted parts to the axes",
               "default": false,
-              "description": "A part whose axis lies slanted in the file is recognised but kept as a mesh by default; with this option it is written as a parametric part aligned to the axes, its corner where it was"
+              "description": "A part lying slanted in the file is built straight and turned to where it lies by its last feature; with this option it stays straight, aligned to the axes, its corner where it was"
             },
             "approximate": {
               "type": "boolean",

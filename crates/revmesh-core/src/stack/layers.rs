@@ -18,6 +18,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
 
+mod shared;
 mod sides;
 mod tangent;
 
@@ -30,7 +31,7 @@ use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
 use crate::plate::geometry::fit_circle;
-use crate::recognize::{ArcSide, Band, HoleGeom, StackSpec};
+use crate::recognize::{ArcSide, Band, HoleGeom, HoleSpec, StackSpec};
 
 /// How far, in tolerances, a facet may lie from the walls or levels it belongs to: the corners an
 /// exporter adds inside a curved wall lie on chords of its rim, up to four tolerances off it on
@@ -183,24 +184,35 @@ pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -
     if (meshed - cut.volume - measured).abs() > slack * surface + bowed + cut.bowed {
         return None;
     }
-    let mut bands: Vec<Band> = sections.into_iter().map(|(from, to, rings, _)| band(from, to, rings, tol)).collect();
+    let mut bands: Vec<Band> = Vec::with_capacity(sections.len());
+    for (from, to, rings, _) in sections {
+        let next = band(from, to, rings, bands.last(), tol);
+        bands.push(next);
+    }
+    let (holes, centres) = settle_openings(&mut bands, tol);
+    let mut sides = cut.written(&centres, tol);
+    let known = sides::align(&mut bands, &mut sides, slack);
+    shared::walls(&mut bands, known, slack);
+    let spec = StackSpec { size, bands, holes, sides };
+    crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
+}
+
+/// Reads the openings of `bands`: the holes through all of them, and the centres of all round ones.
+fn settle_openings(bands: &mut [Band], tol: f64) -> (Vec<HoleSpec>, Vec<P2>) {
     // A round opening in every band is a hole through the part; in only some it stays an opening
     // of its bands, with its two half circles.
-    let holes = through_holes(&mut bands);
-    for b in &mut bands {
+    let holes = through_holes(bands);
+    for b in bands.iter_mut() {
         for k in 0..b.cutouts.len() {
-            let shape = whole_circle(arc_sides(&b.cutouts[k], tol), slack);
+            let shape = whole_circle(arc_sides(&b.cutouts[k], tol), SLACK * tol);
             b.cutouts[k] = shape.corners;
             b.arcs.push(shape.arcs);
         }
     }
     let openings = bands.iter().flat_map(|b| b.cutouts.iter().zip(b.arcs.iter().skip(1 + b.islands.len())));
     let round = openings.filter(|(corners, _)| corners.len() == 2).filter_map(|(_, arcs)| arcs[0].map(|a| a.centre));
-    let centres: Vec<P2> = round.chain(holes.iter().map(|h| [h.x, h.y])).collect();
-    let mut sides = cut.written(&centres, tol);
-    sides::align(&mut bands, &mut sides, slack);
-    let spec = StackSpec { size, bands, holes, sides };
-    crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
+    let centres = round.chain(holes.iter().map(|h| [h.x, h.y])).collect();
+    (holes, centres)
 }
 
 /// How far `p` lies from the nearest wall of the bands at its height.
@@ -555,15 +567,20 @@ fn area(t: &[Vec3; 3]) -> f64 {
 /// The band from `from` to `to` with the section `rings`: its largest outline first, the others
 /// its islands, the round openings its holes. The other openings stay as meshed: their arcs
 /// are read once the holes through the whole part are known.
-fn band(from: f64, to: f64, rings: Vec<Vec<P2>>, tol: f64) -> Band {
+fn band(from: f64, to: f64, rings: Vec<Vec<P2>>, below: Option<&Band>, tol: f64) -> Band {
     let (mut outer, openings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| area2(r) > 0.0);
     outer.sort_by(|a, b| area2(b).total_cmp(&area2(a)));
     let mut outlines = Vec::with_capacity(outer.len());
     let mut arcs = Vec::with_capacity(outer.len());
     for ring in &outer {
         let shape = arc_sides(ring, tol);
-        outlines.push(shape.corners);
-        arcs.push(shape.arcs);
+        let under = below.into_iter().flat_map(|b| {
+            std::iter::once(&b.outline).chain(&b.islands).zip(&b.arcs).map(|(corners, arcs)| (corners.as_slice(), arcs.as_slice()))
+        });
+        let (corners, sides) =
+            shared::going_on(under, ring, &shape.corners, &shape.arcs, SLACK * tol).unwrap_or((shape.corners, shape.arcs));
+        outlines.push(corners);
+        arcs.push(sides);
     }
     let mut holes = Vec::new();
     let mut cutouts = Vec::new();

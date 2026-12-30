@@ -6,9 +6,10 @@
 2. Der Dialog fragt nach **Einheiten** — `mm` (die Standardeinstellung — Netzdateien sind
    einheitenlos und werden als Millimeter gelesen) oder `inch`, was in Millimeter umgerechnet
    (× 25,4) und im Bericht vermerkt wird — und nach **Schräge Teile an den Achsen ausrichten**:
-   Damit wird ein Teil, dessen Achse schräg in der Datei liegt, als parametrisches Teil an den
-   Achsen ausgerichtet geschrieben (seine Ecke dort, wo sie war), berichtet als
-   `revmesh.aligned`; ohne die Option bleibt ein solches Teil ein Netz (Roadmap 8.5).
+   Ein Teil, das schräg in der Datei liegt, wird gerade aufgebaut und vom letzten Feature
+   `Turn1` in seine Lage gedreht (der Winkel ist der Parameter `turn`), berichtet als
+   `revmesh.slanted`; mit dieser Option entfällt die Drehung und das Teil liegt gerade, seine
+   Ecke dort, wo sie war, berichtet als `revmesh.aligned` (Roadmap 8.5).
    **Approximate unrecognisable parts** ist standardmäßig aus und kann einen erkannten Kern
    unter Weglassen nicht unterstützter Geometrie schreiben. Das ist keine verifizierte vollständige
    oder hybride Rekonstruktion. Quelldatei behalten und Bericht prüfen.

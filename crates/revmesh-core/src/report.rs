@@ -115,7 +115,7 @@ pub enum LossKind {
     Deviation,
     /// Nothing was recognised; the mesh is kept.
     Unrecognized,
-    /// Recognised, but slanted in the file; the mesh is kept.
+    /// Lies slanted in the file: written straight and turned back by the last feature.
     Slanted,
     /// Recognised as slanted and written aligned to the axes (the import's `align` option,
     /// roadmap 8.5): the part is re-oriented, its corner moved where it was.
@@ -196,12 +196,13 @@ impl LossKind {
     #[must_use]
     pub fn severity(self) -> Severity {
         match self {
-            Self::Unrecognized | Self::Slanted | Self::SelfCheck | Self::TooLarge | Self::Partial | Self::Approximate => Severity::Degraded,
+            Self::Unrecognized | Self::SelfCheck | Self::TooLarge | Self::Partial | Self::Approximate => Severity::Degraded,
             Self::Smoothed
             | Self::Deviation
             | Self::Units
             | Self::Simplified
             | Self::UpdateAvailable
+            | Self::Slanted
             | Self::Aligned
             | Self::Noisy
             | Self::Solid

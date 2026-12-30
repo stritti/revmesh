@@ -29,7 +29,8 @@ crates/
     src/ply.rs         PLY, ASCII and binary little-endian
     src/mesh.rs        triangle soup, bounds, volume, area
     src/recognize/     what recognition finds (`Recognition`), the extrusion axis and the
-                       rotations that align it with Z (axis.rs), the specs (spec.rs) and
+                       rotations that align it with Z (axis.rs), the turn of a part lying
+                       askew in the file (turned.rs), the specs (spec.rs) and
                        PlateSpec/ProfileSpec → Design (to_design.rs)
     src/plate/         the plate recogniser, one file per concern: mod.rs (entry point, shared
                        constants), geometry.rs (2D measurements), faces.rs and walls.rs (face

@@ -148,7 +148,7 @@
       "area": 36334.2,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0007,
+        "max": 0.0008,
         "rms": 0.0001,
         "vertices": 968
       }
@@ -176,8 +176,8 @@
       "area": 26298.2,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0026,
-        "rms": 0.0005,
+        "max": 0.0027,
+        "rms": 0.0006,
         "vertices": 1804
       }
     },
@@ -557,7 +557,7 @@
       "area": 20860.3,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.001,
+        "max": 0.0015,
         "rms": 0.0005,
         "vertices": 703
       }
@@ -617,7 +617,7 @@
       "surface_share": 1.0,
       "exact_deviation": {
         "max": 0.0003,
-        "rms": 0.0,
+        "rms": 0.0001,
         "vertices": 3354
       }
     },
@@ -1243,17 +1243,20 @@
       }
     },
     "one-hand-multimeter-probe-tweezer-adapter.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 2.8,
       "area": 4322.7,
-      "surface_share": 0.0,
-      "core_share": 0.857,
-      "solid_faces": 34
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0044,
+        "rms": 0.0013,
+        "vertices": 307
+      }
     },
     "cardboard-spool-adapter.stl": {
       "result": "mesh",

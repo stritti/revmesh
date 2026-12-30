@@ -48,6 +48,7 @@
 //! cargo run -p revmesh-core --example plate_stl -- inside-hole > plugin/revmesh/tests/l-inside-hole.stl
 //! cargo run -p revmesh-core --example plate_stl -- patterns > plugin/revmesh/tests/plate-patterns.stl
 //! cargo run -p revmesh-core --example plate_stl -- x-plate > plugin/revmesh/tests/x-plate.stl
+//! cargo run -p revmesh-core --example plate_stl -- askew-plate > plugin/revmesh/tests/askew-plate.stl
 //! cargo run -p revmesh-core --example plate_stl -- rounded-box > plugin/revmesh/tests/rounded-box.stl
 //! cargo run -p revmesh-core --example plate_stl -- rounded-bar-y > plugin/revmesh/tests/rounded-bar-y.stl
 //! cargo run -p revmesh-core --example plate_stl -- stadium > plugin/revmesh/tests/stadium.stl
@@ -74,6 +75,8 @@
 //!   `nan` in three corners;
 //! - `two-tetras`: `plugin/revmesh/tests/two-tetras.stl`, the tetrahedron beside its copy: two bodies
 //!   (`revmesh_core::bodies`), each turned into a solid;
+//! - `askew-plate`: `plugin/revmesh/tests/askew-plate.stl`, a 70 x 40 x 6 plate turned by 25° about an
+//!   axis of no world direction;
 //! - `two-plates`: `plugin/revmesh/tests/two-plates.stl`, the plate of `x-plate.stl` behind its copy along
 //!   the plates' own axis: two bodies, both recognised, whose cuts must not reach each other;
 //! - `plate-and-tetra`: `plugin/revmesh/tests/plate-and-tetra.stl`, that plate beside the tetrahedron:
@@ -482,6 +485,23 @@ fn x_plate() -> (revmesh_core::mesh::Mesh, String, f64) {
     (mesh, profile.describe(), profile.volume())
 }
 
+/// The part in `askew-plate.stl`: the example plate, turned by 25° about (2, 1, 3). The import lays
+/// it straight, recognises it there and turns it back.
+fn askew_plate() -> (revmesh_core::mesh::Mesh, String, f64) {
+    let spec = plate();
+    let axis = [2.0, 1.0, 3.0].map(|v| v / 14.0_f64.sqrt());
+    let (sin, cos) = 25.0_f64.to_radians().sin_cos();
+    let turn = |p: [f64; 3]| {
+        let along = (0..3).map(|i| axis[i] * p[i]).sum::<f64>() * (1.0 - cos);
+        std::array::from_fn(|i| {
+            let (next, last) = ((i + 1) % 3, (i + 2) % 3);
+            p[i] * cos + (axis[next] * p[last] - axis[last] * p[next]) * sin + axis[i] * along
+        })
+    };
+    let mesh = synth::plate(&spec, 48, [5.0, 5.0, 5.0]);
+    (revmesh_core::mesh::Mesh::new(mesh.triangles.iter().map(|t| t.map(turn)).collect()), spec.describe(), spec.volume())
+}
+
 /// Fixtures made from the tetrahedron or no part at all, most of them intentionally broken for the
 /// plugin tests' error cases, written raw — the only
 /// way to change them is here, never by hand.
@@ -550,6 +570,8 @@ fn main() -> std::io::Result<()> {
     }
     let (mesh, describe, volume) = if which.as_deref() == Some("x-plate") {
         x_plate()
+    } else if which.as_deref() == Some("askew-plate") {
+        askew_plate()
     } else if which.as_deref() == Some("stack-hole") {
         stack_hole()
     } else if which.as_deref() == Some("rounded-box") {

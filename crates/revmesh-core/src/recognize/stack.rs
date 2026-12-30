@@ -340,7 +340,7 @@ impl StackSpec {
         }
         side_features(&mut b, axis, &self.sides);
         let translate = base_translate(axis, at, &format!("extrude_{a}1_0"));
-        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate });
+        b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate, turn: None });
         if let Some(top) = self.bands.last().filter(|band| band.chamfer.is_some()) {
             chamfer_features(&mut b, axis, at, top, top_extrude, &w_expr, &h_expr);
         }
