@@ -139,7 +139,9 @@ einer Minute dauern. Ein solcher Volumenkörper zählt nie als erkannt.
 
 Diese Varianten sind nicht allgemein unterstützt; eingeschränkte Fälle können erkannt werden.
 Seit v0.12.0 werden ganze Drehteile als Revolve geschrieben; v0.13.0 ergänzt gekrümmte
-Sackloch-Profile, Kugel-/Kegelabträge und weitere Taschenrandfälle. Der optionale
+Sackloch-Profile, Kugel-/Kegelabträge und weitere Taschenrandfälle, v0.15.0
+Verrundungen und Fasen an Rändern mit gerundeten Ecken, v0.16.0 Schicht-Teile mit seitlichen
+Schnitten und v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei liegende Teile. Der optionale
 approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebnisstufen:
 [Feature-Suche](/de/guide/feature-search).
 
