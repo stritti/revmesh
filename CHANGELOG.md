@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/stritti/revmesh/compare/v0.17.0...v0.17.1) (2026-12-30)
+
+
+### Documentation
+
+* bring roadmap and documentation up to v0.17.0 ([#401](https://github.com/stritti/revmesh/issues/401)) ([c0c16e9](https://github.com/stritti/revmesh/commit/c0c16e90e7bfab41d72737c5298b58e7ede22c36))
+
 ## [0.17.0](https://github.com/stritti/revmesh/compare/v0.16.0...v0.17.0) (2026-12-30)
 
 
