@@ -20,7 +20,7 @@
 //! so nothing is stitched or triangulated. A band ending on a wall it does not run along (one
 //! treated edge of a box) leaves a notch in that wall, which the same patches fill. Where that wall
 //! goes on beyond the rim (a step's edge running into a higher block), the patches face against it:
-//! they cover a piece of it, which is carved out of the wall instead ([`ends`]).
+//! they cover a piece of it, which is carved out of the wall instead (`ends`).
 //!
 //! Nothing is guessed: a band with one corner off its profile, bordering anything but one face
 //! and walls, or folding over when flattened stays as it is.
