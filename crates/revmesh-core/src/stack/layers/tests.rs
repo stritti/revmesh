@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use super::{arc_sides, mended, recognize_layers, section};
+use super::{Layered, Reads, arc_sides, mended, recognize_layers, section};
 use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2};
 use crate::design::{DesignBuilder, FeatureKind, Plane};
@@ -82,7 +82,7 @@ fn teeth() -> Vec<(Vec<P2>, f64)> {
 }
 
 fn layers(mesh: &Mesh) -> StackSpec {
-    recognize_layers(mesh, false, &Budget::unlimited()).expect("layers").0
+    recognize_layers(mesh, Reads::Walls, &Budget::unlimited()).expect("layers").spec
 }
 
 fn arcs(spec: &StackSpec) -> Vec<Vec<usize>> {
@@ -92,7 +92,7 @@ fn arcs(spec: &StackSpec) -> Vec<Vec<usize>> {
 #[test]
 fn reads_a_rack_as_layers_of_several_outlines() {
     let mesh = rack(&teeth(), None);
-    let (spec, offset) = recognize_layers(&mesh, false, &Budget::unlimited()).expect("layers");
+    let Layered { spec, offset, .. } = recognize_layers(&mesh, Reads::Walls, &Budget::unlimited()).expect("layers");
     assert_eq!((spec.size, offset), ([60.0, 20.0, 15.0], [0.0; 3]));
     let spans: Vec<(f64, f64, usize)> = spec.bands.iter().map(|b| (b.from, b.to, b.islands.len())).collect();
     assert_eq!(spans, [(0.0, 5.0, 0), (5.0, 11.0, 2), (11.0, 15.0, 1)]);
@@ -124,7 +124,7 @@ fn reads_walls_with_rows_of_corners_a_hair_off() {
 #[test]
 fn refuses_a_wall_that_leans() {
     let row = |_: usize, p: P2| [p[0] + 0.02, p[1]];
-    assert!(recognize_layers(&rack(&teeth(), Some(&row)), false, &Budget::unlimited()).is_none());
+    assert!(recognize_layers(&rack(&teeth(), Some(&row)), Reads::Walls, &Budget::unlimited()).is_none());
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn leaves_files_of_several_bodies_alone() {
     let mut mesh = rack(&teeth(), None);
     let more = mesh.triangles.iter().map(|t| t.map(|p| [p[0] + 100.0, p[1], p[2]])).collect::<Vec<_>>();
     mesh.triangles.extend(more);
-    assert!(recognize_layers(&Mesh::new(mesh.triangles), false, &Budget::unlimited()).is_none());
+    assert!(recognize_layers(&Mesh::new(mesh.triangles), Reads::Walls, &Budget::unlimited()).is_none());
 }
 
 /// Through the whole recogniser, along another axis: the design has a sketch per band with a
@@ -239,7 +239,7 @@ fn reads_long_noisy_sides_in_bounded_time() {
 
 #[test]
 fn stops_when_cancelled() {
-    assert!(recognize_layers(&rack(&teeth(), None), false, &Budget::new(100, || true)).is_none());
+    assert!(recognize_layers(&rack(&teeth(), None), Reads::Walls, &Budget::new(100, || true)).is_none());
 }
 
 /// Tracing a section takes work in proportion to its sides, however many loops they make: a
@@ -323,7 +323,7 @@ fn through(sections: &[([Vec<P2>; 2], f64)]) -> Mesh {
 }
 
 fn with_sides(mesh: &Mesh) -> Option<StackSpec> {
-    recognize_layers(mesh, true, &Budget::unlimited()).map(|(spec, _)| spec)
+    recognize_layers(mesh, Reads::Cuts, &Budget::unlimited()).map(|l| l.spec)
 }
 
 const MIDDLE: P2 = [20.0, 15.0];
@@ -450,4 +450,17 @@ fn refuses_a_layer_that_twists() {
     let window = || rounded(MIDDLE, [4.0, 4.0], 0.0, 1);
     let mesh = through(&[([low.clone(), window()], 0.0), ([twisted.collect(), window()], 7.0)]);
     assert!(with_sides(&mesh).is_none());
+}
+
+/// Where a bevelled layer's opening stays the same, both ends have the very same corners.
+#[test]
+fn an_opening_that_stays_the_same_is_read_once() {
+    let bore = || arc(MIDDLE, 4.0, 0.0, 2.0 * PI, 48);
+    let low = rounded(MIDDLE, [40.0, 30.0], 5.0, 12);
+    let high = rounded(MIDDLE, [36.0, 26.0], 3.0, 12);
+    let mesh = through(&[([low.clone(), bore()], 0.0), ([low, bore()], 5.0), ([high, bore()], 7.0)]);
+    let spec = with_sides(&mesh).expect("layers");
+    let sum = spec.volume();
+    assert!((sum - mesh.volume()).abs() < 0.01 * sum);
+    assert_eq!(spec.holes.len(), 1, "one hole through both layers: {:?}", spec.holes);
 }

@@ -5,7 +5,7 @@ use crate::budget::Budget;
 use crate::combined::silhouette::P2;
 use crate::mesh::{Mesh, Vec3};
 use crate::recognize::{Axis, SideShape, StackSpec};
-use crate::stack::layers::recognize_layers;
+use crate::stack::layers::{Reads, recognize_layers};
 use crate::synth::{prism, triangulate};
 
 fn circle(centre: P2, r: f64, n: usize) -> Vec<P2> {
@@ -29,7 +29,7 @@ fn along_x(outline: &[P2], openings: &[Vec<P2>]) -> Mesh {
 }
 
 fn read(mesh: &Mesh) -> Option<StackSpec> {
-    recognize_layers(mesh, true, &Budget::unlimited()).map(|(spec, _)| spec)
+    recognize_layers(mesh, Reads::Cuts, &Budget::unlimited()).map(|l| l.spec)
 }
 
 fn spans(spec: &StackSpec) -> Vec<[f64; 2]> {
@@ -49,7 +49,7 @@ fn ribbed() -> Mesh {
 #[test]
 fn reads_a_bore_and_a_bevel_across_the_layers() {
     let mesh = ribbed();
-    assert!(recognize_layers(&mesh, false, &Budget::unlimited()).is_none(), "no plain layers");
+    assert!(recognize_layers(&mesh, Reads::Walls, &Budget::unlimited()).is_none(), "no plain layers");
     let spec = read(&mesh).expect("layers with cuts");
     assert_eq!(spans(&spec), [[0.0, 5.0], [5.0, 25.0]]);
     assert_eq!(spec.sides.len(), 2);
@@ -275,7 +275,7 @@ fn reports_the_cuts() {
 
 #[test]
 fn stops_when_cancelled() {
-    assert!(recognize_layers(&ribbed(), true, &Budget::new(100, || true)).is_none());
+    assert!(recognize_layers(&ribbed(), Reads::Cuts, &Budget::new(100, || true)).is_none());
 }
 
 #[test]

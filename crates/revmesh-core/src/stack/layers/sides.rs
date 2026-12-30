@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::rims::{self, Rim};
 use super::tapers::Slope;
 use super::{
     Corner, MAX_ARC_STEP, MAX_BOW, SLACK, arc_sides, area, band_loops, cleaned, corner_of, distance, loop_sides, max_bow, section,
@@ -22,6 +23,7 @@ use crate::combined::silhouette::{P2, area2, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, dot, length, snap_mm, sub};
 use crate::plate::geometry::fit_circle;
 use crate::recognize::{SideCut, SideShape};
+use crate::rim_core::RimBlend;
 use crate::stack::Band;
 
 /// At most this many facets: a layer's section is cut from all of them at many heights.
@@ -45,7 +47,7 @@ const MAX_CROWN: f64 = 2.5;
 const MIN_FLAT: f64 = 0.999_96;
 
 /// How far off upright a wall's normal's height is at least where the wall leans (1.1°).
-const MIN_LEAN: f64 = 0.02;
+pub(super) const MIN_LEAN: f64 = 0.02;
 
 /// A direction this close to X or Y is that axis: the facets are checked against it.
 const NEAR_AXIS: f64 = 0.02;
@@ -85,6 +87,7 @@ impl Layer<'_> {
 #[derive(Default)]
 pub(super) struct Sides {
     cuts: Vec<(FrameCut, f64)>,
+    rims: Vec<Rim>,
     pub volume: f64,
     pub bowed: f64,
     bows: Vec<Bow>,
@@ -419,7 +422,7 @@ fn pieces_of(rings: Vec<Vec<P2>>) -> Vec<Vec<Vec<P2>>> {
 }
 
 /// Whether `ring` runs round `p`.
-fn holds(ring: &[P2], p: P2) -> bool {
+pub(super) fn holds(ring: &[P2], p: P2) -> bool {
     (0..ring.len())
         .map(|i| (ring[i], ring[(i + 1) % ring.len()]))
         .filter(|(a, b)| (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
@@ -448,18 +451,37 @@ impl Bow {
 
 /// Reads `aside`, the facets on none of the walls of `layers`, as cuts into them; `None` when some
 /// patch of them is no cut this reader knows. Those patches are left in `left` if all of them are walls
-/// between level rims.
-pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], left: &mut Vec<Slope>, tol: f64, budget: &Budget) -> Option<Sides> {
+/// between level rims. With `walls`, the facets that lean but lie on a wall, the rounds and
+/// chamfers along the layers' edges are read too ([`rims`]).
+pub(super) fn read(
+    aside: &[[Vec3; 3]],
+    walls: Option<&[[Vec3; 3]]>,
+    layers: &[Layer],
+    left: &mut Vec<Slope>,
+    tol: f64,
+    budget: &Budget,
+) -> Option<Sides> {
+    let with_rims = walls.is_some();
     let needle: Vec<bool> = aside.iter().map(|t| is_needle(t, tol)).collect();
     let at = by_edge(aside);
     let together = patches(aside, &at, |_, _| true);
     if together.len() > MAX_CUTS + needle.iter().filter(|n| **n).count() {
         return None;
     }
+    let cut_of = |facets: &[[Vec3; 3]]| cone(facets, tol).or_else(|| bore(facets, tol)).or_else(|| prism(facets, layers, tol));
     let read = |patch: &[usize]| {
         let facets: Vec<[Vec3; 3]> = patch.iter().filter(|&&i| !needle[i]).map(|&i| aside[i]).collect();
-        cone(&facets, tol).or_else(|| bore(&facets, tol)).or_else(|| prism(&facets, layers, tol))
+        // A band all along an edge is a rim, though the piece at one straight side may pass for a cut.
+        let rim = with_rims
+            && cone(&facets, tol).is_none()
+            && matches!(rims::take(&facets, layers, tol), (along, rest) if rest.is_empty() && !along.is_empty());
+        if rim {
+            return None;
+        }
+        // The first facets of a cut's round may have been taken for the wall it begins at.
+        cut_of(&facets).or_else(|| cut_of(&grown(&facets, walls?)?))
     };
+    let mut rims = Vec::new();
     let mut found: Vec<(FrameCut, f64)> = Vec::new();
     let mut apart = None;
     for patch in together.iter().filter(|p| p.iter().any(|&i| !needle[i])) {
@@ -490,6 +512,19 @@ pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], left: &mut Vec<Slope>,
                 continue;
             }
             let facets: Vec<[Vec3; 3]> = part.iter().map(|&i| aside[i]).collect();
+            let (low, high) = extent(facets.iter().flatten().map(|p| p[2]));
+            if part.len() < patch.len() && high - low <= SLACK * tol {
+                continue;
+            }
+            if with_rims
+                && let (along, rest) = rims::take(&facets, layers, tol)
+                && !along.is_empty()
+                && let Some(others) = beside_rims(&rest, cut_of)
+            {
+                rims.extend(along);
+                found.extend(others);
+                continue;
+            }
             let Some(slope) = Slope::of(&facets, tol) else {
                 left.clear();
                 return None;
@@ -499,6 +534,10 @@ pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], left: &mut Vec<Slope>,
     }
     if !left.is_empty() {
         return None;
+    }
+    let mut rims = Rim::joined(rims, SLACK * tol);
+    for rim in &mut rims {
+        rim.claim(walls.unwrap_or_default(), layers, tol);
     }
     if found.len() > MAX_CUTS {
         return None;
@@ -512,10 +551,11 @@ pub(super) fn read(aside: &[[Vec3; 3]], layers: &[Layer], left: &mut Vec<Slope>,
         volume -= cuts[i + 1..].iter().map(|b| taken(&[a, b], layers)).sum::<f64>();
     }
     let all: f64 = volumes.iter().sum();
+    let rounded: f64 = rims.iter().map(|r| r.volume(layers)).sum();
     // The share of the volume each stands for, so that they add up to what all take out.
     let share = if all > 0.0 { volume / all } else { 0.0 };
     let cuts: Vec<(FrameCut, f64)> = cuts.into_iter().zip(volumes).map(|(c, v)| (run_on(c, layers, tol), v * share)).collect();
-    Some(Sides { cuts, volume, bowed: bows.iter().map(|b| b.volume).sum::<f64>() + SLICE_ERROR * all, bows })
+    Some(Sides { cuts, rims, volume: volume + rounded, bowed: bows.iter().map(|b| b.volume).sum::<f64>() + SLICE_ERROR * all, bows })
 }
 
 impl Sides {
@@ -546,9 +586,19 @@ impl Sides {
                         left += both.map(|p| shared(&whole, &p)).sum::<f64>();
                     }
                 }
+                left -= self.rims.iter().map(|r| r.section(h, layers)).sum::<f64>();
                 (left - size_of(&rings)).abs() <= off
             })
         })
+    }
+
+    /// The rims as the design writes them, in the layers' frame.
+    pub(super) fn blends(&self, layers: &[Layer], tol: f64) -> Option<Vec<RimBlend>> {
+        let cuts = |h: f64| -> Vec<Vec<P2>> {
+            let here = self.cuts.iter().map(|c| &c.0).filter(|c| (c.heights().0..=c.heights().1).contains(&h));
+            here.flat_map(|c| c.section(h)).collect()
+        };
+        self.rims.iter().map(|rim| rim.written(layers, &cuts, tol)).collect()
     }
 
     /// The cuts as the design writes them, a cone round the bore it opens where that is one of
@@ -1213,6 +1263,37 @@ fn patches(triangles: &[[Vec3; 3]], at: &HashMap<(Corner, Corner), Vec<usize>>, 
         out.push(patch);
     }
     out
+}
+
+/// The cuts among `facets`, what the rims of a patch leave of it. The upright faces a rim ends at are
+/// none: whether anything is missing there the sections tell ([`Sides::agree`]).
+fn beside_rims(facets: &[[Vec3; 3]], cut_of: impl Fn(&[[Vec3; 3]]) -> Option<(FrameCut, f64)>) -> Option<Vec<(FrameCut, f64)>> {
+    let mut out = Vec::new();
+    for piece in in_pieces(facets) {
+        if let Some(cut) = cut_of(&piece) {
+            out.push(cut);
+            continue;
+        }
+        let leaning: Vec<[Vec3; 3]> = piece.into_iter().filter(|t| unit_normal(t).is_some_and(|n| n[2].abs() > MIN_LEAN)).collect();
+        for part in in_pieces(&leaning) {
+            out.push(cut_of(&part)?);
+        }
+    }
+    Some(out)
+}
+
+/// `facets` with those of `walls` that hang together with them, `None` if there are none.
+fn grown(facets: &[[Vec3; 3]], walls: &[[Vec3; 3]]) -> Option<Vec<[Vec3; 3]>> {
+    let all: Vec<[Vec3; 3]> = facets.iter().chain(walls).copied().collect();
+    let at = by_edge(&all);
+    let patch = patches(&all, &at, |_, _| true).into_iter().find(|patch| patch.contains(&0))?;
+    (patch.len() > facets.len()).then(|| patch.iter().map(|&i| all[i]).collect())
+}
+
+/// `facets` in the patches that hang together.
+fn in_pieces(facets: &[[Vec3; 3]]) -> Vec<Vec<[Vec3; 3]>> {
+    let at = by_edge(facets);
+    patches(facets, &at, |_, _| true).iter().map(|patch| patch.iter().map(|&i| facets[i]).collect()).collect()
 }
 
 #[cfg(test)]

@@ -52,6 +52,7 @@ use std::collections::HashMap;
 use crate::mesh::{Mesh, Vec3, cross, dot, length, sub};
 use crate::plate::{WELD_GRID_TOL, tolerance};
 use crate::reason::Reason;
+use crate::stack::layers::{Layered, Reads, recognize_layers};
 
 /// The per-face surface deviation report for a recognised part (roadmap 5.4): a plate's or a
 /// profile's walls measured in the Z frame (another axis's profile is rotated into it), a
@@ -903,19 +904,16 @@ fn recognize_inner(
             && budget.spend(1)
             && let Some((mended, _)) = crate::stack::layers::mended(mesh)
         {
+            let all = [Reads::Walls, Reads::Cuts, Reads::Rims];
             let frames = AxisFrames::new(&mended);
-            for sides in [false, true] {
-                if let Some(found) = recognize_layered(&mended, &frames, max_rotated_triangles, sides, budget) {
-                    return found;
-                }
+            if let Some(found) = recognize_layered(&mended, &frames, max_rotated_triangles, &all, budget) {
+                return found;
             }
             drop(frames);
             if turns
                 && let Some(turn) = turned::askew(&mended).map(|a| a.turn)
                 && let straight = turn.undo_mesh(&mended)
-                && let Some(found) = [false, true]
-                    .into_iter()
-                    .find_map(|sides| recognize_layered(&straight, &AxisFrames::new(&straight), max_rotated_triangles, sides, budget))
+                && let Some(found) = recognize_layered(&straight, &AxisFrames::new(&straight), max_rotated_triangles, &all, budget)
                     .and_then(|found| found.turned(turn, &mended))
             {
                 return found;
@@ -1044,7 +1042,7 @@ fn recognize_inner(
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
-        best = recognize_layered(mesh, &frames, max_rotated_triangles, false, budget);
+        best = recognize_layered(mesh, &frames, max_rotated_triangles, &[Reads::Walls], budget);
     }
     // No later attempt needs these meshes. Release them before a slanted or blended
     // attempt allocates another mesh and starts its own recognition.
@@ -1062,7 +1060,10 @@ fn recognize_inner(
     // attempt is not charged: the cores before it can spend all of the plugin's candidates, and it
     // runs once at most.
     if best.is_none() && if blends { !budget.cancelled() } else { budget.spend(1) } {
-        best = recognize_layered(mesh, &AxisFrames::new(mesh), max_rotated_triangles, true, budget);
+        // The rounds and chamfers left in a core stay unread there: the whole part's own reading has them
+        // all in one piece.
+        let reads = if blends { &[Reads::Cuts, Reads::Rims][..] } else { &[Reads::Cuts] };
+        best = recognize_layered(mesh, &AxisFrames::new(mesh), max_rotated_triangles, reads, budget);
     }
     // Partly square to the world's axes, a part turned on the print bed for one: tried where it
     // lies above, and in its own frame last.
@@ -1088,27 +1089,53 @@ fn recognize_turned(mesh: &Mesh, turn: &Turn, max_rotated_triangles: usize, budg
     }
 }
 
-/// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]), with
-/// `sides` also one with cuts across them, countersinks or bevels.
+/// The part as layers along the axis that needs the fewest of them ([`crate::stack::layers`]), by
+/// the first of `reads` that finds any.
 fn recognize_layered(
     mesh: &Mesh,
     frames: &AxisFrames,
     max_rotated_triangles: usize,
-    sides: bool,
+    reads: &[Reads],
     budget: &crate::budget::Budget,
 ) -> Option<Recognition> {
     use crate::ablation::{Mechanism, on};
-    if !on(Mechanism::Layers) || (sides && !on(Mechanism::LayerSides)) {
-        return None;
-    }
-    let mut best: Option<(StackSpec, Vec3, Axis)> = None;
-    for axis in axes_to_try(mesh, max_rotated_triangles) {
-        let Some((spec, offset)) = crate::stack::layers::recognize_layers(frames.get(axis), sides, budget) else { continue };
-        if best.as_ref().is_none_or(|(b, ..)| spec.bands.len() < b.bands.len()) {
-            best = Some((spec, offset, axis));
+    let switched_on = |reads: Reads| {
+        on(Mechanism::Layers) && (reads < Reads::Cuts || on(Mechanism::LayerSides)) && (reads < Reads::Rims || on(Mechanism::LayerRims))
+    };
+    let mut best: Option<(Layered, Axis)> = None;
+    for &reads in reads.iter().filter(|r| switched_on(**r)) {
+        for axis in axes_to_try(mesh, max_rotated_triangles) {
+            let Some(found) = recognize_layers(frames.get(axis), reads, budget) else { continue };
+            if best.as_ref().is_none_or(|(b, _)| found.spec.bands.len() < b.spec.bands.len()) {
+                best = Some((found, axis));
+            }
+        }
+        if best.is_some() {
+            break;
         }
     }
-    best.map(|(spec, offset, axis)| Recognition::Stack { spec, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis })
+    let (found, axis) = best?;
+    let Layered { spec, offset, rims } = found;
+    let stack = Recognition::Stack { spec, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis };
+    if rims.is_empty() {
+        return Some(stack);
+    }
+    let rims = rims_in_file(rims, axis)?;
+    let volume = stack.volume() + rims.iter().map(|r| r.volume).sum::<f64>();
+    Some(Recognition::Blended { inner: Box::new(stack), rounds: Vec::new(), rings: Vec::new(), rims, corners: Vec::new(), volume })
+}
+
+/// `rims`, read with `axis` turned up, as they lie in the file.
+pub(crate) fn rims_in_file(mut rims: Vec<crate::rim_core::RimBlend>, axis: Axis) -> Option<Vec<crate::rim_core::RimBlend>> {
+    let up = axis.unrotate([0.0, 0.0, 1.0]);
+    for rim in &mut rims {
+        rim.axis = up.iter().position(|c| c.abs() > 0.5)?;
+        rim.face_up = rim.face_up == (up[rim.axis] > 0.0);
+        for p in rim.sides.iter_mut().flatten() {
+            *p = axis.unrotate(*p);
+        }
+    }
+    Some(rims)
 }
 
 /// Roadmap 11.4 (RM-034): the part with its constant-radius blends taken out — the sharp core
