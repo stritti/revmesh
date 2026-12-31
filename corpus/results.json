@@ -734,17 +734,20 @@
       "surface_share": 0.0
     },
     "ipad-halter-ipad-mount.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.hole",
-      "stage": "holes_and_arcs",
-      "blocker": "reason.combined.hole",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.7,
       "area": 35155.9,
-      "surface_share": 0.0,
-      "core_share": 0.952,
-      "solid_faces": 59
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0195,
+        "rms": 0.0034,
+        "vertices": 777
+      }
     },
     "wall-mount-solution-for-mmu2s.stl": {
       "result": "combined",
@@ -1164,15 +1167,20 @@
       }
     },
     "star-grip-knob-sterngriff-m3-m4-m5-m6-m8-m10.stl": {
-      "result": "partial",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
       "rebuild": "ok",
-      "outcome": "partial",
+      "outcome": "full",
       "curved_pct": 29.4,
       "area": 2841.7,
-      "surface_share": 0.925
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0027,
+        "rms": 0.0005,
+        "vertices": 5561
+      }
     },
     "knurled-knob.stl": {
       "result": "mesh",
@@ -1232,11 +1240,11 @@
       "surface_share": 0.0
     },
     "remix-bambu-lab-spool-adapter-for-overture-cardb.stl": {
-      "result": "mesh",
-      "reason": "reason.face.several_outlines",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "failed",
       "outcome": "mesh",
       "curved_pct": 3.7,
       "area": 33912.1,

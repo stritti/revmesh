@@ -18,6 +18,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
 
+mod rims;
 mod shared;
 mod sides;
 mod tangent;
@@ -33,6 +34,7 @@ use crate::combined::silhouette::{P2, area2, drop_collinear, segment_distance};
 use crate::mesh::{Mesh, Vec3, cross, length, snap_mm, sub};
 use crate::plate::geometry::fit_circle;
 use crate::recognize::{ArcSide, Band, HoleGeom, HoleSpec, StackSpec};
+use crate::rim_core::RimBlend;
 
 /// How far, in tolerances, a facet may lie from the walls or levels it belongs to: the corners an
 /// exporter adds inside a curved wall lie on chords of its rim, up to four tolerances off it on
@@ -92,13 +94,44 @@ const MAX_ARC_TURN: f64 = std::f64::consts::PI + MAX_ARC_STEP / 2.0;
 /// across their axis or tapers along it (cross bores, windows, bevels, countersinks) is set aside
 /// and written as cuts of its own ([`sides`]). Walls that are none of those but lean between two level
 /// rims make it read once more, with layers there that run from one outline into another ([`tapers`]).
-pub(crate) fn recognize_layers(mesh: &Mesh, with_sides: bool, budget: &Budget) -> Option<(StackSpec, Vec3)> {
+///
+/// `kept` holds the sections from a reading of the same mesh with cuts to the next, which begins with them.
+pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &Budget) -> Option<Layered> {
     let mut slopes = Vec::new();
-    let found = read_layers(mesh, with_sides, &[], &mut slopes, budget);
+    let own = Kept::default();
+    let kept = if reads == Reads::Walls { &own } else { kept };
+    let ground = kept.0.get_or_init(|| Ground::of(mesh, reads, &[], budget)).as_ref();
+    let found = ground.and_then(|ground| read_layers(mesh, reads, ground, &mut slopes, budget));
     if found.is_some() || slopes.is_empty() || !crate::ablation::on(crate::ablation::Mechanism::LayerTapers) {
         return found;
     }
-    read_layers(mesh, with_sides, &slopes, &mut Vec::new(), budget)
+    read_layers(mesh, reads, &Ground::of(mesh, reads, &slopes, budget)?, &mut Vec::new(), budget)
+}
+
+/// What the readings of one mesh with cuts begin with ([`Ground`]).
+#[derive(Default)]
+pub(crate) struct Kept(std::cell::OnceCell<Option<Ground>>);
+
+/// What is read of a part besides upright walls.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+pub(crate) enum Reads {
+    /// Nothing.
+    Walls,
+    /// What is cut into the layers.
+    Cuts,
+    /// Those and the rounds and chamfers along the layers' edges ([`rims`]): the layers are the part
+    /// without them.
+    Rims,
+}
+
+/// A part read in layers along Z.
+pub(crate) struct Layered {
+    /// The layers and cuts, the lowest corner of their bounding box at the origin.
+    pub spec: StackSpec,
+    /// Where that corner was in the mesh.
+    pub offset: Vec3,
+    /// The rounds and chamfers along the layers' edges, in the mesh's coordinates.
+    pub rims: Vec<RimBlend>,
 }
 
 /// A layer as read from the mesh.
@@ -186,41 +219,57 @@ fn sections_of(
     Some(sections)
 }
 
-/// [`recognize_layers`] with the walls `slopes` between layers of their own; those it cannot read are
-/// left in `left`.
-fn read_layers(
-    mesh: &Mesh,
-    with_sides: bool,
-    slopes: &[tapers::Slope],
-    left: &mut Vec<tapers::Slope>,
-    budget: &Budget,
-) -> Option<(StackSpec, Vec3)> {
-    let bounds = mesh.bounds()?;
-    if mesh.triangles.len() > MAX_FACETS || !in_one_piece(mesh) {
-        return None;
-    }
-    let size = bounds.size().map(snap_mm);
-    let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
-    let slack = SLACK * tol;
-    if with_sides && mesh.triangles.len() > sides::MAX_FACETS {
-        return None;
-    }
-    // The nearly flat facets at the crown of a cross bore are no level.
-    let making = with_sides.then(|| sides::level_facets(mesh, slack));
-    let (levels, walls) = split(mesh, bounds.min, size[2], slack, making.as_deref())?;
-    let leaning = if with_sides { sides::Leaning::of(&walls, slack) } else { sides::Leaning::default() };
-    let mut levels = if with_sides { sides::with_hidden(mesh, bounds.min, &levels, &leaning, tol) } else { levels };
-    for h in slopes.iter().flat_map(|s| &s.rims) {
-        if !levels.iter().any(|level| (level - h).abs() <= slack) {
-            levels.push(snap_mm(*h));
-        }
-    }
-    levels.sort_by(f64::total_cmp);
-    if levels.len() > MAX_LEVELS {
-        return None;
-    }
+/// A mesh's sections, and what else reading its walls takes.
+struct Ground {
+    low: Vec3,
+    size: Vec3,
+    tol: f64,
+    walls: Vec<[Vec3; 3]>,
+    leaning: sides::Leaning,
+    sections: Vec<Section>,
+}
 
-    let sections = sections_of(mesh, bounds.min, &levels, slopes, with_sides.then_some(&leaning), tol, budget)?;
+impl Ground {
+    /// With the walls `slopes` between layers of their own.
+    fn of(mesh: &Mesh, reads: Reads, slopes: &[tapers::Slope], budget: &Budget) -> Option<Self> {
+        let with_sides = reads >= Reads::Cuts;
+        let bounds = mesh.bounds()?;
+        if mesh.triangles.len() > MAX_FACETS || !in_one_piece(mesh) {
+            return None;
+        }
+        let size = bounds.size().map(snap_mm);
+        let tol = (size.iter().copied().fold(0.0, f64::max) * REL_TOLERANCE).max(MIN_TOLERANCE);
+        let slack = SLACK * tol;
+        if with_sides && mesh.triangles.len() > sides::MAX_FACETS {
+            return None;
+        }
+        // The nearly flat facets at the crown of a cross bore are no level.
+        let making = with_sides.then(|| sides::level_facets(mesh, slack));
+        let (levels, walls) = split(mesh, bounds.min, size[2], slack, making.as_deref())?;
+        let leaning = if with_sides { sides::Leaning::of(&walls, slack) } else { sides::Leaning::default() };
+        let mut levels = if with_sides { sides::with_hidden(mesh, bounds.min, &levels, &leaning, tol) } else { levels };
+        for h in slopes.iter().flat_map(|s| &s.rims) {
+            if !levels.iter().any(|level| (level - h).abs() <= slack) {
+                levels.push(snap_mm(*h));
+            }
+        }
+        levels.sort_by(f64::total_cmp);
+        if levels.len() > MAX_LEVELS {
+            return None;
+        }
+
+        let sections = sections_of(mesh, bounds.min, &levels, slopes, with_sides.then_some(&leaning), tol, budget)?;
+        Some(Self { low: bounds.min, size, tol, walls, leaning, sections })
+    }
+}
+
+/// [`recognize_layers`] from the sections in `ground`; the leaning walls it cannot read are left in
+/// `left`.
+fn read_layers(mesh: &Mesh, reads: Reads, ground: &Ground, left: &mut Vec<tapers::Slope>, budget: &Budget) -> Option<Layered> {
+    let (with_sides, with_rims) = (reads >= Reads::Cuts, reads == Reads::Rims);
+    let Ground { low, size, tol, walls, leaning, sections } = ground;
+    let (low, size, tol) = (*low, *size, *tol);
+    let slack = SLACK * tol;
     // How far `p` lies inside the curve of the wall it is on; `None` where it is on no wall.
     let depth = |p: Vec3| {
         sections.iter().filter(|s| s.holds(p[2], slack)).filter_map(|s| s.grid.depth([p[0], p[1]], s.share(p[2]))).min_by(f64::total_cmp)
@@ -228,18 +277,35 @@ fn read_layers(
     // What the facets leave out of the curved walls, at most.
     let mut bows = Vec::new();
     let mut aside = Vec::new();
+    // The first facets of a round hardly leave the wall it begins at.
+    let mut leaning_walls = Vec::new();
     let mut bow = |t: &[Vec3; 3], deep: f64| bows.push(sides::Bow { span: sides::heights_of(t), volume: deep * area(t) });
-    for t in &walls {
+    let upright = |t: &[Vec3; 3]| sides::unit_normal(t).is_some_and(|n| n[2].abs() <= sides::MIN_LEAN);
+    for t in walls {
         let middle = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
         let deepest = t.iter().try_fold(0.0_f64, |deepest, p| Some(deepest.max(depth(*p)?)));
         // A slope's middle may happen to lie on the edge of a layer: its sides tell it from a wall.
         let deepest = deepest.filter(|_| {
-            !with_sides || sides::samples(t)[3..6].iter().all(|p| depth(*p).is_some() || off_walls(&sections, *p, slack) <= MAX_BOW)
+            !with_sides || sides::samples(t)[3..6].iter().all(|p| depth(*p).is_some() || off_walls(sections, *p, slack) <= MAX_BOW)
         });
         match (deepest, depth(middle)) {
-            (Some(corners), Some(middle)) => bow(t, corners.max(middle)),
+            (Some(corners), Some(middle)) => {
+                bow(t, corners.max(middle));
+                if !upright(t) {
+                    leaning_walls.push(*t);
+                }
+            }
             // A chord of a round wall too short to be read as an arc.
-            (Some(_), None) if with_sides && off_walls(&sections, middle, slack) <= MAX_BOW => bow(t, MAX_BOW),
+            (Some(_), None) if with_sides && off_walls(sections, middle, slack) <= MAX_BOW => {
+                bow(t, MAX_BOW);
+                if !upright(t) {
+                    leaning_walls.push(*t);
+                }
+            }
+            // Its corners lie on the arc at other places than the section's.
+            _ if with_rims && upright(t) && sides::samples(t).iter().all(|p| off_walls(sections, *p, slack) <= MAX_BOW) => {
+                bow(t, MAX_BOW);
+            }
             _ if with_sides => aside.push(*t),
             _ => return None,
         }
@@ -250,12 +316,14 @@ fn read_layers(
     let surface: f64 = mesh.triangles.iter().map(area).sum();
     let measured = mesh.volume();
     let bowed: f64 = bows.iter().map(|b| b.volume).sum();
+    let mut rims = Vec::new();
     let cut = if with_sides {
         let layers: Vec<sides::Layer> = sections.iter().map(Section::layer).collect();
-        let cut = sides::read(&aside, &layers, left, tol, budget)?;
-        if !cut.agree(mesh, bounds.min, &layers, &leaning, &bows, tol) {
+        let cut = sides::read(&aside, with_rims.then_some(&leaning_walls[..]), &layers, left, tol, budget)?;
+        if !cut.agree(mesh, low, &layers, leaning, &bows, tol) {
             return None;
         }
+        rims = cut.blends(&layers, tol)?;
         cut
     } else {
         sides::Sides::default()
@@ -267,6 +335,7 @@ fn read_layers(
     // Until all corners are settled, a layer's section at its end is a band of its own after it.
     let mut ruled = Vec::new();
     for Section { from, to, rings, top, .. } in sections {
+        let (from, to, rings, top) = (*from, *to, rings.clone(), top.clone());
         let next = band(from, to, rings, bands.last(), tol);
         bands.push(next);
         if let Some(top) = top {
@@ -281,7 +350,11 @@ fn read_layers(
     shared::walls(&mut bands, known, slack);
     let bands = tapers::settle(bands, &ruled, slack)?;
     let spec = StackSpec { size, bands, holes, sides };
-    crate::check::volume_matches(spec.volume(), measured).then(|| (spec, bounds.min.map(snap_mm)))
+    for p in rims.iter_mut().flat_map(|rim| rim.sides.iter_mut().flatten()) {
+        *p = [0, 1, 2].map(|k| p[k] + low[k]);
+    }
+    let rounded: f64 = rims.iter().map(|r| r.volume).sum();
+    crate::check::volume_matches(spec.volume() + rounded, measured).then(|| Layered { spec, offset: low.map(snap_mm), rims })
 }
 
 /// Reads the openings of `bands`: the holes through all of them, and the centres of all round ones.

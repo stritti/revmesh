@@ -2,6 +2,7 @@ use std::f64::consts::PI;
 
 use crate::mesh::{Mesh, cross, sub};
 use crate::recognize::{Axis, HoleSpec, PlateSpec, Recognition, recognize};
+use crate::rim_core::RimKind;
 use crate::synth;
 
 use super::{P2, banded, ell, found, found_layers, plate_reason, reason, spec, stadium};
@@ -225,13 +226,18 @@ fn dent_projecting_onto_the_inner_outline_is_not_recognised() {
     reason(&mesh);
 }
 
-/// A rounded box with a polygonal cut-out is not recognised: the profile branch has no
-/// `edge_fillet_r`, so the rim must not be silently dropped.
+/// A rounded box with a polygonal cut-out is no plate: the profile branch has no `edge_fillet_r`, so
+/// the rim must not be silently dropped. The layers have it, with the rounds as fillets.
 #[test]
-fn rounded_box_with_a_cutout_is_not_recognised() {
+fn a_rounded_box_with_a_cutout_keeps_its_rounds() {
     let cutout = vec![[250.0, 150.0], [350.0, 150.0], [300.0, 250.0]];
     let mesh = rounded_box_with_openings(600.0, 400.0, 30.0, 0.5, std::slice::from_ref(&cutout), 32);
-    reason(&mesh);
+    plate_reason(&mesh);
+    let Recognition::Blended { rims, .. } = recognize(&mesh) else { panic!("no rounds") };
+    assert_eq!(rims.len(), 2);
+    for rim in rims {
+        assert!(matches!(rim.kind, RimKind::Round { radius } if (radius - 0.5).abs() < 0.005), "{:?}", rim.kind);
+    }
 }
 
 /// A dent in the rounded rim is no rounded box: the corner between the faces lies off the
@@ -1258,14 +1264,18 @@ fn the_round_radius_ignores_uncarried_end_wall_vertices() {
 
 /// A 45° chamfer on all four top edges of a plate whose corners are rounded: the corners are
 /// cones, not the sphere octants of a round, and SolidCraft's chamfer of the straight edges is
-/// not checked for them, so the recogniser refuses it with the top-edge reason instead of
-/// passing it through a sphere test (review finding).
+/// not checked for them, so the plate recogniser refuses it with the top-edge reason instead of
+/// passing it through a sphere test (review finding). Read by the rim the edges are one chamfer.
 #[test]
-fn a_chamfer_with_rounded_corners_is_refused_as_unsupported() {
+fn a_chamfer_with_rounded_corners_is_no_plate() {
     let mut s = spec(&[], Some(2.0));
     s.top_edge_fillet = Some(crate::recognize::TopEdgeFillet { r: 2.0, edges: [true; 4], chamfer: true });
-    let why = reason(&synth::plate(&s, 32, [0.0; 3]));
+    let mesh = synth::plate(&s, 32, [0.0; 3]);
+    let why = plate_reason(&mesh);
     assert!(why.contains("top edges"), "{why}");
+    let Recognition::Blended { rims, .. } = recognize(&mesh) else { panic!("no chamfer") };
+    assert_eq!(rims.len(), 1);
+    assert!(matches!(rims[0].kind, RimKind::Chamfer { level, upright } if (level - 2.0).abs() < 1e-3 && (upright - 2.0).abs() < 1e-3));
 }
 
 /// The radius fit takes a corner-blend sample only inside the corner's quadrant: a straight

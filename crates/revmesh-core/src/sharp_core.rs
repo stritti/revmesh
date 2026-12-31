@@ -1917,6 +1917,7 @@ mod tests {
             face_up: true,
             sides: vec![vec![[0.0, 0.0, 5.0], [10.0, 0.0, 5.0]]],
             stops_short,
+            read_by: crate::rim_core::RimReader::Edges,
             volume: -1.0,
         };
         for (stops_short, chain) in [(false, None), (true, Some(false))] {

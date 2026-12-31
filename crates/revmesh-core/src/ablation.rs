@@ -46,13 +46,15 @@ pub enum Mechanism {
     LayerSides,
     /// Roadmap 11.3: layers that run from one outline into another (bevels all round, drafted walls).
     LayerTapers,
+    /// Roadmap 11.4: rounds and chamfers along the edges at a layer's end, read by distance.
+    LayerRims,
     /// Roadmap 6.1: a part lying askew in the file laid straight, recognised and turned back.
     Askew,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 17] = [
+    pub const ALL: [Mechanism; 18] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -69,6 +71,7 @@ impl Mechanism {
         Mechanism::Layers,
         Mechanism::LayerSides,
         Mechanism::LayerTapers,
+        Mechanism::LayerRims,
         Mechanism::Askew,
     ];
 
@@ -92,6 +95,7 @@ impl Mechanism {
             Mechanism::Layers => "layers",
             Mechanism::LayerSides => "layer_sides",
             Mechanism::LayerTapers => "layer_tapers",
+            Mechanism::LayerRims => "layer_rims",
             Mechanism::Askew => "askew",
         }
     }

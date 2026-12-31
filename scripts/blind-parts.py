@@ -43,6 +43,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   side by side along a random axis with a small gap, so a cut that reached past its own body would show.
 - `ledge`: a base along a random world axis with a higher block on it, square, slanted or round, and a round or
   a chamfer along the base's upper edges that ends where they run into that block (roadmap 11.4).
+- `crossed`: a plate along a random world axis with a round or a chamfer all along its upper edges, sometimes
+  the lower ones too, cut afterwards by slots, notches and round bites that leave those edges in pieces (roadmap 11.4).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -910,6 +912,77 @@ def ledge_part(rng: random.Random, name: str) -> tuple[Design, dict]:
                "rim": [kind, size, chosen]}
 
 
+def crossed_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A plate with a round or a chamfer all along its upper edges, sometimes its lower ones too, and only then cut: slots
+    across it, notches and round bites in its sides, so that the treated edges are left in pieces."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = round(at_u, 4), round(at_v, 4), round(at_w, 4)
+        return p
+
+    def prism(label: str, corners: list[tuple[float, float]], start: float, length: float, operation: str) -> None:
+        points = [{"id": "origin", "pos": [0.0, 0.0], "fixed": True}]
+        points += [{"id": f"p{i + 1}", "pos": [x, y], "fixed": True} for i, (x, y) in enumerate(corners)]
+        n = len(corners)
+        curves = [{"type": "line", "id": f"l{i + 1}", "a": i + 1, "b": (i + 1) % n + 1, "construction": False} for i in range(n)]
+        d.add("sketch", f"{label}Sketch",
+              plane={"type": "custom", "plane": {"origin": [0.0, 0.0, 0.0], "x_dir": place(1.0, 0.0, 0.0), "y_dir": place(0.0, 1.0, 0.0)}},
+              sketch={"points": points, "curves": curves, "constraints": [], "links": [], "counters": {"l": n, "p": n}})
+        d.add("extrude", label, sketch=len(d.features), profiles={"type": "all"}, operation=operation,
+              extent={"distance": f"{length:g}", "convention": "total_distance", "direction": "positive", "start_offset": f"{start:g}"})
+
+    def cylinder(label: str, x: float, y: float, start: float, r: float, height: float, operation: str) -> None:
+        d.add("cylinder", label, base=[num(c) for c in place(x, y, start)], axis=place(0.0, 0.0, 1.0), radius=num(r), height=num(height),
+              operation=operation)
+
+    length, width, tall = round(rng.uniform(30, 70), 1), round(rng.uniform(20, 45), 1), round(rng.uniform(5, 14), 1)
+    size = round(rng.uniform(0.4, min(2.5, tall / 3)), 1)
+    what = rng.choice(["rectangle", "rounded", "angle", "disc"])
+    if what == "disc":
+        length = width
+        cylinder("Base", width / 2, width / 2, 0.0, width / 2, tall, "new_body")
+        edges = [(0.0, width / 2)]
+    elif what == "angle":
+        a, b = round(rng.uniform(0.35, 0.65) * length, 1), round(rng.uniform(0.35, 0.65) * width, 1)
+        corners = [(0.0, 0.0), (length, 0.0), (length, b), (a, b), (a, width), (0.0, width)]
+        prism("Base", corners, 0.0, tall, "new_body")
+        edges = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(corners, corners[1:] + corners[:1])]
+    else:
+        prism("Base", [(0.0, 0.0), (length, 0.0), (length, width), (0.0, width)], 0.0, tall, "new_body")
+        edges = [(length / 2, 0.0), (length, width / 2), (length / 2, width), (0.0, width / 2)]
+        if what == "rounded":
+            r = round(rng.uniform(size + 0.5, 0.35 * width), 1)
+            d.add("fillet", "Corners", edge_names=[], edges=[place(x, y, tall / 2) for x in (0.0, length) for y in (0.0, width)], radius=num(r))
+            k = r * (1 - 0.5**0.5)
+            edges += [(x, y) for x in (k, length - k) for y in (k, width - k)]
+    kind = rng.choice(["fillet", "chamfer"])
+    ends = rng.choice([[tall], [tall], [0.0, tall]])
+    d.add(kind, "Rim", edge_names=[], edges=[place(x, y, h) for h in ends for x, y in edges],
+          **{"radius" if kind == "fillet" else "distance": num(size)})
+    cuts = []
+    # Each cut keeps to its own stretch of the length.
+    for i, at in enumerate(rng.sample([0.18, 0.5, 0.82], rng.randint(1, 3))):
+        x, wide = at * length, round(rng.uniform(0.08, 0.2) * length, 1)
+        x = round(x, 1)
+        cut = rng.choice(["slot", "notch", "bite", "slanted"])
+        cuts.append(cut)
+        lo, hi = x - wide / 2, x + wide / 2
+        if cut == "slot":
+            deep = round(rng.uniform(size + 0.4, tall - 1.0 - size), 1)
+            prism(f"Cut{i + 1}", [(lo, -1.0), (hi, -1.0), (hi, width + 1), (lo, width + 1)], tall - deep, deep + 1, "cut")
+        elif cut == "bite":
+            cylinder(f"Cut{i + 1}", x, 0.0, -1.0, wide / 2, tall + 2, "cut")
+        else:
+            far = round(rng.uniform(0.12, 0.3) * width, 1)
+            lean = wide * 0.3 if cut == "slanted" else 0.0
+            prism(f"Cut{i + 1}", [(lo, -1.0), (hi, -1.0), (hi - lean, far), (lo + lean, far)], -1.0, tall + 2, "cut")
+    return d, {"family": "crossed", "axis": "XYZ"[axis], "base": [what, length, width, tall], "rim": [kind, size, len(ends)], "cuts": cuts}
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -967,7 +1040,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -994,7 +1067,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge")])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -1005,7 +1078,7 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
-            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part}
+            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part, "crossed": crossed_part}
 
 
 def main() -> None:
@@ -1013,7 +1086,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f != "ledge"), "multi", "ledge"]))
+    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed")), "multi", "ledge", "crossed"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:

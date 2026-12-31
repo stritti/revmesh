@@ -92,7 +92,9 @@ impl Ruled {
         let slack = SLACK * tol;
         let read =
             |rings: &[Vec<P2>]| -> Vec<(bool, Shape)> { rings.iter().map(|r| (area2(r) > 0.0, round(arc_sides(r, tol), slack))).collect() };
-        let (low, mut high) = (read(low), read(high));
+        // A loop that stays as it is may be read with a corner more at one end: it is the one read there.
+        let same: Vec<Vec<P2>> = high.iter().map(|ring| super::going_on(low, ring.clone(), tol)).collect();
+        let (low, mut high) = (read(low), read(&same));
         let mut out = Self { rings: [Vec::new(), Vec::new()], sides: Vec::new() };
         for (solid, shape) in &low {
             let loops = high.iter().enumerate().filter(|(_, h)| h.0 == *solid);

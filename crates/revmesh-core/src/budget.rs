@@ -19,19 +19,22 @@ pub struct Budget {
     /// (`crate::ring_core`, `crate::rim_core`). Off for the rebuild fallback: a design whose ring blends the app
     /// cannot rebuild is recognised again without them ([`Budget::leave_ring_blends`]).
     ring_blends: bool,
+    /// Whether the rounds and chamfers at a layer's end are read too (`crate::stack::layers`). Off in the
+    /// rebuild fallback of a design that had them from there.
+    layer_rims: bool,
 }
 
 impl Budget {
     /// A budget that never runs out and is never cancelled (tests).
     #[must_use]
     pub fn unlimited() -> Self {
-        Self { work: 0, max_work: u64::MAX, is_cancelled: || false, ring_blends: true }
+        Self { work: 0, max_work: u64::MAX, is_cancelled: || false, ring_blends: true, layer_rims: true }
     }
 
     /// A budget of `max_work` candidate units, cancelled when `is_cancelled` returns true.
     #[must_use]
     pub fn new(max_work: u64, is_cancelled: fn() -> bool) -> Self {
-        Self { work: 0, max_work, is_cancelled, ring_blends: true }
+        Self { work: 0, max_work, is_cancelled, ring_blends: true, layer_rims: true }
     }
 
     /// The plugin's budget, never cancelled: what the corpus is measured with, so that a part counts
@@ -64,6 +67,17 @@ impl Budget {
     #[must_use]
     pub fn ring_blends(&self) -> bool {
         self.ring_blends
+    }
+
+    /// Leaves the rounds and chamfers at a layer's end unread for the rest of this run.
+    pub fn leave_layer_rims(&mut self) {
+        self.layer_rims = false;
+    }
+
+    /// Whether this run reads the rounds and chamfers at a layer's end.
+    #[must_use]
+    pub fn layer_rims(&self) -> bool {
+        self.layer_rims
     }
 
     /// Spends `n` units of work. `false` — stop with a safe fallback — when the budget is spent or

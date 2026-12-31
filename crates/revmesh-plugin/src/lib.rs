@@ -137,7 +137,7 @@ impl Guest for Importer {
             // round its holes and bosses left in the mesh, as the recognisers read them
             // themselves. The mesh goes in and comes back after each failed variant, so it is
             // still held once, and stays available for the mesh-body fallback below.
-            for variant in import::staged_candidate_variants(result.ring_blends, &options) {
+            for variant in import::staged_candidate_variants(result.ring_blends, result.layer_rims, &options) {
                 if !matches!(check, SelfCheck::Failed(_)) || staged_count >= import::MAX_STAGED_CANDIDATES {
                     break;
                 }

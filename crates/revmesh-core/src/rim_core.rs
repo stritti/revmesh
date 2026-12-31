@@ -82,6 +82,15 @@ pub enum RimKind {
     },
 }
 
+/// What read a [`RimBlend`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RimReader {
+    /// This module, by the mesh's edges.
+    Edges,
+    /// `crate::stack::layers`, at the end of a layer.
+    Layers,
+}
+
 /// One rim blend taken out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RimBlend {
@@ -100,6 +109,8 @@ pub struct RimBlend {
     /// Whether the rim goes on beyond an end of the blend without a corner, sharp there: the blend
     /// must not follow it.
     pub stops_short: bool,
+    /// What read it.
+    pub read_by: RimReader,
     /// What the blend adds to the sharp part (negative where it cuts), as meshed.
     pub volume: f64,
 }
@@ -728,7 +739,11 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     if (volume > 0.0) != concave {
         return None;
     }
-    Some(Mapped { rim: RimBlend { axis: k, kind, concave, face_up: up > 0.0, sides, stops_short: false, volume }, flat: out, covered })
+    Some(Mapped {
+        rim: RimBlend { axis: k, kind, concave, face_up: up > 0.0, sides, stops_short: false, read_by: RimReader::Edges, volume },
+        flat: out,
+        covered,
+    })
 }
 
 /// The bands across the axis `k` taken out of `mesh`, with the blends they were; `None` when

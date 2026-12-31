@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "crossed.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 8, "loss_report": {"summary": "A 29.799 x 29.8 x 5.2 mm part of 3 outlines stacked along Z"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 2929.5521721218893}},
+    "tolerance": 1e-6
+  }
+}

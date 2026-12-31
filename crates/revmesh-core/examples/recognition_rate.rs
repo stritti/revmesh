@@ -258,8 +258,12 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
     // The plugin's rebuild fallback: a design with ring blends the app cannot build is imported
     // again with them left in the mesh, and kept when that one builds.
     if built.is_none() && imported.ring_blends {
-        let again = import(bytes, name, &ImportOptions { leave_ring_blends: true, ..ImportOptions::default() })
-            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let again = import(
+            bytes,
+            name,
+            &ImportOptions { leave_ring_blends: true, leave_layer_rims: imported.layer_rims, ..ImportOptions::default() },
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
         if !import::design_is_mesh_body(&again.design)
             && let Some(found) = run_design(cli, &again.design.to_json_pretty(), name, "-no-rings")
         {
