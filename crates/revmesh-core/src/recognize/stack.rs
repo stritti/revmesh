@@ -426,6 +426,29 @@ fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usiz
     (polygons_sketch_dimensioned(&polygons, &lens, &angles), vec![outline])
 }
 
+/// The parameters `<p>_x`, `_y`, `_z` and `_len` of a feature `len` long from `from`, and its base.
+fn side_end(b: &mut DesignBuilder, axis: Axis, p: &str, from: Vec3, len: f64) -> [String; 3] {
+    for (l, v) in ["x", "y", "z"].iter().zip(axis.unrotate(from)) {
+        b.param(Param::user(format!("{p}_{l}"), snap_mm(v)));
+    }
+    b.param(Param::user(format!("{p}_len"), len));
+    ["x", "y", "z"].map(|l| format!("{p}_{l}"))
+}
+
+/// How wide a cone ends, as its parameter `<p>_tip_d`, or in a point.
+fn tip_radius(b: &mut DesignBuilder, p: &str, top_r: f64) -> String {
+    if top_r <= 0.0 {
+        return "0".to_owned();
+    }
+    b.param(Param::user(format!("{p}_tip_d"), snap_mm(2.0 * top_r)));
+    format!("{p}_tip_d / 2")
+}
+
+/// The cone of the parameters `<p>_d` and `<p>_len`.
+fn side_cone(p: &str, base: [String; 3], axis: Vec3, top_radius: String, operation: Operation) -> FeatureKind {
+    FeatureKind::Cone { base, axis, radius: format!("{p}_d / 2"), top_radius, height: format!("{p}_len"), operation }
+}
+
 /// The cuts across a stack's axis or tapering along it (roadmap 11.3), in the part's own frame as
 /// its sketches are: a bore as a cylinder `SideHole<n>` with `side_hole_<n>_d`, `_len` and the middle
 /// of its end `_x`, `_y`, `_z`; a countersink as a cone `Sink<n>` with `sink_<n>_d`, `_tip_d`, `_len`
@@ -433,13 +456,6 @@ fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usiz
 /// any other as the extrusion `SideCut<n>` of its outline over `side_cut_<n>_len` from
 /// `side_cut_<n>_0`.
 fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
-    let end = |b: &mut DesignBuilder, p: &str, from: Vec3, len: f64| {
-        for (l, v) in ["x", "y", "z"].iter().zip(axis.unrotate(from)) {
-            b.param(Param::user(format!("{p}_{l}"), snap_mm(v)));
-        }
-        b.param(Param::user(format!("{p}_len"), len));
-        ["x", "y", "z"].map(|l| format!("{p}_{l}"))
-    };
     let (mut bores, mut cones, mut pins, mut prisms) = (0, 0, 0, 0);
     for side in sides {
         match &side.shape {
@@ -447,7 +463,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                 bores += 1;
                 let p = format!("side_hole_{bores}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let base = end(b, &p, *from, *len);
+                let base = side_end(b, axis, &p, *from, *len);
                 b.feature(
                     format!("SideHole{bores}"),
                     vec![],
@@ -464,33 +480,17 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                 cones += 1;
                 let p = format!("sink_{cones}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let top_radius = if *top_r > 0.0 {
-                    b.param(Param::user(format!("{p}_tip_d"), snap_mm(2.0 * top_r)));
-                    format!("{p}_tip_d / 2")
-                } else {
-                    "0".to_owned()
-                };
-                let base = end(b, &p, *from, *len);
-                b.feature(
-                    format!("Sink{cones}"),
-                    vec![],
-                    FeatureKind::Cone {
-                        base,
-                        axis: axis.unrotate(*dir),
-                        radius: format!("{p}_d / 2"),
-                        top_radius,
-                        height: format!("{p}_len"),
-                        operation: Operation::Cut,
-                    },
-                );
+                let tip = tip_radius(b, &p, *top_r);
+                let base = side_end(b, axis, &p, *from, *len);
+                b.feature(format!("Sink{cones}"), vec![], side_cone(&p, base, axis.unrotate(*dir), tip, Operation::Cut));
             }
             SideShape::Pin { from, dir, r, neck, top_r, len } => {
                 pins += 1;
                 let p = format!("pin_{pins}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let mut base = end(b, &p, *from, *len);
+                let tip = tip_radius(b, &p, *top_r);
+                let mut base = side_end(b, axis, &p, *from, *len);
                 let along = axis.unrotate(*dir);
-                let radius = format!("{p}_d / 2");
                 if *neck > 0.0 {
                     b.param(Param::user(format!("{p}_neck"), snap_mm(*neck)));
                     b.feature(
@@ -499,7 +499,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                         FeatureKind::Cylinder {
                             base: base.clone(),
                             axis: along,
-                            radius: radius.clone(),
+                            radius: format!("{p}_d / 2"),
                             height: format!("{p}_neck"),
                             operation: Operation::Join,
                         },
@@ -509,17 +509,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                         *at = format!("{at} {} {p}_neck", if d > 0.0 { '+' } else { '-' });
                     }
                 }
-                let top_radius = if *top_r > 0.0 {
-                    b.param(Param::user(format!("{p}_tip_d"), snap_mm(2.0 * top_r)));
-                    format!("{p}_tip_d / 2")
-                } else {
-                    "0".to_owned()
-                };
-                b.feature(
-                    format!("Pin{pins}"),
-                    vec![],
-                    FeatureKind::Cone { base, axis: along, radius, top_radius, height: format!("{p}_len"), operation: Operation::Join },
-                );
+                b.feature(format!("Pin{pins}"), vec![], side_cone(&p, base, along, tip, Operation::Join));
             }
             SideShape::Prism { dir, side, outline, arcs, span } => {
                 prisms += 1;

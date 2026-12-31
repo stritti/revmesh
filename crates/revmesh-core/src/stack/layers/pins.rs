@@ -98,13 +98,13 @@ impl Tip {
 
     /// The volume of the cone, and what the nose's round takes of it.
     fn volumes(&self) -> (f64, f64) {
+        const N: usize = 64;
         let (r, s) = (self.wide[1], self.end[1]);
         let cone = PI * self.tall() / 3.0 * (r * r + r * s + s * s);
         if self.nose <= 0.0 {
             return (cone, 0.0);
         }
         // Simpson's rule over the nose.
-        const N: usize = 64;
         let from = self.round().1;
         let step = (self.tall() - from) / N as f64;
         let sharp = Self { nose: 0.0, ..*self };
