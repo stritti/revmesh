@@ -143,7 +143,9 @@ Diese Varianten sind nicht allgemein unterstützt; eingeschränkte Fälle könne
 Seit v0.12.0 werden ganze Drehteile als Revolve geschrieben; v0.13.0 ergänzt gekrümmte
 Sackloch-Profile, Kugel-/Kegelabträge und weitere Taschenrandfälle, v0.15.0
 Verrundungen und Fasen an Rändern mit gerundeten Ecken, v0.16.0 Schicht-Teile mit seitlichen
-Schnitten und v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei liegende Teile. Der optionale
+Schnitten, v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei liegende Teile und
+v0.18.0 Schichten mit schrägen Wänden sowie Verrundungen und Fasen, die an einer Wand enden oder von
+Schnitten zerteilt sind. Der optionale
 approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebnisstufen:
 [Feature-Suche](/de/guide/feature-search).
 
@@ -153,9 +155,10 @@ approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebn
 - Ecken, die fast ihre ganze Seite entlang verrundet sind
 - Taschen mit gekrümmten Seiten, andere Formen auf der Oberseite und Bohrungen, die einen Zapfen treffen, ohne an seinem Ende auszutreten, Blöcke auf der Unterseite sowie alles außer einem geraden runden Zapfen an einer Seitenwand
 - allgemeine Sacklochbohrungen mit Bohrerspitze oder Senkung
-- eine Verrundung oder Fase an den Ober- oder Unterkanten einer nicht rechteckigen Kontur, oder an nur einigen
-  Kanten einer rechteckigen Platte, deren Ecken mit einem anderen Radius verrundet sind (diese
-  bleiben Teilausschnitte, siehe oben)
-- kombinierte Extrusionen mit runden Bohrungen, die in einer schrägen Fläche enden (sie bleiben Öffnungen ihrer Facetten), gesenkte Bohrungen, runde Bohrungen aus dem Boden einer Tasche (eine Mutterfalle), gekrümmte Seiten, die keine Kreisbögen sind oder in einer Kontur mit Öffnungen liegen, Schnitte, die einander berühren; Stapel mit einer Fase nur auf einigen Oberkanten, einer schrägen Fläche unterhalb der Oberseite oder einer nicht konvexen gefasten Oberseite (eine runde Öffnung in nur einigen Bändern bleibt dort ein polygonaler Ausschnitt)
+- eine Verrundung oder Fase, die mitten auf einer Kante aufhört, an einer schrägen Wand liegt oder an einer
+  runden Wand eines Teils endet, das nicht aus Schichten besteht; drei gleiche Fasen, die sich in einer Ecke treffen
+- kombinierte Extrusionen mit runden Bohrungen, die in einer schrägen Fläche enden (sie bleiben Öffnungen ihrer Facetten), gesenkte Bohrungen, runde Bohrungen aus dem Boden einer Tasche (eine Mutterfalle), gekrümmte Seiten, die keine Kreisbögen sind oder in einer Kontur mit Öffnungen liegen, Schnitte, die einander berühren
+- Schichten mit gravierter Schrift, mit Senkungen an Bohrungen quer zu den Schichten oder mit einem schrägen
+  Band, dessen Umriss an einem Ende mehr Ecken hat als am anderen
 
 Die [Roadmap](/de/guide/roadmap) listet die Reihenfolge, in der sie kommen.

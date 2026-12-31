@@ -136,8 +136,9 @@ recognised.
 These variants are not generally supported; constrained variants can be recognised.
 Since v0.12.0 whole-part lathes are written as revolve; v0.13.0 adds curved blind-cut profiles,
 sphere/cone cuts and additional pocket-rim cases, v0.15.0 rounds and chamfers along rims with
-rounded corners, v0.16.0 parts in layers with cuts from the side, and v0.17.0 side cuts at any angle
-and parts lying askew. The opt-in approximated core is not a verified
+rounded corners, v0.16.0 parts in layers with cuts from the side, v0.17.0 side cuts at any angle
+and parts lying askew, and v0.18.0 layers whose outline tapers, and rounds and chamfers that end on a
+wall or that cuts have left in pieces. The opt-in approximated core is not a verified
 complete hybrid. Planned result classes: [Feature search](/guide/feature-search).
 
 - a whole closed curve that is no circle or ellipse in one run, and curved sides too rough for
@@ -146,13 +147,12 @@ complete hybrid. Planned result classes: [Feature search](/guide/feature-search)
 - corners rounded almost all the way along their sides
 - pockets with curved sides, other shapes on the top face, a hole that meets a boss without coming out of its free end, pads on the bottom face, and any but a straight round boss on a side wall
 - general blind holes with a drill point or a counterbore
-- a round or chamfer on the top or bottom edges of a non-rectangular outline, or on only some
-  edges of a rectangular plate whose corners are rounded with another radius (those stay
-  partial cuts, see above)
+- a round or chamfer that stops midway along an edge, lies on a slanted wall, or ends on a round wall
+  of a part that is not in layers; three equal chamfers meeting in a corner
 - combined extrusions with round holes ending in a slanted face (they stay openings of their
   facets), counterbored holes, round holes from a pocket's floor (a nut trap), curved sides other than
-  circular arcs or in an outline with openings, cuts that touch each other; stacks
-  with a chamfer on only some top edges, a slanted face below the top, or a non-convex chamfered
-  top (a round opening in only some bands stays a polygonal cut-out there)
+  circular arcs or in an outline with openings, cuts that touch each other
+- layers with engraved lettering, countersinks on bores across the layers, or a slanted band whose
+  outline has more corners at one end than at the other
 
 The [roadmap](/guide/roadmap) lists the order in which they are coming.
