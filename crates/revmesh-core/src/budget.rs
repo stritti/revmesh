@@ -53,10 +53,11 @@ impl Budget {
     }
 
     /// A budget with this one's limit, cancellation and ring-blend setting, nothing spent yet: for
-    /// a part recognised on its own ([`crate::bodies`]).
+    /// a body recognised on its own ([`crate::bodies`]). Every reader may read it, also those that have
+    /// already failed on the whole part.
     #[must_use]
-    pub fn fresh(&self) -> Self {
-        Self { work: 0, read_by: None, ..*self }
+    pub fn for_body(&self) -> Self {
+        Self { work: 0, read_by: None, after: None, turned: false, ..*self }
     }
 
     /// Whether the run was cancelled.
@@ -109,7 +110,7 @@ impl Budget {
     /// A fresh budget for the part laid straight in its own frame.
     #[must_use]
     pub(crate) fn turned(&self) -> Self {
-        Self { turned: true, ..self.fresh() }
+        Self { work: 0, turned: true, read_by: None, ..*self }
     }
 
     /// Notes that `reader` took the part.
