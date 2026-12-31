@@ -409,6 +409,19 @@ fn tabbed(cut: &[[f64; 2]], e: &Extrusion, tol: f64) -> Vec<[f64; 2]> {
     pushed_off_arcs(out, e, &ring, tol)
 }
 
+/// The point [`CUT_TAB`] from `v` on the far side of `v → to`, seen from `x`: half a right angle past it.
+fn turned_away(v: [f64; 2], x: [f64; 2], to: [f64; 2]) -> [f64; 2] {
+    let unit = |p: [f64; 2]| {
+        let (d, e) = (p[0] - v[0], p[1] - v[1]);
+        let len = d.hypot(e).max(f64::MIN_POSITIVE);
+        [d / len, e / len]
+    };
+    let (u, w) = (unit(to), unit(x));
+    let side = if u[0] * w[1] - u[1] * w[0] > 0.0 { 1.0 } else { -1.0 };
+    let half = std::f64::consts::FRAC_1_SQRT_2 * CUT_TAB;
+    [v[0] + (u[0] + side * u[1]) * half, v[1] + (u[1] - side * u[0]) * half]
+}
+
 /// The cut's outline `cut` with every corner on the part's boundary whose two sides both run on
 /// out of the part beyond it pushed out along them by [`CUT_TAB`]: the corner `v` between `a`
 /// and `b` becomes `v' → v''` on the sides' lines extended. `on` tells whether a corner lies on
@@ -450,12 +463,18 @@ fn pushed_off_corners(
         // The moved corner `x`, on the side from `from` run on past `v`, snapped to the grid.
         // Snapping takes it off that side's line, which would then pass `v`, on the part's edge,
         // a hair's breadth away, which SolidCraft 0.78's boolean cannot close (the nylock spacer
-        // tool): `v` stays then as a corner bending the side by that hair.
-        let onto_grid = |x: [f64; 2], from: [f64; 2]| {
+        // tool): `v` stays then. Bending the side by that hair there leaves a fin between it and a wall it
+        // meets at a flat angle, where the wall is rounded a hair further out, so from `v` it turns well
+        // away from the wall, beyond the other corner `to`, if nothing is there.
+        let onto_grid = |x: [f64; 2], from: [f64; 2], to: [f64; 2]| {
             let y = x.map(snap_mm);
             let off =
                 ((v[0] - from[0]) * (y[1] - from[1]) - (v[1] - from[1]) * (y[0] - from[0])).abs() / (y[0] - from[0]).hypot(y[1] - from[1]);
-            if off > 1e-9 { vec![v, y] } else { vec![y] }
+            if off <= 1e-9 {
+                return vec![y];
+            }
+            let turned = turned_away(v, x, to).map(snap_mm);
+            vec![v, if clear(turned, to, true) { turned } else { y }]
         };
         // A corner the sides run straight through is none.
         let (va, vb) = ([v[0] - a[0], v[1] - a[1]], [b[0] - v[0], b[1] - v[1]]);
@@ -474,9 +493,9 @@ fn pushed_off_corners(
             }
             // Only the side from `b` runs on out of the part (the other one runs back into
             // it): `v` moves on along it, and `a` reaches it across the triangle `v, q, a`.
-            (_, Some(q)) if clear(q, a, true) => out.extend(onto_grid(q, b).into_iter().rev()),
+            (_, Some(q)) if clear(q, a, true) => out.extend(onto_grid(q, b, a).into_iter().rev()),
             // The same with the sides swapped.
-            (Some(p), _) if clear(p, b, true) => out.extend(onto_grid(p, a)),
+            (Some(p), _) if clear(p, b, true) => out.extend(onto_grid(p, a, b)),
             // A corner turning back into the cut (its sides running on along the part's faces,
             // as round a tab's corner): the notch `a, v, b` holds nothing, so the cut takes it
             // and the corner goes.
@@ -670,11 +689,12 @@ fn simple_ring(ring: &[[f64; 2]], pinches: &[[f64; 2]], tol: f64) -> bool {
     })
 }
 
-/// The cut's outline `cut` with every run of two or more corners on one convex arc side of the
-/// outline `e` (the chords of a round rim the cut runs along) pushed out radially by
-/// [`CUT_TAB`]: the run `a … b` becomes `a → a' … b' → b`, or, when every corner lies on the arc,
+/// The cut's outline `cut` with every run of two or more corners on one arc side of the
+/// outline `e` (the chords of a round rim or hollow the cut runs along) pushed out of the part radially by
+/// [`CUT_TAB`]: the run `a … b` becomes `a → a' … b' → b`, or, when every corner lies on a rim,
 /// the ring pushed out whole. SolidCraft's boolean cannot imprint chords whose corners lie on
-/// the part's arc (a vertex gap it cannot certify); pushed out, the cut's wall runs outside the
+/// the part's arc (a vertex gap it cannot certify), and a corner rounded a hair
+/// into the part leaves a fin standing there; pushed out, the cut's wall runs outside the
 /// part. A run whose pushed corners would land in the outline (`ring`, traced) stays.
 fn pushed_off_arcs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
     let mut out = pushed_runs(cut, e, ring, tol);
@@ -703,7 +723,7 @@ fn segment_cut(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<f64
 /// [`pushed_off_arcs`] before its coincident corners are merged.
 #[allow(clippy::many_single_char_names)] // the cut's corners as in the geometry
 fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -> Vec<[f64; 2]> {
-    let arcs: Vec<ArcSide> = e.arcs.iter().copied().flatten().filter(|a| !a.cw).collect();
+    let arcs: Vec<ArcSide> = e.arcs.iter().copied().flatten().collect();
     let m = cut.len();
     if arcs.is_empty() || m < 3 {
         return cut;
@@ -712,8 +732,9 @@ fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -
     let at: Vec<Option<usize>> = cut.iter().map(|&p| on(p)).collect();
     let push = |p: [f64; 2], a: &ArcSide| {
         let (dx, dy) = (p[0] - a.centre[0], p[1] - a.centre[1]);
-        let len = dx.hypot(dy);
-        [p[0] + dx / len * CUT_TAB, p[1] + dy / len * CUT_TAB].map(snap_mm)
+        // Out of a hollow is towards its centre.
+        let by = if a.cw { -CUT_TAB.min(a.r / 2.0) } else { CUT_TAB } / dx.hypot(dy);
+        [p[0] + dx * by, p[1] + dy * by].map(snap_mm)
     };
     // The tab a run adds, `run` on the arc pushed out to `pushed`, must take nothing but the
     // sliver between the arc and its chords: every pushed corner outside the outline, no side of
@@ -723,21 +744,25 @@ fn pushed_runs(cut: Vec<[f64; 2]>, e: &Extrusion, ring: &[[f64; 2]], tol: f64) -
         let on_arc = |p: [f64; 2]| ((p[0] - a.centre[0]).hypot(p[1] - a.centre[1]) - a.r).abs() <= tol;
         let n = ring.len();
         let edges = || (0..n).map(|i| (ring[i], ring[(i + 1) % n]));
-        let crosses = |p: [f64; 2], q: [f64; 2], from: f64| edges().any(|(r0, r1)| segment_cut(p, q, r0, r1).is_some_and(|t| t > from));
+        let crosses = |p: [f64; 2], q: [f64; 2]| edges().any(|(r0, r1)| segment_cut(p, q, r0, r1).is_some());
+        // A hollow is traced by chords, which lie in it: the tab's radial ends pass the one they start under.
+        let own = |r0: [f64; 2], r1: [f64; 2], t: f64| a.cw && t < 0.01 && on_arc(r0) && on_arc(r1);
+        let leaves =
+            |p: [f64; 2], q: [f64; 2]| !edges().any(|(r0, r1)| segment_cut(p, q, r0, r1).is_some_and(|t| t > 1e-6 && !own(r0, r1, t)));
         let k = pushed.len();
         let chain = if closed { k } else { k - 1 };
         let mut tab: Vec<[f64; 2]> = run.to_vec();
         tab.extend(pushed.iter().rev());
         pushed.iter().all(|&p| !inside(ring, p))
-            && (0..chain).all(|i| !crosses(pushed[i], pushed[(i + 1) % k], -1.0))
-            && (closed || ![(run[0], pushed[0]), (run[k - 1], pushed[k - 1])].iter().any(|&(p, q)| crosses(p, q, 1e-6)))
+            && (0..chain).all(|i| !crosses(pushed[i], pushed[(i + 1) % k]))
+            && (closed || (leaves(run[0], pushed[0]) && leaves(run[k - 1], pushed[k - 1])))
             && (closed || ring.iter().all(|&p| on_arc(p) || !inside(&tab, p)))
     };
     if at.iter().all(|k| k.is_some() && *k == at[0]) {
         let a = &arcs[at[0].unwrap_or(0)];
-        // Only a cut round the circle is pushed out whole: one whose corners lie on part of the
+        // Only a cut round a round rim is pushed out whole: one whose corners lie on part of the
         // rim has a closing wall across the inside, which must stay where it is.
-        if !inside(&cut, a.centre) {
+        if a.cw || !inside(&cut, a.centre) {
             return cut;
         }
         let out: Vec<[f64; 2]> = cut.iter().map(|&p| push(p, a)).collect();
@@ -2299,5 +2324,38 @@ mod arc_tab_tests {
         // Off the rim: unchanged.
         let inner = vec![on_circle(0.0, 5.0), on_circle(90.0, 5.0), on_circle(180.0, 5.0)];
         assert_eq!(pushed_off_arcs(inner.clone(), &e, &ring, 1e-3), inner);
+    }
+
+    /// A cut along a hollow (a bore's or an inside corner's wall): its corners on the wall are pushed towards
+    /// the hollow's centre, so that none of them, rounded into the part, leaves a fin standing.
+    #[test]
+    fn a_cut_running_along_a_hollow_is_pushed_into_it() {
+        let hollow = Some(ArcSide { centre: [0.0, 0.0], r: 10.0, cw: true });
+        let e = Extrusion {
+            axis: Axis::Z,
+            outline: vec![[10.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0], [0.0, 10.0]],
+            cutouts: Vec::new(),
+            arcs: vec![None, None, None, None, hollow],
+            cutout_arcs: Vec::new(),
+        };
+        let at = |deg: f64, r: f64| [r * deg.to_radians().cos(), r * deg.to_radians().sin()];
+        let cut = vec![at(30.0, 15.0), at(60.0, 15.0), at(60.0, 10.0), at(45.0, 10.0), at(30.0, 10.0)];
+        let out = pushed_off_arcs(cut.clone(), &e, &e.traced_outline(), 1e-3);
+        assert_eq!(out.len(), 7, "{out:?}");
+        assert!(!out.contains(&cut[3]), "the corner between the run's ends leaves the wall: {out:?}");
+        assert_eq!(out.iter().filter(|p| (p[0].hypot(p[1]) - 9.0).abs() < 2e-3).count(), 3, "{out:?}");
+    }
+
+    /// A side that meets the part's wall at a flat angle, run on past it off the grid: from the corner it
+    /// turns well away from the wall instead of along it.
+    #[test]
+    fn a_corner_on_a_wall_turns_well_away_from_it() {
+        // The part fills y < 10; the cut comes from its left, slanting up to the wall, and a tab stands on it.
+        let (far, v, tab) = ([0.0, 9.6], [10.0, 10.0], [10.0, 11.0]);
+        let cut = [far, [0.0, 0.0], [20.0, 0.0], [20.0, 11.0], tab, v];
+        let empty = |p: [f64; 2]| p[1] > 10.0;
+        let out = pushed_off_corners(&cut, |p| (p[0] - v[0]).hypot(p[1] - v[1]) < 1e-9, empty, |_| true, 1e-3);
+        assert_eq!(out.len(), 7, "{out:?}");
+        assert_eq!(&out[4..], &[tab, [9.293, 10.707], v], "{out:?}");
     }
 }

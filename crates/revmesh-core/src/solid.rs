@@ -26,8 +26,6 @@
 //! two-way sampled distance; `examples/recognition_rate.rs` measures that one as well, and counts
 //! a solid only where both agree. Whatever is missing, refused or off keeps the mesh body.
 
-use std::collections::{HashMap, HashSet};
-
 use serde_json::Value;
 
 use crate::check::{TriGrid, deviation_limit, volume_error, volume_matches};
@@ -224,27 +222,6 @@ pub fn check_design(mesh: &Mesh, measure: &str, faces: &str, edges: &str) -> Res
     check_surface(mesh, &faces, &edges, false).map(Some)
 }
 
-/// A face narrower than this, in mm, is a sliver: less than a printer lays down.
-const SLIVER: f64 = 0.05;
-
-/// The names of the faces next to nothing wide: what a cut that ends micrometres beside a wall leaves
-/// standing. Nothing is seen of it, so it does not make a recognised design another part.
-fn slivers<'a>(faces: &'a [Value], edges: &'a [Value]) -> HashSet<&'a str> {
-    let mut longest: HashMap<&str, f64> = HashMap::new();
-    for edge in edges {
-        let Some(length) = edge["length"].as_f64() else { continue };
-        for face in bounded(edge) {
-            let l = longest.entry(face).or_default();
-            *l = l.max(length);
-        }
-    }
-    let sliver = |face: &&Value| {
-        let length = face["name"].as_str().and_then(|name| longest.get(name));
-        matches!((face["area"].as_f64(), length), (Some(area), Some(length)) if area < SLIVER * length)
-    };
-    faces.iter().filter(sliver).filter_map(|face| face["name"].as_str()).collect()
-}
-
 /// The names of the faces an `edge` separates: it is called after them, `a|b`, with `~n` appended where
 /// they share several.
 fn bounded(edge: &Value) -> impl Iterator<Item = &str> {
@@ -252,7 +229,7 @@ fn bounded(edge: &Value) -> impl Iterator<Item = &str> {
 }
 
 /// Holds a body's `faces` and `edges` against `mesh`, both ways; the largest distance. A body the host
-/// `converted` from the mesh must have neither slivers nor faces whose boundary touches itself.
+/// `converted` from the mesh must not have a face whose boundary touches itself.
 fn check_surface(mesh: &Mesh, faces: &Value, edges: &Value, converted: bool) -> Result<f64, String> {
     let limit = deviation_limit(mesh);
     let (faces, edges) = (list(faces, "faces")?, list(edges, "edges")?);
@@ -271,11 +248,10 @@ fn check_surface(mesh: &Mesh, faces: &Value, edges: &Value, converted: bool) -> 
             Err(format!("the solid lies {d:.3} mm off the mesh (limit {limit:.3} mm) at {:.3?}", point.unwrap_or_default()))
         }
     };
-    let slivers = if converted { HashSet::new() } else { slivers(faces, edges) };
-    for face in faces.iter().filter(|face| !face["name"].as_str().is_some_and(|name| slivers.contains(name))) {
+    for face in faces {
         on_mesh(vec3(&face["point"]))?;
     }
-    for edge in edges.iter().filter(|edge| !bounded(edge).any(|face| slivers.contains(face))) {
+    for edge in edges {
         for key in ["start", "mid", "end"] {
             on_mesh(vec3(&edge[key]))?;
         }
@@ -642,22 +618,12 @@ mod tests {
         let moved = |r: &mut [Value; 4]| r[2]["faces"][3]["plane_normal"] = json!([1.0, 1.0, 1.3]);
         assert!(ask(&moved).is_err());
         assert!(ask(&|r| r[1]["bodies"][0]["volume_mm3"] = json!(200.0)).is_err());
-        // A fin 5 mm high and a micrometre thick is left out, one that can be seen is not.
-        let fin = |thick: f64| {
-            ask(&|r| {
-                let add = |list: &mut Value, item: Value| list.as_array_mut().expect("a list").push(item);
-                add(
-                    &mut r[2]["faces"],
-                    json!({"name": "F3:side:l1", "point": [12.0, 0.0, 0.0], "plane_normal": [0.0, 1.0, 0.0], "area": 5.0 * thick}),
-                );
-                add(
-                    &mut r[3]["edges"],
-                    json!({"name": "F2:face:1|F3:side:l1", "length": 5.0, "start": [12.0, 0.0, 0.0], "mid": [12.0, 0.0, 2.5], "end": [12.0, 0.0, 5.0]}),
-                );
-            })
+        // A fin beside the part, as thin as it may be: neither volume nor area tells.
+        let fin = |r: &mut [Value; 4]| {
+            let face = json!({"name": "F3:side:l1", "point": [12.0, 0.0, 0.0], "plane_normal": [0.0, 1.0, 0.0], "area": 0.005});
+            r[2]["faces"].as_array_mut().expect("faces").push(face);
         };
-        assert!(fin(0.001).is_ok());
-        assert!(fin(0.1).is_err());
+        assert!(ask(&fin).is_err());
         // No verdict without an answer, on a spline face or for several bodies.
         assert_eq!(ask(&|r| r[2] = json!({"error": "no such body"})), Ok(None));
         assert_eq!(ask(&|r| r[2]["faces"][3]["plane_normal"] = Value::Null), Ok(None));
