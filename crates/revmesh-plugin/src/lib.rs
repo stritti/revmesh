@@ -113,10 +113,8 @@ impl Guest for Importer {
             // RM-058: the first design the app builds as the part is kept. Fillets and chamfers picked
             // only by points get the host's own edge names first, so a parameter change keeps them on
             // their edges; a design whose named blends fail is checked again with its points alone.
-            // A part laid straight on request does not lie where the mesh does.
-            let straight = |r: &import::ImportResult| options.align && r.read_by.is_some_and(|place| place.turned);
             let mut staged = Staged::default();
-            let source = mesh_back.as_ref().filter(|_| !straight(&result));
+            let source = mesh_back.as_ref().filter(|_| result.claims_the_mesh(&options));
             let (mut check, probed) = staged.check(&mut result.design, source)?;
             // A design that fails, or is not the part, leaves the part to the next reader: the mesh is
             // imported again with the readers up to the last one left out. It goes in and comes back, so
@@ -144,7 +142,7 @@ impl Guest for Importer {
                     break;
                 }
                 next = candidate.next_try(&variant);
-                let source = mesh_back.as_ref().filter(|_| !straight(&candidate));
+                let source = mesh_back.as_ref().filter(|_| candidate.claims_the_mesh(&options));
                 (reason, _) = staged.check(&mut candidate.design, source)?;
                 if !matches!(reason, SelfCheck::Failed(_)) {
                     result = candidate;
@@ -283,7 +281,7 @@ impl Staged {
         if design.write_json(&mut self.json).is_err() {
             return (SelfCheck::Unavailable, None);
         }
-        self_check(&self.json, mesh.filter(|_| !import::design_has_mesh_body(design)))
+        self_check(&self.json, mesh)
     }
 }
 

@@ -153,6 +153,18 @@ impl ImportResult {
             ..options.clone()
         })
     }
+
+    /// Whether the design is meant to be the mesh, where the mesh lies, so that what the app built can be held
+    /// against it ([`crate::solid::check_design`]). Not so for a part laid straight on request, for the
+    /// approximated core asked for with [`ImportOptions::approximate`], which leaves features out on purpose
+    /// and says so, and for a design with a mesh body.
+    #[must_use]
+    pub fn claims_the_mesh(&self, options: &ImportOptions) -> bool {
+        let straightened = options.align && self.read_by.is_some_and(|place| place.turned);
+        let approximated =
+            self.report.details.outcome.as_ref().is_some_and(|outcome| outcome.attempt == crate::outcome::Attempt::Approximate);
+        !straightened && !approximated && !design_has_mesh_body(&self.design)
+    }
 }
 
 /// The most bytes SolidCraft takes in one log message; a longer one ends the whole import.

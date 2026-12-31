@@ -2827,6 +2827,7 @@ mod graded_tests {
             "an explicit approximate-core note: {:?}",
             result.report.items.iter().map(|i| i.code.to_string()).collect::<Vec<_>>()
         );
+        assert!(!result.claims_the_mesh(&opts), "a core that leaves features out is not held against the mesh");
     }
 }
 

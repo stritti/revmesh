@@ -15,7 +15,7 @@ The plugin noticed only the first kind. It wrote the other designs as if they we
 
 - **Is it the part?** (`solid::check_design`). The plugin asks SolidCraft's sandbox for the faces and edges of the
   design it built, and holds them against the mesh both ways, as it already did for converted solids. A
-  design with spline faces, several bodies or a mesh with more than 200,000 facets gets no verdict and is kept.
+  design with spline faces, several bodies or a mesh with more than 200,000 facets gets no verdict and is kept. The core asked for with `approximate` is not checked: it deviates on purpose.
 - **The next reader** (`recognize::order`, `ImportResult::next_try`). A design that fails either check sends the part to the
   readers after the one that took it. Each try starts later in the order, so the tries end; at most six
   designs are staged. A part whose first design passes costs nothing more than the check.
