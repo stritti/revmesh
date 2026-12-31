@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::pins::{self, Tip};
 use super::rims::{self, Rim};
 use super::tapers::Slope;
 use super::{
@@ -529,6 +530,10 @@ pub(super) fn read(
                 found.extend(others);
                 continue;
             }
+            if let Some(cuts) = round_one_floor(&facets, tol, cut_of) {
+                found.extend(cuts);
+                continue;
+            }
             let Some(slope) = Slope::of(&facets, tol) else {
                 left.clear();
                 return None;
@@ -594,6 +599,56 @@ impl Sides {
                 (left - size_of(&rings)).abs() <= off
             })
         })
+    }
+
+    /// Moves the sides of `rings`, a layer's between the heights `from` and `to`, that a cut takes away
+    /// out into what it takes. The layer reaches just as far as the mesh does there, so to a chord of the
+    /// cut's round wall, a hair inside the arc that is written: left there it would end that wall in a
+    /// sliver of a face.
+    pub(super) fn free_sides(&mut self, rings: &mut [Vec<P2>], from: f64, to: f64, slack: f64) {
+        let tall = to - from;
+        for k in 0..rings.len() {
+            let n = rings[k].len();
+            for i in 0..n {
+                let at = |j: usize| rings[k][(i + n + j - 1) % n];
+                let [before, a, b, after] = [at(0), at(1), at(2), at(3)];
+                let long = distance(a, b);
+                if n < 4 || long <= slack {
+                    continue;
+                }
+                let out = [(b[1] - a[1]) / long, (a[0] - b[0]) / long];
+                // The sides next to it lead straight out or in, and far enough.
+                let square = |from: P2, to: P2, m: f64| {
+                    let run = (to[0] - from[0]) * out[0] + (to[1] - from[1]) * out[1];
+                    (run.abs() - distance(from, to)).abs() <= slack && (run > 0.0 || -run > 2.0 * m)
+                };
+                // Of the material that would stand beside it from `near` to `far` out, the share `cut` takes.
+                let strip = |near: f64, far: f64| {
+                    let on = |p: P2, m: f64| [p[0] + out[0] * m, p[1] + out[1] * m];
+                    vec![vec![on(a, near), on(a, far), on(b, far), on(b, near)]]
+                };
+                let share = |cut: &FrameCut, near: f64, far: f64| {
+                    let rings = strip(near, far);
+                    taken(&[cut], &[Layer { from, to, rings: &rings, top: None }]) / ((far - near) * long * tall)
+                };
+                let reaches = |m: &f64| *m > MAX_BOW && square(before, a, *m) && square(after, b, *m);
+                let found = RUN_ON.into_iter().filter(reaches).find_map(|m| {
+                    let room: f64 = strip(0.0, m).iter().map(|s| shared(rings, s)).sum();
+                    // Only next to the side may the cut's round wall leave a film for the layer to fill, and
+                    // the side may not end where the cut does.
+                    let takes = |cut: &FrameCut| {
+                        share(cut, MAX_BOW, m + MAX_BOW) > 1.0 - 1e-6 && share(cut, 0.0, MAX_BOW) > 0.5 && share(cut, -m, 0.0) > 0.5
+                    };
+                    (room <= slack * long).then(|| self.cuts.iter().position(|(c, _)| takes(c)))?.map(|cut| (cut, m))
+                });
+                if let Some((cut, m)) = found {
+                    for j in [i, (i + 1) % n] {
+                        rings[k][j] = [rings[k][j][0] + out[0] * m, rings[k][j][1] + out[1] * m];
+                    }
+                    self.cuts[cut].1 += m * long * tall;
+                }
+            }
+        }
     }
 
     /// The rims as the design writes them, in the layers' frame.
@@ -1198,7 +1253,7 @@ pub(super) fn is_needle(t: &[Vec3; 3], tol: f64) -> bool {
     2.0 * area(t) <= tol * longest
 }
 
-fn extent(values: impl Iterator<Item = f64>) -> (f64, f64) {
+pub(super) fn extent(values: impl Iterator<Item = f64>) -> (f64, f64) {
     values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
 }
 
@@ -1226,7 +1281,7 @@ pub(super) fn unit_normal(t: &[Vec3; 3]) -> Option<Vec3> {
     (len > 0.0).then(|| n.map(|c| c / len))
 }
 
-fn edge(p: Vec3, q: Vec3) -> (Corner, Corner) {
+pub(super) fn edge(p: Vec3, q: Vec3) -> (Corner, Corner) {
     let (a, b) = (corner_of(p), corner_of(q));
     if a <= b { (a, b) } else { (b, a) }
 }
@@ -1284,6 +1339,51 @@ fn beside_rims(facets: &[[Vec3; 3]], cut_of: impl Fn(&[[Vec3; 3]]) -> Option<(Fr
         }
     }
     Some(out)
+}
+
+/// The cuts among `facets` where it is only the floor they end at that holds them together, as the rounded
+/// corners of a recess: each smooth piece of the patch a cut, or a floor of one.
+fn round_one_floor(
+    facets: &[[Vec3; 3]],
+    tol: f64,
+    cut_of: impl Fn(&[[Vec3; 3]]) -> Option<(FrameCut, f64)>,
+) -> Option<Vec<(FrameCut, f64)>> {
+    let slack = SLACK * tol;
+    let normals: Vec<Option<Vec3>> = facets.iter().map(|t| if is_needle(t, tol) { None } else { unit_normal(t) }).collect();
+    let smooth = |i: usize, j: usize| normals[i].zip(normals[j]).is_some_and(|(n, m)| dot(n, m) > MAX_ARC_STEP.cos());
+    let pieces: Vec<Vec<usize>> =
+        patches(facets, &by_edge(facets), smooth).into_iter().filter(|p| p.iter().any(|&i| normals[i].is_some())).collect();
+    if pieces.len() < 3 {
+        return None;
+    }
+    let flat = |piece: &[usize]| {
+        let first = normals[piece[0]];
+        piece.iter().all(|&i| first.zip(normals[i]).is_some_and(|(n, m)| dot(n, m) > 1.0 - 1e-6))
+    };
+    let (floors, walls): (Vec<_>, Vec<_>) = pieces.into_iter().partition(|p| flat(p));
+    let of = |piece: &[usize]| piece.iter().map(|&i| facets[i]).collect::<Vec<_>>();
+    let cuts = walls.iter().map(|piece| cut_of(&of(piece))).collect::<Option<Vec<_>>>()?;
+    let ends = |piece: &[usize]| {
+        cuts.iter().any(|(cut, _)| {
+            let FrameCut::Prism { along, span, .. } = cut else { return false };
+            span.iter().any(|end| piece.iter().flat_map(|&i| facets[i]).all(|p| (along.t(p) - end).abs() <= slack))
+        })
+    };
+    (cuts.len() >= 2 && floors.iter().all(|piece| ends(piece))).then_some(cuts)
+}
+
+/// `facets` as a pin's tip; its first facets hardly leave the cylinder and may be among the walls `leaning`.
+fn tip_of(facets: &[[Vec3; 3]], leaning: &[[Vec3; 3]], tol: f64) -> Option<Tip> {
+    let whole = || pins::ends_round(facets, tol).then(|| grown(facets, leaning)).flatten();
+    pins::tip(facets, tol).or_else(|| pins::tip(&whole()?, tol))
+}
+
+/// The tips of turned pins ([`pins`]) among the facets on none of the layers' walls.
+pub(super) fn tips(aside: &[[Vec3; 3]], leaning: &[[Vec3; 3]], tol: f64) -> Vec<Tip> {
+    let needle: Vec<bool> = aside.iter().map(|t| is_needle(t, tol)).collect();
+    let parts = patches(aside, &by_edge(aside), |i, j| !needle[i] && !needle[j]);
+    let of = |patch: &Vec<usize>| -> Vec<[Vec3; 3]> { patch.iter().map(|&i| aside[i]).collect() };
+    parts.iter().filter(|p| !needle[p[0]]).filter_map(|p| tip_of(&of(p), leaning, tol)).collect()
 }
 
 /// `facets` with those of `walls` that hang together with them, `None` if there are none.

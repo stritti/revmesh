@@ -45,6 +45,9 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   a chamfer along the base's upper edges that ends where they run into that block (roadmap 11.4).
 - `crossed`: a plate along a random world axis with a round or a chamfer all along its upper edges, sometimes
   the lower ones too, cut afterwards by slots, notches and round bites that leave those edges in pieces (roadmap 11.4).
+- `pinned`: a hinge or snap leaf along a random world axis: a plate with upright lugs, turned pins with a conical tip
+  standing out of them across the gap, some with a rounded nose, some opposite a conical socket, and bores or a
+  bevel in the plate at the same heights (roadmap 11.3).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -983,6 +986,75 @@ def crossed_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, {"family": "crossed", "axis": "XYZ"[axis], "base": [what, length, width, tall], "rim": [kind, size, len(ends)], "cuts": cuts}
 
 
+def pinned_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A hinge or snap leaf along a random axis: a plate with upright lugs and turned pins with conical tips
+    standing out of the lugs along the axis, with bores or a bevel in the plate beside them."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def exprs(at_u: float, at_v: float, at_w: float) -> list[str]:
+        return [num(c) for c in place(at_u, at_v, at_w)]
+
+    def block(label: str, lo: tuple[float, float, float], size: tuple[float, float, float], operation: str) -> None:
+        length, width, height = exprs(*size)
+        d.add("box", label, corner=exprs(*lo), length=length, width=width, height=height, operation=operation)
+
+    lugs = rng.randint(1, 3)
+    r = round(rng.uniform(1.5, 4), 1)
+    lug, gap = round(rng.uniform(4, 9), 1), round(rng.uniform(8, 14), 1)
+    first = round(rng.uniform(0, 3), 1)
+    width, thick = round(rng.uniform(20, 45), 1), round(rng.uniform(2, 4), 1)
+    long = round(first + lugs * (lug + gap) + rng.uniform(0, 4), 1)
+    up = round(thick + r + rng.uniform(1, 4), 1)
+    deep = round(2 * r + rng.uniform(1, 4), 1)
+    block("Plate", (0.0, 0.0, 0.0), (thick, width, long), "new_body")
+    params: dict = {"family": "pinned", "axis": "XYZ"[axis], "r": r, "pins": [], "plate": [thick, width, long]}
+    top = round(up + r + 1.0, 1)
+    for k in range(lugs):
+        lo = round(first + k * (lug + gap), 1)
+        block(f"Lug{k + 1}", (0.0, 0.0, lo), (top, deep, lug), "join")
+    for k in range(lugs):
+        lo = round(first + k * (lug + gap), 1)
+        hi = round(lo + lug, 1)
+        # Its neck, tip and end; a socket is cut into the next lug's near face where there is one.
+        neck = round(rng.uniform(0.5, 2), 1) if rng.random() < 0.6 else 0.0
+        tall = round(rng.uniform(0.4, 1.0) * r, 1)
+        end = round(rng.uniform(0.2, 0.7) * r, 1)
+        nose = 0.0
+        d.add("cone" if not neck else "cylinder", f"Neck{k + 1}" if neck else f"Pin{k + 1}", base=exprs(up, deep / 2, hi), axis=place(0.0, 0.0, 1.0),
+              radius=num(r), height=num(neck or tall), operation="join", **({} if neck else {"top_radius": num(end)}))
+        if neck:
+            d.add("cone", f"Pin{k + 1}", base=exprs(up, deep / 2, hi + neck), axis=place(0.0, 0.0, 1.0), radius=num(r), top_radius=num(end),
+                  height=num(tall), operation="join")
+        if rng.random() < 0.5:
+            nose = round(rng.uniform(0.2, 0.5) * end, 1)
+            if nose:
+                rim = place(up + end, round(deep / 2, 1), hi + neck + tall)
+                d.add("fillet", f"Nose{k + 1}", edge_names=[], edges=[[round(c, 4) for c in rim]], radius=num(nose))
+        socket = k + 1 < lugs and rng.random() < 0.6
+        if socket:
+            d.add("cone", f"Socket{k + 1}", base=exprs(up, deep / 2, hi + gap), axis=place(0.0, 0.0, 1.0), radius=num(r), top_radius=num(end),
+                  height=num(min(tall, lug - 1)), operation="cut")
+        params["pins"].append([neck, tall, end, nose, socket])
+    for k in range(rng.randint(0, 2)):
+        # A bore through the plate, most at a pin's height.
+        size = round(rng.uniform(1, 3), 1)
+        at = round(min(long - size - 1, max(size + 1, first + rng.randrange(lugs) * (lug + gap) + lug + rng.uniform(0, 3))), 1)
+        d.add("cylinder", f"Bore{k + 1}", base=exprs(-1.0, round(deep + 4 + k * 7.0, 1), at), axis=place(1.0, 0.0, 0.0), radius=num(size),
+              height=num(thick + 2), operation="cut")
+    if rng.random() < 0.4:
+        # The plate's far edge, all along or at one end.
+        spot = place(thick, width, long / 2) if rng.random() < 0.5 else place(thick, (deep + width) / 2, long)
+        d.add("chamfer", "Bevel", edge_names=[], edges=[[round(c, 4) for c in spot]], distance=num(rng.uniform(0.5, thick - 0.6)))
+    return d, params
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -1040,7 +1112,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -1067,7 +1139,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed")])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -1078,7 +1150,8 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
-            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part, "crossed": crossed_part}
+            "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part, "crossed": crossed_part,
+            "pinned": pinned_part}
 
 
 def main() -> None:
@@ -1086,7 +1159,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed")), "multi", "ledge", "crossed"]))
+    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned")), "multi", "ledge", "crossed", "pinned"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:

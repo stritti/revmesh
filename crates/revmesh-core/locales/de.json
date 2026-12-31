@@ -95,6 +95,8 @@
   "summary.slot.other": "{n} Langlöchern",
   "summary.boss.one": "1 Zapfen",
   "summary.boss.other": "{n} Zapfen",
+  "summary.pin.one": "1 Zapfen mit kegeliger Spitze",
+  "summary.pin.other": "{n} Zapfen mit kegeliger Spitze",
   "summary.side_cut.one": "1 weiteren Schnitt",
   "summary.side_cut.other": "{n} weiteren Schnitten",
   "summary.cutout.one": "1 Ausschnitt",
