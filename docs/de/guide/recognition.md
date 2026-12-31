@@ -150,7 +150,8 @@ Sackloch-Profile, Kugel-/Kegelabträge und weitere Taschenrandfälle, v0.15.0
 Verrundungen und Fasen an Rändern mit gerundeten Ecken, v0.16.0 Schicht-Teile mit seitlichen
 Schnitten, v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei liegende Teile und
 v0.18.0 Schichten mit schrägen Wänden sowie Verrundungen und Fasen, die an einer Wand enden oder von
-Schnitten zerteilt sind. Der optionale
+Schnitten zerteilt sind; ein Teil, dessen Design SolidCraft nicht bauen kann, bekommt nun der nächste
+Erkenner. Der optionale
 approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebnisstufen:
 [Feature-Suche](/de/guide/feature-search).
 

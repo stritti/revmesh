@@ -142,7 +142,8 @@ Since v0.12.0 whole-part lathes are written as revolve; v0.13.0 adds curved blin
 sphere/cone cuts and additional pocket-rim cases, v0.15.0 rounds and chamfers along rims with
 rounded corners, v0.16.0 parts in layers with cuts from the side, v0.17.0 side cuts at any angle
 and parts lying askew, and v0.18.0 layers whose outline tapers, and rounds and chamfers that end on a
-wall or that cuts have left in pieces. The opt-in approximated core is not a verified
+wall or that cuts have left in pieces; a part whose design SolidCraft cannot build now goes to the next
+recogniser. The opt-in approximated core is not a verified
 complete hybrid. Planned result classes: [Feature search](/guide/feature-search).
 
 - a whole closed curve that is no circle or ellipse in one run, and curved sides too rough for
