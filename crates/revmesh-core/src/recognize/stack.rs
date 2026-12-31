@@ -377,7 +377,7 @@ impl StackSpec {
                 },
             );
         }
-        side_features(&mut b, axis, &self.sides);
+        side_features(&mut b, axis, &self.bands, &self.sides);
         let translate = base_translate(axis, at, &format!("extrude_{a}1_0"));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate, turn: None });
         if let Some(top) = self.bands.last().filter(|band| band.chamfer.is_some()) {
@@ -426,14 +426,36 @@ fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usiz
     (polygons_sketch_dimensioned(&polygons, &lens, &angles), vec![outline])
 }
 
-/// The parameters `<p>_x`, `_y`, `_z` and `_len` of a feature `len` long from `from`, and its base.
-fn side_end(b: &mut DesignBuilder, axis: Axis, p: &str, from: Vec3, len: f64) -> [String; 3] {
-    for (l, v) in ["x", "y", "z"].iter().zip(axis.unrotate(from)) {
-        b.param(Param::user(format!("{p}_{l}"), snap_mm(v)));
+/// The parameters `<p>_x`, `_y`, `_z` and `_len` of a feature `len` long from `from`, and its base; along the
+/// stack's axis it starts at `level`, where given.
+fn side_end(b: &mut DesignBuilder, axis: Axis, p: &str, from: Vec3, len: f64, level: Option<&str>) -> [String; 3] {
+    for (i, (l, v)) in ["x", "y", "z"].iter().zip(axis.unrotate(from)).enumerate() {
+        let name = format!("{p}_{l}");
+        b.param(match level {
+            Some(level) if i == axis.index() => Param::user_expr(name, level),
+            _ => Param::user(name, snap_mm(v)),
+        });
     }
     b.param(Param::user(format!("{p}_len"), len));
     ["x", "y", "z"].map(|l| format!("{p}_{l}"))
 }
+
+/// Where a pin's foot stands as an expression of the bands' parameters: on the band that ends there (`up`),
+/// or under the one that starts there. So the pin stays on it when a band changes.
+fn pin_level(axis: Axis, bands: &[Band], foot: f64, up: bool) -> Option<String> {
+    let a = axis.letter().to_ascii_lowercase();
+    let k = bands.iter().position(|band| (if up { band.to } else { band.from } - foot).abs() <= SAME_LEVEL)?;
+    let n = k + 1;
+    Some(match (k, up) {
+        (0, true) => format!("extrude_{a}1_len"),
+        (0, false) => return None,
+        (_, true) => format!("extrude_{a}{n}_0 + extrude_{a}{n}_len - extrude_{a}1_0"),
+        (_, false) => format!("extrude_{a}{n}_0 - extrude_{a}1_0"),
+    })
+}
+
+/// How far (mm) a pin's foot may lie from a band's end and still stand on it.
+const SAME_LEVEL: f64 = 0.01;
 
 /// How wide a cone ends, as its parameter `<p>_tip_d`, or in a point.
 fn tip_radius(b: &mut DesignBuilder, p: &str, top_r: f64) -> String {
@@ -455,7 +477,7 @@ fn side_cone(p: &str, base: [String; 3], axis: Vec3, top_radius: String, operati
 /// and the same; a pin as a cylinder `Pin<n>Neck` and a cone `Pin<n>`, joined, with `pin_<n>_neck` besides;
 /// any other as the extrusion `SideCut<n>` of its outline over `side_cut_<n>_len` from
 /// `side_cut_<n>_0`.
-fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
+fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[SideCut]) {
     let (mut bores, mut cones, mut pins, mut prisms) = (0, 0, 0, 0);
     for side in sides {
         match &side.shape {
@@ -463,7 +485,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                 bores += 1;
                 let p = format!("side_hole_{bores}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let base = side_end(b, axis, &p, *from, *len);
+                let base = side_end(b, axis, &p, *from, *len, None);
                 b.feature(
                     format!("SideHole{bores}"),
                     vec![],
@@ -481,7 +503,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                 let p = format!("sink_{cones}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
                 let tip = tip_radius(b, &p, *top_r);
-                let base = side_end(b, axis, &p, *from, *len);
+                let base = side_end(b, axis, &p, *from, *len, None);
                 b.feature(format!("Sink{cones}"), vec![], side_cone(&p, base, axis.unrotate(*dir), tip, Operation::Cut));
             }
             SideShape::Pin { from, dir, r, neck, top_r, len } => {
@@ -489,7 +511,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                 let p = format!("pin_{pins}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
                 let tip = tip_radius(b, &p, *top_r);
-                let mut base = side_end(b, axis, &p, *from, *len);
+                let mut base = side_end(b, axis, &p, *from, *len, pin_level(axis, bands, from[2], dir[2] > 0.0).as_deref());
                 let along = axis.unrotate(*dir);
                 if *neck > 0.0 {
                     b.param(Param::user(format!("{p}_neck"), snap_mm(*neck)));

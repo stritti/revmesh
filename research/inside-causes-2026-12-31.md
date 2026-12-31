@@ -57,3 +57,6 @@ is common in printed parts, and it is a precise rule (corners on a turned profil
 layer round it). It flips one part alone. Together with bands that turn a corner and stop, it could
 reach the two other hinges; that is a guess, not measured as a design. A blind family with pins would
 have to come first.
+
+**Afterwards:** the pins were built ([note](conical-pins-2026-12-31.md)); the snap-fit hinge is read. The guess about
+the bands was wrong: simple ones are read already, and the two other hinges fail for other reasons.

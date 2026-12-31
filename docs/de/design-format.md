@@ -244,6 +244,14 @@ den Achsen des Teils, liegt die Skizze auf einer eigenen Ebene durch den Ursprun
 Bänder. Wo nur Luft folgt, läuft ein
 Schnitt bis zu 1 mm über die Bänder hinaus, damit keine seiner Flächen in einer der ihren liegt; ebenso
 läuft das enge Ende einer Senkung in ihre Bohrung hinein.
+Ein Zapfen mit kegeliger Spitze, der entlang der Achse auf den Bändern steht, wird dort ebenfalls angefügt: ein
+`cylinder` `Pin<n>Neck` über `pin_<n>_neck`, wo er einen Hals hat, und darauf ein `cone` `Pin<n>`, gesteuert von
+`pin_<n>_d`, `_tip_d` (entfällt bei einer Spitze), `_len` und der Lage des Fußes, `_x`/`_y`/`_z`; entlang
+der Achse ist sie das Ende des Bands, auf dem der Zapfen steht, sodass er ihm folgt. Eine gerundete Nase
+ist ein `fillet` nach dem `move`, wie jede andere Verrundung.
+
+Die beiden Hälften eines Bogens von mehr als einem Halbkreis teilen sich den Mittelpunkt und ein `Diameter` an der
+ersten: Zwei würden sich widersprechen, sobald eines geändert wird.
 
 Ein Band, dessen Schnitt sich nach oben ändert (eine umlaufende Fase, ein Zapfen, eine Tasche oder ein
 Fenster mit Entformschräge, ein breiter werdender Fuß; Roadmap 11.3), wird Schleife für Schleife
@@ -477,7 +485,9 @@ Bohrerspitze: Schichten mit seitlichen Schnitten, Roadmap 11.3) ist das Teil `si
 45° geneigt sind: Schichten mit schrägen Wänden, Roadmap 11.3) ist das Teil `tapered-005` aus
 `scripts/blind-parts.py --seed 1202 --families tapered --count 10`, ebenso gebaut. `ledge.stl` (eine Platte mit
 Fasen an zwei Kanten, von denen eine an einem schrägen Block endet: Roadmap 11.4) ist das Teil `ledge-005` aus
-`scripts/blind-parts.py --seed 1303 --families ledge --count 10`, ebenso gebaut. `crossed.stl` (eine ringsum gefaste
+`scripts/blind-parts.py --seed 1303 --families ledge --count 10`, ebenso gebaut. `pinned.stl` (Schichten entlang X mit
+einem Zapfen, dessen kegelige Spitze eine gerundete Nase hat: Roadmap 11.3) ist das Teil `pinned-038` aus
+`scripts/blind-parts.py --seed 61204 --families pinned --count 40`, ebenso gebaut. `crossed.stl` (eine ringsum gefaste
 Scheibe, danach von zwei Nuten und einer Kerbe geschnitten: Roadmap 11.4) ist das Teil `crossed-003` aus
 `scripts/blind-parts.py --seed 41 --families crossed --count 24`, ebenso gebaut.
 `notched-chamfer.stl` (ein gestuftes L, dessen gefaste Oberkante eine Kerbe unterbricht) stammt aus den Tests des Kerns: Die

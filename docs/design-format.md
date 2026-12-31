@@ -241,6 +241,14 @@ for a tip, whose `top_radius` is 0), `_len` and its position. A slot, window, be
 the origin (`"plane": {"type": "custom", "plane": {"origin", "x_dir", "y_dir"}}`), with `y_dir` along
 the bands' axis. Where only air follows, a cut runs on up to 1 mm past the bands, so that none of
 its faces lies in one of theirs; a countersink's narrow end likewise runs on into its bore.
+A pin with a conical tip standing on the bands along their axis is joined to them there too: a `cylinder`
+`Pin<n>Neck` over `pin_<n>_neck`, where it has a neck, and a `cone` `Pin<n>` on it, driven by `pin_<n>_d`,
+`_tip_d` (none for a point), `_len` and the position of the neck's foot, `_x`/`_y`/`_z`,
+which along the axis is the end of the band it stands on, so that the pin follows that band. A rounded nose is a
+`fillet` after the `move`, as any other round.
+
+The two halves of an arc of more than a half circle share their centre point and one `Diameter`, on the first of
+them: two would contradict each other as soon as one is changed.
 
 A band whose section changes on the way up (a bevel all round, a drafted boss, pocket or window, a foot
 that widens; roadmap 11.3) is written loop by loop: the outline as `Extrude<k>`, each island as
@@ -481,7 +489,9 @@ them and a blind hole with a drill tip: layers with cuts from the side, roadmap 
 that taper, roadmap 11.3) is part `tapered-005` of `scripts/blind-parts.py --seed 1202 --families tapered
 --count 10`, built the same way. `ledge.stl` (a plate chamfered along two edges, one of which ends at a slanted
 block: roadmap 11.4) is part `ledge-005` of `scripts/blind-parts.py --seed 1303 --families ledge --count 10`,
-built the same way. `crossed.stl` (a disc chamfered all round and then cut by two slots and a notch: roadmap 11.4)
+built the same way. `pinned.stl` (layers along X with a pin whose conical tip has a rounded nose: roadmap 11.3)
+is part `pinned-038` of `scripts/blind-parts.py --seed 61204 --families pinned --count 40`, built the same way.
+`crossed.stl` (a disc chamfered all round and then cut by two slots and a notch: roadmap 11.4)
 is part `crossed-003` of `scripts/blind-parts.py --seed 41 --families crossed --count 24`, built the same way.
 `notched-chamfer.stl` (a stepped L whose chamfered top edge a notch interrupts) is made by the core's tests: the chamfer goes
 out with one pick point for each piece the notch leaves of the edge.

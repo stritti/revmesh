@@ -4,7 +4,7 @@ use super::Tip;
 use crate::budget::Budget;
 use crate::combined::silhouette::P2;
 use crate::mesh::{Mesh, Vec3};
-use crate::recognize::SideShape;
+use crate::recognize::{Axis, SideShape};
 use crate::rim_core::RimKind;
 use crate::stack::layers::{Kept, Layered, Reads, recognize_layers};
 use crate::synth::{prism, triangulate};
@@ -64,6 +64,18 @@ fn reads_a_pin_with_a_conical_tip_beside_a_bore() {
     assert_eq!(heights, [[0.0, 10.0], [10.0, 20.0]], "no layer ends at the pin");
     assert!(found.spec.bands[1].islands.is_empty(), "the pin is no part of the layers");
     assert!((found.spec.volume() / mesh.volume() - 1.0).abs() < 2e-3);
+}
+
+/// A pin follows the layer it stands on, up or down, whatever length that gets.
+#[test]
+fn a_pin_stands_on_its_layer() {
+    let mesh = leaf(&[[3.0, 0.0], [3.0, 1.0], [1.5, 3.0]]);
+    let turned = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0], -p[1], -p[2]])).collect());
+    for (mesh, level) in [(mesh, "extrude_z1_len"), (turned, "extrude_z2_0 - extrude_z1_0")] {
+        let design = read(&mesh).expect("a leaf with a pin").spec.to_design_on("part", [0.0; 3], Axis::Z);
+        let foot = design.params.iter().find(|p| p.name == "pin_1_z").expect("its foot");
+        assert_eq!(foot.expr, level);
+    }
 }
 
 #[test]
