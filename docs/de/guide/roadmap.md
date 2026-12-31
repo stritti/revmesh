@@ -1,6 +1,6 @@
 # Roadmap
 
-**Aktuelle Baseline:** [v0.18.0](https://github.com/stritti/revmesh/releases/tag/v0.18.0),
+**Aktuelle Baseline:** [v0.18.0](https://github.com/stritti/revmesh/releases/tag/v0.18.0), veröffentlicht am 31.12.2026,
 SolidCraft 0.78.0 (`solidcraft/108`). Der folgende verbindliche Plan ersetzt die frühere
 Umsetzungsreihenfolge; stabile Punktnummern und Release-Nachweise bleiben erhalten. Abgeschlossene
 Slices tragen ihren Release-Tag, nach dem Release gemergte Arbeit ist als **unveröffentlicht** markiert.
