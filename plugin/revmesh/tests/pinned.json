@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "pinned.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 10, "loss_report": {"summary": "A 24.1 x 12.5 x 44.7 mm part of 3 outlines stacked along X with 1 pin with a conical tip"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 4757.753077}},
+    "tolerance": 1e-6
+  }
+}
