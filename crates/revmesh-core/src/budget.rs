@@ -4,6 +4,8 @@
 //! fuel/deadline limit hits. Memory and sample bounds already exist as the `MAX_*` constants
 //! (`import`, `simplify`, `noise`, `check`); this module bounds the candidates.
 
+use crate::recognize::{Place, Reader};
+
 /// The most candidate shapes (axes, prism frames, combined/stack attempts) recognition tries
 /// before it gives up and keeps the mesh. A part with rounds and chamfers is recognised up to four
 /// times, as it is and as its cores: about 40 candidates, so that each is still reached. What an
@@ -22,19 +24,25 @@ pub struct Budget {
     /// Whether the rounds and chamfers at a layer's end are read too (`crate::stack::layers`). Off in the
     /// rebuild fallback of a design that had them from there.
     layer_rims: bool,
+    /// The reader the last try's design came from: only those after it read the part.
+    after: Option<Place>,
+    /// Whether the part is being read in its own frame.
+    turned: bool,
+    /// The reader that took the part.
+    read_by: Option<Place>,
 }
 
 impl Budget {
     /// A budget that never runs out and is never cancelled (tests).
     #[must_use]
     pub fn unlimited() -> Self {
-        Self { work: 0, max_work: u64::MAX, is_cancelled: || false, ring_blends: true, layer_rims: true }
+        Self::new(u64::MAX, || false)
     }
 
     /// A budget of `max_work` candidate units, cancelled when `is_cancelled` returns true.
     #[must_use]
     pub fn new(max_work: u64, is_cancelled: fn() -> bool) -> Self {
-        Self { work: 0, max_work, is_cancelled, ring_blends: true, layer_rims: true }
+        Self { work: 0, max_work, is_cancelled, ring_blends: true, layer_rims: true, after: None, turned: false, read_by: None }
     }
 
     /// The plugin's budget, never cancelled: what the corpus is measured with, so that a part counts
@@ -45,10 +53,11 @@ impl Budget {
     }
 
     /// A budget with this one's limit, cancellation and ring-blend setting, nothing spent yet: for
-    /// a part recognised on its own ([`crate::bodies`]).
+    /// a body recognised on its own ([`crate::bodies`]). Every reader may read it, also those that have
+    /// already failed on the whole part.
     #[must_use]
-    pub fn fresh(&self) -> Self {
-        Self { work: 0, ..*self }
+    pub fn for_body(&self) -> Self {
+        Self { work: 0, read_by: None, after: None, turned: false, ..*self }
     }
 
     /// Whether the run was cancelled.
@@ -78,6 +87,46 @@ impl Budget {
     #[must_use]
     pub fn layer_rims(&self) -> bool {
         self.layer_rims
+    }
+
+    /// Leaves the whole part to the readers after `place`: the next try after a design the app cannot
+    /// build, or that is not the part.
+    pub fn read_after(&mut self, place: Place) {
+        self.after = Some(place);
+    }
+
+    /// Whether `reader` may read the whole part, `askew` as in [`Place::before`].
+    #[must_use]
+    pub(crate) fn open(&self, reader: Reader, askew: bool) -> bool {
+        self.after.is_none_or(|place| place.before(reader, self.turned, askew))
+    }
+
+    /// Whether the part may still be read in its own frame.
+    #[must_use]
+    pub(crate) fn open_turned(&self, askew: bool) -> bool {
+        self.after.is_none_or(|place| place.turned || place.before(Reader::Prism, true, askew))
+    }
+
+    /// A fresh budget for the part laid straight in its own frame.
+    #[must_use]
+    pub(crate) fn turned(&self) -> Self {
+        Self { work: 0, turned: true, read_by: None, ..*self }
+    }
+
+    /// Notes that `reader` took the part.
+    pub(crate) fn took(&mut self, reader: Reader) {
+        self.read_by = Some(Place { turned: self.turned, reader });
+    }
+
+    /// Takes over which reader took the part from `other`.
+    pub(crate) fn took_as(&mut self, other: &Self) {
+        self.read_by = other.read_by;
+    }
+
+    /// The reader that took the whole part; `None` when none did.
+    #[must_use]
+    pub fn read_by(&self) -> Option<Place> {
+        self.read_by
     }
 
     /// Spends `n` units of work. `false` — stop with a safe fallback — when the budget is spent or

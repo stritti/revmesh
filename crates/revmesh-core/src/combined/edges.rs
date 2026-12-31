@@ -191,6 +191,38 @@ pub(crate) fn open_pocket(cut: &mut crate::recognize::Cut, band: &Band, size: Ve
     true
 }
 
+/// The cut `cut` along X or Y with the corner filled in that a chamfer band at the top face (`at_top`) or
+/// the bottom face takes off its outline: a recess that opens on the chamfered edge was read against the
+/// chamfer beside it. Left out, the corner would be cut off once more by the chamfer and the two faces meet
+/// with nothing between them. Whether there was one.
+pub(crate) fn fill_corner(cut: &mut crate::recognize::Cut, band: &Band, size: Vec3, tol: f64, at_top: bool) -> bool {
+    let r = band_depth(band, size, at_top);
+    if r <= tol || cut.axis == Axis::Z {
+        return false;
+    }
+    let (axis, face) = (cut.axis, if at_top { size[2] } else { 0.0 });
+    let across = usize::from(axis == Axis::X);
+    let own = |p: P2| axis.unrotate([p[0], p[1], 0.0]);
+    let n = cut.outline.len();
+    let corner = (0..n).find_map(|i| {
+        let (a, b) = (own(cut.outline[i]), own(cut.outline[(i + 1) % n]));
+        let (on_face, on_wall) = if (a[2] - face).abs() <= tol { (a, b) } else { (b, a) };
+        let wall = [0.0, size[across]].into_iter().find(|w| (on_wall[across] - w).abs() <= tol)?;
+        let chamfered = (on_face[2] - face).abs() <= tol && ((on_wall[2] - face).abs() - r).abs() <= tol;
+        let leg = (on_face[across] - wall).abs();
+        (n > 4 && chamfered && leg > tol && leg <= r / 5f64.to_radians().tan()).then(|| {
+            let mut c = [0.0; 3];
+            (c[across], c[2]) = (wall, face);
+            let c = axis.rotate(c);
+            (i, [c[0], c[1]])
+        })
+    });
+    let Some((i, corner)) = corner else { return false };
+    cut.outline[i] = corner;
+    cut.outline.remove((i + 1) % n);
+    true
+}
+
 /// The band `band` at the top face (`at_top`) or the bottom face verified against the recognised
 /// sharp `spec` (its Z outline with arc sides), the part's bounding box's corner at the origin:
 /// the treatment it carries, or `Err` when the band is no round or 45° chamfer on some of those
@@ -363,10 +395,16 @@ fn in_cut(spec: &CombinedSpec, p: Vec3) -> bool {
     })
 }
 
-/// Whether the whole segment from `p` to `q` lies in the spec's cuts: it is split where it
-/// crosses a cut's ring or the planes its span ends at, and each piece is tested at its middle
-/// (and the segment at its ends) — the cuts hold a piece all along or not at all.
+/// Whether the whole segment from `p` to `q` lies in the spec's cuts: each piece of it
+/// ([`cut_pieces`]) and its ends.
 fn all_in_cut(spec: &CombinedSpec, p: Vec3, q: Vec3) -> bool {
+    in_cut(spec, p) && in_cut(spec, q) && cut_pieces(spec, p, q).iter().all(|piece| piece.2)
+}
+
+/// The segment from `p` to `q` split where it crosses a cut's ring or the planes its span ends at, as
+/// shares of its length, and whether the cuts hold the piece: tested at its middle, as they hold a piece
+/// all along or not at all.
+pub(crate) fn cut_pieces(spec: &CombinedSpec, p: Vec3, q: Vec3) -> Vec<(f64, f64, bool)> {
     let at = |t: f64| [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
     let mut ts = vec![0.0, 1.0];
     for c in &spec.cuts {
@@ -395,7 +433,8 @@ fn all_in_cut(spec: &CombinedSpec, p: Vec3, q: Vec3) -> bool {
     }
     let mut ts: Vec<f64> = ts.into_iter().filter(|t| (0.0..=1.0).contains(t)).collect();
     ts.sort_by(f64::total_cmp);
-    in_cut(spec, p) && in_cut(spec, q) && ts.windows(2).all(|w| w[1] - w[0] < 1e-12 || in_cut(spec, at(f64::midpoint(w[0], w[1]))))
+    let pieces = ts.windows(2).filter(|w| w[1] - w[0] >= 1e-12);
+    pieces.map(|w| (w[0], w[1], in_cut(spec, at(f64::midpoint(w[0], w[1]))))).collect()
 }
 
 /// Opening `k` of the Z outline `e` as a ring with the material on its left (reversed: the

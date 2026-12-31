@@ -671,7 +671,7 @@ fn check(root: &Path) -> Result<(), String> {
 
         // Rebuild in SolidCraft: eval fails (exit 1) when a timeline feature has an error.
         let eval_path = out.join(format!("{stem}-eval.json"));
-        let eval = eval_with_ring_fallback(&cli, &bytes, &name, &design_path, &eval_path, &mut imported)?;
+        let eval = eval_with_next_readers(&cli, &bytes, &source, &name, &design_path, &eval_path, &mut imported)?;
         if !eval.status.success() {
             failures.push(format!("{name}: solidcraft-cli eval failed: {}", String::from_utf8_lossy(&eval.stderr).trim()));
             println!("FAIL {name}: solidcraft-cli eval exited {}", eval.status.code().unwrap_or(-1));
@@ -728,11 +728,12 @@ fn check(root: &Path) -> Result<(), String> {
 }
 
 /// Rebuilds `design_path` with `solidcraft-cli eval` (exit 1 when a timeline feature fails). As
-/// the plugin falls back, a design with ring blends the app cannot build is imported again with
-/// them left in the mesh, written over `design_path` and evaluated once more.
-fn eval_with_ring_fallback(
+/// the plugin does, a design the app cannot build, or builds as another part than `source`, leaves the part
+/// to the next reader, whose design is written over `design_path` and evaluated in its place.
+fn eval_with_next_readers(
     cli: &str,
     bytes: &[u8],
+    source: &revmesh_core::mesh::Mesh,
     name: &str,
     design_path: &Path,
     eval_path: &Path,
@@ -744,16 +745,68 @@ fn eval_with_ring_fallback(
             .output()
             .map_err(|e| format!("running {cli} eval (set SOLIDCRAFT_CLI to its path): {e}"))
     };
-    let eval = run_eval()?;
-    if eval.status.success() || !imported.ring_blends {
-        return Ok(eval);
+    let mut eval = run_eval()?;
+    let mut options = revmesh_core::ImportOptions::default();
+    for _ in 1..revmesh_core::import::MAX_STAGED_CANDIDATES {
+        let why = if eval.status.success() {
+            match design_off(cli, imported, &options, design_path, source)? {
+                Some(off) => format!("is not the part ({off})"),
+                None => break,
+            }
+        } else {
+            "does not rebuild".into()
+        };
+        let Some(next) = imported.next_try(&options) else { break };
+        let Ok(again) = revmesh_core::import(bytes, name, &next) else { break };
+        if revmesh_core::import::design_is_mesh_body(&again.design) {
+            break;
+        }
+        println!("note {name}: the design {why}; checked with the next reader's, as the plugin does");
+        fs::write(design_path, again.design.to_json_pretty()).map_err(|e| format!("{}: {e}", design_path.display()))?;
+        (*imported, options) = (again, next);
+        eval = run_eval()?;
     }
-    let options = revmesh_core::ImportOptions { leave_ring_blends: true, ..revmesh_core::ImportOptions::default() };
-    let Ok(again) = revmesh_core::import(bytes, name, &options) else { return Ok(eval) };
-    println!("note {name}: the design with ring blends does not rebuild; checked without them, as the plugin falls back");
-    fs::write(design_path, again.design.to_json_pretty()).map_err(|e| format!("{}: {e}", design_path.display()))?;
-    *imported = again;
-    run_eval()
+    Ok(eval)
+}
+
+/// Why the plugin finds the design at `design_path`, which SolidCraft builds, not to be the part `source`
+/// ([`revmesh_core::solid::check_design`]); `None` when it is, or the plugin cannot tell.
+fn design_off(
+    cli: &str,
+    imported: &revmesh_core::ImportResult,
+    options: &revmesh_core::ImportOptions,
+    design_path: &Path,
+    source: &revmesh_core::mesh::Mesh,
+) -> Result<Option<String>, String> {
+    if !imported.claims_the_mesh(options) {
+        return Ok(None);
+    }
+    let body = revmesh_core::probe::first_body_name(imported.design.to_json().as_bytes());
+    let mut commands = Vec::new();
+    for command in ["inspect.measure", "model.faces", "model.edges"] {
+        let args = revmesh_core::probe::args_for(command, body.as_deref());
+        let params: serde_json::Value = serde_json::from_str(&args).map_err(|e| format!("{command}: {e}"))?;
+        commands.push(serde_json::json!({ "command": command, "params": params }));
+    }
+    let (script, replies) = (design_path.with_extension("check.json"), design_path.with_extension("check.replies.json"));
+    let _ = fs::remove_file(&replies);
+    fs::write(&script, serde_json::json!({ "commands": commands }).to_string()).map_err(|e| format!("{}: {e}", script.display()))?;
+    Command::new(cli)
+        .arg("run")
+        .arg(&script)
+        .arg("--in")
+        .arg(design_path)
+        .args(["--results", "--quiet", "--json-out"])
+        .arg(&replies)
+        .output()
+        .map_err(|e| format!("running {cli} run: {e}"))?;
+    let text = fs::read_to_string(&replies).map_err(|e| format!("{}: {e}", replies.display()))?;
+    let read: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", replies.display()))?;
+    let list = read.as_array().or_else(|| read["results"].as_array()).map(Vec::as_slice);
+    let Some([measure, faces, edges]) = list else {
+        return Err(format!("{}: three replies expected", replies.display()));
+    };
+    Ok(revmesh_core::solid::check_design(source, &measure.to_string(), &faces.to_string(), &edges.to_string()).err())
 }
 
 /// Prints a note when a newer revmesh release than this tree is out. The import flows this xtask

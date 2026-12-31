@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "notched-chamfer.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 8, "loss_report": {"summary": "A 60 x 40 x 30 mm part of outlines extruded along Y and Z with 1 pocket and a 2.5 mm chamfer on one top edge"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 32668.75}},
+    "tolerance": 1e-6
+  }
+}

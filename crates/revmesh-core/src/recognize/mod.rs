@@ -23,6 +23,7 @@ mod axis;
 mod combined;
 mod lathe;
 mod lathe_holes;
+mod order;
 mod spec;
 mod stack;
 #[cfg(test)]
@@ -37,6 +38,7 @@ pub use combined::{CombinedHole, CombinedSpec, CurvedCut, Cut, CutEdge, Extrusio
 pub(crate) use combined::{chamfer_volume, taper_volume};
 pub use lathe::LatheSpec;
 pub use lathe_holes::LatheHole;
+pub use order::{Place, Reader};
 pub(crate) use spec::boss_bored_by;
 pub use spec::{
     ArcSide, Blind, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
@@ -906,16 +908,24 @@ fn recognize_inner(
         {
             let all = [Reads::Walls, Reads::Cuts, Reads::Rims];
             let frames = AxisFrames::new(&mended);
-            if let Some(found) = recognize_layered(&mended, &frames, max_rotated_triangles, &all, budget) {
+            let reads: Vec<Reads> = all.into_iter().filter(|r| budget.open(r.reader(), false)).collect();
+            if let Some((found, reads)) = recognize_layered(&mended, &frames, max_rotated_triangles, &reads, budget) {
+                budget.took(reads.reader());
                 return found;
             }
             drop(frames);
+            let mut own = budget.turned();
+            let reads: Vec<Reads> = all.into_iter().filter(|r| own.open(r.reader(), false)).collect();
             if turns
+                && budget.open_turned(false)
                 && let Some(turn) = turned::askew(&mended).map(|a| a.turn)
                 && let straight = turn.undo_mesh(&mended)
-                && let Some(found) = recognize_layered(&straight, &AxisFrames::new(&straight), max_rotated_triangles, &all, budget)
-                    .and_then(|found| found.turned(turn, &mended))
+                && let Some((found, reads)) =
+                    recognize_layered(&straight, &AxisFrames::new(&straight), max_rotated_triangles, &reads, budget)
+                && let Some(found) = found.turned(turn, &mended)
             {
+                own.took(reads.reader());
+                budget.took_as(&own);
                 return found;
             }
         }
@@ -923,7 +933,15 @@ fn recognize_inner(
     }
     let mut reason: Option<Reason> = None;
     let mut frames = AxisFrames::new(mesh);
-    for axis in axes_to_try(mesh, max_rotated_triangles) {
+    // Only the whole part's own reading goes on after the last try's reader, not that of a core.
+    let note = |budget: &mut crate::budget::Budget, reader: Reader| {
+        if blends {
+            budget.took(reader);
+        }
+    };
+    let open = |reader: Reader, askew: bool, budget: &crate::budget::Budget| !blends || budget.open(reader, askew);
+    let prisms = open(Reader::Prism, false, budget);
+    for axis in axes_to_try(mesh, max_rotated_triangles).filter(|_| prisms) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
@@ -932,6 +950,7 @@ fn recognize_inner(
             Ok(Prism::Plate { plate, offset }) => {
                 let offset = axis.unrotate(offset).map(crate::mesh::snap_mm);
                 if axis == Axis::Z {
+                    note(budget, Reader::Prism);
                     return Recognition::Plate { plate, offset };
                 }
                 if plate.top_edge_fillet.is_some() || plate.bottom_edge_fillet.is_some() {
@@ -951,9 +970,11 @@ fn recognize_inner(
                 }
                 // Along X or Y a rectangle is written as an outline (`extrude_len` and its
                 // corners), the way mesh2cad's extrusion module writes it.
+                note(budget, Reader::Prism);
                 return Recognition::Profile { profile: plate.into_profile(), offset, axis };
             }
             Ok(Prism::Profile { profile, offset }) => {
+                note(budget, Reader::Prism);
                 return Recognition::Profile { profile, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis };
             }
             // The first axis's reason is the one reported: Z reads most naturally, and it is the
@@ -969,7 +990,8 @@ fn recognize_inner(
     // try it where it lies, when next to nothing of it is square to the world's axes: they have
     // little to find there.
     let askew = if turns { turned::askew(mesh) } else { None };
-    if let Some(askew) = askew.as_ref().filter(|a| a.mostly) {
+    let mostly = askew.as_ref().is_some_and(|a| a.mostly);
+    if let Some(askew) = askew.as_ref().filter(|a| a.mostly && budget.open_turned(true)) {
         // The rotated copies are made again if they are still needed after it.
         frames = AxisFrames::new(mesh);
         match recognize_turned(mesh, &askew.turn, max_rotated_triangles, budget) {
@@ -986,11 +1008,12 @@ fn recognize_inner(
     // fixture natively, the bulk of its import in the plugin. Measured when it moved here: no part
     // of the real corpora changed, and the few blind lathes the blended core had read as a
     // profile became lathes that rebuild as well.
-    if blends && crate::ablation::on(crate::ablation::Mechanism::Lathe) {
+    if blends && open(Reader::Lathe, mostly, budget) && crate::ablation::on(crate::ablation::Mechanism::Lathe) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
         if let Some((spec, offset)) = lathe::recognize_lathe(mesh, tolerance(scale)) {
+            note(budget, Reader::Lathe);
             return Recognition::Lathe { spec, offset: offset.map(crate::mesh::snap_mm) };
         }
     }
@@ -999,21 +1022,26 @@ fn recognize_inner(
     if !budget.spend(1) {
         return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
     }
-    let combined_refusal = match crate::combined::recognize_combined(mesh) {
-        Ok((spec, offset)) => return Recognition::Combined { spec, offset },
-        Err(why) => why,
-    };
-    // A part the combined recogniser read as outlines along the axes (it got past the
-    // silhouettes) is refused for a concrete missing feature. Where the plate recogniser only
-    // says the part is no plate at all (`plate.not_closed`, no or several face outlines), the
-    // combined refusal says more, so it is the one reported. Not when the combined recogniser
-    // found an outline along one axis only: that part is a prism, and the plate's reason is apt.
-    let generic = reason.as_ref().is_none_or(|r| GENERIC_PLATE_REASONS.contains(&r.id()));
-    if generic
-        && crate::combined::stage(&combined_refusal) >= COMBINED_REPORT_STAGE
-        && combined_refusal.id() != "reason.combined.not_two_axes"
-    {
-        reason = Some(combined_refusal);
+    if open(Reader::Combined, mostly, budget) {
+        let combined_refusal = match crate::combined::recognize_combined(mesh) {
+            Ok((spec, offset)) => {
+                note(budget, Reader::Combined);
+                return Recognition::Combined { spec, offset };
+            }
+            Err(why) => why,
+        };
+        // A part the combined recogniser read as outlines along the axes (it got past the
+        // silhouettes) is refused for a concrete missing feature. Where the plate recogniser only
+        // says the part is no plate at all (`plate.not_closed`, no or several face outlines), the
+        // combined refusal says more, so it is the one reported. Not when the combined recogniser
+        // found an outline along one axis only: that part is a prism, and the plate's reason is apt.
+        let generic = reason.as_ref().is_none_or(|r| GENERIC_PLATE_REASONS.contains(&r.id()));
+        if generic
+            && crate::combined::stage(&combined_refusal) >= COMBINED_REPORT_STAGE
+            && combined_refusal.id() != "reason.combined.not_two_axes"
+        {
+            reason = Some(combined_refusal);
+        }
     }
     // As mesh2cad, a union of partial extrusions when the intersection misses. A part whose
     // faces all lie square to the axes is a stack along each of them. RM-020: the hard validity
@@ -1021,7 +1049,8 @@ fn recognize_inner(
     // valid one; among equal validity the fewest bands win, the first of Z, X and Y on a tie.
     let measured = mesh.volume();
     let mut best: Option<Recognition> = None;
-    for axis in axes_to_try(mesh, max_rotated_triangles) {
+    let stacks = open(Reader::Stack, mostly, budget);
+    for axis in axes_to_try(mesh, max_rotated_triangles).filter(|_| stacks) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
@@ -1038,11 +1067,16 @@ fn recognize_inner(
     }
     // A part in layers whose mesh is not exact enough for the stack, or whose bands hold several
     // outlines (roadmap 11.3); the fewest bands win here too.
-    if best.is_none() {
+    if best.is_some() {
+        note(budget, Reader::Stack);
+    } else if open(Reader::LayerWalls, mostly, budget) {
         if !budget.spend(1) {
             return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
         }
-        best = recognize_layered(mesh, &frames, max_rotated_triangles, &[Reads::Walls], budget);
+        best = recognize_layered(mesh, &frames, max_rotated_triangles, &[Reads::Walls], budget).map(|(found, _)| found);
+        if best.is_some() {
+            note(budget, Reader::LayerWalls);
+        }
     }
     // No later attempt needs these meshes. Release them before a slanted or blended
     // attempt allocates another mesh and starts its own recognition.
@@ -1051,7 +1085,9 @@ fn recognize_inner(
         // The attempts that leave blends in the mesh again come last, so that a part another
         // recogniser takes does not pay for them (and after the lathe, so a turned part does not
         // spend the plugin's candidate budget on them).
-        if let Some(found) = recognize_blended(mesh, max_rotated_triangles, budget, tolerance(scale)) {
+        let open = [Reader::Blended, Reader::BlendedRimsLeft, Reader::BlendedRingsLeft].map(|reader| budget.open(reader, mostly));
+        if let Some((found, reader)) = recognize_blended_from(mesh, open, max_rotated_triangles, budget, tolerance(scale)) {
+            budget.took(reader);
             return found;
         }
     }
@@ -1063,12 +1099,16 @@ fn recognize_inner(
         // The rounds and chamfers left in a core stay unread there: the whole part's own reading has them
         // all in one piece.
         let reads = if blends { &[Reads::Cuts, Reads::Rims][..] } else { &[Reads::Cuts] };
-        best = recognize_layered(mesh, &AxisFrames::new(mesh), max_rotated_triangles, reads, budget);
+        let reads: Vec<Reads> = reads.iter().copied().filter(|r| open(r.reader(), mostly, budget)).collect();
+        if let Some((found, reads)) = recognize_layered(mesh, &AxisFrames::new(mesh), max_rotated_triangles, &reads, budget) {
+            note(budget, reads.reader());
+            best = Some(found);
+        }
     }
     // Partly square to the world's axes, a part turned on the print bed for one: tried where it
     // lies above, and in its own frame last.
     if best.is_none()
-        && let Some(askew) = askew.filter(|a| !a.mostly)
+        && let Some(askew) = askew.filter(|a| !a.mostly && budget.open_turned(false))
         && let found = recognize_turned(mesh, &askew.turn, max_rotated_triangles, budget)
         && !matches!(found, Recognition::Unrecognized { .. })
     {
@@ -1079,13 +1119,20 @@ fn recognize_inner(
 
 /// The part laid straight by undoing `turn`, recognised there as any part is. On a budget of its
 /// own: it runs once at most, and what was tried where the part lies must not cost it.
-fn recognize_turned(mesh: &Mesh, turn: &Turn, max_rotated_triangles: usize, budget: &crate::budget::Budget) -> Recognition {
+fn recognize_turned(mesh: &Mesh, turn: &Turn, max_rotated_triangles: usize, budget: &mut crate::budget::Budget) -> Recognition {
     if budget.cancelled() {
         return Recognition::Unrecognized { reason: Reason::new("reason.budget.exhausted") };
     }
-    match recognize_inner(&turn.undo_mesh(mesh), max_rotated_triangles, &mut budget.fresh(), true, false) {
+    let mut own = budget.turned();
+    match recognize_inner(&turn.undo_mesh(mesh), max_rotated_triangles, &mut own, true, false) {
         refused @ Recognition::Unrecognized { .. } => refused,
-        found => found.turned(turn.clone(), mesh).unwrap_or(Recognition::Unrecognized { reason: Reason::new("reason.unknown") }),
+        found => match found.turned(turn.clone(), mesh) {
+            Some(found) => {
+                budget.took_as(&own);
+                found
+            }
+            None => Recognition::Unrecognized { reason: Reason::new("reason.unknown") },
+        },
     }
 }
 
@@ -1097,13 +1144,13 @@ fn recognize_layered(
     max_rotated_triangles: usize,
     reads: &[Reads],
     budget: &crate::budget::Budget,
-) -> Option<Recognition> {
+) -> Option<(Recognition, Reads)> {
     use crate::ablation::{Mechanism, on};
     let switched_on = |reads: Reads| {
         let rims = budget.layer_rims() && on(Mechanism::LayerRims);
         on(Mechanism::Layers) && (reads < Reads::Cuts || on(Mechanism::LayerSides)) && (reads < Reads::Rims || rims)
     };
-    let mut best: Option<(Layered, Axis)> = None;
+    let mut best: Option<(Layered, Axis, Reads)> = None;
     let kept: Vec<(Axis, Kept)> = axes_to_try(mesh, max_rotated_triangles).map(|axis| (axis, Kept::default())).collect();
     for &reads in reads.iter().filter(|r| switched_on(**r)) {
         for (axis, kept) in &kept {
@@ -1112,23 +1159,24 @@ fn recognize_layered(
             if !rims_fit(&found.rims, axis) {
                 continue;
             }
-            if best.as_ref().is_none_or(|(b, _)| found.spec.bands.len() < b.spec.bands.len()) {
-                best = Some((found, axis));
+            if best.as_ref().is_none_or(|(b, ..)| found.spec.bands.len() < b.spec.bands.len()) {
+                best = Some((found, axis, reads));
             }
         }
         if best.is_some() {
             break;
         }
     }
-    let (found, axis) = best?;
+    let (found, axis, reads) = best?;
     let Layered { spec, offset, rims } = found;
     let stack = Recognition::Stack { spec, offset: axis.unrotate(offset).map(crate::mesh::snap_mm), axis };
     if rims.is_empty() {
-        return Some(stack);
+        return Some((stack, reads));
     }
     let rims = rims_in_file(rims, axis)?;
     let volume = stack.volume() + rims.iter().map(|r| r.volume).sum::<f64>();
-    Some(Recognition::Blended { inner: Box::new(stack), rounds: Vec::new(), rings: Vec::new(), rims, corners: Vec::new(), volume })
+    let found = Recognition::Blended { inner: Box::new(stack), rounds: Vec::new(), rings: Vec::new(), rims, corners: Vec::new(), volume };
+    Some((found, reads))
 }
 
 /// Whether the design can write `rims` along `axis`. A chamfer's distances that differ are written along
@@ -1163,38 +1211,59 @@ pub(crate) fn rims_in_file(mut rims: Vec<crate::rim_core::RimBlend>, axis: Axis)
 /// the rim blends left in the mesh, and at last with the ring blends too: the recognisers read
 /// some of those bands themselves (a hole's rounded or chamfered rim on a plate, a treated
 /// outline), and a core the recognisers refuse must not cost a part they read without it.
+#[cfg(test)]
 pub(crate) fn recognize_blended(
     mesh: &Mesh,
     max_rotated_triangles: usize,
     budget: &mut crate::budget::Budget,
     tol: f64,
 ) -> Option<Recognition> {
+    recognize_blended_from(mesh, [true; 3], max_rotated_triangles, budget, tol).map(|(found, _)| found)
+}
+
+/// [`recognize_blended`] with only those of its three readings that are `open`; the reader returned is the
+/// last one that would read the part the same way.
+fn recognize_blended_from(
+    mesh: &Mesh,
+    open: [bool; 3],
+    max_rotated_triangles: usize,
+    budget: &mut crate::budget::Budget,
+    tol: f64,
+) -> Option<(Recognition, Reader)> {
     use crate::ablation::{Mechanism, on};
-    if !budget.spend(1) {
+    if open == [false; 3] || !budget.spend(1) {
         return None;
     }
-    let rims = budget.ring_blends() && on(Mechanism::RimBlends);
-    let ring = if budget.ring_blends() && on(Mechanism::RingBlends) { crate::ring_core::ring_core(mesh, tol, budget) } else { None };
-    let (base, rings) = ring.map_or((Cow::Borrowed(mesh), Vec::new()), |ring| (Cow::Owned(ring.mesh), ring.rings));
-    // The sharp core comes first with and without rims: read once for both.
-    let sharp = sharp_core(&base, tol, budget);
-    let start = Base { mesh: &base, rings: &rings, sharp: sharp.as_ref() };
-    let mut refused = match blended_core(mesh, &start, rims, max_rotated_triangles, budget, tol) {
-        Ok(found) => return Some(found),
-        Err(refused) => refused,
-    };
-    if refused.rims && budget.spend(1) {
-        refused = match blended_core(mesh, &start, false, max_rotated_triangles, budget, tol) {
-            Ok(found) => return Some(found),
-            Err(refused) => refused,
-        };
+    let same = |rings: bool| if rings { Reader::BlendedRimsLeft } else { Reader::BlendedRingsLeft };
+    let mut rings_out = !(open[0] || open[1]);
+    if !rings_out {
+        let rims = budget.ring_blends() && on(Mechanism::RimBlends);
+        let ring = if budget.ring_blends() && on(Mechanism::RingBlends) { crate::ring_core::ring_core(mesh, tol, budget) } else { None };
+        let (base, rings) = ring.map_or((Cow::Borrowed(mesh), Vec::new()), |ring| (Cow::Owned(ring.mesh), ring.rings));
+        // The sharp core comes first with and without rims: read once for both.
+        let sharp = sharp_core(&base, tol, budget);
+        let start = Base { mesh: &base, rings: &rings, sharp: sharp.as_ref() };
+        let mut rims_out = !open[0];
+        if open[0] {
+            match blended_core(mesh, &start, rims, max_rotated_triangles, budget, tol) {
+                Ok(found) => {
+                    let with_rims = matches!(&found, Recognition::Blended { rims, .. } if !rims.is_empty());
+                    return Some((found, if with_rims { Reader::Blended } else { same(!rings.is_empty()) }));
+                }
+                Err(refused) => rims_out = refused.rims && budget.spend(1),
+            }
+        }
+        if rims_out && let Ok(found) = blended_core(mesh, &start, false, max_rotated_triangles, budget, tol) {
+            return Some((found, same(!rings.is_empty())));
+        }
+        rings_out = !rings.is_empty() && budget.spend(1);
     }
-    drop((base, sharp));
-    if !refused.rings || !budget.spend(1) {
+    if !rings_out {
         return None;
     }
     let sharp = sharp_core(mesh, tol, budget);
-    blended_core(mesh, &Base { mesh, rings: &[], sharp: sharp.as_ref() }, false, max_rotated_triangles, budget, tol).ok()
+    let found = blended_core(mesh, &Base { mesh, rings: &[], sharp: sharp.as_ref() }, false, max_rotated_triangles, budget, tol).ok()?;
+    Some((found, Reader::BlendedRingsLeft))
 }
 
 /// [`crate::sharp_core::sharp_core`], unless switched off for a measurement.
@@ -1202,9 +1271,8 @@ fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<c
     if crate::ablation::on(crate::ablation::Mechanism::SharpCore) { crate::sharp_core::sharp_core(mesh, tol, budget) } else { None }
 }
 
-/// Which blends a refused [`blended_core`] had taken out.
+/// Whether a refused [`blended_core`] had taken blends along rims out.
 struct Refused {
-    rings: bool,
     rims: bool,
 }
 
@@ -1235,7 +1303,7 @@ fn blended_core(
     // What is left between faces and walls: rims whose rounded corners join straight sides.
     let rim = if with_rims { crate::rim_core::rim_core(&core, tol, budget) } else { None };
     let (core, rims) = rim.map_or((core, Vec::new()), |rim| (Cow::Owned(rim.mesh), rim.rims));
-    let refused = Refused { rings: !rings.is_empty(), rims: !rims.is_empty() };
+    let refused = Refused { rims: !rims.is_empty() };
     if rounds.is_empty() && rings.is_empty() && rims.is_empty() {
         return Err(refused);
     }

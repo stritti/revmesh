@@ -124,8 +124,9 @@ Teil, baut jedes erkannte Design mit `solidcraft-cli run` nach (`SOLIDCRAFT_CLI`
 [Kompatibilität](/de/guide/compatibility) gebaut wird; ändert eine Änderung das Ergebnis eines Teils,
 das Skript laufen lassen und die Datei mit committen. Ein Teil zählt nur als erkannt, wenn
 SolidCraft sein Design innerhalb des Gates von `cargo xtask check` nachbaut (`rebuild: "ok"`): eines,
-das die App nicht bauen kann (`"failed"`), ist der Netzkörper, auf den der Selbsttest des Plugins
-zurückfällt, eines, das neben dem Netz landet (`"deviates"`), nur eine Näherung. Was ein Teil
+das die App nicht bauen kann oder das laut Selbsttest des Plugins nicht das Teil ist (`"failed"`), ist der Netzkörper, auf
+den das Plugin zurückfällt, wenn auch kein späterer Leser ein passendes Design liefert; eines, das der Selbsttest annimmt,
+das aber neben dem Netz liegt (`"deviates"`), nur eine Näherung. Was ein Teil
 zählt, bestimmt der Ergebnis-Contract `revmesh.outcome/2` (`revmesh_core::outcome`, Roadmap 12.4):
 `full`, `partial`, `approximate`, `solid` (bleibt Netz, aber SolidCrafts Umwandlung ergibt einen
 geprüften Volumenkörper ohne Parameter, `solid_faces`), `mesh` oder `unchecked` — ein Ergebnis, dessen Verifizierung
