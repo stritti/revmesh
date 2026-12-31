@@ -28,9 +28,8 @@ The plugin noticed only the first kind. It wrote the other designs as if they we
 It first refused three designs the sampled distance passes:
 
 - `nylock-mod-spacer-tool` and the AD5X enclosure have fins up to 0.013 mm thick where a cut ends micrometres beside
-  a wall. Faces narrower than 0.05 mm are left out of the check now. The fins are still there: up to
-  1.9 mm high on the enclosure and 0.9 mm on the spacer tool, over limits of 0.785 and 0.350 mm. Known limitation:
-  `main` writes the same designs, and the sampled distance misses the fins.
+  a wall. Faces narrower than 0.05 mm were left out of the check at first; see
+  [No more fins](#no-more-fins).
 - `shelf-bracket` had a real fault. A recess takes most of a chamfered edge away; its cut was written without the corner
   the chamfer takes off, so the chamfer cut that corner off again and left a face with nothing behind it, 204 mm²
   large. The cut takes the corner now, and a treated edge is picked once on each piece the cuts leave of it.
@@ -56,4 +55,20 @@ the first three blind sets, only the first design of `shelf-bracket` changed.
 - Parts all of whose designs SolidCraft refuses: mostly fillets and chamfers it finds too large for the faces beside a cut.
 - A reader that fails along one axis is not asked for its reading along another.
 - In a file of several bodies the bodies are still only read again without the rounds and chamfers taken out.
-- The fins cuts leave beside a wall. Next step: write the cut so that they do not arise, then drop the exemption.
+
+## No more fins
+
+The fins were up to 1.9 mm high on the enclosure and 0.9 mm on the spacer tool. They stood where a corner of a cut lay exactly
+on a wall: corners are written to the micrometre and SolidCraft solves the sketch, so the wall ends up about 0.2 µm beside
+the corner, and what is between them stays.
+
+- **Along a hollow:** a cut's corners on a round rim were already pushed out of the part. Those on a round hollow
+  (an inside corner) are now pushed towards its centre in the same way.
+- **At a flat angle to a wall:** a side running on past the wall at 2 degrees left a wedge beside it. From the corner on the wall
+  the cut's outline now turns well away from it, where nothing is left to cut.
+
+The exemption for narrow faces is gone: every face and edge SolidCraft built is held against the mesh. No other corpus part had
+needed it.
+
+10 of 277 designs (corpus and the first three blind sets) changed. The same 9 of them rebuild within the gate as before; SolidCraft refuses
+the tenth both times. Fresh blind seed 48213, all families, 154 parts: 141 before and after, none lost.
