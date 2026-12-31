@@ -115,7 +115,9 @@ pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &
             pins::add(&mut layered, &pins);
             // The rest was held against the mesh without the pins: the true circles of coarse ones may hold too
             // much more than their facets.
-            layered.holds(mesh.volume()).then_some(layered)
+            // A rounded nose is a round along a layer's edge like any other, and left out with them.
+            let rims = budget.layer_rims() && on(crate::ablation::Mechanism::LayerRims);
+            (layered.holds(mesh.volume()) && (rims || layered.rims.is_empty())).then_some(layered)
         });
         if found.is_some() {
             return found;

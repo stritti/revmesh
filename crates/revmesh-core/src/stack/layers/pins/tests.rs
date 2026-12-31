@@ -139,6 +139,12 @@ fn a_rounded_nose_is_a_round_on_the_pins_edge_where_the_part_lies() {
     }
     let volume = found.spec.volume() + nose.volume;
     assert!((volume / mesh.volume() - 1.0).abs() < 2e-3);
+    // The second try after a failed one leaves the layers' rounds out, this one with them; a sharp tip stays.
+    let mut budget = Budget::unlimited();
+    budget.leave_layer_rims();
+    let again = |mesh: &Mesh| recognize_layers(mesh, Reads::Cuts, &Kept::default(), &budget);
+    assert!(again(&mesh).is_none_or(|l| l.rims.is_empty() && pins(&l).is_empty()));
+    assert_eq!(again(&leaf(&[[3.0, 0.0], [3.0, 1.0], [1.5, 3.0]])).map(|l| pins(&l)), Some(vec![PIN]));
 }
 
 #[test]
