@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.18.0](https://github.com/stritti/revmesh/compare/v0.17.1...v0.18.0) (2026-12-31)
+
+
+### Features
+
+* give a part whose design fails to the next reader (roadmap 10.9) ([#409](https://github.com/stritti/revmesh/issues/409)) ([747c74e](https://github.com/stritti/revmesh/commit/747c74e145fab16f0fa60c768535c2fe5fe4d455))
+* **recognize:** read layers whose outline tapers (roadmap 11.3) ([#403](https://github.com/stritti/revmesh/issues/403)) ([3d1cc54](https://github.com/stritti/revmesh/commit/3d1cc5450902cf28d8f9308dbb8187de4ee365f6))
+* rounds and chamfers that cuts have left in pieces (roadmap 11.4) ([#407](https://github.com/stritti/revmesh/issues/407)) ([ebb6c69](https://github.com/stritti/revmesh/commit/ebb6c698673c162653fe11fde4ae19ff6540603a))
+* rounds and chamfers that end on a wall (roadmap 11.4) ([#405](https://github.com/stritti/revmesh/issues/405)) ([8ae5a43](https://github.com/stritti/revmesh/commit/8ae5a43b7b1db7f1cae104993442e332f7dce510))
+
+
+### Documentation
+
+* stamp the roadmap and update compatibility for release 0.18.0 ([#408](https://github.com/stritti/revmesh/issues/408)) ([8945256](https://github.com/stritti/revmesh/commit/8945256afc45716b785a9612dd3cf324c66c3c68))
+
 ## [0.17.1](https://github.com/stritti/revmesh/compare/v0.17.0...v0.17.1) (2026-12-30)
 
 
