@@ -108,21 +108,21 @@ pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &
         return found;
     }
     let on = crate::ablation::on;
-    if !slopes.is_empty() && on(crate::ablation::Mechanism::LayerTapers) {
-        let found = Ground::of(mesh, reads, &slopes, budget)
-            .and_then(|ground| read_layers(mesh, reads, &ground, &mut Vec::new(), &mut Vec::new(), budget));
+    // Turned pins go first: a cone is one feature, a layer that narrows cuts the part in pieces.
+    if !tips.is_empty() && on(crate::ablation::Mechanism::LayerPins) {
+        let found = pins::without(mesh, ground.low, &tips, ground.tol).and_then(|(rest, pins)| {
+            let mut layered = recognize_layers(&rest, reads, &Kept::default(), budget)?;
+            pins::add(&mut layered, &pins);
+            Some(layered)
+        });
         if found.is_some() {
             return found;
         }
     }
-    if tips.is_empty() || !on(crate::ablation::Mechanism::LayerPins) {
+    if slopes.is_empty() || !on(crate::ablation::Mechanism::LayerTapers) {
         return None;
     }
-    // Pins may be what is in the way: the part is read without them.
-    let (rest, pins) = pins::without(mesh, ground.low, &tips, ground.tol)?;
-    let mut layered = recognize_layers(&rest, reads, &Kept::default(), budget)?;
-    pins::add(&mut layered, &pins);
-    Some(layered)
+    read_layers(mesh, reads, &Ground::of(mesh, reads, &slopes, budget)?, &mut Vec::new(), &mut Vec::new(), budget)
 }
 
 /// What the readings of one mesh with cuts begin with ([`Ground`]).

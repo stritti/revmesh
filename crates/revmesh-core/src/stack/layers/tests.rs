@@ -373,11 +373,11 @@ fn writes_a_bevel_of_two_widths_as_a_loft() {
 }
 
 #[test]
-fn a_drafted_post_and_a_cone_taper() {
+fn drafted_posts_taper() {
     let base = rectangle([0.0, 0.0], [60.0, 20.0]);
     let posts = [
         (rounded([15.0, 10.0], [12.0, 10.0], 0.0, 1), rounded([15.0, 10.0], [10.0, 8.0], 0.0, 1)),
-        (arc([45.0, 10.0], 5.0, 0.0, 2.0 * PI, 48), arc([45.0, 10.0], 3.0, 0.0, 2.0 * PI, 48)),
+        (rounded([45.0, 10.0], [16.0, 12.0], 5.0, 12), rounded([45.0, 10.0], [12.0, 8.0], 3.0, 12)),
     ];
     let mut out: Vec<[Vec3; 3]> = triangulate(&base, &[]).into_iter().map(|[a, b, c]| [a, c, b].map(|p| [p[0], p[1], 0.0])).collect();
     let feet: Vec<Vec<P2>> = posts.iter().map(|p| p.0.clone()).collect();
@@ -392,7 +392,8 @@ fn a_drafted_post_and_a_cone_taper() {
     let top = spec.bands[1].top.as_ref().expect("both posts lean");
     let mut radii: Vec<f64> = spec.bands[1].arcs.iter().chain(&top.arcs).flatten().flatten().map(|a| a.r).collect();
     radii.sort_by(f64::total_cmp);
-    assert!(radii.iter().zip([3.0, 3.0, 5.0, 5.0]).all(|(a, b)| (a - b).abs() < 1e-3), "{radii:?}");
+    let read = [[3.0; 4], [5.0; 4]].concat();
+    assert!(radii.len() == 8 && radii.iter().zip(read).all(|(a, b)| (a - b).abs() < 1e-3), "{radii:?}");
     let (names, json) = names(&spec);
     assert!(names.iter().any(|n| n == "Extrude2Island1"), "{names:?}");
     assert!(json.contains("extrude_z2_taper") && json.contains("island_2_1_taper"), "{json}");

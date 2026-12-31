@@ -136,9 +136,9 @@ fn reads_a_countersink() {
     assert!(matches!(spec.sides[0].shape, SideShape::Cone { dir: [0.0, 0.0, 1.0], .. }), "{:?}", spec.sides);
 }
 
-/// A cone standing out of the layers is no cut into them, but a layer that narrows.
+/// A cone standing out of the layers is no cut into them, but a pin without a neck.
 #[test]
-fn a_tapered_post_is_a_layer_of_its_own() {
+fn a_tapered_post_is_a_pin() {
     let base = rectangle([0.0, 0.0], [30.0, 20.0]);
     let (foot, top) = (circle([12.0, 9.0], 5.0, 48), circle([12.0, 9.0], 3.0, 48));
     let mut out: Vec<[Vec3; 3]> = prism(&base, &[], 4.0, [0.0; 3]).triangles;
@@ -152,8 +152,9 @@ fn a_tapered_post_is_a_layer_of_its_own() {
         out.push([at(foot[i], 4.0), at(top[j], 12.0), at(top[i], 12.0)]);
     }
     let spec = read(&Mesh::new(out)).expect("a plate and a post");
-    assert_eq!((spans(&spec), spec.sides.len()), (vec![[0.0, 4.0], [4.0, 12.0]], 0));
-    assert!(spec.bands[1].top.is_some());
+    assert_eq!((spans(&spec), spec.sides.len()), (vec![[0.0, 4.0]], 1));
+    let cone = SideShape::Pin { from: [12.0, 9.0, 4.0], dir: [0.0, 0.0, 1.0], r: 5.0, neck: 0.0, top_r: 3.0, len: 8.0 };
+    assert_eq!(spec.sides[0].shape, cone);
 }
 
 /// A roof round all over leaves no layer to cut from.
