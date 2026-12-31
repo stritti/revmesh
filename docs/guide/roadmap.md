@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current baseline:** [v0.18.0](https://github.com/stritti/revmesh/releases/tag/v0.18.0),
+**Current baseline:** [v0.18.0](https://github.com/stritti/revmesh/releases/tag/v0.18.0), released 2026-12-31,
 SolidCraft 0.78.0 (`solidcraft/108`). The canonical plan below replaces the earlier execution order;
 stable item numbers and release evidence are retained. Completed slices carry their release tag;
 work merged after the release is marked **unreleased**. The [December 2 strategy paper (PDF)](/downloads/reverse-engineering-strategy.en.pdf)
