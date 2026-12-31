@@ -124,6 +124,18 @@ pub(crate) enum Reads {
     Rims,
 }
 
+impl Reads {
+    /// Its place among the readers of a whole part.
+    pub(crate) fn reader(self) -> crate::recognize::Reader {
+        use crate::recognize::Reader;
+        match self {
+            Self::Walls => Reader::LayerWalls,
+            Self::Cuts => Reader::LayerCuts,
+            Self::Rims => Reader::LayerRims,
+        }
+    }
+}
+
 /// A part read in layers along Z.
 pub(crate) struct Layered {
     /// The layers and cuts, the lowest corner of their bounding box at the origin.

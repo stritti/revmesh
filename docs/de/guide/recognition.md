@@ -78,6 +78,11 @@ Das neu aufgebaute Teil muss dem Netz volumenmäßig innerhalb von 1 % entsprech
 Netz. Der Importbericht vermerkt, um wie viel sich das Volumen geändert hat, weil runde Facetten zu
 echten Kreisen wurden.
 
+SolidCraft baut das Design in seiner Sandbox, bevor es geschrieben wird, und die gebauten Flächen und Kanten müssen auf
+dem Netz liegen (0,4 % der Diagonale des Teils, mindestens 0,1 mm). Kann es das Design nicht bauen oder fehlt dem
+gebauten Teil ein Merkmal, bekommt der nächste Erkenner das Teil, insgesamt bis zu sechs Designs. Das Netz bleibt nur,
+wenn keines davon besteht.
+
 Davor lehnen Topologie-Gates ein Netz rundweg ab: Jede Kante muss zu zwei Flächen gehören (die
 erkannten Flächen schließen zu Schleifen; T-Junctions eines Exporters zählen), und eine Seitenwand
 muss ihre Fläche rechtwinklig treffen. Ein Netz, das beides nicht erfüllt, bleibt ein Netz, mit dem

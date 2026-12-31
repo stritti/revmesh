@@ -82,7 +82,7 @@ pub fn recognise(mesh: &Mesh, options: &ImportOptions, budget: &Budget) -> Optio
     }
     // A body is exact or left out: no plugs, no approximation, and never turned out of its place
     // beside the others.
-    let options = ImportOptions { whole_only: true, approximate: false, align: false, ..options.clone() };
+    let options = ImportOptions { whole_only: true, approximate: false, align: false, read_after: None, ..options.clone() };
     let pieces = split(mesh)?;
     // The largest first: one too large to convert that nobody recognises ends the attempt early.
     let mut order: Vec<usize> = (0..pieces.len()).collect();
@@ -93,7 +93,7 @@ pub fn recognise(mesh: &Mesh, options: &ImportOptions, budget: &Budget) -> Optio
         if budget.cancelled() {
             return None;
         }
-        let result = import::import_body(&pieces[i], &body_name(i), &options, &mut budget.fresh());
+        let result = import::import_body(&pieces[i], &body_name(i), &options, &mut budget.for_body());
         if import::design_is_mesh_body(&result.design) {
             to_convert += pieces[i].triangles.len();
             if to_convert > crate::solid::MAX_SOLID_TRIANGLES {
@@ -221,6 +221,17 @@ mod tests {
 
     fn found(mesh: &Mesh) -> Option<Bodies> {
         recognise(mesh, &ImportOptions::default(), &Budget::unlimited())
+    }
+
+    /// The readers that failed on the whole part have not seen its bodies one by one.
+    #[test]
+    fn a_body_is_open_to_the_readers_the_whole_part_is_past() {
+        let mesh = join(&[wall(0.0), frame(0.0), wall(20.0)]);
+        let after = crate::recognize::Place { turned: false, reader: crate::recognize::Reader::LayerRims };
+        let options = ImportOptions { read_after: Some(after), ..ImportOptions::default() };
+        let result = import_mesh(&mesh, "pair.stl", &options);
+        assert!(!import::design_has_mesh_body(&result.design), "{}", result.report.summary);
+        assert!(result.report.summary.starts_with("3 bodies: 2 × "), "{}", result.report.summary);
     }
 
     #[test]

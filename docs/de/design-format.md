@@ -438,7 +438,11 @@ Die Writer des Kerns benennen keine Übergangskanten, daher wird jede Kante übe
 gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Im Plugin benennt der Importer diese Punkte
 über `model.edges` des Hosts, für den Lauf von Verrundungen und Fasen ab der ersten unbenannten;
 das schließt die Taschenrand-Behandlungen eines kombinierten Teils (`ChamferTopPockets`,
-`FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Eine Fase an einem konkaven
+`FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Ein Design, das SolidCraft auch ohne die
+Namen nicht bauen kann oder anders baut als das Teil (seine Flächen und Kanten werden gegen das Netz gehalten,
+`solid::check_design`), überlässt das Teil dem nächsten
+[Leser](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), insgesamt bis zu sechs
+Designs; `second-reader.stl` (Teil `crossed-008` aus `scripts/blind-parts.py --seed 80931`) ist ein solches Teil. Eine Fase an einem konkaven
 Kreis (eine Verjüngung unter dem Boden einer Sacklochbohrung, ein Zapfenfuß) fügt Material
 hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
 `crates/revmesh-core/tests/data/ring-blends-source.json` mit `--chord 0.02` gebaut: eine
@@ -476,6 +480,8 @@ Fasen an zwei Kanten, von denen eine an einem schrägen Block endet: Roadmap 11.
 `scripts/blind-parts.py --seed 1303 --families ledge --count 10`, ebenso gebaut. `crossed.stl` (eine ringsum gefaste
 Scheibe, danach von zwei Nuten und einer Kerbe geschnitten: Roadmap 11.4) ist das Teil `crossed-003` aus
 `scripts/blind-parts.py --seed 41 --families crossed --count 24`, ebenso gebaut.
+`notched-chamfer.stl` (ein gestuftes L, dessen gefaste Oberkante eine Kerbe unterbricht) stammt aus den Tests des Kerns: Die
+Fase wird mit je einem Punkt für jedes Stück geschrieben, das die Kerbe von der Kante übrig lässt.
 
 ## Kantennamen: nötig für robuste Verrundungen
 

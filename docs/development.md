@@ -135,8 +135,9 @@ with `solidcraft-cli run` (set `SOLIDCRAFT_CLI`, as for `cargo xtask check`) and
 `corpus/results.json`, which the docs' [compatibility](/guide/compatibility) page is built from;
 when a change alters a part's result, run it and commit the file. A part counts as recognised only
 when SolidCraft rebuilds its design within `cargo xtask check`'s gate (`rebuild: "ok"`): one the app
-cannot build (`"failed"`) is the mesh body the plugin's self-check falls back to, one rebuilt off
-the mesh (`"deviates"`) only an approximation. What a part counts as is the outcome contract
+cannot build, or that the plugin's self-check finds not to be the part (`"failed"`), is the mesh body the plugin
+falls back to once no later reader's design passes either; one the self-check takes but that lies off
+the mesh (`"deviates"`) is only an approximation. What a part counts as is the outcome contract
 `revmesh.outcome/2` (`revmesh_core::outcome`, roadmap 12.4): `full`, `partial`, `approximate`,
 `solid` (kept as a mesh, but SolidCraft's conversion gives a checked solid without parameters,
 `solid_faces`), `mesh` or `unchecked` — a result whose verification did not run counts as `unchecked`, never as

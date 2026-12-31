@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "second-reader.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 5, "loss_report": {"summary": "A 39.7 x 25.7 x 7.7 mm plate with a 10-sided outline"}},
+    "model": {"body_count": 1, "total": {"volume_mm3": 4810.912333333334}},
+    "tolerance": 1e-6
+  }
+}

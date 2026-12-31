@@ -1,0 +1,11 @@
+{
+  "entry": "stl",
+  "description": "The approximated core asked for leaves features out on purpose, so it is not held against the mesh.",
+  "file": "approximate-core.stl",
+  "params": {"approximate": true},
+  "expect": {
+    "reply": {"bodies": 1, "features": 5},
+    "model": {"body_count": 1, "total": {"volume_mm3": 34425}},
+    "tolerance": 1e-6
+  }
+}
