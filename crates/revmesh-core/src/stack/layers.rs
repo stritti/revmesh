@@ -113,7 +113,9 @@ pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &
         let found = pins::without(mesh, ground.low, &tips, ground.tol).and_then(|(rest, pins)| {
             let mut layered = recognize_layers(&rest, reads, &Kept::default(), budget)?;
             pins::add(&mut layered, &pins);
-            Some(layered)
+            // The rest was held against the mesh without the pins: the true circles of coarse ones may hold too
+            // much more than their facets.
+            layered.holds(mesh.volume()).then_some(layered)
         });
         if found.is_some() {
             return found;
@@ -161,6 +163,14 @@ pub(crate) struct Layered {
     pub offset: Vec3,
     /// The rounds and chamfers along the layers' edges, in the mesh's coordinates.
     pub rims: Vec<RimBlend>,
+}
+
+impl Layered {
+    /// Whether the design's volume is that of the mesh, `measured`.
+    fn holds(&self, measured: f64) -> bool {
+        let rounded: f64 = self.rims.iter().map(|r| r.volume).sum();
+        crate::check::volume_matches(self.spec.volume() + rounded, measured)
+    }
 }
 
 /// A layer as read from the mesh.
@@ -396,8 +406,7 @@ fn read_layers(
     for p in rims.iter_mut().flat_map(|rim| rim.sides.iter_mut().flatten()) {
         *p = [0, 1, 2].map(|k| p[k] + low[k]);
     }
-    let rounded: f64 = rims.iter().map(|r| r.volume).sum();
-    crate::check::volume_matches(spec.volume() + rounded, measured).then(|| Layered { spec, offset: low.map(snap_mm), rims })
+    Some(Layered { spec, offset: low.map(snap_mm), rims }).filter(|found| found.holds(measured))
 }
 
 /// Reads the openings of `bands`: the holes through all of them, and the centres of all round ones.

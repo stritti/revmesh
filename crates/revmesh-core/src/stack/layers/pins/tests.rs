@@ -66,6 +66,36 @@ fn reads_a_pin_with_a_conical_tip_beside_a_bore() {
     assert!((found.spec.volume() / mesh.volume() - 1.0).abs() < 2e-3);
 }
 
+/// A cone turned so coarsely that its true circles hold more than 1% above the mesh's volume stays unread: the
+/// rest alone matches, the whole part does not.
+#[test]
+fn a_pin_too_coarse_for_the_whole_part_is_refused() {
+    let on_plate = |corners: usize| {
+        let ring = |r: f64| -> Vec<P2> {
+            let at = |i: usize| (2.0 * PI * i as f64 / corners as f64).sin_cos();
+            (0..corners).map(at).map(|(s, c)| [15.0 + r * c, 10.0 + r * s]).collect()
+        };
+        let (plate, foot, end) = ([[0.0, 0.0], [30.0, 0.0], [30.0, 20.0], [0.0, 20.0]], ring(5.0), ring(3.0));
+        let mut out = prism(&plate, &[], 0.1, [0.0; 3]).triangles;
+        out.retain(|t| t.iter().any(|p| p[2] < 0.05));
+        let level = |out: &mut Vec<[Vec3; 3]>, faces: Vec<[P2; 3]>, h: f64| out.extend(faces.iter().map(|t| t.map(|p| [p[0], p[1], h])));
+        level(&mut out, triangulate(&plate, std::slice::from_ref(&foot)), 0.1);
+        level(&mut out, triangulate(&end, &[]), 8.1);
+        for i in 0..corners {
+            let j = (i + 1) % corners;
+            let at = |p: P2, h: f64| [p[0], p[1], h];
+            let (a, b, c, d) = (at(foot[i], 0.1), at(foot[j], 0.1), at(end[j], 8.1), at(end[i], 8.1));
+            out.extend([[a, b, c], [a, c, d]]);
+        }
+        Mesh::new(out)
+    };
+    let fine = on_plate(64);
+    let found = read(&fine).expect("a plate with a pin");
+    assert_eq!(pins(&found).len(), 1);
+    assert!(crate::check::volume_matches(found.spec.volume(), fine.volume()));
+    assert!(read(&on_plate(16)).is_none_or(|l| pins(&l).is_empty()), "its cone holds 2% more than its facets");
+}
+
 /// A pin follows the layer it stands on, up or down, whatever length that gets.
 #[test]
 fn a_pin_stands_on_its_layer() {
