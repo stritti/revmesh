@@ -16,7 +16,7 @@
     {"version": "0.13.0", "solidcraft": "0.68.0", "full": 21},
     {"version": "0.14.0", "solidcraft": "0.74.0", "full": 21},
     {"version": "0.15.0", "solidcraft": "0.75.0", "full": 25},
-    {"version": "0.16.0", "solidcraft": "0.78.0", "full": 35},
-    {"version": "0.17.1", "solidcraft": "0.78.0", "full": 39}
+    {"version": "0.16.0", "solidcraft": "0.77.0", "full": 35},
+    {"version": "0.17.1", "solidcraft": "0.77.0", "full": 39}
   ]
 }
