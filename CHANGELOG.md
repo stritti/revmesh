@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.1](https://github.com/stritti/revmesh/compare/v0.18.0...v0.18.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* no more hair-thin fins where a cut ends beside a wall (roadmap 10.9) ([#410](https://github.com/stritti/revmesh/issues/410)) ([d6cb81a](https://github.com/stritti/revmesh/commit/d6cb81a6dffcf4662363bf46320334d96e5dc63c))
+
+
+### Documentation
+
+* point the Workshop listing at release 0.18.0 ([#411](https://github.com/stritti/revmesh/issues/411)) ([486f96d](https://github.com/stritti/revmesh/commit/486f96de3f329edc6aa9aefa50247fc1c1e5785e))
+
 ## [0.18.0](https://github.com/stritti/revmesh/compare/v0.17.1...v0.18.0) (2026-12-31)
 
 
