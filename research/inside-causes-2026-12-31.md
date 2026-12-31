@@ -26,10 +26,11 @@ design.
 
 - `tablet-stand` has a body that reads with its two conical pins let through, but another body of the
   file has more facets than the reader's limit and other shapes left over.
-- With everything let through, only 12 parts come within 2.2% of the mesh's volume, and nine of them are listed here: `compact-weekly-pill-box`, `unifi-ap-mounting-plate`, `snap-fit-modular-hinge`,
+- With everything let through, only 12 parts come within 2.2% of the mesh's volume. Eight of them have
+  at most five patches left: `compact-weekly-pill-box`, `snap-fit-modular-hinge`,
   `blum-clip-mounting-plate-jig`, `cable-organizer-clip`, `arduino-uno-mounting-plate`,
-  `bambu-lab-x1-spacer`, `hinge-print-in-place` and `remix-bambu-lab-spool-adapter`. (`cardboard-spool-adapter`,
-  `watch-stand` and `desk-organizer` get there with ten or more patches.)
+  `bambu-lab-x1-spacer`, `hinge-print-in-place` and `remix-bambu-lab-spool-adapter`. The other four
+  have ten or more: `unifi-ap-mounting-plate`, `cardboard-spool-adapter`, `watch-stand`, `desk-organizer`.
   Elsewhere the leftover is a large part of the shape.
 - 15 parts do not read even then: no flat levels, too many facets, or facets that do not hang together.
 
@@ -43,6 +44,7 @@ The 19 parts by what is left over (a part can be in several groups):
 | engraved letters with rounded strokes | blum jig, cable clip | no |
 | slanted or lofted shells | LCD cover, fan bracket, switch dock cover, gridfinity box, rugged box | no |
 | rounded pocket floors meeting in corners | desk organizer | no |
+| own cases: thread-like grip, too many facets, no level along any axis | extruder knob, gridfinity tool holder, charger port plug, lack enclosure | no |
 | several bodies or loose shells | both `y-` holders, cable clip, hinges | no |
 
 ## Decision
