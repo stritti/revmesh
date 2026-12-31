@@ -76,6 +76,10 @@ keeps a centred pattern centred.
 The rebuilt part must match the mesh's volume within 1%, otherwise the mesh is kept. The import
 report notes how much the volume changed because round facets became true circles.
 
+SolidCraft builds the design in its sandbox before it is written, and the faces and edges it built must lie on the mesh
+(0.4% of the part's diagonal, at least 0.1 mm). When it cannot build the design, or a feature is missing from what it
+built, the next recogniser gets the part, up to six designs in all. The mesh is kept only when none of them passes.
+
 Before that, topology gates refuse a mesh outright: every edge must belong to two faces (the
 recognised faces close into loops; an exporter's T-junctions count), and a side wall must meet
 its face at 90°. A mesh that fails either is kept as a mesh, with the reason in the report.

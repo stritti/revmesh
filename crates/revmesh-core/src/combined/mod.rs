@@ -716,6 +716,10 @@ fn recognize_core(
             if edges::open_pocket(&mut opened.cuts[k], b, size, tol, at_top) && bounded(&opened) {
                 spec = opened;
             }
+            let mut filled = spec.clone();
+            if edges::fill_corner(&mut filled.cuts[k], b, size, tol, at_top) && bounded(&filled) {
+                spec = filled;
+            }
         }
     }
     let area: f64 = mesh.triangles.iter().map(|t| length(cross(sub(t[1], t[0]), sub(t[2], t[0]))) / 2.0).sum();

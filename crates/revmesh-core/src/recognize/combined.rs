@@ -1352,18 +1352,47 @@ impl CombinedSpec {
         b.build()
     }
 
-    /// Whether a cut takes away the middle of an edge a treatment runs along, where the design would
-    /// pick it: the band was read as cuts already, and the edge is not there to treat.
+    /// Where the design picks side `i` of the Z outline `e` at the level `z` for a treatment: the middle of
+    /// each piece the cuts leave of it, none where they take it all away.
+    fn treated_picks(&self, outline: &Extrusion, i: usize, z: f64) -> Vec<Vec3> {
+        let (a, c) = (outline.outline[i], outline.outline[(i + 1) % outline.outline.len()]);
+        let middle = [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), z];
+        if outline.arcs.get(i).copied().flatten().is_some() {
+            return vec![middle];
+        }
+        let at = |t: f64| [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, z];
+        // Just inside the part: a cut may end at its faces.
+        let inside = |p: Vec3| [0, 1, 2].map(|k| p[k].clamp(1e-3, (self.size[k] - 1e-3).max(1e-3)));
+        let mut free: Vec<(f64, f64)> = Vec::new();
+        for (from, to, cut) in crate::combined::edges::cut_pieces(self, inside(at(0.0)), inside(at(1.0))) {
+            match free.last_mut() {
+                _ if cut => {}
+                Some(last) if from - last.1 < 1e-9 => last.1 = to,
+                _ => free.push((from, to)),
+            }
+        }
+        let length = (c[0] - a[0]).hypot(c[1] - a[1]);
+        free.retain(|(from, to)| (to - from) * length > 1e-2);
+        match free.as_slice() {
+            [(from, to)] if (*from..=*to).contains(&0.5) => vec![middle],
+            _ => free.iter().map(|(from, to)| at(f64::midpoint(*from, *to)).map(crate::mesh::snap_mm)).collect(),
+        }
+    }
+
+    /// Whether a cut takes away an edge a treatment runs along, where the design would pick it: the band was read as cuts already, and the edge is not there to treat.
     #[must_use]
     pub fn cuts_off_treated_edge(&self, tol: f64) -> bool {
         let mut picks: Vec<Vec3> = Vec::new();
         if let Some(e) = self.extrusions.iter().find(|e| e.axis == Axis::Z) {
             for (edge, z) in [(&self.top_edge, self.size[2]), (&self.bottom_edge, 0.0)] {
                 let carried = edge.iter().flat_map(|t| t.carried.iter().enumerate()).filter(|(_, c)| **c);
-                picks.extend(carried.map(|(i, _)| {
-                    let (a, c) = (e.outline[i], e.outline[(i + 1) % e.outline.len()]);
-                    [f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), z]
-                }));
+                for (i, _) in carried {
+                    let left = self.treated_picks(e, i, z);
+                    if left.is_empty() {
+                        return true;
+                    }
+                    picks.extend(left);
+                }
             }
         }
         picks.extend(self.cut_edges.iter().filter_map(|e| Some(rim_picks(self.cuts.get(e.cut)?, e.z))).flatten());
@@ -1476,20 +1505,18 @@ impl CombinedSpec {
         // The treatments come before `Move1`, so their pick points are in the part's own frame.
         let edge_z = if at_top { self.size[2] } else { 0.0 };
         let cap = if at_top { "top" } else { "start" };
-        let n = z_ext.outline.len();
         // In an outline sketched with arc sides the curves are numbered per kind: straight lines
         // l1.. and arcs a1.. (`polygon_sketch_arcs`), so side `i`'s curve id is not always `l<i+1>`.
         let side_curve = |i: usize| side_curve(&z_ext.arcs, i);
         let mut edge_names: Vec<String> = Vec::new();
         let mut edges: Vec<Vec3> = Vec::new();
-        for i in 0..n {
-            if !t.carried[i] {
-                continue;
-            }
-            let (a, c) = (z_ext.outline[i], z_ext.outline[(i + 1) % n]);
+        for (i, _) in t.carried.iter().enumerate().filter(|(_, c)| **c) {
             edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", side_curve(i)));
-            edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
+            edges.extend(self.treated_picks(z_ext, i, edge_z));
         }
+        // Pieces of one side share its name, so they go out by their points alone and the importer asks the
+        // host for their names (`edge_names`).
+        let in_pieces = edges.len() != edge_names.len();
         // The openings' rims the band runs round (a chamfered window): their sides follow the
         // outline's in the sketch, numbered on per kind.
         let ids = loop_curve_ids(z_ext);
@@ -1501,6 +1528,9 @@ impl CombinedSpec {
                 edge_names.push(format!("F{extrude}:side:{}|F{extrude}:{cap}", ids[k + 1][i]));
                 edges.push([f64::midpoint(a[0], c[0]), f64::midpoint(a[1], c[1]), edge_z]);
             }
+        }
+        if in_pieces {
+            edge_names.clear();
         }
         // The pockets' rims and their islands' edges the band runs round: these edges are the
         // cuts' and the face's, named by the host from their pick points (`edge_names`), so

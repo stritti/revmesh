@@ -440,7 +440,11 @@ the first blend, lists the body's edges with `model.edges` (the host's own `<fac
 names) and gives each point the name of the one edge it lies on within 0.01 mm
 (`revmesh_core::edge_names`). A blend whose points do not each lie on exactly one listed edge
 keeps its points alone, and a design whose named blends fail the sandbox check is checked again
-without the names. Only the run of fillets and chamfers from the first unnamed one is named; a
+without the names. A design SolidCraft still cannot build, or builds as something else than the part (its
+faces and edges are held against the mesh, `solid::check_design`), leaves the part to the next
+[reader](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), up to six
+staged designs in all; `second-reader.stl` (part `crossed-008` of `scripts/blind-parts.py --seed 80931`) is such a
+part. Only the run of fillets and chamfers from the first unnamed one is named; a
 later one after another feature keeps its points. So a combined part's pocket-rim treatments
 (`ChamferTopPockets`, `FilletStartPockets`, picked in the part's own frame before the `move`) are
 named too. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
@@ -479,6 +483,8 @@ that taper, roadmap 11.3) is part `tapered-005` of `scripts/blind-parts.py --see
 block: roadmap 11.4) is part `ledge-005` of `scripts/blind-parts.py --seed 1303 --families ledge --count 10`,
 built the same way. `crossed.stl` (a disc chamfered all round and then cut by two slots and a notch: roadmap 11.4)
 is part `crossed-003` of `scripts/blind-parts.py --seed 41 --families crossed --count 24`, built the same way.
+`notched-chamfer.stl` (a stepped L whose chamfered top edge a notch interrupts) is made by the core's tests: the chamfer goes
+out with one pick point for each piece the notch leaves of the edge.
 
 ## Edge names: required for robust fillets
 

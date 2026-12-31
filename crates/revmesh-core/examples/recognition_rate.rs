@@ -58,7 +58,7 @@ use std::time::Instant;
 
 use peak_alloc::PeakAlloc;
 use revmesh_core::import::SelfCheck;
-use revmesh_core::{ImportOptions, ablation, check, format, import, import_mesh, mesh::Mesh, recognize, solid, stl};
+use revmesh_core::{ImportOptions, ablation, check, format, import, import_mesh, mesh::Mesh, recognize, recognize::Reader, solid, stl};
 
 #[global_allocator]
 static ALLOC: PeakAlloc = PeakAlloc;
@@ -68,6 +68,8 @@ static ALLOC: PeakAlloc = PeakAlloc;
 struct Rebuilt {
     /// "ok", "failed" or "deviates"; `None` for a part kept as a mesh.
     verdict: Option<&'static str>,
+    /// The verdict of the later reader whose design took the place of the first one.
+    read_as: Option<&'static str>,
     /// The counted parametric surface share (0 unless the rebuild is "ok").
     share: f64,
     /// The share the RM-021 sharp core would reproduce, for a part kept as a mesh.
@@ -254,30 +256,59 @@ fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &P
 /// the rebuild with `source`; measures the surface share (see the module docs).
 fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mesh, verdict: &str, edits: bool) -> Rebuilt {
     let mut imported = import(bytes, name, &ImportOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+    // As the plugin does it: a design SolidCraft cannot build, or that is not the part, leaves the part to
+    // the next reader, and the first one that passes is kept.
     let mut built = run_design(cli, &imported.design.to_json_pretty(), name, "");
-    // The plugin's rebuild fallback: a design with ring blends the app cannot build is imported
-    // again with them left in the mesh, and kept when that one builds.
-    if built.is_none() && imported.ring_blends {
-        let again = import(
-            bytes,
-            name,
-            &ImportOptions { leave_ring_blends: true, leave_layer_rims: imported.layer_rims, ..ImportOptions::default() },
-        )
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
-        if !import::design_is_mesh_body(&again.design)
-            && let Some(found) = run_design(cli, &again.design.to_json_pretty(), name, "-no-rings")
-        {
-            eprintln!("{name}: rebuilt without its ring blends");
-            imported = again;
-            built = Some(found);
+    let mut off = built.as_ref().map(|(_, path)| design_off(cli, &imported.design, path, source));
+    let mut next = imported.next_try(&ImportOptions::default());
+    let mut read_as = None;
+    if let Some(Some(why)) = &off {
+        eprintln!("{name}: read by {:?}: {why}", imported.read_by);
+    }
+    for k in 1..import::MAX_STAGED_CANDIDATES {
+        if off == Some(None) {
+            break;
+        }
+        let Some(options) = next.take() else { break };
+        let again = import(bytes, name, &options).unwrap_or_else(|e| panic!("{name}: {e}"));
+        if import::design_is_mesh_body(&again.design) {
+            break;
+        }
+        next = again.next_try(&options);
+        let tag = format!("-try{k}");
+        let Some(found) = run_design(cli, &again.design.to_json_pretty(), name, &tag) else { continue };
+        let wrong = design_off(cli, &again.design, &found.1, source);
+        eprintln!("{name}{tag}: read by {:?}: {}", again.read_by, wrong.as_deref().unwrap_or("fits"));
+        if wrong.is_none() {
+            read_as = match again.read_by.map(|place| place.reader) {
+                _ if import::design_has_mesh_body(&again.design) => Some("partial"),
+                Some(Reader::Lathe) => Some("lathe"),
+                Some(Reader::Stack | Reader::LayerWalls | Reader::LayerCuts | Reader::LayerRims) => Some("stack"),
+                Some(Reader::Combined | Reader::Blended | Reader::BlendedRimsLeft | Reader::BlendedRingsLeft) => Some("combined"),
+                _ => None,
+            };
+            (imported, built, off) = (again, Some(found), Some(None));
         }
     }
+    let verdict = read_as.unwrap_or(verdict);
     let Some((rebuilt, design_path)) = built else {
         return Rebuilt { verdict: Some("failed"), ..Rebuilt::default() };
     };
     let c = check::check_rebuild(source, &rebuilt);
-    let ok = c.ok();
-    if !ok {
+    // The plugin keeps the mesh when its own check says the design is not the part.
+    let ok = match &off {
+        Some(Some(why)) => {
+            eprintln!("{name}: the design is not the part: {why}");
+            false
+        }
+        _ => c.ok(),
+    };
+    if ok != c.ok() {
+        eprintln!("{name}: DESIGN CHECK MISS: refused, but the rebuild is within {:.3} mm", c.max_deviation);
+    } else if !ok && off == Some(None) {
+        eprintln!("{name}: DESIGN CHECK MISS: accepted");
+    }
+    if !c.ok() {
         eprintln!(
             "{name}: the rebuild deviates: volume {:+.3}%, {:.3} mm (limit {:.3} mm)",
             c.volume_error_pct, c.max_deviation, c.deviation_limit
@@ -298,7 +329,12 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
     // RM-059: beside the sampled distances, for a design that is solids alone.
     let exact = if import::design_has_mesh_body(&imported.design) { None } else { exact_deviation(cli, &design_path, source_path, name) };
     Rebuilt {
-        verdict: Some(if ok { "ok" } else { "deviates" }),
+        verdict: Some(match &off {
+            Some(Some(_)) => "failed",
+            _ if ok => "ok",
+            _ => "deviates",
+        }),
+        read_as,
         share,
         core_share: None,
         solid_faces: None,
@@ -306,6 +342,38 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
         param_edits,
         exact,
     }
+}
+
+/// Why the plugin finds the design at `path`, which SolidCraft built, not to be the part `source`; `None`
+/// when it is, or the plugin cannot tell.
+fn design_off(cli: &str, design: &revmesh_core::design::Design, path: &Path, source: &Mesh) -> Option<String> {
+    if import::design_has_mesh_body(design) {
+        return None;
+    }
+    let body = revmesh_core::probe::first_body_name(design.to_json().as_bytes());
+    let commands = ["inspect.measure", "model.faces", "model.edges"].map(|c| {
+        let args = revmesh_core::probe::args_for(c, body.as_deref());
+        serde_json::json!({ "command": c, "params": serde_json::from_str::<serde_json::Value>(&args).expect("arguments") })
+    });
+    let (script, replies) = (path.with_extension("check.json"), path.with_extension("check.replies.json"));
+    let _ = std::fs::remove_file(&replies);
+    std::fs::write(&script, serde_json::json!({ "commands": commands }).to_string()).expect("script written");
+    Command::new(cli)
+        .arg("run")
+        .arg(&script)
+        .arg("--in")
+        .arg(path)
+        .args(["--results", "--quiet", "--json-out"])
+        .arg(&replies)
+        .output()
+        .unwrap_or_else(|e| panic!("{cli}: {e}"));
+    let read: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&replies).ok()?).ok()?;
+    let [measure, faces, edges] = read.as_array().or_else(|| read["results"].as_array())?.as_slice() else { return None };
+    // The app's limit on one reply in the plugin's sandbox: a call over it fails there.
+    if [measure, faces, edges].iter().any(|r| r.to_string().len() > 1 << 20) {
+        return None;
+    }
+    solid::check_design(source, &measure.to_string(), &faces.to_string(), &edges.to_string()).err()
 }
 
 /// The share of `source` the opt-in RM-021 sharp core reproduces, when the import with
@@ -514,6 +582,7 @@ fn measure_part(path: &Path, cli: Option<&str>, edits: bool) -> Row {
         }
         _ => Rebuilt::default(),
     };
+    let verdict = rebuilt.read_as.unwrap_or(verdict);
     Row { name, verdict, reason, progress, area: check::surface_area(&mesh), rebuilt, ms, peak_mib }
 }
 

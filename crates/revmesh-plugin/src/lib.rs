@@ -110,69 +110,45 @@ impl Guest for Importer {
         let mut probes = None;
         if !import::design_is_mesh_body(&result.design) {
             control::progress(0.62, locale.text("progress.checking"));
-            // RM-058: a bounded list of staged candidates, ordered so each shares its leading
-            // features with the first — only the options or the blend naming differ, so since
-            // SolidCraft 0.78.0 the host reuses the shared build across candidates (see
-            // research/rm058-staged-cache-analysis.md). The first candidate that passes the app's
-            // rebuild check wins; a part whose first candidate passes stages nothing more.
-            // Fillets and chamfers picked only by points get the host's own edge names first, so
-            // a parameter change keeps them on their edges; a design whose named blends fail is
-            // checked again with its points alone.
-            let mut staged = Vec::new();
-            let mut staged_count = 0usize;
-            let unnamed = name_picked_edges(&mut result.design);
-            let (mut check, mut probed) = check_design(&result.design, &mut staged, &mut staged_count);
-            if let (SelfCheck::Failed(reason), Some(unnamed)) = (&check, unnamed)
-                && staged_count < import::MAX_STAGED_CANDIDATES
+            // RM-058: the first design the app builds as the part is kept. Fillets and chamfers picked
+            // only by points get the host's own edge names first, so a parameter change keeps them on
+            // their edges; a design whose named blends fail is checked again with its points alone.
+            // A part laid straight on request does not lie where the mesh does.
+            let straight = |r: &import::ImportResult| options.align && r.read_by.is_some_and(|place| place.turned);
+            let mut staged = Staged::default();
+            let source = mesh_back.as_ref().filter(|_| !straight(&result));
+            let (mut check, probed) = staged.check(&mut result.design, source)?;
+            // A design that fails, or is not the part, leaves the part to the next reader: the mesh is
+            // imported again with the readers up to the last one left out. It goes in and comes back, so
+            // it is held once, and stays available for the mesh-body fallback below. A part whose first
+            // design passes stages nothing more.
+            let mut next = result.next_try(&options);
+            let mut reason = check.clone();
+            while let SelfCheck::Failed(why) = &reason
+                && staged.count < import::MAX_STAGED_CANDIDATES
+                && let Some(variant) = next.take()
+                && let Some(mesh) = mesh_back.take()
             {
-                note(log::Level::Warn, &format!("the design with named blend edges failed the rebuild check: {reason}"));
+                note(log::Level::Warn, &format!("candidate {} failed the rebuild check: {why}", staged.count));
                 if control::cancelled() {
                     return Err(PluginError::Cancelled);
                 }
-                result.design = unnamed;
-                (check, probed) = check_design(&result.design, &mut staged, &mut staged_count);
-            }
-            // Further candidates re-import the mesh with variant options — e.g. a design with
-            // ring blends the app cannot rebuild is tried again with the rounds and chamfers
-            // round its holes and bosses left in the mesh, as the recognisers read them
-            // themselves. The mesh goes in and comes back after each failed variant, so it is
-            // still held once, and stays available for the mesh-body fallback below.
-            for variant in import::staged_candidate_variants(result.ring_blends, result.layer_rims, &options) {
-                if !matches!(check, SelfCheck::Failed(_)) || staged_count >= import::MAX_STAGED_CANDIDATES {
-                    break;
-                }
-                if let SelfCheck::Failed(reason) = &check {
-                    note(log::Level::Warn, &format!("candidate {staged_count} failed the rebuild check: {reason}"));
-                }
-                if control::cancelled() {
-                    return Err(PluginError::Cancelled);
-                }
-                let Some(mesh) = mesh_back.take() else { break };
                 let mut budget = revmesh_core::budget::Budget::new(revmesh_core::budget::MAX_CANDIDATES, control::cancelled);
                 let retried = import::import_mesh_owned_with_budget(mesh, &file.name, &variant, &mut budget);
                 if budget.cancelled() {
                     return Err(PluginError::Cancelled);
                 }
                 mesh_back = retried.mesh;
-                if import::design_is_mesh_body(&retried.result.design) {
-                    continue;
-                }
                 let mut candidate = retried.result;
-                let unnamed = name_picked_edges(&mut candidate.design);
-                let (variant_check, variant_probed) = check_design(&candidate.design, &mut staged, &mut staged_count);
-                let (variant_check, variant_probed) = if matches!(variant_check, SelfCheck::Failed(_))
-                    && staged_count < import::MAX_STAGED_CANDIDATES
-                    && let Some(unnamed) = unnamed
-                {
-                    candidate.design = unnamed;
-                    check_design(&candidate.design, &mut staged, &mut staged_count)
-                } else {
-                    (variant_check, variant_probed)
-                };
-                if !matches!(variant_check, SelfCheck::Failed(_)) {
+                if import::design_is_mesh_body(&candidate.design) {
+                    break;
+                }
+                next = candidate.next_try(&variant);
+                let source = mesh_back.as_ref().filter(|_| !straight(&candidate));
+                (reason, _) = staged.check(&mut candidate.design, source)?;
+                if !matches!(reason, SelfCheck::Failed(_)) {
                     result = candidate;
-                    check = variant_check;
-                    probed = variant_probed;
+                    check = reason.clone();
                 }
             }
             probes = probed;
@@ -267,19 +243,48 @@ fn read_mesh(file: &source::FileInfo, max_bytes: u64, locale: Locale) -> Result<
     reader.finish().map_err(|e| invalid("file", e.message(locale)))
 }
 
-/// Stages and self-checks one RM-058 candidate design, counting it against
+/// The designs of one import staged for the self-check, counted against
 /// [`import::MAX_STAGED_CANDIDATES`].
-fn check_design(
-    design: &revmesh_core::design::Design,
-    staged: &mut Vec<u8>,
-    staged_count: &mut usize,
-) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>) {
-    staged.clear();
-    *staged_count += 1;
-    if design.write_json(&mut *staged).is_err() {
-        return (SelfCheck::Unavailable, None);
+#[derive(Default)]
+struct Staged {
+    count: usize,
+    json: Vec<u8>,
+}
+
+impl Staged {
+    /// Names the edges `design` picks by points and checks it against the part's `mesh`; when that fails,
+    /// checks it once more with the points alone. Leaves the design as it was checked last.
+    fn check(
+        &mut self,
+        design: &mut revmesh_core::design::Design,
+        mesh: Option<&Mesh>,
+    ) -> Result<(SelfCheck, Option<revmesh_core::probe::ProbeReport>), PluginError> {
+        let unnamed = name_picked_edges(design);
+        let checked = self.check_once(design, mesh);
+        let (SelfCheck::Failed(reason), Some(unnamed)) = (&checked.0, unnamed) else { return Ok(checked) };
+        if self.count >= import::MAX_STAGED_CANDIDATES {
+            return Ok(checked);
+        }
+        note(log::Level::Warn, &format!("the design with named blend edges failed the rebuild check: {reason}"));
+        if control::cancelled() {
+            return Err(PluginError::Cancelled);
+        }
+        *design = unnamed;
+        Ok(self.check_once(design, mesh))
     }
-    self_check(staged)
+
+    fn check_once(
+        &mut self,
+        design: &revmesh_core::design::Design,
+        mesh: Option<&Mesh>,
+    ) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>) {
+        self.json.clear();
+        self.count += 1;
+        if design.write_json(&mut self.json).is_err() {
+            return (SelfCheck::Unavailable, None);
+        }
+        self_check(&self.json, mesh.filter(|_| !import::design_has_mesh_body(design)))
+    }
 }
 
 /// Stages the serialised design in the app's private sandbox (capability `evaluate@0.2`) in 1 MiB
@@ -287,8 +292,9 @@ fn check_design(
 /// explicitly (roadmap 10.3, RM-007), `document.inspect` first because it opens the design and
 /// evaluates its history — and discards the session. A design the host cannot read fails the
 /// check. Other call errors, such as exceeding the reply size limit, leave the result unchecked.
+/// A design that builds is then held against `mesh`, where one is given: it fails when it is not the part.
 /// Returns the check's verdict and the probe report.
-fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>) {
+fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>) {
     let mut staged = true;
     for chunk in design_json.chunks(CHUNK) {
         if let Err(error) = evaluate::stage(chunk) {
@@ -303,6 +309,7 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
     }
     let mut probes = Vec::new();
     let mut verdict = SelfCheck::Unavailable;
+    let mut built = std::collections::BTreeMap::new();
     // The topology probes (model.edges, model.faces) are body-scoped: they need the staged
     // design's body by name, or the host records them as unsupported.
     let body = revmesh_core::probe::first_body_name(design_json);
@@ -319,6 +326,9 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
                 }
             };
         }
+        if let Ok(reply) = &outcome {
+            built.insert(command, reply.clone());
+        }
         // A command-level failure arrives as a JSON reply with a top-level `error`, not as a call
         // error: parse the reply and record it as unsupported (see ProbeOutcome::from_reply).
         let probe = match &outcome {
@@ -332,6 +342,13 @@ fn self_check(design_json: &[u8]) -> (SelfCheck, Option<revmesh_core::probe::Pro
         probes.push(probe);
     }
     evaluate::reset();
+    if verdict == SelfCheck::Passed
+        && let Some(mesh) = mesh
+        && let [Some(measure), Some(faces), Some(edges)] = ["inspect.measure", "model.faces", "model.edges"].map(|c| built.get(c))
+        && let Err(reason) = solid::check_design(mesh, measure, faces, edges)
+    {
+        verdict = SelfCheck::Failed(reason);
+    }
     let placement = placement_probe();
     // RM-040 (roadmap 11.1): probe the write features the importer may want to emit — revolve,
     // extrude taper, draft, mirror, sphere, torus, shell, placed sketch planes — each staged as a

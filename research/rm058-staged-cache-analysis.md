@@ -47,7 +47,7 @@ candidates sharing a prefix are cheaper to stage than before — the 0.76.0 chan
 opportunity for exactly this, not a blocker. The open caveat: candidate selection must never rely
 on rebuild-path differences of the shared prefix, only on gate passage and measured fidelity.
 
-Landed: `import::staged_candidate_variants` + `import::MAX_STAGED_CANDIDATES` plan the re-import
+Superseded in part by [the next reader](next-reader-2026-12-31.md) (2026-12-31). Landed: `import::staged_candidate_variants` + `import::MAX_STAGED_CANDIDATES` plan the re-import
 variants; the plugin stages and self-checks candidates in that order (named blends, then
 points-only, then the option variants) with a shared staged-candidate counter, first pass wins,
 deterministic, cancellable between candidates, and nothing extra staged when the first candidate

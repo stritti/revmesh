@@ -82,7 +82,7 @@ pub fn recognise(mesh: &Mesh, options: &ImportOptions, budget: &Budget) -> Optio
     }
     // A body is exact or left out: no plugs, no approximation, and never turned out of its place
     // beside the others.
-    let options = ImportOptions { whole_only: true, approximate: false, align: false, ..options.clone() };
+    let options = ImportOptions { whole_only: true, approximate: false, align: false, read_after: None, ..options.clone() };
     let pieces = split(mesh)?;
     // The largest first: one too large to convert that nobody recognises ends the attempt early.
     let mut order: Vec<usize> = (0..pieces.len()).collect();

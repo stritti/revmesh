@@ -1759,8 +1759,8 @@ fn stepped_l_notched_chamfer(c: f64) -> Mesh {
 
 /// A chamfer a notch interrupts (Codex review of #265): where the notch's cut removes the
 /// chamfer's wedge itself (its outline read from its floor, a rectangle), the treatment's volume
-/// leaves the notch's width out; where the cut's outline leaves the wedge standing (read from its
-/// chamfered end walls, as recognised here), the chamfer removes it, so the whole side counts.
+/// leaves the notch's width out. An outline read from the chamfered end walls lacks the wedge's corner and
+/// gets it back, so the design chamfers the two pieces the notch leaves.
 #[test]
 fn a_chamfer_a_notch_interrupts_counts_its_wedge_once() {
     let mesh = stepped_l_notched_chamfer(2.5);
@@ -1768,7 +1768,7 @@ fn a_chamfer_a_notch_interrupts_counts_its_wedge_once() {
     let Recognition::Combined { spec, .. } = found else { panic!("not combined: {found:?}") };
     let t = spec.top_edge.as_ref().expect("a top-edge chamfer");
     assert!(t.chamfer.is_some() && (t.r - 2.5).abs() < 1e-6, "{t:?}");
-    assert!(t.cut_away.abs() < 1e-9, "{t:?}");
+    assert!((t.cut_away - 10.0).abs() < 1e-6, "{t:?}");
     assert!((spec.volume() - mesh.volume()).abs() < 1e-3, "{} vs {}", spec.volume(), mesh.volume());
     // The same notch as a cut down from the top: its rectangle takes the wedge too.
     let h = 0.5_f64.sqrt();
@@ -3098,6 +3098,54 @@ fn a_chamfered_pocket_rim_takes_its_frustum() {
     let json = spec.to_design("").to_json();
     assert!(json.contains("ChamferTopPockets"), "{json}");
     assert!(!json.contains("\"ChamferTop1\""), "no outline edge carried: {json}");
+}
+
+/// A recess that takes most of a chamfered edge away (`shelf-bracket` of the corpus): its outline was read
+/// without the corner the chamfer takes off beside it. The cut takes the corner too, or the chamfer would cut
+/// it off again and leave a face with nothing behind it, and the design picks the edge where it is left.
+#[test]
+fn a_recess_under_a_chamfered_edge_takes_its_corner() {
+    use crate::recognize::{Cut, TopEdge};
+    let mut spec = windowed(Vec::new(), Vec::new());
+    spec.extrusions[0].cutouts.clear();
+    let along = |y: f64, z: f64| {
+        let q = Axis::X.rotate([0.0, y, z]);
+        [q[0], q[1]]
+    };
+    let outline = vec![along(30.0, 0.0), along(39.0, 0.0), along(40.0, 1.0), along(40.0, 5.0), along(30.0, 5.0)];
+    let mut cut = Cut { axis: Axis::X, outline, from: 0.0, to: 30.0, islands: Vec::new() };
+    let strip = [[30.0, 39.0, 0.0], [40.0, 39.0, 0.0], [40.0, 40.0, 1.0]];
+    let band = super::edges::Band { facets: vec![(strip, [0.0, 0.5_f64.sqrt(), -0.5_f64.sqrt()])], indices: Vec::new() };
+    let whole = cut.clone();
+    assert!(!super::edges::fill_corner(&mut cut, &band, spec.size, 1e-3, true), "no chamfer at the top");
+    assert_eq!(cut, whole);
+    assert!(super::edges::fill_corner(&mut cut, &band, spec.size, 1e-3, false));
+    assert_eq!(cut.outline, [along(30.0, 0.0), along(40.0, 0.0), along(40.0, 5.0), along(30.0, 5.0)]);
+    assert!(!super::edges::fill_corner(&mut cut, &band, spec.size, 1e-3, false), "once is enough");
+    spec.cuts = vec![cut];
+    let outline = &spec.extrusions[0].outline;
+    let carried = (0..4).map(|i| outline[i][1] > 39.0 && outline[(i + 1) % 4][1] > 39.0).collect();
+    let edge = TopEdge { r: 1.0, chamfer: Some(45.0), carried, cutout_carried: Vec::new(), cut_carried: Vec::new(), cut_away: 30.0 };
+    spec.bottom_edge = Some(edge);
+    assert!(!spec.cuts_off_treated_edge(1e-3));
+    let design = spec.to_design("");
+    let picks = design.features.iter().find_map(|f| match &f.kind {
+        crate::design::FeatureKind::Chamfer { edges, .. } => Some(edges.clone()),
+        _ => None,
+    });
+    assert_eq!(picks, Some(vec![[35.0, 40.0, 0.0]]));
+    // A piece on either side of the cut: both are picked, without the name they share.
+    (spec.cuts[0].from, spec.cuts[0].to) = (10.0, 30.0);
+    assert!(!spec.cuts_off_treated_edge(1e-3));
+    let design = spec.to_design("");
+    let both = design.features.iter().any(|f| {
+        matches!(&f.kind, crate::design::FeatureKind::Chamfer { edges, edge_names, .. }
+            if edge_names.is_empty() && edges.len() == 2 && edges.contains(&[5.0, 40.0, 0.0]) && edges.contains(&[35.0, 40.0, 0.0]))
+    });
+    assert!(both, "{}", design.to_json());
+    // Nothing is left of the edge.
+    (spec.cuts[0].from, spec.cuts[0].to) = (0.0, 40.0);
+    assert!(spec.cuts_off_treated_edge(1e-3));
 }
 
 /// The band of a `c` deep 45° chamfer round the rim of a window at the face `top`, its corners
