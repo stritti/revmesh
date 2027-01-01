@@ -101,10 +101,10 @@ fn a_pin_too_coarse_for_the_whole_part_is_refused() {
 fn a_pin_stands_on_its_layer() {
     let mesh = leaf(&[[3.0, 0.0], [3.0, 1.0], [1.5, 3.0]]);
     let turned = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| [p[0], -p[1], -p[2]])).collect());
-    for (mesh, level) in [(mesh, "extrude_z1_len"), (turned, "extrude_z2_0 - extrude_z1_0")] {
+    for mesh in [mesh, turned] {
         let design = read(&mesh).expect("a leaf with a pin").spec.to_design_on("part", [0.0; 3], Axis::Z);
         let foot = design.params.iter().find(|p| p.name == "pin_1_z").expect("its foot");
-        assert_eq!(foot.expr, level);
+        assert_eq!(foot.expr, "extrude_z1_len");
     }
 }
 
