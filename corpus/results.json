@@ -1143,7 +1143,7 @@
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "outcome": "unchecked",
+      "outcome": "full",
       "curved_pct": 1.2,
       "area": 17744.4,
       "surface_share": 1.0,

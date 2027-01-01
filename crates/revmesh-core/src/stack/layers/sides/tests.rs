@@ -3,6 +3,7 @@ use std::f64::consts::PI;
 use super::{Along, FrameCut, clipped, completed, in_a_row, simple, size_of, taken};
 use crate::budget::Budget;
 use crate::combined::silhouette::P2;
+use crate::design::{FeatureKind, Param, Plane};
 use crate::mesh::{Mesh, Vec3};
 use crate::recognize::{Axis, SideShape, StackSpec};
 use crate::stack::layers::{Kept, Reads, recognize_layers};
@@ -165,6 +166,27 @@ fn refuses_a_round_roof() {
     assert!(read(&along_x(&outline, &[])).is_none());
 }
 
+/// The value of `expr`, sums and differences of millimetres and `params`, those in `set` with another value.
+fn value_of(expr: &str, params: &[Param], set: &[(&str, f64)]) -> f64 {
+    let mut sign = 1.0;
+    let mut sum = 0.0;
+    for word in expr.split(' ') {
+        match word {
+            "+" => sign = 1.0,
+            "-" => sign = -1.0,
+            "mm" => {}
+            _ => {
+                sum += sign
+                    * word.parse().unwrap_or_else(|_| {
+                        let param = params.iter().find(|p| p.name == word).unwrap_or_else(|| panic!("{word} in {params:?}"));
+                        set.iter().find(|s| s.0 == word).map_or_else(|| value_of(&param.expr, params, set), |s| s.1)
+                    });
+            }
+        }
+    }
+    sum
+}
+
 /// The design cuts the same place whichever way the part stands.
 #[test]
 fn writes_the_cuts_where_they_are_along_each_axis() {
@@ -172,12 +194,9 @@ fn writes_the_cuts_where_they_are_along_each_axis() {
     for axis in Axis::ALL {
         let turned = Mesh::new(mesh.triangles.iter().map(|t| t.map(|p| axis.unrotate(p))).collect());
         let spec = read(&Mesh::new(turned.triangles.iter().map(|t| t.map(|p| axis.rotate(p))).collect())).expect("layers");
-        let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], axis).to_json()).expect("json");
-        let value = |name: &str| {
-            let params = json["params"].as_array().expect("params");
-            let param = params.iter().find(|p| p["name"] == name).unwrap_or_else(|| panic!("{name} in {params:?}"));
-            param["expression"].as_str().or(param["expr"].as_str()).expect("text").trim_end_matches(" mm").parse::<f64>().expect("a number")
-        };
+        let design = spec.to_design_on("", [0.0; 3], axis);
+        let json: serde_json::Value = serde_json::from_str(&design.to_json()).expect("json");
+        let value = |name: &str| value_of(name, &design.params, &[]);
         let from = axis.unrotate([-1.0, 18.0, 14.0]);
         assert_eq!(["x", "y", "z"].map(|l| value(&format!("side_hole_1_{l}"))), from, "{axis:?}");
         assert_eq!((value("side_hole_1_d"), value("side_hole_1_len")), (6.0, 14.0));
@@ -186,12 +205,16 @@ fn writes_the_cuts_where_they_are_along_each_axis() {
         let sketch = features.iter().find(|f| f["name"] == "SideCut1Sketch").expect("the bevel's sketch");
         let across = axis.unrotate([1.0, 0.0, 0.0]);
         let plane = Axis::ALL.into_iter().find(|a| across[a.index()].abs() > 0.5).expect("an axis");
+        // The level it is drawn from, the top of the part, which the bevel is open to.
+        let level = value(sketch["plane"]["origin"][axis.index()].as_str().expect("a level"));
+        close(level, 25.0, 1e-9);
         let corners: Vec<Vec3> = sketch["sketch"]["points"]
             .as_array()
             .expect("points")
             .iter()
             .map(|p| [0, 1].map(|k| p["pos"][k].as_f64().expect("a coordinate")))
             .map(|p| axis.rotate(plane.unrotate([p[0], p[1], 0.0])))
+            .map(|p| [p[0], p[1], p[2] + level])
             .collect();
         for wanted in [[30.0, 21.0], [26.0, 25.0]] {
             assert!(corners.iter().any(|c| (c[1] - wanted[0]).hypot(c[2] - wanted[1]) < 1e-6), "{axis:?}: {corners:?}");
@@ -201,6 +224,30 @@ fn writes_the_cuts_where_they_are_along_each_axis() {
         let ends = [-1.0, 13.0].map(|t: f64| axis.unrotate([t, 0.0, 0.0])[plane.index()]);
         close(value("side_cut_1_0"), ends[0].min(ends[1]), 1e-9);
         close(value("side_cut_1_len"), 14.0, 1e-9);
+    }
+}
+
+/// A cut keeps its place in its layer when a layer gets another length: a bore the one to the end it is
+/// nearer to, a bevel the one to the top it is open to.
+#[test]
+fn the_cuts_follow_their_layer() {
+    for axis in Axis::ALL {
+        let design = read(&ribbed()).expect("layers").to_design_on("", [0.0; 3], axis);
+        let a = axis.letter().to_ascii_lowercase();
+        let (lower, upper) = (format!("extrude_{a}1_len"), format!("extrude_{a}2_len"));
+        let bore = format!("side_hole_1_{a}");
+        let top = design
+            .features
+            .iter()
+            .find_map(|f| match &f.kind {
+                FeatureKind::Sketch { plane: Plane::Placed { origin, .. }, .. } => Some(origin[axis.index()].clone()),
+                _ => None,
+            })
+            .expect("the bevel's plane");
+        let at = |set: &[(&str, f64)]| [&bore, &top].map(|e| value_of(e, &design.params, set));
+        assert_eq!(at(&[]), [14.0, 25.0]);
+        assert_eq!(at(&[(&lower, 8.0)]), [17.0, 28.0]);
+        assert_eq!(at(&[(&upper, 30.0)]), [14.0, 35.0]);
     }
 }
 
@@ -240,10 +287,10 @@ fn reads_a_bevel_running_at_an_angle() {
     let json: serde_json::Value = serde_json::from_str(&spec.to_design_on("", [0.0; 3], Axis::Z).to_json()).expect("json");
     let features = json["features"].as_array().expect("features");
     let sketch = features.iter().find(|f| f["name"] == "SideCut1Sketch").expect("the bevel's sketch");
-    assert_eq!(sketch["plane"]["type"], "custom", "{}", sketch["plane"]);
-    assert_eq!(sketch["plane"]["plane"]["y_dir"], serde_json::json!([0.0, 0.0, 1.0]));
+    assert_eq!(sketch["plane"]["type"], "placed", "{}", sketch["plane"]);
+    assert_eq!(sketch["plane"]["y_dir"], serde_json::json!([0.0, 0.0, 1.0]));
     for (k, v) in [side[0], side[1], 0.0].into_iter().enumerate() {
-        close(sketch["plane"]["plane"]["x_dir"][k].as_f64().expect("a number"), v, 1e-12);
+        close(sketch["plane"]["x_dir"][k].as_f64().expect("a number"), v, 1e-12);
     }
 }
 

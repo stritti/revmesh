@@ -241,6 +241,12 @@ for a tip, whose `top_radius` is 0), `_len` and its position. A slot, window, be
 the origin (`"plane": {"type": "custom", "plane": {"origin", "x_dir", "y_dir"}}`), with `y_dir` along
 the bands' axis. Where only air follows, a cut runs on up to 1 mm past the bands, so that none of
 its faces lies in one of theirs; a countersink's narrow end likewise runs on into its bore.
+Along the bands' axis each cut is placed from the band end it moves with, so that it keeps its place when another
+band gets longer: the end of the bands it is open to, else a band end it starts or ends at, else the one nearest to
+its middle. A bore's or countersink's position on that axis is then that end and the rest of the way
+(`extrude_z1_len + 2.5 mm`), and a `SideCut<n>Sketch` lies on a plane there (`"plane": {"type": "placed",
+"origin": ["0", "0", "extrude_z1_len"], "x_dir", "y_dir"}`), its points measured from it. Only what moves with
+the first band's start, which never moves, keeps a plain position and the planes named above.
 A pin with a conical tip standing on the bands along their axis is joined to them there too: a `cylinder`
 `Pin<n>Neck` over `pin_<n>_neck`, where it has a neck, and a `cone` `Pin<n>` on it, driven by `pin_<n>_d`,
 `_tip_d` (none for a point), `_len` and the position of the neck's foot, `_x`/`_y`/`_z`,

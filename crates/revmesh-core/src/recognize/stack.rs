@@ -1,11 +1,13 @@
 //! A stack of outlines, each extruded over its own span along one axis, and its design.
 
+mod level;
 mod tapered;
 
 use super::axis::Axis;
 use super::combined::arc_loop_sketch;
 use super::spec::{ArcSide, HoleSpec};
 use super::to_design::{Base, Placement, base_translate, bbox_base, dimensioned_polygon_params, pos_params, world_exprs};
+use level::Level;
 
 use crate::Locale;
 use crate::design::{
@@ -427,35 +429,18 @@ fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usiz
 }
 
 /// The parameters `<p>_x`, `_y`, `_z` and `_len` of a feature `len` long from `from`, and its base; along the
-/// stack's axis it starts at `level`, where given.
-fn side_end(b: &mut DesignBuilder, axis: Axis, p: &str, from: Vec3, len: f64, level: Option<&str>) -> [String; 3] {
+/// stack's axis it is `level` and the rest of the way.
+fn side_end(b: &mut DesignBuilder, axis: Axis, p: &str, from: Vec3, len: f64, level: Option<&Level>) -> [String; 3] {
     for (i, (l, v)) in ["x", "y", "z"].iter().zip(axis.unrotate(from)).enumerate() {
         let name = format!("{p}_{l}");
         b.param(match level {
-            Some(level) if i == axis.index() => Param::user_expr(name, level),
+            Some(level) if i == axis.index() => Param::user_expr(name, level.plus(v)),
             _ => Param::user(name, snap_mm(v)),
         });
     }
     b.param(Param::user(format!("{p}_len"), len));
     ["x", "y", "z"].map(|l| format!("{p}_{l}"))
 }
-
-/// Where a pin's foot stands as an expression of the bands' parameters: on the band that ends there (`up`),
-/// or under the one that starts there. So the pin stays on it when a band changes.
-fn pin_level(axis: Axis, bands: &[Band], foot: f64, up: bool) -> Option<String> {
-    let a = axis.letter().to_ascii_lowercase();
-    let k = bands.iter().position(|band| (if up { band.to } else { band.from } - foot).abs() <= SAME_LEVEL)?;
-    let n = k + 1;
-    Some(match (k, up) {
-        (0, true) => format!("extrude_{a}1_len"),
-        (0, false) => return None,
-        (_, true) => format!("extrude_{a}{n}_0 + extrude_{a}{n}_len - extrude_{a}1_0"),
-        (_, false) => format!("extrude_{a}{n}_0 - extrude_{a}1_0"),
-    })
-}
-
-/// How far (mm) a pin's foot may lie from a band's end and still stand on it.
-const SAME_LEVEL: f64 = 0.01;
 
 /// How wide a cone ends, as its parameter `<p>_tip_d`, or in a point.
 fn tip_radius(b: &mut DesignBuilder, p: &str, top_r: f64) -> String {
@@ -476,7 +461,7 @@ fn side_cone(p: &str, base: [String; 3], axis: Vec3, top_radius: String, operati
 /// of its end `_x`, `_y`, `_z`; a countersink as a cone `Sink<n>` with `sink_<n>_d`, `_tip_d`, `_len`
 /// and the same; a pin as a cylinder `Pin<n>Neck` and a cone `Pin<n>`, joined, with `pin_<n>_neck` besides;
 /// any other as the extrusion `SideCut<n>` of its outline over `side_cut_<n>_len` from
-/// `side_cut_<n>_0`.
+/// `side_cut_<n>_0`. Along the stack's axis each is placed from the [`Level`] it moves with.
 fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[SideCut]) {
     let (mut bores, mut cones, mut pins, mut prisms) = (0, 0, 0, 0);
     for side in sides {
@@ -485,7 +470,10 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[Sid
                 bores += 1;
                 let p = format!("side_hole_{bores}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let base = side_end(b, axis, &p, *from, *len, None);
+                // Square to the axis, or nearly: as far as it reaches along it.
+                let reach = (from[2], from[2] + dir[2] * len);
+                let level = Level::of_cut(axis, bands, reach.0.min(reach.1) - r, reach.0.max(reach.1) + r);
+                let base = side_end(b, axis, &p, *from, *len, level.as_ref());
                 b.feature(
                     format!("SideHole{bores}"),
                     vec![],
@@ -503,7 +491,9 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[Sid
                 let p = format!("sink_{cones}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
                 let tip = tip_radius(b, &p, *top_r);
-                let base = side_end(b, axis, &p, *from, *len, None);
+                let end = from[2] + dir[2] * len;
+                let level = Level::of_cut(axis, bands, from[2].min(end), from[2].max(end));
+                let base = side_end(b, axis, &p, *from, *len, level.as_ref());
                 b.feature(format!("Sink{cones}"), vec![], side_cone(&p, base, axis.unrotate(*dir), tip, Operation::Cut));
             }
             SideShape::Pin { from, dir, r, neck, top_r, len } => {
@@ -511,7 +501,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[Sid
                 let p = format!("pin_{pins}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
                 let tip = tip_radius(b, &p, *top_r);
-                let mut base = side_end(b, axis, &p, *from, *len, pin_level(axis, bands, from[2], dir[2] > 0.0).as_deref());
+                let mut base = side_end(b, axis, &p, *from, *len, Level::of_foot(axis, bands, from[2]).as_ref());
                 let along = axis.unrotate(*dir);
                 if *neck > 0.0 {
                     b.param(Param::user(format!("{p}_neck"), snap_mm(*neck)));
@@ -533,41 +523,66 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[Sid
                 }
                 b.feature(format!("Pin{pins}"), vec![], side_cone(&p, base, along, tip, Operation::Join));
             }
-            SideShape::Prism { dir, side, outline, arcs, span } => {
+            SideShape::Prism { .. } => {
                 prisms += 1;
-                let p = format!("side_cut_{prisms}");
-                let (plane, outline, arcs, span) = if let Some(along) = dir.iter().position(|d| *d >= 1.0) {
-                    let (world, outline, arcs, span) = on_origin_plane(axis, along, outline, arcs, *span);
-                    (Plane::Origin { name: world.plane() }, outline, arcs, span)
-                } else {
-                    // `side`, the stack's axis and `dir` are a right-handed frame: the sketch has the
-                    // outline's own coordinates and the cut runs along the plane's normal.
-                    let x_dir = axis.unrotate([side[0], side[1], 0.0]);
-                    let y_dir = axis.unrotate([0.0, 0.0, 1.0]);
-                    let plane = Plane::Custom { plane: PlaneFrame { origin: [0.0; 3], x_dir, y_dir } };
-                    (plane, outline.clone(), arcs.clone(), *span)
-                };
-                b.param(Param::user(format!("{p}_len"), snap_mm(span[1] - span[0]))).param(Param::user(format!("{p}_0"), snap_mm(span[0])));
-                let sketch = if arcs.iter().any(Option::is_some) {
-                    loops_sketch(vec![arc_loop_sketch(b, &p, &outline, &arcs)]).0
-                } else {
-                    let (lens, angle) = dimensioned_polygon_params(b, &p, &outline);
-                    polygons_sketch_dimensioned(&[outline], &[lens], &[angle])
-                };
-                let sketch = b.feature(format!("SideCut{prisms}Sketch"), vec![], FeatureKind::Sketch { plane, sketch });
-                b.feature(
-                    format!("SideCut{prisms}"),
-                    vec![],
-                    FeatureKind::Extrude {
-                        sketch,
-                        profiles: Profiles::All,
-                        extent: Extent::positive(format!("{p}_len")).starting_at(format!("{p}_0")),
-                        operation: Operation::Cut,
-                    },
-                );
+                side_prism(b, axis, bands, &side.shape, prisms);
             }
         }
     }
+}
+
+/// The `n`th cut with an outline of its own, see [`side_features`].
+fn side_prism(b: &mut DesignBuilder, axis: Axis, bands: &[Band], shape: &SideShape, n: usize) {
+    let SideShape::Prism { dir, side, outline, arcs, span } = shape else { return };
+    let p = format!("side_cut_{n}");
+    // Drawn from the level it moves with, on a plane that lies there.
+    let (lo, hi) =
+        super::combined::traced(outline, arcs).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+    let level = Level::of_cut(axis, bands, lo, hi);
+    let down = level.as_ref().map_or(0.0, |level| level.at);
+    let lowered = |p: [f64; 2]| [p[0], p[1] - down];
+    let outline: Vec<[f64; 2]> = outline.iter().copied().map(lowered).collect();
+    let arcs: Vec<Option<ArcSide>> = arcs.iter().map(|a| a.map(|a| ArcSide { centre: lowered(a.centre), ..a })).collect();
+    let placed = |level: Level, x_dir: Vec3, y_dir: Vec3| {
+        let mut origin = ["0", "0", "0"].map(str::to_owned);
+        origin[axis.index()] = level.expr;
+        Plane::Placed { origin, x_dir, y_dir }
+    };
+    let (plane, outline, arcs, span) = if let Some(along) = dir.iter().position(|d| *d >= 1.0) {
+        let (world, outline, arcs, span) = on_origin_plane(axis, along, &outline, &arcs, *span);
+        let plane = match level {
+            Some(level) => placed(level, world.unrotate([1.0, 0.0, 0.0]), world.unrotate([0.0, 1.0, 0.0])),
+            None => Plane::Origin { name: world.plane() },
+        };
+        (plane, outline, arcs, span)
+    } else {
+        // `side`, the stack's axis and `dir` are a right-handed frame: the sketch has the
+        // outline's own coordinates and the cut runs along the plane's normal.
+        let (x_dir, y_dir) = (axis.unrotate([side[0], side[1], 0.0]), axis.unrotate([0.0, 0.0, 1.0]));
+        let plane = match level {
+            Some(level) => placed(level, x_dir, y_dir),
+            None => Plane::Custom { plane: PlaneFrame { origin: [0.0; 3], x_dir, y_dir } },
+        };
+        (plane, outline, arcs, *span)
+    };
+    b.param(Param::user(format!("{p}_len"), snap_mm(span[1] - span[0]))).param(Param::user(format!("{p}_0"), snap_mm(span[0])));
+    let sketch = if arcs.iter().any(Option::is_some) {
+        loops_sketch(vec![arc_loop_sketch(b, &p, &outline, &arcs)]).0
+    } else {
+        let (lens, angle) = dimensioned_polygon_params(b, &p, &outline);
+        polygons_sketch_dimensioned(&[outline], &[lens], &[angle])
+    };
+    let sketch = b.feature(format!("SideCut{n}Sketch"), vec![], FeatureKind::Sketch { plane, sketch });
+    b.feature(
+        format!("SideCut{n}"),
+        vec![],
+        FeatureKind::Extrude {
+            sketch,
+            profiles: Profiles::All,
+            extent: Extent::positive(format!("{p}_len")).starting_at(format!("{p}_0")),
+            operation: Operation::Cut,
+        },
+    );
 }
 
 /// An outline on an origin plane: the world axis it runs along, its corners counter-clockwise, their

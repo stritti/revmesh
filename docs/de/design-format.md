@@ -244,6 +244,13 @@ den Achsen des Teils, liegt die Skizze auf einer eigenen Ebene durch den Ursprun
 Bänder. Wo nur Luft folgt, läuft ein
 Schnitt bis zu 1 mm über die Bänder hinaus, damit keine seiner Flächen in einer der ihren liegt; ebenso
 läuft das enge Ende einer Senkung in ihre Bohrung hinein.
+Entlang der Achse der Bänder ist jeder Schnitt von dem Bandende aus platziert, mit dem er wandert, und behält so
+seinen Platz, wenn ein anderes Band länger wird: das Ende der Bänder, zu dem er offen ist, sonst ein Bandende, an
+dem er beginnt oder endet, sonst das seiner Mitte nächste. Die Lage einer Bohrung oder Senkung auf dieser Achse
+ist dann dieses Ende und der Rest des Wegs (`extrude_z1_len + 2.5 mm`), und eine `SideCut<n>Sketch` liegt dort auf
+einer Ebene (`"plane": {"type": "placed", "origin": ["0", "0", "extrude_z1_len"], "x_dir", "y_dir"}`), ihre
+Punkte von ihr aus gemessen. Nur was mit dem Anfang des ersten Bands wandert, der sich nie verschiebt, behält eine
+feste Lage und die oben genannten Ebenen.
 Ein Zapfen mit kegeliger Spitze, der entlang der Achse auf den Bändern steht, wird dort ebenfalls angefügt: ein
 `cylinder` `Pin<n>Neck` über `pin_<n>_neck`, wo er einen Hals hat, und darauf ein `cone` `Pin<n>`, gesteuert von
 `pin_<n>_d`, `_tip_d` (entfällt bei einer Spitze), `_len` und der Lage des Fußes, `_x`/`_y`/`_z`; entlang
