@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.19.0](https://github.com/stritti/revmesh/compare/v0.18.1...v0.19.0) (2027-01-01)
+
+
+### Features
+
+* cuts from the side follow their layer (roadmap 11.3) ([#417](https://github.com/stritti/revmesh/issues/417)) ([bd76546](https://github.com/stritti/revmesh/commit/bd765462db76c3a8dd6ff2a9917c0c676db79efa))
+* fillets and chamfers over rounded corners follow parameter changes (roadmap 11.4) ([#416](https://github.com/stritti/revmesh/issues/416)) ([7870e11](https://github.com/stritti/revmesh/commit/7870e1104850c1634032f302fd7bc2c86155d190))
+* turned pins with a conical tip are read and stay editable (roadmap 11.3) ([#414](https://github.com/stritti/revmesh/issues/414)) ([35188fe](https://github.com/stritti/revmesh/commit/35188fe54a9d6b9927e084256dfc6580af1a8b77))
+
+
+### Documentation
+
+* stamp the roadmap and update compatibility for release 0.19.0 ([#419](https://github.com/stritti/revmesh/issues/419)) ([363e7fa](https://github.com/stritti/revmesh/commit/363e7fa2c8a7d014b403af0678eec5a710677495))
+* what keeps the open corpus parts from being full (roadmap 11) ([#418](https://github.com/stritti/revmesh/issues/418)) ([de695e1](https://github.com/stritti/revmesh/commit/de695e1c024b5bfd919857e0aeded778bd5112c7))
+
 ## [0.18.1](https://github.com/stritti/revmesh/compare/v0.18.0...v0.18.1) (2026-12-31)
 
 
