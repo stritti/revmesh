@@ -63,7 +63,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Released under the MIT License. Not affiliated with SolidCraft. Listed on the <a href="https://tharje.github.io/solidcraft-plugins/">community SolidCraft plugin list</a>.',
+            'Released under the MIT License. Not affiliated with SolidCraft. Available in the <a href="https://workshop.solidcraft.io/plugin/stritti/revmesh">SolidCraft Workshop</a> and on the <a href="https://tharje.github.io/solidcraft-plugins/">community SolidCraft plugin list</a>.',
         },
       },
     },
@@ -124,7 +124,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Veröffentlicht unter der MIT-Lizenz. Nicht mit SolidCraft verbunden. Gelistet in der <a href="https://tharje.github.io/solidcraft-plugins/">Community-Liste der SolidCraft-Plugins</a>.',
+            'Veröffentlicht unter der MIT-Lizenz. Nicht mit SolidCraft verbunden. Erhältlich im <a href="https://workshop.solidcraft.io/plugin/stritti/revmesh">SolidCraft-Workshop</a> und in der <a href="https://tharje.github.io/solidcraft-plugins/">Community-Liste der SolidCraft-Plugins</a>.',
         },
       },
     },

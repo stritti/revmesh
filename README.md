@@ -4,6 +4,7 @@
 [![codecov](https://codecov.io/gh/stritti/revmesh/branch/main/graph/badge.svg)](https://codecov.io/gh/stritti/revmesh)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-stritti.github.io%2Frevmesh-3e7bd6.svg)](https://stritti.github.io/revmesh/)
+[![SolidCraft Workshop](https://img.shields.io/badge/SolidCraft-Workshop-3e7bd6)](https://workshop.solidcraft.io/plugin/stritti/revmesh)
 [![Listed on solidcraft-plugins](https://img.shields.io/badge/listed_on-solidcraft--plugins-3e7bd6)](https://tharje.github.io/solidcraft-plugins/)
 
 **Adapt an existing part instead of redrawing it.** revmesh is a plugin that imports STL, OBJ and
@@ -16,7 +17,7 @@ For example, the [corner plate](https://stritti.github.io/revmesh/guide/examples
 with its three holes as a pattern. Change the parameter `hole_row_1_pitch` from 22 mm to another
 value, and SolidCraft moves the holes.
 
-**revmesh does not recognise every part.** v0.19.0 rebuilds 47 of the 108 real printed parts we
+**revmesh does not recognise every part.** v0.19.1 rebuilds 47 of the 108 real printed parts we
 measure every release with ([all results](https://stritti.github.io/revmesh/guide/compatibility)).
 Parts with flat faces, holes and pockets do best; freely curved shapes usually fail. The project is
 in early development.
@@ -27,6 +28,12 @@ in early development.
 [Changelog](CHANGELOG.md)
 
 ## Install
+
+Open [revmesh in the SolidCraft Workshop](https://workshop.solidcraft.io/plugin/stritti/revmesh) and click
+**Open in SolidCraft**. SolidCraft shows the plugin and its permissions and asks before it installs
+anything.
+
+To install from a file instead, for example for German plugin texts:
 
 1. Download `revmesh-<version>.zip` (English) or `revmesh-<version>-de.zip` (German) from the
    [latest release](https://github.com/stritti/revmesh/releases/latest). Both are the same plugin,
