@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::axis::Axis;
+use super::closure::release_conflicts;
 use super::spec::{
     ArcSide, BossChamfer, BossSpec, CutoutSpec, EllipseSpec, HoleHead, HoleSpec, OutlinePocketSpec, PadSpec, PlateSpec, PocketSpec,
     ProfileSpec, SideBossSpec, SlotSpec, SplineSide, Wall, boss_bored_by,
@@ -564,7 +565,7 @@ impl ProfileSpec {
             (Vec::new(), Vec::new(), Vec::new(), None, Vec::new(), Vec::new())
         } else {
             let (dim, arc_equals) =
-                if has_curved { arc_polygon_dim(&self.corners, arcs) } else { (polygon_dim(&self.corners), Vec::new()) };
+                if has_curved { arc_polygon_dim(&self.corners, arcs, splines) } else { (polygon_dim(&self.corners), Vec::new()) };
             let lens = side_len_params(&mut b, "outline", &self.corners, arcs, splines, &dim);
             let angle = if has_curved { None } else { side_angle_param(&mut b, "outline", &self.corners) };
             let arc_params = if has_curved { arc_side_params(&mut b, "arc", arcs, &dim) } else { Vec::new() };
@@ -767,9 +768,14 @@ pub(crate) fn dimensioned_polygon_params(
 /// four-sided loop the opposite side connects their far ends square to them and so has that same
 /// length, so alongside the arc's driving `Diameter` it must not drive (a semicircular top on a
 /// rectangle — the two tangents force the neighbouring sides' separation to the diameter, and
-/// changing one parameter alone would leave no solution).
+/// changing one parameter alone would leave no solution). Whatever still drives more than the loop
+/// leaves open is let go by [`release_conflicts`].
 #[allow(clippy::many_single_char_names)] // points a..f, directions u, v, w, as in the geometry
-pub(crate) fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> (Vec<bool>, Vec<(usize, usize)>) {
+pub(crate) fn arc_polygon_dim(
+    corners: &[[f64; 2]],
+    arcs: &[Option<ArcSide>],
+    splines: &[Option<SplineSide>],
+) -> (Vec<bool>, Vec<(usize, usize)>) {
     let mut dim = dimensioned_sides(corners);
     for (i, arc) in arcs.iter().enumerate() {
         if arc.is_some() {
@@ -831,6 +837,7 @@ pub(crate) fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) ->
         dim[opp] = false;
     }
     one_diameter_per_circle(corners, arcs, &mut dim, &mut arc_equals);
+    release_conflicts(corners, arcs, splines, &arc_equals, &mut dim);
     (dim, arc_equals)
 }
 
@@ -1145,7 +1152,7 @@ fn cutout_features(b: &mut DesignBuilder, cutouts: &[CutoutSpec], at: Vec3, axis
                 .iter()
                 .map(|s| s.as_ref().map(|s| SplineSide { pts: s.pts.iter().map(|q| axis.sketch_point(at, *q).map(snap_mm)).collect() }))
                 .collect();
-            let (dim, arc_equals) = arc_polygon_dim(&poly, &arcs);
+            let (dim, arc_equals) = arc_polygon_dim(&poly, &arcs, &splines);
             let lens = side_len_params(b, &p, &poly, &arcs, &splines, &dim);
             let arc_params = arc_side_params(b, &format!("{p}_arc"), &arcs, &dim);
             let spline_params = spline_side_params_anchored(b, &format!("{p}_spline"), c.spline_sides(), pl, axis);
@@ -1948,11 +1955,11 @@ mod diameter_tests {
         // A knuckle at a plate's end: more than a half circle, in two halves.
         let corners = [[0.0, 3.0], [90.0, 3.0], [96.0, 3.0], [93.0, 6.0], [0.0, 6.0]];
         let circle = Some(arc([93.0, 3.0], 3.0));
-        let (dim, equals) = arc_polygon_dim(&corners, &[None, circle, circle, None, None]);
+        let (dim, equals) = arc_polygon_dim(&corners, &[None, circle, circle, None, None], &[]);
         assert_eq!((&dim[1..3], equals.len()), (&[true, false][..], 0));
         // Concentric arcs that do not meet keep a diameter each.
         let corners = [[5.0, 0.0], [0.0, 5.0], [0.0, 3.0], [3.0, 0.0]];
-        let (dim, equals) = arc_polygon_dim(&corners, &[Some(arc([0.0; 2], 5.0)), None, Some(arc([0.0; 2], 3.0)), None]);
+        let (dim, equals) = arc_polygon_dim(&corners, &[Some(arc([0.0; 2], 5.0)), None, Some(arc([0.0; 2], 3.0)), None], &[]);
         assert!(dim[0] && dim[2] && equals.is_empty(), "{dim:?} {equals:?}");
     }
 
@@ -1960,7 +1967,7 @@ mod diameter_tests {
     fn a_stadium_with_split_ends_has_one_diameter() {
         let corners = [[0.0, 0.0], [20.0, 0.0], [23.0, 3.0], [20.0, 6.0], [0.0, 6.0], [-3.0, 3.0]];
         let (right, left) = (Some(arc([20.0, 3.0], 3.0)), Some(arc([0.0, 3.0], 3.0)));
-        let (dim, equals) = arc_polygon_dim(&corners, &[None, right, right, None, left, left]);
+        let (dim, equals) = arc_polygon_dim(&corners, &[None, right, right, None, left, left], &[]);
         assert_eq!([1, 2, 4, 5].iter().filter(|&&i| dim[i]).count(), 1, "{dim:?}");
         assert_eq!(equals.len(), 1, "one tie between the two ends: {equals:?}");
     }
