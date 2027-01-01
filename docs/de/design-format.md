@@ -444,7 +444,10 @@ sich ein `chamfer` (`BlendChamfer1` mit `blend_chamfer` oder `BlendChamfer<g>` m
 verschieden sind — nur entlang Z, der erste entlang der am meisten nach oben zeigenden Fläche).
 Die Writer des Kerns benennen keine Übergangskanten, daher wird jede Kante über einen Punkt
 gewählt: die Mitte einer geraden Kante, einen Punkt auf einem Kreis. Im Plugin benennt der Importer diese Punkte
-über `model.edges` des Hosts, für den Lauf von Verrundungen und Fasen ab der ersten unbenannten;
+über `model.edges` des Hosts, Stufe für Stufe: zuerst für den Lauf von Verrundungen und Fasen ab der ersten
+unbenannten, dann mit den gefundenen Namen erneut ab der nächsten noch unbenannten, höchstens viermal. So bekommt
+auch eine Fase Namen, die über Kanten einer früheren Verrundung läuft. Träfe ein Name auch ein Stück einer Kante, das
+nicht gewählt ist, bleibt es bei den Punkten;
 das schließt die Taschenrand-Behandlungen eines kombinierten Teils (`ChamferTopPockets`,
 `FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Ein Design, das SolidCraft auch ohne die
 Namen nicht bauen kann oder anders baut als das Teil (seine Flächen und Kanten werden gegen das Netz gehalten,

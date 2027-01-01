@@ -4,12 +4,17 @@
 //! own. SolidCraft re-finds such an edge on the nearest edge when a parameter moves the geometry,
 //! which can land on the wrong edge or none. The host names every edge itself (`model.edges`:
 //! `<face A>|<face B>`), so the importer asks it: it stages the design up to the first unnamed
-//! fillet or chamfer ([`unnamed_edge_core`]), lists the bodies' edges, and [`name_picked_edges`]
-//! gives each picked point the name of the one edge it lies on. The names come from the host, so
-//! they hold for every writer alike — no writer-specific map, no per-part rule.
+//! fillet or chamfer, lists the bodies' edges, and each picked point gets the name of the one edge it
+//! lies on. The names come from the host, so they hold for every writer alike — no writer-specific map,
+//! no per-part rule.
+//!
+//! A later fillet or chamfer can run along edges an earlier one makes (a rim over rounded corners), so
+//! this goes on stage by stage ([`name_in_stages`]): with the first ones named, the design is staged up to
+//! the next one that is not.
 //!
 //! Exact or nothing: a feature is named only when every one of its points lies on exactly one
-//! listed edge (within [`ON_EDGE`]); otherwise it keeps its points alone, as before.
+//! listed edge (within [`ON_EDGE`]) and its names cover no edge it does not pick; otherwise it keeps its
+//! points alone, as before.
 
 use serde_json::Value;
 
@@ -22,14 +27,33 @@ type Vec3 = [f64; 3];
 /// own rounding, and is still far below any feature the recognisers write.
 pub const ON_EDGE: f64 = 0.01;
 
-/// The design to stage before the first fillet or chamfer that names no edges: a copy of `design`
-/// with that feature and everything after it left out, plus the names of the bodies its features
-/// create (for `model.edges`). `None` when there is no unnamed fillet or chamfer. Only the run of
-/// fillets and chamfers starting there is named (`naming_run`): a feature after the run (a
-/// `Move`, a cut) could put a later edge on a face, or in a frame, the staged design does not have.
-#[must_use]
-pub fn unnamed_edge_core(design: &Design) -> Option<(Design, Vec<String>)> {
-    let first = naming_run(design)?.start;
+/// How often a design is staged to name its edges: each time costs the host an evaluation. Rounded corners,
+/// the rims over them and what lies on those are three.
+const MAX_STAGES: usize = 4;
+
+/// Names the edges of the design's fillets and chamfers that pick theirs only by points, stage by stage:
+/// `list` evaluates the design it is given and returns the `model.edges` replies of the bodies named (none
+/// when the host cannot, which ends the naming). Returns how many features were named.
+pub fn name_in_stages(design: &mut Design, mut list: impl FnMut(&Design, &[String]) -> Vec<String>) -> usize {
+    let (mut from, mut count) = (0, 0);
+    for _ in 0..MAX_STAGES {
+        let Some(run) = naming_run(design, from) else { break };
+        let first = run.start;
+        let Some((core, bodies)) = core_before(design, first) else { break };
+        let replies = list(&core, &bodies);
+        if replies.is_empty() {
+            break;
+        }
+        count += name_picked_edges(design, run, &replies);
+        // One its own stage does not name keeps its points.
+        from = first + usize::from(unnamed_points(&design.features[first].kind).is_some());
+    }
+    count
+}
+
+/// The design to stage before its feature `first`: a copy of `design` with that feature and
+/// everything after it left out, plus the names of the bodies its features create (for `model.edges`).
+fn core_before(design: &Design, first: usize) -> Option<(Design, Vec<String>)> {
     let mut core = design.clone();
     core.features.truncate(first);
     let mut bodies: Vec<String> = Vec::new();
@@ -41,10 +65,11 @@ pub fn unnamed_edge_core(design: &Design) -> Option<(Design, Vec<String>)> {
     (!core.features.is_empty() && !bodies.is_empty()).then_some((core, bodies))
 }
 
-/// The features the staged core can name: from the first fillet or chamfer that names no edges
-/// up to the first feature that is neither.
-fn naming_run(design: &Design) -> Option<std::ops::Range<usize>> {
-    let first = design.features.iter().position(|f| unnamed_points(&f.kind).is_some())?;
+/// The features one stage can name: from the first fillet or chamfer that names no edges, at `from` or
+/// later, up to the first feature that is neither. A feature after the run (a `Move`, a cut) could put a later
+/// edge on a face, or in a frame, the staged design does not have.
+fn naming_run(design: &Design, from: usize) -> Option<std::ops::Range<usize>> {
+    let first = from + design.features.get(from..)?.iter().position(|f| unnamed_points(&f.kind).is_some())?;
     let len =
         design.features[first..].iter().take_while(|f| matches!(f.kind, FeatureKind::Fillet { .. } | FeatureKind::Chamfer { .. })).count();
     Some(first..first + len)
@@ -209,50 +234,55 @@ fn distance(shape: &Shape, p: Vec3) -> Option<f64> {
     }
 }
 
-/// The name of the one listed edge `p` lies on, or `None` when it lies on none, on more than
+/// The one listed edge `p` lies on, by its place in `edges`, or `None` when it lies on none, on more than
 /// one, or near an edge whose shape is unknown.
-fn edge_at(edges: &[ListedEdge], p: Vec3) -> Option<String> {
-    let mut found: Option<&ListedEdge> = None;
-    for e in edges {
+fn edge_at(edges: &[ListedEdge], p: Vec3) -> Option<usize> {
+    let mut found = None;
+    for (i, e) in edges.iter().enumerate() {
         match distance(&e.shape, p) {
             None => return None,
             Some(d) if d <= ON_EDGE => {
                 if found.is_some() {
                     return None;
                 }
-                found = Some(e);
+                found = Some(i);
             }
             Some(_) => {}
         }
     }
-    found?.name.clone()
+    found
 }
 
-/// Names the edges of the design's fillets and chamfers that pick theirs only by points, from the
-/// `model.edges` replies of the staged core's bodies ([`unnamed_edge_core`]), in the run that core
-/// stages for (`naming_run`): each feature gets one
-/// name per point, in the points' order, when every point lies on exactly one listed edge and the
-/// names are distinct; any other feature keeps its points alone. Returns how many features were
-/// named.
-pub fn name_picked_edges<S: AsRef<str>>(design: &mut Design, replies: &[S]) -> usize {
-    let edges: Vec<ListedEdge> = replies.iter().flat_map(|r| listed_edges(r.as_ref())).collect();
-    if edges.is_empty() {
-        return 0;
-    }
-    let Some(run) = naming_run(design) else { return 0 };
-    let mut count = 0;
-    for feature in &mut design.features[run] {
-        let names: Option<Vec<String>> =
-            unnamed_points(&feature.kind).and_then(|points| points.iter().map(|p| edge_at(&edges, *p)).collect());
-        let Some(names) = names else { continue };
-        let mut distinct = names.clone();
-        distinct.sort();
-        distinct.dedup();
-        if distinct.len() != names.len() {
+/// The names of the edges at `points`, each with the point it is picked by. Pieces of an edge that
+/// something cut apart share their name, and the name stands for all of them: they are picked by it once, and
+/// only when every piece is picked.
+fn names_at(edges: &[ListedEdge], points: &[Vec3]) -> Option<(Vec<String>, Vec<Vec3>)> {
+    let on: Vec<usize> = points.iter().map(|p| edge_at(edges, *p)).collect::<Option<_>>()?;
+    let (mut names, mut picks): (Vec<String>, Vec<Vec3>) = (Vec::new(), Vec::new());
+    for (i, p) in on.iter().zip(points) {
+        let name = edges[*i].name.as_ref()?;
+        if names.contains(name) {
             continue;
         }
-        if let FeatureKind::Fillet { edge_names, .. } | FeatureKind::Chamfer { edge_names, .. } = &mut feature.kind {
-            *edge_names = names;
+        if !edges.iter().enumerate().all(|(k, e)| e.name.as_ref() != Some(name) || on.contains(&k)) {
+            return None;
+        }
+        names.push(name.clone());
+        picks.push(*p);
+    }
+    Some((names, picks))
+}
+
+/// Names the edges of the fillets and chamfers in `run` that pick theirs only by points, from the
+/// `model.edges` replies of the bodies of the design staged before it ([`core_before`]). Returns how many
+/// features were named.
+fn name_picked_edges<S: AsRef<str>>(design: &mut Design, run: std::ops::Range<usize>, replies: &[S]) -> usize {
+    let listed: Vec<ListedEdge> = replies.iter().flat_map(|r| listed_edges(r.as_ref())).collect();
+    let mut count = 0;
+    for feature in &mut design.features[run] {
+        let Some((names, picks)) = unnamed_points(&feature.kind).and_then(|points| names_at(&listed, points)) else { continue };
+        if let FeatureKind::Fillet { edge_names, edges, .. } | FeatureKind::Chamfer { edge_names, edges, .. } = &mut feature.kind {
+            (*edge_names, *edges) = (names, picks);
             count += 1;
         }
     }
@@ -262,6 +292,16 @@ pub fn name_picked_edges<S: AsRef<str>>(design: &mut Design, replies: &[S]) -> u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The design staged first, and its bodies.
+    pub(super) fn first_core(design: &Design) -> Option<(Design, Vec<String>)> {
+        core_before(design, naming_run(design, 0)?.start)
+    }
+
+    /// Names from one reply, as the first stage does.
+    pub(super) fn first_stage<S: AsRef<str>>(design: &mut Design, replies: &[S]) -> usize {
+        naming_run(design, 0).map_or(0, |run| name_picked_edges(design, run, replies))
+    }
 
     fn edge(name: &str, s: Vec3, m: Vec3, t: Vec3, length: f64) -> serde_json::Value {
         serde_json::json!({"name": name, "start": s, "mid": m, "end": t, "length": length, "index": 0})
@@ -316,7 +356,7 @@ mod tests {
                 tangent_chain: None,
             },
         );
-        assert_eq!(name_picked_edges(&mut design, &[edges]), 1);
+        assert_eq!(first_stage(&mut design, &[edges]), 1);
         let FeatureKind::Fillet { edge_names, .. } = &design.features[1].kind else { panic!() };
         assert_eq!(edge_names, &["F2:side:l1|F2:top", "F2:side:l3|F4:side"]);
         // A point between the two rims lies on neither: the chamfer keeps its point alone.
@@ -336,13 +376,13 @@ mod tests {
             FeatureKind::Fillet { edge_names: vec![], edges: vec![[5.0, 0.002, 0.0]], radius: "r".into(), tangent_chain: None },
         );
         // Two edges within reach of the point.
-        assert_eq!(name_picked_edges(&mut design, &[reply(&[line("a", 0.0), line("b", 0.005)])]), 0);
+        assert_eq!(first_stage(&mut design, &[reply(&[line("a", 0.0), line("b", 0.005)])]), 0);
         // An edge of unknown shape around the point.
         let spline = edge("c", [0.0, -1.0, 0.0], [5.0, 3.0, 0.0], [10.0, -1.0, 0.0], 13.0);
-        assert_eq!(name_picked_edges(&mut design, &[reply(&[line("a", 0.0), spline])]), 0);
+        assert_eq!(first_stage(&mut design, &[reply(&[line("a", 0.0), spline])]), 0);
         // An error reply lists nothing.
-        assert_eq!(name_picked_edges(&mut design, &["{\"error\": \"no such body\"}"]), 0);
-        assert_eq!(name_picked_edges(&mut design, &[reply(&[line("a", 0.0)])]), 1);
+        assert_eq!(first_stage(&mut design, &["{\"error\": \"no such body\"}"]), 0);
+        assert_eq!(first_stage(&mut design, &[reply(&[line("a", 0.0)])]), 1);
     }
 
     #[test]
@@ -354,7 +394,7 @@ mod tests {
             FeatureKind::Fillet { edge_names: vec!["x".into()], edges: vec![[0.0; 3]], radius: "1".into(), tangent_chain: None },
         );
         let mut design = b.build();
-        assert!(unnamed_edge_core(&design).is_none(), "nothing to name");
+        assert!(first_core(&design).is_none(), "nothing to name");
         design.push_feature(
             "Blend1",
             vec![],
@@ -365,7 +405,7 @@ mod tests {
             vec![],
             FeatureKind::Chamfer { edge_names: vec![], edges: vec![[2.0; 3]], distance: "c".into(), distance2: None, tangent_chain: None },
         );
-        let (core, bodies) = unnamed_edge_core(&design).expect("core");
+        let (core, bodies) = first_core(&design).expect("core");
         assert_eq!(core.features.len(), 1);
         assert_eq!(bodies, ["Body1"]);
         // A move after the run (a combined part's pocket rims, roadmap 8.4) ends the run: the
@@ -380,22 +420,74 @@ mod tests {
             vec![],
             FeatureKind::Fillet { edge_names: vec![], edges: vec![[3.0; 3]], radius: "r".into(), tangent_chain: None },
         );
-        assert_eq!(unnamed_edge_core(&design).expect("core").0.features.len(), 1);
-        assert_eq!(naming_run(&design), Some(1..3));
+        assert_eq!(first_core(&design).expect("core").0.features.len(), 1);
+        assert_eq!(naming_run(&design, 0), Some(1..3));
         let line = |x: f64| edge(&format!("e{x}"), [x - 1.0, x, x], [x, x, x], [x + 1.0, x, x], 2.0);
-        assert_eq!(name_picked_edges(&mut design, &[reply(&[line(1.0), line(2.0), line(3.0)])]), 2);
+        assert_eq!(first_stage(&mut design, &[reply(&[line(1.0), line(2.0), line(3.0)])]), 2);
         let FeatureKind::Fillet { edge_names, .. } = &design.features[1].kind else { panic!("Blend1 is a fillet") };
         assert_eq!(edge_names, &["e1"]);
         let FeatureKind::Fillet { edge_names, .. } = &design.features[4].kind else { panic!("Blend2 is a fillet") };
         assert!(edge_names.is_empty(), "past the move: {edge_names:?}");
+    }
+
+    fn fillet(edges: Vec<Vec3>) -> FeatureKind {
+        FeatureKind::Fillet { edge_names: vec![], edges, radius: "r".into(), tangent_chain: None }
+    }
+
+    fn names_and_picks(design: &Design, k: usize) -> (Vec<String>, usize) {
+        let FeatureKind::Fillet { edge_names, edges, .. } = &design.features[k].kind else { panic!("a fillet") };
+        (edge_names.clone(), edges.len())
+    }
+
+    fn line(name: &str, from: f64, to: f64) -> serde_json::Value {
+        edge(name, [from, 0.0, 0.0], [f64::midpoint(from, to), 0.0, 0.0], [to, 0.0, 0.0], to - from)
+    }
+
+    #[test]
+    fn a_later_round_takes_its_names_after_the_earlier_one() {
+        let mut b = crate::design::DesignBuilder::new("t");
+        b.feature("Extrude1", vec!["Body1".into()], FeatureKind::Move { bodies: vec![], translate: ["0"; 3].map(Into::into), turn: None });
+        let mut design = b.build();
+        design.push_feature("Blend1", vec![], fillet(vec![[5.0, 0.0, 0.0]]));
+        // Runs over an edge only `Blend1` makes; the next one's never shows.
+        design.push_feature("Blend2", vec![], fillet(vec![[5.0, 0.0, 0.0], [15.0, 0.0, 0.0]]));
+        design.push_feature("Blend3", vec![], fillet(vec![[99.0, 0.0, 0.0]]));
+        let mut stages = Vec::new();
+        let named = name_in_stages(&mut design, |core, bodies| {
+            assert_eq!(bodies, ["Body1"]);
+            stages.push(core.features.len());
+            let mut edges = vec![line("a", 0.0, 10.0)];
+            if core.features.len() > 1 {
+                assert_eq!(names_and_picks(core, 1).0, ["a"], "staged with its names");
+                edges.push(line("b", 10.0, 20.0));
+            }
+            vec![reply(&edges)]
+        });
+        assert_eq!((named, stages), (2, vec![1, 2, 3]));
+        assert_eq!(names_and_picks(&design, 2).0, ["a", "b"]);
+        assert_eq!(names_and_picks(&design, 3), (vec![], 1));
+    }
+
+    #[test]
+    fn a_name_stands_for_every_piece_of_its_edge() {
+        let pieces = [reply(&[line("a", 0.0, 4.0), line("a", 6.0, 10.0)])];
+        let rounded = |edges: Vec<Vec3>| {
+            let mut design = crate::design::DesignBuilder::new("t").build();
+            design.push_feature("Blend1", vec![], fillet(edges));
+            first_stage(&mut design, &pieces);
+            names_and_picks(&design, 0)
+        };
+        assert_eq!(rounded(vec![[2.0, 0.0, 0.0], [8.0, 0.0, 0.0]]), (vec!["a".to_owned()], 1), "both pieces, one name");
+        assert_eq!(rounded(vec![[2.0, 0.0, 0.0]]), (vec![], 1), "the name would round the other piece too");
     }
 }
 #[cfg(test)]
 mod host_replies {
     //! The `model.edges` replies SolidCraft 0.79.0 gives for the staged cores of two blended
     //! parts, recorded with `solidcraft-cli exec --in core.json model.edges '{"body": "Body1"}'`
-    //! on the design [`super::unnamed_edge_core`] returns.
+    //! on the design [`super::name_in_stages`] stages first.
 
+    use super::tests::{first_core, first_stage};
     use super::*;
 
     fn blended(mesh: &crate::mesh::Mesh) -> Design {
@@ -413,9 +505,9 @@ mod host_replies {
     #[test]
     fn a_rounded_box_names_all_twelve_rounds() {
         let mut design = blended(&crate::synth::rounded_box(20.0, 16.0, 6.0, 2.0, 8, [0.0; 3]));
-        let (core, bodies) = unnamed_edge_core(&design).expect("core");
+        let (core, bodies) = first_core(&design).expect("core");
         assert_eq!((core.features.len() + 1, bodies), (design.features.len(), vec!["Body1".to_owned()]));
-        assert_eq!(name_picked_edges(&mut design, &[include_str!("../tests/data/model-edges-rounded-box.json")]), 1);
+        assert_eq!(first_stage(&mut design, &[include_str!("../tests/data/model-edges-rounded-box.json")]), 1);
         let mut got = names(&design, "Blend1");
         assert_eq!(got.len(), 12);
         assert!(got.iter().all(|n| n.starts_with("F2:side:l")), "{got:?}");
@@ -429,7 +521,7 @@ mod host_replies {
         let path = format!("{}/../../plugin/revmesh/tests/ring-blends.stl", env!("CARGO_MANIFEST_DIR"));
         let mesh = crate::stl::parse(&std::fs::read(path).expect("fixture")).expect("STL");
         let mut design = blended(&mesh);
-        assert_eq!(name_picked_edges(&mut design, &[include_str!("../tests/data/model-edges-ring-blends.json")]), 3);
+        assert_eq!(first_stage(&mut design, &[include_str!("../tests/data/model-edges-ring-blends.json")]), 3);
         assert_eq!(names(&design, "Blend1"), ["F2:side:l2|F3:side", "F2:side:l6|F3:side"]);
         assert_eq!(names(&design, "Blend2"), ["F2:side:l3|F4:side"]);
         assert_eq!(names(&design, "BlendChamfer1"), ["F2:side:l3|F5:side"]);

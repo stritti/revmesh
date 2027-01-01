@@ -446,14 +446,17 @@ by a point (a straight edge's middle, a point on a circle) and, in the plugin, a
 core's writers keep no face names for the blend edges, so the importer stages the design up to
 the first blend, lists the body's edges with `model.edges` (the host's own `<face A>|<face B>`
 names) and gives each point the name of the one edge it lies on within 0.01 mm
-(`revmesh_core::edge_names`). A blend whose points do not each lie on exactly one listed edge
-keeps its points alone, and a design whose named blends fail the sandbox check is checked again
+(`revmesh_core::edge_names`). A later blend may run along edges an earlier one makes, such as a chamfer
+over rounded corners, so the importer goes on stage by stage: it stages the design up to the next
+blend still unnamed, with the names found so far, up to four times. A blend whose points do not each lie on
+exactly one listed edge, or whose names would take in a piece of an edge it does not pick, keeps its points alone,
+and a design whose named blends fail the sandbox check is checked again
 without the names. A design SolidCraft still cannot build, or builds as something else than the part (its
 faces and edges are held against the mesh, `solid::check_design`), leaves the part to the next
 [reader](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), up to six
 staged designs in all; `second-reader.stl` (part `crossed-008` of `scripts/blind-parts.py --seed 80931`) is such a
-part. Only the run of fillets and chamfers from the first unnamed one is named; a
-later one after another feature keeps its points. So a combined part's pocket-rim treatments
+part. One stage names only the run of fillets and chamfers it ends before; a
+later one after another feature gets a stage of its own. So a combined part's pocket-rim treatments
 (`ChamferTopPockets`, `FilletStartPockets`, picked in the part's own frame before the `move`) are
 named too. On the rounded test box, `base_x` 20 → 30 and `base_t` 6 → 10 kept all twelve
 rounds with names; with points alone four were lost ("10 edge reference(s) re-found on the

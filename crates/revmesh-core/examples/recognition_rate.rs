@@ -190,19 +190,18 @@ fn exact_distances(cli: &str, design_path: &Path, source: &Path) -> Result<serde
 /// (`revmesh_core::edge_names`), at a path of its own. `None` when there is nothing to name, the edges
 /// cannot be listed, or SolidCraft cannot build the named design: the plugin keeps the points then.
 fn with_named_edges(cli: &str, design: &revmesh_core::design::Design, design_path: &Path) -> Option<PathBuf> {
-    let (core, bodies) = revmesh_core::edge_names::unnamed_edge_core(design)?;
     let core_path = design_path.with_extension("core.json");
-    std::fs::write(&core_path, core.to_json()).expect("design written");
-    let replies: Vec<String> = bodies
-        .iter()
-        .filter_map(|body| {
+    let mut named = design.clone();
+    let count = revmesh_core::edge_names::name_in_stages(&mut named, |core, bodies| {
+        std::fs::write(&core_path, core.to_json()).expect("design written");
+        let list = |body: &String| {
             let args = serde_json::json!({ "body": body }).to_string();
             let out = Command::new(cli).arg("exec").arg("--in").arg(&core_path).args(["model.edges", &args]).output().ok()?;
             out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-        })
-        .collect();
-    let mut named = design.clone();
-    if revmesh_core::edge_names::name_picked_edges(&mut named, &replies) == 0 {
+        };
+        bodies.iter().filter_map(list).collect()
+    });
+    if count == 0 {
         return None;
     }
     let path = design_path.with_extension("named.json");
