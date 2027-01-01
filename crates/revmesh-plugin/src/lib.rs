@@ -382,24 +382,27 @@ fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<rev
 
 /// Names the edges of the design's fillets and chamfers that pick them only by points (roadmap
 /// 11.4, `revmesh_core::edge_names`): stages the design up to the first such feature, lists its
-/// bodies' edges with `model.edges` and gives each point the name of the edge it lies on. Returns
+/// bodies' edges with `model.edges`, gives each point the name of the edge it lies on, and goes on with the next
+/// one still unnamed. Returns
 /// the design as it was before the names when any feature was named, for the caller's retry; the
 /// design keeps its points alone when the host cannot list the edges.
 fn name_picked_edges(design: &mut revmesh_core::design::Design) -> Option<revmesh_core::design::Design> {
-    let (core, bodies) = revmesh_core::edge_names::unnamed_edge_core(design)?;
-    if !stage_design(&core.to_json()) {
-        return None;
-    }
-    let mut replies = Vec::new();
-    for body in &bodies {
-        match evaluate::run("model.edges", &revmesh_core::probe::args_for("model.edges", Some(body))) {
-            Ok(reply) => replies.push(reply),
-            Err(error) => note(log::Level::Warn, &format!("the blend edges could not be listed: {error:?}")),
-        }
-    }
-    evaluate::reset();
     let original = design.clone();
-    (revmesh_core::edge_names::name_picked_edges(design, &replies) > 0).then_some(original)
+    let named = revmesh_core::edge_names::name_in_stages(design, |core, bodies| {
+        let mut replies = Vec::new();
+        if control::cancelled() || !stage_design(&core.to_json()) {
+            return replies;
+        }
+        for body in bodies {
+            match evaluate::run("model.edges", &revmesh_core::probe::args_for("model.edges", Some(body))) {
+                Ok(reply) => replies.push(reply),
+                Err(error) => note(log::Level::Warn, &format!("the blend edges could not be listed: {error:?}")),
+            }
+        }
+        evaluate::reset();
+        replies
+    });
+    (named > 0).then_some(original)
 }
 
 /// The app's replies to the solid check's commands on the staged candidate, up to the first call
