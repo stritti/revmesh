@@ -5,7 +5,9 @@ Conventional-Commit-Nachrichten auf `main` erstellt:
 
 1. Jeder Push auf `main` aktualisiert (oder eröffnet) den Release-Pull-Request `chore: release x.y.z`. Er
    erhöht die Version in `Cargo.toml`, `plugin/revmesh/plugin.json` und `CHANGELOG.md`; ein zweiter Job
-   bringt `Cargo.lock` in Schritt.
+   bringt `Cargo.lock` in Schritt. `"always-update": true` in `release-please-config.json` sorgt dafür, dass
+   das auch bei Commits geschieht, die der Changelog ausblendet (`ci`, `chore`); so hängt der Pull
+   Request nie hinter `main`.
 2. Das Mergen dieses Pull Requests taggt `vx.y.z` und erstellt den GitHub-Release **als Entwurf**
    (`"draft": true` mit `"force-tag-creation": true` in `release-please-config.json`). Dieses
    Repository hat immutable Releases aktiviert: einem veröffentlichten Release können später keine
