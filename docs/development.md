@@ -150,7 +150,24 @@ set per file and per refusal reason:
 `cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`.
 Next to the rate, `corpus/results.json` and the comment carry each part's parametric surface share
 (roadmap 11.10): the share of its surface the written design reproduces, counted only where the
-rebuild passes the gate, per set as the mean of the parts and area-weighted. To judge a mechanism,
+rebuild passes the gate, per set as the mean of the parts and area-weighted.
+
+`exact_deviation` in the same file says how far a rebuild of solids alone lies from its source, in mm,
+measured in SolidCraft on the solids' exact faces (RM-059): `max` and `rms` from the source's vertices
+to the faces, and `back` from the faces to the source. Only `back` shows a face the rebuild has and
+the source lacks, such as a shallow pocket within one flat face. It also holds the source's own
+facets, which cut across every curve, so a small `back` beside a `max` of 0 is usual on round parts.
+None of this is a gate. To see where a part is off, put its file in a folder and run
+
+```sh
+cargo run -q --release -p revmesh-core --example recognition_rate -- --rebuild --measure --json <folder>
+```
+
+For a design of one solid, `places` lists up to ten places where the two differ by more than 0.05 mm,
+worst first, each with its `distance`, a point `at` it and the `material` side: `source` where the
+rebuild lacks material, `rebuild` where it has too much.
+
+To judge a mechanism,
 `python3 scripts/ablation.py --out research/ablation/<date>.json` runs every corpus set and blind
 SolidCraft-built parts (`scripts/blind-parts.py`, one fresh seed per experiment, recorded and
 reused for every configuration) with everything on and with each mechanism switched off alone

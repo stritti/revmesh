@@ -139,8 +139,25 @@ und pro Ablehnungsgrund:
 `cargo run -q -p revmesh-core --example recognition_rate -- target/corpus/prusa`.
 Neben der Quote führen `corpus/results.json` und der Kommentar den parametrischen Flächenanteil
 jedes Teils (Roadmap 11.10): den Anteil seiner Oberfläche, den das geschriebene Design nachbildet,
-nur gezählt, wo der Nachbau das Gate besteht, je Satz als Mittel der Teile und flächengewichtet. Um
-einen Mechanismus zu bewerten, lässt `python3 scripts/ablation.py --out research/ablation/<Datum>.json`
+nur gezählt, wo der Nachbau das Gate besteht, je Satz als Mittel der Teile und flächengewichtet.
+
+`exact_deviation` in derselben Datei sagt, wie weit ein Nachbau nur aus Volumenkörpern von seiner Quelle
+abweicht, in mm, gemessen in SolidCraft auf den exakten Flächen der Körper (RM-059): `max` und `rms` von
+den Eckpunkten der Quelle zu den Flächen, `back` von den Flächen zurück zur Quelle. Nur `back` zeigt eine
+Fläche, die der Nachbau hat und die Quelle nicht, etwa eine flache Tasche mitten in einer ebenen Fläche.
+Darin stecken auch die Facetten der Quelle, die jede Rundung abkürzen; ein kleines `back` neben einem `max`
+von 0 ist bei runden Teilen also normal. Nichts davon ist ein Gate. Wo ein Teil abweicht, zeigt dieser
+Aufruf, mit der Datei des Teils in einem Ordner:
+
+```sh
+cargo run -q --release -p revmesh-core --example recognition_rate -- --rebuild --measure --json <Ordner>
+```
+
+Bei einem Design aus einem Körper nennt `places` bis zu zehn Stellen, an denen beide um mehr als 0,05 mm
+auseinanderliegen, die größte zuerst, je mit `distance`, einem Punkt `at` und der Seite `material`: `source`,
+wo dem Nachbau Material fehlt, `rebuild`, wo er zu viel hat.
+
+Um einen Mechanismus zu bewerten, lässt `python3 scripts/ablation.py --out research/ablation/<Datum>.json`
 jeden Korpus-Satz und blind in SolidCraft gebaute Teile (`scripts/blind-parts.py`, ein frischer
 Seed je Experiment, festgehalten und für jede Konfiguration wiederverwendet) mit allem an und mit
 jedem Mechanismus einzeln abgeschaltet laufen (`recognition_rate --off <Mechanismus>`,

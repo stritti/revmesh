@@ -43,7 +43,10 @@
 //! `ms` and `peak_mib` (time and peak heap of the recognition, per part), and with `--rebuild` the
 //! fidelity of the rebuild (`volume_error_pct`, `source_to_rebuilt`, `rebuilt_to_source`,
 //! `limit`), and always RM-059's `exact_deviation`: `vertices`, `max` and `rms` of the source's
-//! vertices against the rebuilt solids' exact faces, beside the sampled distances, which stay the gate.
+//! vertices against the rebuilt solids' exact faces, and `back`, the largest distance from those faces
+//! back to the source (it includes how far the source's own facets cut across a curve), beside the
+//! sampled distances, which stay the gate. `--measure` adds `places` for a design of one solid: where
+//! the two differ by more than [`PLACE_TOLERANCE`], worst first, and which of them has the material.
 //! `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
 //! first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 //! error after one is raised by 1 mm, RM-024) — one SolidCraft run per parameter, so it is the
@@ -62,6 +65,15 @@ use revmesh_core::{ImportOptions, ablation, check, format, import, import_mesh, 
 
 #[global_allocator]
 static ALLOC: PeakAlloc = PeakAlloc;
+
+/// The slower measurements of `--rebuild` that were asked for.
+#[derive(Clone, Copy)]
+struct Flags {
+    /// `--param-edits`
+    edits: bool,
+    /// `--measure`
+    measure: bool,
+}
 
 /// What `--rebuild` found for one part.
 #[derive(Default)]
@@ -127,49 +139,99 @@ fn run_design(cli: &str, design_json: &str, name: &str, tag: &str) -> Option<(Me
 /// At most this many parameters are edited per part (`--param-edits`).
 const MAX_PARAM_EDITS: usize = 4;
 
-/// RM-059: how far the source mesh's vertices lie from the exact faces of the rebuilt solids, by
-/// `pointcloud.deviation` (SolidCraft 0.74.0+), so without the export tessellation's error:
-/// `vertices` measured, the largest distance `max` and the root mean square `rms` in mm, to 0.1 µm
-/// so that the numbers are the same on every machine. The command measures mesh bodies only, so the
-/// source goes into the design as one (`file.insert_mesh`); with several solids each vertex counts
-/// with the nearest. A failure is written to stderr and never fails the run.
-fn exact_deviation(cli: &str, design_path: &Path, source: &Path, name: &str) -> Option<serde_json::Value> {
-    exact_distances(cli, design_path, source).map_err(|why| eprintln!("{name}: the exact deviation could not be measured: {why}")).ok()
+/// Two surfaces closer than this (mm) are no place of [`exact_deviation`].
+const PLACE_TOLERANCE: f64 = 0.05;
+
+/// At most this many places are reported per part.
+const MAX_PLACES: usize = 10;
+
+/// About how many points `inspect.compare` samples per body: a second per part where its default of
+/// millions takes ten, for largest distances within a few hundredths of a millimetre of it. The next
+/// number is tried where the worst point found does not lie on the solid ([`back_to_source`]).
+const COMPARE_POINTS: [u32; 3] = [200_000, 100_000, 50_000];
+
+/// A point this close to a solid's surface (mm) lies on it.
+const ON_SURFACE: f64 = 0.001;
+
+/// RM-059: how far source and rebuild lie apart, measured on the rebuilt solids' exact faces and so
+/// without the export tessellation's error, in mm to 0.1 µm so that the numbers are the same on every
+/// machine. `vertices` measured, `max` and `rms` are the source's vertices against the faces
+/// (`pointcloud.deviation`, SolidCraft 0.74.0+); `back` is the other direction ([`back_to_source`]),
+/// which alone shows a face the rebuild has and the source lacks. The commands measure mesh bodies
+/// only, so the source goes into the design as one (`file.insert_mesh`); with several solids each
+/// vertex counts with the nearest. A failure is written to stderr and never fails the run.
+fn exact_deviation(cli: &str, design_path: &Path, source: &Path, name: &str, places: bool) -> Option<serde_json::Value> {
+    let (bodies, copy) = solids_and_source(cli, design_path, source)
+        .map_err(|why| eprintln!("{name}: the exact deviation could not be measured: {why}"))
+        .ok()?;
+    let mut exact = exact_distances(cli, design_path, &bodies, &copy)
+        .map_err(|why| eprintln!("{name}: the exact deviation could not be measured: {why}"))
+        .ok()?;
+    match back_to_source(cli, design_path, &bodies, &copy) {
+        Ok((back, found)) => {
+            exact["back"] = serde_json::json!(round(back, 4));
+            if places {
+                exact["places"] = found;
+            }
+        }
+        Err(why) => eprintln!("{name}: the exact deviation back to the source could not be measured: {why}"),
+    }
+    Some(exact)
 }
 
-fn exact_distances(cli: &str, design_path: &Path, source: &Path) -> Result<serde_json::Value, String> {
-    let run = |args: &[&std::ffi::OsStr], reply: &Path| -> Result<serde_json::Value, String> {
-        let _ = std::fs::remove_file(reply);
-        let out = Command::new(cli)
-            .args(args)
-            .arg("--in")
-            .arg(design_path)
-            .arg("--quiet")
-            .arg("--json-out")
-            .arg(reply)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
-        }
-        serde_json::from_slice(&std::fs::read(reply).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
-    };
-    let reply = design_path.with_extension("deviation.reply.json");
-    let model = run(&["eval".as_ref()], &reply)?;
-    let bodies = model["bodies"].as_array().ok_or("no bodies in the reply")?.iter().filter_map(|b| b["name"].as_str());
-    // A mesh body is called as its file, so the copy's name must be no solid's.
+/// Runs `solidcraft-cli` on the design and reads the JSON it writes to `reply`.
+fn cli_reply(cli: &str, design_path: &Path, args: &[&std::ffi::OsStr], reply: &Path) -> Result<serde_json::Value, String> {
+    let _ = std::fs::remove_file(reply);
+    let out = Command::new(cli)
+        .args(args)
+        .arg("--in")
+        .arg(design_path)
+        .arg("--quiet")
+        .arg("--json-out")
+        .arg(reply)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    serde_json::from_slice(&std::fs::read(reply).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// The names of the design's solids, and a copy of `source` to insert beside them: a mesh body is
+/// called as its file, so the copy's name must be no solid's.
+fn solids_and_source(cli: &str, design_path: &Path, source: &Path) -> Result<(Vec<String>, PathBuf), String> {
+    let model = cli_reply(cli, design_path, &["eval".as_ref()], &design_path.with_extension("deviation.reply.json"))?;
+    let bodies = model["bodies"].as_array().ok_or("no bodies in the reply")?;
+    let names = bodies.iter().filter_map(|b| b["name"].as_str()).map(str::to_owned).collect();
     let extension = source.extension().ok_or("the source has no extension")?;
     let copy = design_path.with_file_name("revmesh-source").with_extension(extension);
     std::fs::copy(source, &copy).map_err(|e| e.to_string())?;
+    Ok((names, copy))
+}
+
+/// Inserts the source `copy` into the design, runs `command` once per solid and returns the replies.
+fn against_source(
+    cli: &str,
+    design_path: &Path,
+    copy: &Path,
+    command: &str,
+    params: impl Iterator<Item = serde_json::Value>,
+) -> Result<Vec<serde_json::Value>, String> {
     let mut commands = vec![serde_json::json!({ "command": "file.insert_mesh", "params": { "path": copy } })];
-    commands.extend(bodies.map(|body| {
-        serde_json::json!({ "command": "pointcloud.deviation",
-            "params": { "body": body, "mesh": "revmesh-source", "signed": false, "per_point": true, "worst": 0 } })
-    }));
+    commands.extend(params.map(|p| serde_json::json!({ "command": command, "params": p })));
     let script = design_path.with_extension("deviation.json");
     std::fs::write(&script, serde_json::json!({ "commands": commands }).to_string()).map_err(|e| e.to_string())?;
-    let replies = run(&["run".as_ref(), script.as_os_str(), "--results".as_ref()], &reply)?;
-    let replies = replies.as_array().ok_or("no results in the reply")?;
+    let reply = design_path.with_extension("deviation.reply.json");
+    let replies = cli_reply(cli, design_path, &["run".as_ref(), script.as_os_str(), "--results".as_ref()], &reply)?;
+    Ok(replies.as_array().ok_or("no results in the reply")?.iter().skip(1).cloned().collect())
+}
+
+/// The source's vertices against the solids' exact faces ([`exact_deviation`]).
+fn exact_distances(cli: &str, design_path: &Path, bodies: &[String], copy: &Path) -> Result<serde_json::Value, String> {
+    let params = bodies
+        .iter()
+        .map(|body| serde_json::json!({ "body": body, "mesh": "revmesh-source", "signed": false, "per_point": true, "worst": 0 }));
+    let replies = against_source(cli, design_path, copy, "pointcloud.deviation", params)?;
     let mut nearest: Vec<Option<f64>> = Vec::new();
     for distances in replies.iter().filter_map(|r| r["distances"].as_array()) {
         nearest.resize(distances.len(), None);
@@ -181,9 +243,86 @@ fn exact_distances(cli: &str, design_path: &Path, source: &Path) -> Result<serde
     if measured.is_empty() {
         return Err("no vertex was measured".to_owned());
     }
-    let round = |mm: f64| (mm * 1e4).round() / 1e4;
     let rms = (measured.iter().map(|d| d * d).sum::<f64>() / measured.len() as f64).sqrt();
-    Ok(serde_json::json!({ "vertices": measured.len(), "max": round(measured.iter().copied().fold(0.0, f64::max)), "rms": round(rms) }))
+    Ok(
+        serde_json::json!({ "vertices": measured.len(), "max": round(measured.iter().copied().fold(0.0, f64::max), 4), "rms": round(rms, 4) }),
+    )
+}
+
+/// The largest distance from the solids' exact faces back to the source's triangles
+/// (`inspect.compare`, on exact faces since SolidCraft 0.78.0), and for a design of one solid the places
+/// where the two differ: with several, the source of one solid is no fault of another.
+///
+/// SolidCraft 0.79.0 can sample a plane face beyond its edges, inside the solid, and report that
+/// point as the worst: 2.5 mm on a part that is right. So the worst point of every solid has to lie on
+/// the solid (`inspect.distance_to_body`), or fewer points are sampled.
+fn back_to_source(cli: &str, design_path: &Path, bodies: &[String], copy: &Path) -> Result<(f64, serde_json::Value), String> {
+    let mut back: Option<f64> = None;
+    let mut places = serde_json::json!([]);
+    for body in bodies {
+        let mut found = Err("no sample was taken".to_owned());
+        for points in COMPARE_POINTS {
+            found = compare(cli, design_path, body, copy, points);
+            if found.is_ok() {
+                break;
+            }
+        }
+        let (distance, of_body) = found?;
+        back = Some(back.map_or(distance, |b| b.max(distance)));
+        if bodies.len() == 1 {
+            places = of_body;
+        }
+    }
+    Ok((back.ok_or("no solid was measured")?, places))
+}
+
+/// One `inspect.compare` of `body` with the source: the largest distance back to the source, and the
+/// places where the two differ. An error when the worst point is not on the solid.
+fn compare(cli: &str, design_path: &Path, body: &str, copy: &Path, points: u32) -> Result<(f64, serde_json::Value), String> {
+    let params = serde_json::json!({ "a": "revmesh-source", "b": body, "tolerance": PLACE_TOLERANCE, "max_points": points, "measure_regions": false });
+    let replies = against_source(cli, design_path, copy, "inspect.compare", std::iter::once(params))?;
+    let reply = replies.first().ok_or("no reply")?;
+    let largest = |way: &str| reply["deviation"][way]["max_mm"].as_f64().ok_or("no distance in the reply");
+    let (back, there) = (largest("b_to_a")?, largest("a_to_b")?);
+    let mut regions: Vec<(f64, &serde_json::Value)> = reply["regions"]
+        .as_array()
+        .ok_or("no regions in the reply")?
+        .iter()
+        .filter_map(|r| Some((r["max_deviation_mm"].as_f64()?, r)))
+        .collect();
+    regions.sort_by(|a, b| b.0.total_cmp(&a.0));
+    regions.truncate(MAX_PLACES);
+
+    let mut asked = vec![&reply["deviation"]["b_to_a"]["at"]];
+    asked.extend(regions.iter().map(|(_, r)| &r["at"]));
+    let params = serde_json::json!({ "body": body, "points": asked });
+    let replies = against_source(cli, design_path, copy, "inspect.distance_to_body", std::iter::once(params))?;
+    let on: Vec<bool> = replies
+        .first()
+        .and_then(|r| r["results"].as_array())
+        .ok_or("no distances to the solid")?
+        .iter()
+        .map(|r| r["distance_mm"].as_f64().is_some_and(|d| d.abs() <= ON_SURFACE))
+        .collect();
+    if on.len() != asked.len() {
+        return Err("a distance to the solid is missing".to_owned());
+    }
+    if back > ON_SURFACE && !on[0] {
+        return Err(format!("SolidCraft's worst point, {back:.4} mm off, does not lie on the solid"));
+    }
+    // A place no farther off than the source's own worst point may have been found on the source.
+    let places: Vec<_> = regions
+        .iter()
+        .zip(&on[1..])
+        .filter(|((distance, _), on)| **on || *distance <= there + ON_SURFACE)
+        .map(|((distance, region), _)| {
+            let at: Vec<f64> =
+                region["at"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_f64).map(|x| round(x, 2)).collect();
+            let material = if region["side"] == "only_in_a" { "source" } else { "rebuild" };
+            serde_json::json!({ "distance": round(*distance, 4), "at": at, "material": material })
+        })
+        .collect();
+    Ok((back, serde_json::json!(places)))
 }
 
 /// `design` with the edges its fillets and chamfers pick by points named, as the plugin writes it
@@ -253,7 +392,7 @@ fn param_edits(cli: &str, design: &revmesh_core::design::Design, design_path: &P
 
 /// Imports `bytes` as the plugin does, rebuilds the design with `solidcraft-cli run` and compares
 /// the rebuild with `source`; measures the surface share (see the module docs).
-fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mesh, verdict: &str, edits: bool) -> Rebuilt {
+fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mesh, verdict: &str, flags: Flags) -> Rebuilt {
     let mut imported = import(bytes, name, &ImportOptions::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
     // As the plugin does it: a design SolidCraft cannot build, or that is not the part, leaves the part to
     // the next reader, and the first one that passes is kept.
@@ -324,9 +463,13 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
     } else {
         check::surface_share(source, &rebuilt)
     };
-    let param_edits = (edits && ok).then(|| param_edits(cli, &imported.design, &design_path));
+    let param_edits = (flags.edits && ok).then(|| param_edits(cli, &imported.design, &design_path));
     // RM-059: beside the sampled distances, for a design that is solids alone.
-    let exact = if import::design_has_mesh_body(&imported.design) { None } else { exact_deviation(cli, &design_path, source_path, name) };
+    let exact = if import::design_has_mesh_body(&imported.design) {
+        None
+    } else {
+        exact_deviation(cli, &design_path, source_path, name, flags.measure)
+    };
     Rebuilt {
         verdict: Some(match &off {
             Some(Some(_)) => "failed",
@@ -559,7 +702,7 @@ fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
 }
 
 /// Measures one part (see the module docs).
-fn measure_part(path: &Path, cli: Option<&str>, edits: bool) -> Row {
+fn measure_part(path: &Path, cli: Option<&str>, flags: Flags) -> Row {
     let name = path.file_name().expect("file name").to_string_lossy().into_owned();
     let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mesh = format::parse(&bytes, &name).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -575,7 +718,7 @@ fn measure_part(path: &Path, cli: Option<&str>, edits: bool) -> Row {
     // A part another recogniser took is recognised, whatever the combined one makes of it.
     let progress = if reason.is_none() { recognize::CombinedProgress::recognised() } else { recognize::combined_progress(&mesh) };
     let rebuilt = match cli {
-        Some(cli) if !matches!(verdict, "mesh" | "approximate") => rebuild(cli, &bytes, &name, path, &mesh, verdict, edits),
+        Some(cli) if !matches!(verdict, "mesh" | "approximate") => rebuild(cli, &bytes, &name, path, &mesh, verdict, flags),
         Some(cli) if verdict == "mesh" && recognize::classify_with(&mesh, true).0 == "approximate" => {
             Rebuilt { core_share: core_share(cli, &bytes, &name, &mesh), ..Rebuilt::default() }
         }
@@ -627,7 +770,7 @@ fn main() -> ExitCode {
     }
     let mut rows: Vec<Row> = Vec::new();
     for path in &files {
-        rows.push(measure_part(path, cli.as_deref(), edits));
+        rows.push(measure_part(path, cli.as_deref(), Flags { edits, measure }));
     }
     if let Some(cli) = &cli {
         measure_solids(cli, &files, &mut rows);

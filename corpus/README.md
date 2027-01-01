@@ -26,7 +26,9 @@ SolidCraft's own conversion turns into a checked solid without parameters, with 
 unchecked, not full), `curved_pct` (`scripts/surface-classes.py`), and the part's
 surface `area` and parametric `surface_share` (roadmap 11.10: the share of its surface the written
 design reproduces, counted only where SolidCraft rebuilds it within the gate; `core_share` where
-the opt-in sharp core exists). Run it and commit
+the opt-in sharp core exists). `exact_deviation` (RM-059) is the distance in mm between the source and
+the rebuilt solids' exact faces: `max` and `rms` over the source's `vertices`, and `back`, the largest distance from
+the faces back to the source. It is recorded beside the gate, not part of it. Run it and commit
 the file whenever a change alters a result; `crates/revmesh-core/tests/printables.rs` and CI's
 `recognition rate` job fail otherwise. The parts are not covered by revmesh's MIT licence: each
 stays its author's, under the licence named in its manifest.
