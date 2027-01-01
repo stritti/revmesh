@@ -64,6 +64,10 @@ const SLICES: usize = 48;
 
 /// The sine of the angle below which two cuts run the same way.
 const SAME_WAY: f64 = 1e-4;
+/// The cosine above which two smooth pieces run the same way (0.25°): each tells its direction by its own facets.
+const SAME_RUN: f64 = 1.0 - 1e-5;
+/// The most directions a cut of upright faces is tried in.
+const MAX_WAYS: usize = 4;
 /// The share of the cuts' volume the sum over [`SLICES`] may be off by.
 const SLICE_ERROR: f64 = 0.005;
 
@@ -268,7 +272,7 @@ fn rims(mesh: &Mesh, corner: Vec3, slack: f64) -> Vec<f64> {
 
 /// `levels` and those no flat facet shows: where a slope ends in an upright wall, as a brace under a
 /// wall does. Between two heights with no leaning facet the section differs, and the slope between
-/// them belongs to the one with more material.
+/// them belongs to the one with more material; or it is the same, with a ridge between them.
 pub(super) fn with_hidden(mesh: &Mesh, corner: Vec3, levels: &[f64], leaning: &Leaning, tol: f64) -> Vec<f64> {
     let mut out = vec![levels[0]];
     let size = |h: f64| {
@@ -300,9 +304,14 @@ pub(super) fn with_hidden(mesh: &Mesh, corner: Vec3, levels: &[f64], leaning: &L
             let sizes: Vec<Option<(f64, f64)>> = free.iter().map(|f| size(f.1)).collect();
             for (f, s) in free.windows(2).zip(sizes.windows(2)) {
                 let (Some(low), Some(high)) = (s[0], s[1]) else { continue };
+                let off = edge * low.1.max(high.1);
                 let level = if low.0 > high.0 { f[1].0 } else { f[0].2 };
-                if (low.0 - high.0).abs() > edge * low.1.max(high.1) && level > from + edge && level < to - edge {
-                    between.push(level);
+                let inside = |level: f64| level > from + edge && level < to - edge;
+                if (low.0 - high.0).abs() > off {
+                    between.extend(Some(level).filter(|l| inside(*l)));
+                } else if size(f64::midpoint(f[0].2, f[1].0)).is_some_and(|s| s.0 > low.0.max(high.0) + off) {
+                    // A ridge stands out there, a layer of its own.
+                    between.extend([f[0].2, f[1].0].into_iter().filter(|l| inside(*l)));
                 }
             }
         }
@@ -454,11 +463,13 @@ impl Bow {
 /// Reads `aside`, the facets on none of the walls of `layers`, as cuts into them; `None` when some
 /// patch of them is no cut this reader knows. Those patches are left in `left` if all of them are walls
 /// between level rims. With `walls`, the facets that lean but lie on a wall, the rounds and
-/// chamfers along the layers' edges are read too ([`rims`]).
+/// chamfers along the layers' edges are read too ([`rims`]). With `apart_too` a patch may be several
+/// cuts that run into one another ([`run_together`]).
 pub(super) fn read(
     aside: &[[Vec3; 3]],
     walls: Option<&[[Vec3; 3]]>,
     layers: &[Layer],
+    apart_too: bool,
     left: &mut Vec<Slope>,
     tol: f64,
     budget: &Budget,
@@ -532,6 +543,10 @@ pub(super) fn read(
                 continue;
             }
             if let Some(cuts) = round_one_floor(&facets, tol, cut_of) {
+                found.extend(cuts);
+                continue;
+            }
+            if apart_too && let Some(cuts) = run_together(&facets, tol, cut_of) {
                 found.extend(cuts);
                 continue;
             }
@@ -881,8 +896,23 @@ fn bore(facets: &[[Vec3; 3]], tol: f64) -> Option<(FrameCut, f64)> {
 /// Any other shape run in one horizontal direction: a window, a slot or a bevel. Where its walls leave its profile
 /// open, it is closed along the layers' surface, square to it.
 fn prism(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> Option<(FrameCut, f64)> {
+    if let Some(d) = direction(facets) {
+        return prism_along(facets, d, layers, tol);
+    }
+    // Only upright faces: its level ones are levels of the layers. It runs square to one of its faces.
+    let mut ways: Vec<Vec3> = Vec::new();
+    for n in facets.iter().filter_map(unit_normal) {
+        let d = (0..2).find(|&k| n[1 - k].abs() < NEAR_AXIS).map_or([n[0], n[1], 0.0], |k| [0, 1, 2].map(|i| f64::from(u8::from(i == k))));
+        if ways.len() < MAX_WAYS && ways.iter().all(|w| dot(*w, d).abs() < SAME_RUN) {
+            ways.push(d);
+        }
+    }
+    ways.into_iter().find_map(|d| prism_along(facets, d, layers, tol))
+}
+
+/// [`prism`] run along `d`.
+fn prism_along(facets: &[[Vec3; 3]], d: Vec3, layers: &[Layer], tol: f64) -> Option<(FrameCut, f64)> {
     let slack = SLACK * tol;
-    let d = direction(facets)?;
     let along = Along::of(d);
     let (walls, span) = run_along(facets, d, slack)?;
     let flat = |p: Vec3| along.flat(p);
@@ -1439,6 +1469,66 @@ fn round_one_floor(
         })
     };
     (cuts.len() >= 2 && floors.iter().all(|piece| ends(piece))).then_some(cuts)
+}
+
+/// The cuts among `facets` where several run into one another, as a bore through a brace, or stand round
+/// what is left between them, as above and below a ridge along a wall: first each smooth piece that is a
+/// bore or a cone by itself, then what is left by the direction it runs in. Upright faces left over
+/// are no cut of their own: whether anything is missing there the sections tell ([`Sides::agree`]).
+fn run_together(facets: &[[Vec3; 3]], tol: f64, cut_of: impl Fn(&[[Vec3; 3]]) -> Option<(FrameCut, f64)>) -> Option<Vec<(FrameCut, f64)>> {
+    let facets: Vec<[Vec3; 3]> = facets.iter().filter(|t| !is_needle(t, tol)).copied().collect();
+    let normals: Vec<Option<Vec3>> = facets.iter().map(unit_normal).collect();
+    let smooth = |i: usize, j: usize| normals[i].zip(normals[j]).is_some_and(|(n, m)| dot(n, m) > MAX_ARC_STEP.cos());
+    let mut out = Vec::new();
+    // The rest by direction, and its upright faces.
+    let mut ways: Vec<(Vec3, Vec<[Vec3; 3]>)> = Vec::new();
+    let mut upright = Vec::new();
+    for piece in patches(&facets, &by_edge(&facets), smooth) {
+        let piece: Vec<[Vec3; 3]> = piece.iter().map(|&i| facets[i]).collect();
+        if let Some(cut) = cut_of(&piece).filter(|(cut, _)| !matches!(cut, FrameCut::Prism { .. })) {
+            out.push(cut);
+            continue;
+        }
+        let Some(d) = direction(&piece) else {
+            upright.extend(piece);
+            continue;
+        };
+        match ways.iter_mut().find(|(e, _)| dot(*e, d).abs() > SAME_RUN) {
+            Some((_, run)) => run.extend(piece),
+            None => ways.push((d, piece)),
+        }
+    }
+    let leans = |t: &[Vec3; 3]| unit_normal(t).is_some_and(|n| n[2].abs() > MIN_LEAN);
+    for (d, run) in ways {
+        // With the upright faces beside it that run its way, or without.
+        let mut with = run.clone();
+        with.extend(upright.iter().filter(|t| unit_normal(t).is_some_and(|n| dot(n, d).abs() < SAME_WAY)));
+        let whole = in_pieces(&with).iter().filter(|p| p.iter().any(leans)).map(|p| cut_of(p)).collect::<Option<Vec<_>>>();
+        out.extend(match whole {
+            Some(cuts) => cuts,
+            None => in_pieces(&run)
+                .iter()
+                .map(|p| cut_of(p).map(|cut| vec![cut]).or_else(|| either_side(p, d, &cut_of)))
+                .collect::<Option<Vec<_>>>()?
+                .concat(),
+        });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The two cuts either side of a ridge, whose `facets` run along `d`: the layer is as wide as the ridge at its
+/// crest, and what it lacks above and below that, or to the left and right of it, are two cuts.
+fn either_side(facets: &[[Vec3; 3]], d: Vec3, cut_of: impl Fn(&[[Vec3; 3]]) -> Option<(FrameCut, f64)>) -> Option<Vec<(FrameCut, f64)>> {
+    let along = Along::of(d);
+    // The crest lies where the ridge goes furthest across to either side, up or down.
+    [(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)].into_iter().find_map(|(k, sign)| {
+        let crest = facets.iter().flatten().map(|p| along.flat(*p)).max_by(|a, b| (sign * a[k]).total_cmp(&(sign * b[k])))?;
+        let (one, other): (Vec<[Vec3; 3]>, Vec<[Vec3; 3]>) = facets.iter().partition(|t| along.flat(middle(t))[1 - k] < crest[1 - k]);
+        if one.is_empty() || other.is_empty() {
+            return None;
+        }
+        Some(vec![cut_of(&one)?, cut_of(&other)?])
+    })
 }
 
 /// `facets` as a pin's tip; its first facets hardly leave the cylinder and may be among the walls `leaning`.

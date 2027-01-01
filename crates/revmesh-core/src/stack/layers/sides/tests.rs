@@ -166,6 +166,34 @@ fn refuses_a_round_roof() {
     assert!(read(&along_x(&outline, &[])).is_none());
 }
 
+/// A snap ridge along a wall: half a cylinder that stands out of it.
+#[test]
+fn reads_a_ridge_along_a_wall_as_the_cuts_above_and_below_it() {
+    let mut outline = vec![[0.0, 0.0], [20.0, 0.0]];
+    outline.extend(circle([20.0, 6.0], 1.0, 32).into_iter().cycle().skip(24).take(17));
+    outline.extend([[20.0, 15.0], [0.0, 15.0]]);
+    let mesh = along_x(&outline, &[]);
+    let spec = read(&mesh).expect("layers and two cuts");
+    assert_eq!(spans(&spec), [[0.0, 5.0], [5.0, 7.0], [7.0, 15.0]]);
+    assert_eq!(spec.sides.len(), 2, "{:?}", spec.sides);
+    close(spec.volume(), mesh.volume(), 1.0);
+}
+
+/// Two walls of a recess and its floor, its other sides levels: it runs square to the floor.
+#[test]
+fn reads_a_recess_of_upright_faces_only() {
+    let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| [[a, b, c], [a, c, d]];
+    let facets: Vec<[[f64; 3]; 3]> = [
+        quad([10.0, 2.0, 0.0], [10.0, 8.0, 0.0], [10.0, 8.0, 4.0], [10.0, 2.0, 4.0]),
+        quad([10.0, 2.0, 0.0], [10.0, 2.0, 4.0], [12.0, 2.0, 4.0], [12.0, 2.0, 0.0]),
+        quad([10.0, 8.0, 0.0], [12.0, 8.0, 0.0], [12.0, 8.0, 4.0], [10.0, 8.0, 4.0]),
+    ]
+    .concat();
+    let Some((super::FrameCut::Prism { along, ring, span, .. }, _)) = super::prism(&facets, &[], 1e-3) else { panic!("no cut") };
+    assert_eq!((along.dir, ring.len(), span), ([1.0, 0.0], 4, [10.0, 12.0]));
+    close(super::area2(&ring) / 2.0, 24.0, 1e-9);
+}
+
 /// The value of `expr`, sums and differences of millimetres and `params`, those in `set` with another value.
 fn value_of(expr: &str, params: &[Param], set: &[(&str, f64)]) -> f64 {
     let mut sign = 1.0;

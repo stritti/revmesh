@@ -50,13 +50,15 @@ pub enum Mechanism {
     LayerRims,
     /// Roadmap 11.3: turned pins with a conical tip standing out of layers, joined as features.
     LayerPins,
+    /// Roadmap 11.3: cuts that run into one another, and those either side of a ridge, taken apart.
+    LayerCutsApart,
     /// Roadmap 6.1: a part lying askew in the file laid straight, recognised and turned back.
     Askew,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 19] = [
+    pub const ALL: [Mechanism; 20] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -75,6 +77,7 @@ impl Mechanism {
         Mechanism::LayerTapers,
         Mechanism::LayerRims,
         Mechanism::LayerPins,
+        Mechanism::LayerCutsApart,
         Mechanism::Askew,
     ];
 
@@ -100,6 +103,7 @@ impl Mechanism {
             Mechanism::LayerTapers => "layer_tapers",
             Mechanism::LayerRims => "layer_rims",
             Mechanism::LayerPins => "layer_pins",
+            Mechanism::LayerCutsApart => "layer_cuts_apart",
             Mechanism::Askew => "askew",
         }
     }

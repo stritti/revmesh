@@ -57,6 +57,7 @@ pub(super) fn going_on<'a>(
         let nearest = (0..n).map(|i| (i, off_side(p, side(i)))).min_by(|a, b| a.1.total_cmp(&b.1));
         on[nearest?.0].push(p);
     }
+    let off_ring = |p: P2| (0..ring.len()).map(|k| segment_distance(p, ring[k], ring[(k + 1) % ring.len()])).fold(f64::INFINITY, f64::min);
     let count = pairs.len();
     let span = |from: usize, to: usize, len: usize| (to + len - from - 1) % len + 1;
     let mut stretches: Vec<Stretch> = (0..count)
@@ -68,8 +69,10 @@ pub(super) fn going_on<'a>(
             let taken = (here.0..here.0 + here.1).flat_map(|s| &on[s % n]).all(|p| sides().any(|side| off_side(*p, side) <= slack))
                 && sides().skip(1).all(|(corner, _, arc)| {
                     let bow = arc.or(other_side(below.0).2).map_or(0.0, |a| max_bow(a.r));
-                    (0..ring.len()).any(|k| segment_distance(corner, ring[k], ring[(k + 1) % ring.len()]) <= slack + bow)
-                });
+                    off_ring(corner) <= slack + bow
+                })
+                // An arc ends where a straight side does too: a ridge that stops at the level between.
+                && sides().all(|(a, b, arc)| arc.is_none_or(|arc| off_ring(half_way(a, b, arc)) <= slack + max_bow(arc.r)));
             Stretch { here, below, taken }
         })
         .collect();
@@ -119,6 +122,13 @@ pub(super) fn going_on<'a>(
     out.rotate_left(first);
     out_arcs.rotate_left(first);
     (out != corners || out_arcs != arcs).then_some((out, out_arcs))
+}
+
+/// The point half way along `arc` from `a` to `b`.
+fn half_way(a: P2, b: P2, arc: ArcSide) -> P2 {
+    let (sin, cos) = (arc.sweep(a, b) / 2.0).sin_cos();
+    let d = [a[0] - arc.centre[0], a[1] - arc.centre[1]];
+    [arc.centre[0] + cos * d[0] - sin * d[1], arc.centre[1] + sin * d[0] + cos * d[1]]
 }
 
 /// How far `p` lies from a side, straight or an arc.
@@ -448,6 +458,18 @@ mod tests {
         walls(&mut bands, vec![known], SLACK);
         assert!(off_line(bands[0].outline[1], known) < 1e-9);
         assert_eq!(bands[0].outline[1], bands[1].outline[1]);
+    }
+
+    #[test]
+    fn a_ridge_that_ends_at_the_level_between_does_not_go_on() {
+        // Half a cylinder along the wall x = 10, in the layer below only.
+        let ridge = ArcSide { centre: [10.0, 5.0], r: 1.0, cw: false };
+        let below = [[0.0, 0.0], [10.0, 0.0], [10.0, 4.0], [10.0, 6.0], [10.0, 10.0], [0.0, 10.0]];
+        let below_arcs = [None, None, Some(ridge), None, None, None];
+        // Here the wall is plain between the same corners.
+        let (corners, arcs) = (below, [None; 6]);
+        let gone = going_on(std::iter::once((&below[..], &below_arcs[..])), &corners, &corners, &arcs, SLACK);
+        assert!(gone.is_none_or(|(_, arcs)| arcs.iter().all(Option::is_none)));
     }
 
     #[test]
