@@ -23,6 +23,11 @@ the maintainer decides that.** Prepare, report, and wait for the go-ahead.
 - `Cargo.lock` follows the version (the `sync-lockfile` job pushes it).
 - `docs/.vitepress/theme/releases.json` has the release's row (same job, checked by CI). If it is stale, run
   `python3 scripts/release-rates.py` on the release branch and commit it there.
+- `solidcraft-workshop.json`, `docs/releasing.md` and the roadmap's baseline line (EN and DE) name the
+  release (same job, checked by CI). If they are stale, run `python3 scripts/release-listing.py` on the release
+  branch and commit it there. They must be right **before** the merge: the Workshop lists a release by
+  itself only if the listing on main already names it, and does not try again. Its zip may still be missing
+  then, because the Workshop looks only at published releases, which have their zips.
 - Never edit `CHANGELOG.md`, the manifest or version fields by hand.
 
 ## 2. Prepare the docs (own PR, merged before the release PR)
@@ -30,7 +35,7 @@ the maintainer decides that.** Prepare, report, and wait for the go-ahead.
 Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
 
 1. **Roadmap**, EN and DE: every `unreleased` or `unveröffentlicht` mark on merged work becomes `vX.Y.Z`;
-   the baseline line at the top too. If older marks were missed, find the first tag that holds the
+   the release PR moves the baseline line at the top. If older marks were missed, find the first tag that holds the
    work: `git tag --contains <commit> --sort=v:refname | head -1`. See `roadmap-maintenance`.
 2. **Compatibility tables** in `docs/guide/install.md` and `docs/de/guide/install.md`: add a
    row for the release. Take each row's values from its own revision, not from the current files:
@@ -55,9 +60,11 @@ gh api repos/stritti/revmesh/releases/latest --jq '.tag_name, .draft, .assets[].
 
 Expected: the new tag, `false`, and `revmesh-x.y.z.zip`, `revmesh-x.y.z-de.zip`, `SHA256SUMS.txt`.
 
-Then `solidcraft-workshop.json`: `version`, the package `asset` name and
-`min_app_version` (the SolidCraft version CI pins at the release tag) move to the release, only once
-the zip exists. Compare it at every release; it has been left behind before.
+No follow-up PR is needed. If `solidcraft-workshop.json` on main still names an older version, the release PR
+was merged without its listing: run `python3 scripts/release-listing.py` on a branch from main, open
+the PR as `chore: point the Workshop listing at release x.y.z` without being asked (`docs:` would make
+release-please open another patch release), and tell the maintainer to press **Refresh from GitHub** on
+the Workshop page after merging it.
 
 ## Problems
 
