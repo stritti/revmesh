@@ -149,10 +149,11 @@ Diese Varianten sind nicht allgemein unterstützt; eingeschränkte Fälle könne
 Seit v0.12.0 werden ganze Drehteile als Revolve geschrieben; v0.13.0 ergänzt gekrümmte
 Sackloch-Profile, Kugel-/Kegelabträge und weitere Taschenrandfälle, v0.15.0
 Verrundungen und Fasen an Rändern mit gerundeten Ecken, v0.16.0 Schicht-Teile mit seitlichen
-Schnitten, v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei liegende Teile und
+Schnitten, v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei liegende Teile,
 v0.18.0 Schichten mit schrägen Wänden sowie Verrundungen und Fasen, die an einer Wand enden oder von
 Schnitten zerteilt sind; ein Teil, dessen Design SolidCraft nicht bauen kann, bekommt nun der nächste
-Erkenner. Der optionale
+Erkenner. v0.19.0 ergänzt gedrehte Zapfen mit kegeliger Spitze; ändert sich ein Maß, behalten
+seitliche Schnitte ihren Platz in ihrer Schicht, und mehr Verrundungen und Fasen über gerundete Ecken bleiben an ihren Kanten. Der optionale
 approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebnisstufen:
 [Feature-Suche](/de/guide/feature-search).
 

@@ -13,7 +13,7 @@ SolidCrafts eigene Umwandlung zum Netz passt, sonst als Netzkörper. Beides zäh
 CAD-nahe Formen mit ebenen Flächen, Extrusionen, Bohrungen, Taschen, Langlöchern oder
 Rotationsprofilen sind gute Kandidaten, keine Garantie. Kombinationen nicht unterstützter
 Features können einen vollständigen Rebuild verhindern. Hauptgruppen der Ablehnungen in
-v0.18.0 sind gekrümmte Flächen und innere Schnitte, gefolgt von Silhouetten und Kantenbändern.
+v0.19.0 sind gekrümmte Flächen und innere Schnitte, gefolgt von Silhouetten und Kantenbändern.
 [Feature-Suche](/de/guide/feature-search) enthält Release-Baseline und neuen Ansatz,
 die [Roadmap](/de/guide/roadmap) die Prioritäten. Ein erkannter Kandidat mit fehlgeschlagenem
 Host-Rebuild zählt als Mesh.
