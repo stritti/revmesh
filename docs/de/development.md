@@ -104,15 +104,16 @@ veröffentlichten Quellen der Autoren, wo es sie gibt, und die `printables-*.jso
 jede in SolidCraft. Für jede Netzdatei endet `cargo run -q -p revmesh-core --example params -- part.obj`
 mit der Feature-Anzahl und dem Volumen, das ein Plugin-Test-Case erwartet.
 
-Sie sind einer von vier Korpora echter Druckteile (Roadmap 8.3), jeder ein Manifest in `corpus/` mit
+Sie sind einer von fünf Korpora echter Druckteile (Roadmap 8.3), jeder ein Manifest in `corpus/` mit
 Quelle, Autor und Lizenz jedes Teils: `printables-checked` (diese sieben, eingecheckt), `prusa-mk3s`
 (sechs CAD-exportierte Teile des Original Prusa i3 MK3S, der Satz aus mesh2cads
 `benchmarks/real_parts.py`, GPL-2.0) und `printables-typical` (45 typische Druckteile, per Suche
 ausgewählt, CC0 oder CC BY; wie und was ihre Quote sagt: `research/printables-corpus.md`), dazu `printables-holdout` (50 weitere
 Teile, blind per `scripts/pick-printables.py` aus zehn anderen Suchen ausgewählt; sieben davon wurden
 für das [Schnittexperiment](/de/guide/feature-search) untersucht. Der Satz bleibt Regression;
-für unverzerrte Evaluation ist ein neuer versiegelter Holdout nötig). Die
-letzten drei werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
+für unverzerrte Evaluation ist ein neuer versiegelter Holdout nötig) und `printables-fresh` (50 am
+01.01.2027 genauso aus zehn neuen Suchen ausgewählte Teile, die angesehen werden dürfen). Die
+letzten vier werden geladen, nicht eingecheckt: `python3 scripts/corpus.py fetch` legt sie unter
 `target/corpus/` ab (jede per SHA-256 geprüft). Der neue versiegelte Holdout ist
 `corpus/sealed-holdout.json` (Roadmap 12.4, RM-048): 24 blind aus sechs neuen Suchen gewählte
 Teile, genauso geladen und nie angesehen — `python3 scripts/corpus.py sealed` misst ihn und

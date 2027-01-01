@@ -48,6 +48,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
 - `pinned`: a hinge or snap leaf along a random world axis: a plate with upright lugs, turned pins with a conical tip
   standing out of them across the gap, some with a rounded nose, some opposite a conical socket, and bores or a
   bevel in the plate at the same heights (roadmap 11.3).
+- `engraved`: a stepped block along a random world axis with a word of one to four letters cut a little way into one
+  or into two of its walls square to each other, some letters with a part left standing in them, as in A and O (roadmap 11.3).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -1055,6 +1057,89 @@ def pinned_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, params
 
 
+# Letters as (outline, what it encloses), in a cell 1 wide and 1 high, counter-clockwise; O is a ring.
+LETTERS: dict[str, tuple[list[tuple[float, float]], list[tuple[float, float]]]] = {
+    "A": ([(0, 0), (0.22, 0), (0.32, 0.3), (0.68, 0.3), (0.78, 0), (1, 0), (0.62, 1), (0.38, 1)], [(0.39, 0.48), (0.61, 0.48), (0.5, 0.84)]),
+    "D": ([(0, 0), (0.65, 0), (1, 0.3), (1, 0.7), (0.65, 1), (0, 1)], [(0.22, 0.2), (0.6, 0.2), (0.78, 0.36), (0.78, 0.64), (0.6, 0.8), (0.22, 0.8)]),
+    "E": ([(0, 0), (0.9, 0), (0.9, 0.2), (0.22, 0.2), (0.22, 0.4), (0.75, 0.4), (0.75, 0.6), (0.22, 0.6), (0.22, 0.8), (0.9, 0.8), (0.9, 1), (0, 1)], []),
+    "L": ([(0, 0), (0.85, 0), (0.85, 0.2), (0.22, 0.2), (0.22, 1), (0, 1)], []),
+    "O": ([], []),
+    "P": ([(0, 0), (0.22, 0), (0.22, 0.4), (0.9, 0.4), (0.9, 1), (0, 1)], [(0.22, 0.58), (0.68, 0.58), (0.68, 0.82), (0.22, 0.82)]),
+    "T": ([(0.39, 0), (0.61, 0), (0.61, 0.8), (1, 0.8), (1, 1), (0, 1), (0, 0.8), (0.39, 0.8)], []),
+    "V": ([(0.39, 0), (0.61, 0), (1, 1), (0.77, 1), (0.5, 0.28), (0.23, 1), (0, 1)], []),
+}
+
+
+def engraved_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A stepped block along a random axis with a word cut a little way into one of its walls or into two
+    that stand square to each other."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def block(label: str, lo: tuple[float, float, float], size: tuple[float, float, float], operation: str) -> None:
+        length, width, height = (num(c) for c in place(*size))
+        d.add("box", label, corner=[num(c) for c in place(*lo)], length=length, width=width, height=height, operation=operation)
+
+    size = round(rng.uniform(5, 14), 1)
+    words = [[rng.choice("ADELOPTV") for _ in range(rng.randint(1, 4))] for _ in range(rng.randint(1, 2))]
+    pitch = 1.25 * size
+    long = round(max(map(len, words)) * pitch + rng.uniform(4, 12), 1)
+    deep = round(max(rng.uniform(15, 35), (len(words[1]) * pitch + 6.0) if len(words) > 1 else 0.0), 1)
+    height = round(size + rng.uniform(4, 12), 1)
+    cut = round(rng.uniform(0.3, 1.5), 1)
+    block("Block", (0.0, 0.0, 0.0), (long, deep, height), "new_body")
+    step = round(rng.uniform(2, 8), 1)
+    if rng.random() < 0.7:
+        block("Step", (4.0, round(deep / 3, 1), height), (long - 9.0, round(deep / 3, 1), step), "join")
+    else:
+        step = 0.0
+    if rng.random() < 0.5:
+        d.add("cylinder", "Bore", base=[num(c) for c in place(long / 2, deep / 2, -1.0)], axis=place(0.0, 0.0, 1.0),
+              radius=num(rng.uniform(1.5, 2.4)), height=num(height + step + 2), operation="cut")
+    if rng.random() < 0.6:
+        # The two corners away from the words rounded.
+        edges = [[round(c, 4) for c in place(long, at, height / 2)] for at in (0.0, deep)]
+        d.add("fillet", "Corners", edge_names=[], edges=edges, radius=num(rng.uniform(1.5, 3.5)))
+    low = round(rng.uniform(1.5, height - size - 1.5), 1)
+    for side, word in enumerate(words):
+        # Sketch X along the wall, read from outside, and Y up: the normal points out of the wall.
+        plane = ({"origin": place(0.0, 0.0, 0.0), "x_dir": place(1.0, 0.0, 0.0), "y_dir": place(0.0, 0.0, 1.0)} if side == 0 else
+                 {"origin": place(0.0, deep, 0.0), "x_dir": place(0.0, -1.0, 0.0), "y_dir": place(0.0, 0.0, 1.0)})
+        for k, letter in enumerate(word):
+            at = 2.0 + k * pitch
+            outer, inner = LETTERS[letter]
+            points = [{"id": "origin", "pos": [0.0, 0.0], "fixed": True}]
+            curves: list[dict] = []
+            loop: list[str] = []
+            if letter == "O":
+                centre = [round(at + size / 2, 3), round(low + size / 2, 3)]
+                points.append({"id": "p1", "pos": centre, "fixed": True})
+                for r in (size / 2, 0.28 * size):
+                    i = len(points)
+                    points += [{"id": f"p{i}", "pos": [round(centre[0] - r, 3), centre[1]], "fixed": True},
+                               {"id": f"p{i + 1}", "pos": [round(centre[0] + r, 3), centre[1]], "fixed": True}]
+                    curves += [{"type": "arc", "id": f"a{len(curves) + 1}", "c": 1, "a": i, "b": i + 1, "construction": False},
+                               {"type": "arc", "id": f"a{len(curves) + 2}", "c": 1, "a": i + 1, "b": i, "construction": False}]
+                loop = ["a1", "a2"]
+            for ring in (outer, inner):
+                first = len(points)
+                points += [{"id": f"p{first + i}", "pos": [round(at + x * size, 3), round(low + y * size, 3)], "fixed": True} for i, (x, y) in enumerate(ring)]
+                curves += [{"type": "line", "id": f"l{first + i}", "a": first + i, "b": first + (i + 1) % len(ring), "construction": False} for i in range(len(ring))]
+                loop = loop or [c["id"] for c in curves]
+            label = f"Letter{side + 1}{k + 1}"
+            d.add("sketch", f"{label}Sketch", plane={"type": "custom", "plane": plane},
+                  sketch={"points": points, "curves": curves, "constraints": [], "links": [], "counters": {"a": len(curves), "l": len(points), "p": len(points)}})
+            d.add("extrude", label, sketch=len(d.features), profiles={"type": "curves", "loops": [loop]}, operation="cut",
+                  extent={"distance": f"{cut + 1.0:g}", "convention": "total_distance", "direction": "positive", "start_offset": f"{-cut:g}"})
+    return d, {"family": "engraved", "axis": "XYZ"[axis], "words": ["".join(w) for w in words], "size": size, "depth": cut}
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -1112,7 +1197,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned", "engraved")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -1139,7 +1224,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned")])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned", "engraved")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -1151,7 +1236,7 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
             "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part, "crossed": crossed_part,
-            "pinned": pinned_part}
+            "pinned": pinned_part, "engraved": engraved_part}
 
 
 def main() -> None:
@@ -1159,7 +1244,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned")), "multi", "ledge", "crossed", "pinned"]))
+    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned", "engraved")), "multi", "ledge", "crossed", "pinned", "engraved"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:

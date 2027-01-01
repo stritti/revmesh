@@ -10,8 +10,9 @@ release-please workflow runs it on the release pull request, where plugin.json a
 version, and CI runs `--check` there. Running it again replaces the row. A row stands for its minor
 version, so a patch release replaces the row of the one before.
 
-Every row counts the same parts. When the corpus changes size, the rows no longer compare: the script
-stops, and the earlier releases have to be measured again on the new parts. Stdlib only.
+Every row counts the same parts, those of `SETS`; a set picked later is not among them. When one of
+these sets changes size, the rows no longer compare: the script stops, and the earlier releases have to
+be measured again. Stdlib only.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RELEASES = ROOT / "docs/.vitepress/theme/releases.json"
+# The sets every release so far was measured on.
+SETS = ("printables-checked", "prusa-mk3s", "printables-typical", "printables-holdout")
 
 _spec = importlib.util.spec_from_file_location("corpus", Path(__file__).with_name("corpus.py"))
 assert _spec is not None and _spec.loader is not None
@@ -41,9 +44,9 @@ def main() -> None:
         sys.exit(f"v{version} is already released: its row stays as it is")
     data = json.loads(RELEASES.read_text(encoding="utf-8"))
     results = json.loads(corpus.RESULTS.read_text(encoding="utf-8"))
-    kinds = [corpus.kind(record) for parts in results.values() for record in parts.values()]
+    kinds = [corpus.kind(record) for name in SETS for record in results[name].values()]
     if len(kinds) != data["parts"]:
-        sys.exit(f"the corpus has {len(kinds)} parts, {RELEASES.name} counts {data['parts']}: measure the earlier releases on the new corpus first")
+        sys.exit(f"the sets have {len(kinds)} parts, {RELEASES.name} counts {data['parts']}: measure the earlier releases on the new corpus first")
     solidcraft = re.search(r"SOLIDCRAFT_VERSION: ([\d.]+)", (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     assert solidcraft is not None
     minor = version.rsplit(".", 1)[0]
