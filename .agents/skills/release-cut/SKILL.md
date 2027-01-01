@@ -2,9 +2,8 @@
 name: release-cut
 description: >-
   Use when a revmesh release is due or asked for: checking whether the open "chore: release x.y.z" PR
-  can be merged, or preparing the docs for it. Use without being asked as soon as a release is published
-  or solidcraft-workshop.json names an older version than the latest release. Also when a release has
-  no zips, stays a draft, or release-please opens no PR.
+  can be merged, preparing the docs for it, following it up after the merge, or when a release has no
+  zips, stays a draft, or release-please opens no PR.
 license: MIT
 ---
 
@@ -24,6 +23,11 @@ the maintainer decides that.** Prepare, report, and wait for the go-ahead.
 - `Cargo.lock` follows the version (the `sync-lockfile` job pushes it).
 - `docs/.vitepress/theme/releases.json` has the release's row (same job, checked by CI). If it is stale, run
   `python3 scripts/release-rates.py` on the release branch and commit it there.
+- `solidcraft-workshop.json`, `docs/releasing.md` and the roadmap's baseline line (EN and DE) name the
+  release (same job, checked by CI). If they are stale, run `python3 scripts/release-listing.py` on the release
+  branch and commit it there. They must be right **before** the merge: the Workshop lists a release by
+  itself only if the listing on main already names it, and does not try again. Its zip may still be missing
+  then, because the Workshop looks only at published releases, which have their zips.
 - Never edit `CHANGELOG.md`, the manifest or version fields by hand.
 
 ## 2. Prepare the docs (own PR, merged before the release PR)
@@ -31,7 +35,7 @@ the maintainer decides that.** Prepare, report, and wait for the go-ahead.
 Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
 
 1. **Roadmap**, EN and DE: every `unreleased` or `unveröffentlicht` mark on merged work becomes `vX.Y.Z`;
-   the baseline line at the top too. If older marks were missed, find the first tag that holds the
+   the release PR moves the baseline line at the top. If older marks were missed, find the first tag that holds the
    work: `git tag --contains <commit> --sort=v:refname | head -1`. See `roadmap-maintenance`.
 2. **Compatibility tables** in `docs/guide/install.md` and `docs/de/guide/install.md`: add a
    row for the release. Take each row's values from its own revision, not from the current files:
@@ -48,49 +52,19 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
 
 release-please updates its PR after this one is merged; check step 1 again on the new commit.
 
-## 3. After the merge: the follow-up PR
-
-This step belongs to every release, patch releases too. Do it without being asked, in the same session that
-prepared the release, or in whichever session first finds it missing. Opening the PR needs no
-go-ahead; merging it stays with the maintainer. Whoever prepares a release watches the release PR so
-that its merge starts this step.
-
-**Is it due?** `latest` ignores drafts, so a new tag here means the release is published:
+## 3. After the merge
 
 ```sh
-git fetch origin main --tags
-TAG=$(gh api repos/stritti/revmesh/releases/latest --jq .tag_name)
-git show origin/main:solidcraft-workshop.json | jq -r .version    # differs from ${TAG#v}: due
-gh api 'repos/stritti/revmesh/pulls?state=open&per_page=100' --jq '.[] | "\(.number) \(.title)"'
+gh api repos/stritti/revmesh/releases/latest --jq '.tag_name, .draft, .assets[].name'
 ```
 
-If an open PR already points the listing at `TAG`, leave it to that one. If releases were skipped, go
-straight to the latest.
+Expected: the new tag, `false`, and `revmesh-x.y.z.zip`, `revmesh-x.y.z-de.zip`, `SHA256SUMS.txt`.
 
-**Read the values from the release**, never from memory or from the current `ci.yml`:
-
-```sh
-gh api repos/stritti/revmesh/releases/latest --jq '.draft, .published_at[:10], .assets[].name'
-git show $TAG:.github/workflows/ci.yml | grep -m1 'SOLIDCRAFT_VERSION:'
-```
-
-Expected: `false`, the date, and `revmesh-x.y.z.zip`, `revmesh-x.y.z-de.zip`, `SHA256SUMS.txt`. If
-an asset is missing, change nothing and see "Problems".
-
-**Change all of these in one PR** from current main:
-
-| File | Change |
-|---|---|
-| `solidcraft-workshop.json` | `version`, the package `asset` name, `min_app_version` (the SolidCraft version at the tag) |
-| `docs/releasing.md`, `docs/de/releasing.md` | the tag in "(today: `vX.Y.Z`)" / "(heute: `vX.Y.Z`)" |
-| `docs/guide/roadmap.md` | baseline line: tag and link, then "released YYYY-MM-DD" |
-| `docs/de/guide/roadmap.md` | baseline line: tag and link, then "veröffentlicht am DD.MM.YYYY" |
-
-Then look for what section 2 missed: no row for the release in the two `install.md` tables, or an
-`unreleased` / `unveröffentlicht` mark on work the tag contains. Fix it in the same PR.
-
-Title: `chore: point the Workshop listing at release x.y.z`. Not `docs:`, because that type makes
-release-please open the next patch release for the follow-up alone.
+No follow-up PR is needed. If `solidcraft-workshop.json` on main still names an older version, the release PR
+was merged without its listing: run `python3 scripts/release-listing.py` on a branch from main, open
+the PR as `chore: point the Workshop listing at release x.y.z` without being asked (`docs:` would make
+release-please open another patch release), and tell the maintainer to press **Refresh from GitHub** on
+the Workshop page after merging it.
 
 ## Problems
 

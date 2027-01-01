@@ -137,6 +137,9 @@ jobs:
       - name: the release's recognition count (docs home page) is up to date
         if: startsWith(github.head_ref, 'release-please--')
         run: python3 scripts/release-rates.py --check
+      - name: the Workshop listing and the docs name the release
+        if: startsWith(github.head_ref, 'release-please--')
+        run: python3 scripts/release-listing.py --check
       - name: research/reference-fixtures.json (the external-reference track, RM-051) is up to date
         run: cargo run -q -p xtask $CARGO_LOCKED -- fixtures --check
 

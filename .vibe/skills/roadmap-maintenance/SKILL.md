@@ -26,8 +26,7 @@ hand-edit them, only read release tags from them.
    sub-item) done, keeping the existing scope note.
 2. **A release is cut.** When a `chore: release x.y.z` PR merges, stamp every `unreleased` done
    item with the new tag `vX.Y.Z` (read the tag from `CHANGELOG.md` / `.release-please-manifest.json`,
-   never guess it), and re-check the prioritised open list. Then do the follow-up PR of
-   `release-cut` section 3 (release date, Workshop listing) without being asked.
+   never guess it), and re-check the prioritised open list.
 3. **Picking the next item to work on.** Read "Peer-reviewed execution order" and then "Open points, prioritised" in
    `docs/guide/roadmap.md` first, and keep that priority order honest — one line of rationale per
    open point.
