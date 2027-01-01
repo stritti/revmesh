@@ -50,6 +50,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   bevel in the plate at the same heights (roadmap 11.3).
 - `engraved`: a stepped block along a random world axis with a word of one to four letters cut a little way into one
   or into two of its walls square to each other, some letters with a part left standing in them, as in A and O (roadmap 11.3).
+- `ridged`: a tray or a stepped block along a random world axis with one to three snap ridges, half round or roof-shaped,
+  along its walls, most of them short of the walls' ends, and in some a recess in the end wall (roadmap 11.3).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same

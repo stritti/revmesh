@@ -1499,6 +1499,8 @@ fn run_together(facets: &[[Vec3; 3]], tol: f64, cut_of: impl Fn(&[[Vec3; 3]]) ->
         }
     }
     let leans = |t: &[Vec3; 3]| unit_normal(t).is_some_and(|n| n[2].abs() > MIN_LEAN);
+    // A lone triangle runs along any of its sides: taken apart, a twisted wall is made of them, no cut.
+    let cut_of = |facets: &[[Vec3; 3]]| if facets.iter().filter(|t| leans(t)).nth(1).is_some() { cut_of(facets) } else { None };
     for (d, run) in ways {
         // With the upright faces beside it that run its way, or without.
         let mut with = run.clone();
@@ -1508,7 +1510,7 @@ fn run_together(facets: &[[Vec3; 3]], tol: f64, cut_of: impl Fn(&[[Vec3; 3]]) ->
             Some(cuts) => cuts,
             None => in_pieces(&run)
                 .iter()
-                .map(|p| cut_of(p).map(|cut| vec![cut]).or_else(|| either_side(p, d, &cut_of)))
+                .map(|p| cut_of(p).map(|cut| vec![cut]).or_else(|| either_side(p, d, cut_of)))
                 .collect::<Option<Vec<_>>>()?
                 .concat(),
         });
