@@ -5,7 +5,8 @@ Conventional Commit messages on `main`:
 
 1. Every push to `main` updates (or opens) the release pull request `chore: release x.y.z`. It
    bumps the version in `Cargo.toml`, `plugin/revmesh/plugin.json` and `CHANGELOG.md`; a
-   second job brings `Cargo.lock` in step.
+   second job brings `Cargo.lock` in step. `"always-update": true` in `release-please-config.json`
+   does this for commits the changelog hides (`ci`, `chore`) too, so the pull request never lags `main`.
 2. Merging that pull request tags `vx.y.z` and creates the GitHub release **as a draft**
    (`"draft": true` with `"force-tag-creation": true` in `release-please-config.json`). This
    repository has immutable releases enabled: a published release can never get assets later
