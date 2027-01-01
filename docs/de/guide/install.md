@@ -5,6 +5,19 @@ oder PLY-Datei als bearbeitbare Konstruktion. Mesh-Bodies, die schon in der offe
 liegen, konvertiert SolidCraft nativ; das bisherige Befehlspaket `revmesh-convert` wird nicht mehr
 veröffentlicht.
 
+## Aus dem SolidCraft-Workshop
+
+1. Öffne [revmesh im SolidCraft-Workshop](https://workshop.solidcraft.io/plugin/stritti/revmesh).
+2. Klicke auf **Open in SolidCraft**. SolidCraft zeigt Autor, Stufe und Berechtigungen und fragt
+   nach, bevor es etwas installiert.
+
+Der Workshop bietet das Paket mit englischen Plugin-Texten an. Für deutsche Texte installiere die
+`-de.zip` aus einer Datei. revmesh hat die Stufe *Unverified*: Der Workshop hat das Paket
+maschinell geprüft, aber niemand dort hat es begutachtet. Ein neues Release kann im Workshop später
+erscheinen als auf GitHub.
+
+## Aus einer Datei
+
 1. Lade `revmesh-<version>.zip` aus den
    [Releases](https://github.com/stritti/revmesh/releases) herunter (die Varianten `-de.zip` haben
    deutsche Plugin-Texte; englische und deutsche zip sind dasselbe Plugin mit derselben ID).
@@ -14,7 +27,9 @@ veröffentlicht.
 revmesh ist außerdem in der Community-[Liste der SolidCraft-Plugins](https://tharje.github.io/solidcraft-plugins/)
 geführt, die die neueste zip als Download-Button anbietet.
 
-Per Skript (`solidcraft-cli`) zuerst das Paket prüfen und mit dem ausgegebenen Approval-Hash
+## Per Skript
+
+Mit `solidcraft-cli` zuerst das Paket prüfen und mit dem ausgegebenen Approval-Hash
 installieren — SolidCraft führt Plugin-Code nur für genau das geprüfte Paket aus:
 
 ```sh
@@ -30,8 +45,11 @@ Plugin-Ordner des Nutzers: `~/.local/share/solidcraft/plugins/` (Linux),
 `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows), `~/Library/Application Support/SolidCraft/plugins/`
 (macOS).
 
+## Welche SolidCraft-Version
+
 | revmesh | SolidCraft-Zielversion und CLI in der CI | Designformat |
 |---|---|---|
+| 0.19.1 | 0.79.0 | `solidcraft/109` |
 | 0.19.0 | 0.79.0 | `solidcraft/109` |
 | 0.18.1 | 0.79.0 | `solidcraft/109` |
 | 0.18.0 | 0.78.0 | `solidcraft/108` |
