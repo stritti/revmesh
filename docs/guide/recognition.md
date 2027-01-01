@@ -142,9 +142,10 @@ These variants are not generally supported; constrained variants can be recognis
 Since v0.12.0 whole-part lathes are written as revolve; v0.13.0 adds curved blind-cut profiles,
 sphere/cone cuts and additional pocket-rim cases, v0.15.0 rounds and chamfers along rims with
 rounded corners, v0.16.0 parts in layers with cuts from the side, v0.17.0 side cuts at any angle
-and parts lying askew, and v0.18.0 layers whose outline tapers, and rounds and chamfers that end on a
+and parts lying askew, v0.18.0 layers whose outline tapers, and rounds and chamfers that end on a
 wall or that cuts have left in pieces; a part whose design SolidCraft cannot build now goes to the next
-recogniser. The opt-in approximated core is not a verified
+recogniser. v0.19.0 adds turned pins with a conical tip; when a dimension changes, cuts from the
+side keep their place in their layer, and more fillets and chamfers over rounded corners stay on their edges. The opt-in approximated core is not a verified
 complete hybrid. Planned result classes: [Feature search](/guide/feature-search).
 
 - a whole closed curve that is no circle or ellipse in one run, and curved sides too rough for
