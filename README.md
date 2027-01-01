@@ -16,7 +16,7 @@ For example, the [corner plate](https://stritti.github.io/revmesh/guide/examples
 with its three holes as a pattern. Change the parameter `hole_row_1_pitch` from 22 mm to another
 value, and SolidCraft moves the holes.
 
-**revmesh does not recognise every part.** v0.18.0 rebuilds 46 of the 108 real printed parts we
+**revmesh does not recognise every part.** v0.19.0 rebuilds 47 of the 108 real printed parts we
 measure every release with ([all results](https://stritti.github.io/revmesh/guide/compatibility)).
 Parts with flat faces, holes and pockets do best; freely curved shapes usually fail. The project is
 in early development.
