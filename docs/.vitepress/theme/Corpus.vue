@@ -35,6 +35,7 @@ const text = {
       'prusa-mk3s': 'Prusa MK3S printed parts',
       'printables-typical': 'Typical printed parts',
       'printables-holdout': 'Held-out printed parts',
+      'printables-fresh': 'Everyday printed parts',
     } as Record<string, string>,
     results: {
       plate: 'plate',
@@ -72,6 +73,7 @@ const text = {
       'prusa-mk3s': 'Prusa-MK3S-Druckteile',
       'printables-typical': 'Typische Druckteile',
       'printables-holdout': 'Zurückgehaltene Druckteile',
+      'printables-fresh': 'Druckteile aus dem Alltag',
     } as Record<string, string>,
     results: {
       plate: 'Platte',
@@ -125,7 +127,7 @@ function counts(parts: Part[]) {
 }
 
 // Sets in the order the page introduces them.
-const order = ['printables-checked', 'prusa-mk3s', 'printables-typical', 'printables-holdout']
+const order = ['printables-checked', 'prusa-mk3s', 'printables-typical', 'printables-holdout', 'printables-fresh']
 const summary = computed(() =>
   Object.keys(data.sets)
     .sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99))

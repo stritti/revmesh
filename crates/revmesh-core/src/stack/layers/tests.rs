@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use super::{Kept, Layered, Reads, arc_sides, mended, recognize_layers, section};
+use super::{Kept, Layered, Reads, arc_sides, distance, mended, recognize_layers, section};
 use crate::budget::Budget;
 use crate::combined::silhouette::{P2, area2};
 use crate::design::{DesignBuilder, FeatureKind, Plane};
@@ -464,4 +464,17 @@ fn an_opening_that_stays_the_same_is_read_once() {
     let sum = spec.volume();
     assert!((sum - mesh.volume()).abs() < 0.01 * sum);
     assert_eq!(spec.holes.len(), 1, "one hole through both layers: {:?}", spec.holes);
+}
+
+#[test]
+fn a_round_layer_is_one_circle_wherever_its_facets_start() {
+    // Starting 7/64 of a facet off, no corner lies where the two halves meet.
+    let disc = |r: f64| -> Vec<P2> {
+        (0..64).map(|i| (2.0 * PI * (f64::from(i) + 7.0 / 64.0) / 64.0).sin_cos()).map(|(s, c)| [11.0 + r * c, 11.0 + r * s]).collect()
+    };
+    let mesh = crate::synth::stack(&[(rectangle([0.0, 0.0], [22.0, 22.0]), 0.0, 3.0), (disc(9.0), 3.0, 8.0)], &[], 16, [0.0; 3]);
+    let band = layers(&mesh).bands.pop().expect("the round layer");
+    let [Some(a), Some(b)] = band.arcs[0][..] else { panic!("{:?}", band.arcs) };
+    assert_eq!((a.centre, a.r), (b.centre, b.r));
+    assert_eq!(band.outline.iter().map(|p| distance(*p, a.centre)).collect::<Vec<_>>(), [a.r, a.r]);
 }

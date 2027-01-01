@@ -161,3 +161,17 @@ At the start: **3 of 50** recognised (6 %), against 7 of 45 (16 %) on the typica
 the fit to the typical parts. The furthest combined stages are distributed like the typical set's
 (curved surface 17, too many silhouette edges 10, faces inside 10, open silhouette 4, tilted 3),
 so the same general blockers matter; work on them is measured on both sets.
+
+## A fresh open set (2027-01-01)
+
+After a month of work against them, typical and holdout parts no longer show what to build next
+([note](open-parts-2027-01-01.md)), and the sealed set may not be looked at. `corpus/printables-fresh.json` holds 50 more
+parts chosen the same blind way: ten searches not used before (clamp, jig, lid, foot, rack, pulley, tube, case, battery, dock),
+five CC0 or CC BY models each, in Printables' own order, none already in another set. It is open: parts are
+inspected to find causes, so it is a regression set and not an unbiased measure.
+
+At the start: **8 of 50** recognised in full (16 %), against 47 of 108 on the older open sets. What stopped them and what was built
+is in [fresh-parts-2027-01-01.md](fresh-parts-2027-01-01.md).
+
+The chart of recognised parts per release keeps counting the 108 parts of the four older sets, so
+that its rows compare.

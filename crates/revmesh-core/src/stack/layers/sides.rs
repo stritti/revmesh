@@ -101,8 +101,9 @@ enum FrameCut {
     Bore { centre: Vec3, dir: Vec3, r: f64, span: [f64; 2] },
     /// A cone round the vertical through `centre`, from (height, radius) `low` to `high`.
     Cone { centre: P2, low: [f64; 2], high: [f64; 2] },
-    /// `ring`, counter-clockwise as (place across `along`, height), run over `span`.
-    Prism { along: Along, ring: Vec<P2>, span: [f64; 2] },
+    /// `ring`, counter-clockwise as (place across `along`, height), run over `span`, with the `posts`,
+    /// counter-clockwise too, left standing in it: what an engraved A or O encloses.
+    Prism { along: Along, ring: Vec<P2>, posts: Vec<Vec<P2>>, span: [f64; 2] },
 }
 
 /// The horizontal direction a prism runs in.
@@ -684,7 +685,7 @@ pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) -> Ve
     // The directions, and per direction the places across it, each as first met.
     let mut known: Vec<(Along, Vec<f64>, [f64; 2])> = Vec::new();
     for cut in sides {
-        let SideShape::Prism { dir, side, outline, span, .. } = &mut cut.shape else { continue };
+        let SideShape::Prism { dir, side, outline, posts, span, .. } = &mut cut.shape else { continue };
         if dir.contains(&0.0) {
             continue;
         }
@@ -697,7 +698,7 @@ pub(super) fn align(bands: &mut [Band], sides: &mut [SideCut], slack: f64) -> Ve
         let (along, places, reach) = &mut known[k];
         // Turned to the shared direction about the middle of the cut.
         let middle = f64::midpoint(span[0], span[1]);
-        for p in outline.iter_mut() {
+        for p in outline.iter_mut().chain(posts.iter_mut().flat_map(|(corners, _)| corners)) {
             let at = own.at(middle, p[0]);
             let place = along.flat([at[0], at[1], 0.0])[0];
             p[0] = places.iter().copied().find(|q| (q - place).abs() <= slack).unwrap_or_else(|| {
@@ -885,8 +886,15 @@ fn prism(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> Option<(FrameCut, 
     let along = Along::of(d);
     let (walls, span) = run_along(facets, d, slack)?;
     let flat = |p: Vec3| along.flat(p);
-    let (path, closed) = profile(&walls, flat, slack)
-        .or_else(|| span.iter().find_map(|end| rim(&walls, |p| (along.t(p) - end).abs() <= slack, flat, slack)))?;
+    let ends = || span.iter().map(|end| rim_pieces(&walls, |p| (along.t(p) - end).abs() <= slack, flat));
+    let Some((path, closed)) = pieces_of_profile(&walls, flat)
+        .and_then(|pieces| in_a_row(&pieces, slack))
+        .or_else(|| ends().find_map(|pieces| in_a_row(&pieces?, slack)))
+    else {
+        // Several rings, the cut's own and those of the posts in it, or a ring without its level sides.
+        let pieces = ends().flatten();
+        return pieces.into_iter().find_map(|pieces| around_posts(&walls, &rings_of(&pieces, slack)?, along, span, tol));
+    };
     // Seen along them the walls may be chords of a profile with other corners at its far end.
     let mut bowed = 0.0;
     for t in &walls {
@@ -898,7 +906,7 @@ fn prism(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> Option<(FrameCut, 
     }
     if closed {
         let ring = drop_collinear(&path, tol / 2.0);
-        return (ring.len() >= 3 && area2(&ring) > 0.0).then_some((FrameCut::Prism { along, ring, span }, bowed));
+        return (ring.len() >= 3 && area2(&ring) > 0.0).then_some((FrameCut::Prism { along, ring, posts: Vec::new(), span }, bowed));
     }
     let (first, last) = (path[0], path[path.len() - 1]);
     // Straight across where both ends are on one level or one wall, else round the corner.
@@ -928,7 +936,7 @@ fn prism(facets: &[[Vec3; 3]], layers: &[Layer], tol: f64) -> Option<(FrameCut, 
             pushed.push([p[0] + shift[0], p[1] + shift[1]]);
         }
     }
-    let of = |ring: &[P2]| FrameCut::Prism { along, ring: drop_collinear(ring, tol / 2.0), span };
+    let of = |ring: &[P2]| FrameCut::Prism { along, ring: drop_collinear(ring, tol / 2.0), posts: Vec::new(), span };
     let (tight, wide) = (of(&ring), of(&pushed));
     let more = taken(&[&wide], layers) - taken(&[&tight], layers);
     // What [`outward`] lets lie before the air; [`Sides::agree`] checks what is written.
@@ -949,15 +957,15 @@ fn outward(a: P2, b: P2, along: Along, span: [f64; 2], layers: &[Layer], slack: 
     let air = |from: f64, to: f64| {
         let at = |p: P2, m: f64| [p[0] + n[0] * m, p[1] + n[1] * m];
         let ring = vec![at(a, from), at(a, to), at(b, to), at(b, from)];
-        taken(&[&FrameCut::Prism { along, ring, span }], layers) <= slack * (to - from) * (span[1] - span[0]).max(len)
+        taken(&[&FrameCut::Prism { along, ring, posts: Vec::new(), span }], layers) <= slack * (to - from) * (span[1] - span[0]).max(len)
     };
     let free = RUN_ON.into_iter().find(|&m| air(0.0, m) || (m > 2.0 * MAX_BOW && air(MAX_BOW + slack, m)));
     free.map_or([0.0; 2], |m| [n[0] * m, n[1] * m])
 }
 
-/// The profile of `walls` seen along them: its corners in a row with the open space on their left,
-/// and whether they close up. `None` where they are no single line.
-fn profile(walls: &[&[Vec3; 3]], flat: impl Fn(Vec3) -> P2, slack: f64) -> Option<(Vec<P2>, bool)> {
+/// The profile of `walls` seen along them, in pieces: each from corner to corner with the direction of
+/// the open space beside it.
+fn pieces_of_profile(walls: &[&[Vec3; 3]], flat: impl Fn(Vec3) -> P2) -> Option<Vec<Piece>> {
     let mut pieces = Vec::with_capacity(walls.len());
     for t in walls {
         let p = t.map(&flat);
@@ -966,12 +974,12 @@ fn profile(walls: &[&[Vec3; 3]], flat: impl Fn(Vec3) -> P2, slack: f64) -> Optio
             [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])].into_iter().max_by(|x, y| distance(x.0, x.1).total_cmp(&distance(y.0, y.1)))?;
         pieces.push((a, b, flat(unit_normal(t)?)));
     }
-    in_a_row(&pieces, slack)
+    Some(pieces)
 }
 
-/// As [`profile`], read from the walls' edges in the plane `at` holds in only: where the profile's two
+/// As [`pieces_of_profile`], read from the walls' edges in the plane `at` holds in only: where the profile's two
 /// ends are meshed with different corners, all walls together are no line.
-fn rim(walls: &[&[Vec3; 3]], at: impl Fn(Vec3) -> bool, flat: impl Fn(Vec3) -> P2, slack: f64) -> Option<(Vec<P2>, bool)> {
+fn rim_pieces(walls: &[&[Vec3; 3]], at: impl Fn(Vec3) -> bool, flat: impl Fn(Vec3) -> P2) -> Option<Vec<Piece>> {
     let mut pieces = Vec::new();
     for t in walls {
         for i in 0..3 {
@@ -981,7 +989,30 @@ fn rim(walls: &[&[Vec3; 3]], at: impl Fn(Vec3) -> bool, flat: impl Fn(Vec3) -> P
             }
         }
     }
-    in_a_row(&pieces, slack)
+    Some(pieces)
+}
+
+/// The cut whose `walls` make the `rings`: the one that holds all others, which are posts in it.
+fn around_posts(walls: &[&[Vec3; 3]], rings: &[Vec<P2>], along: Along, span: [f64; 2], tol: f64) -> Option<(FrameCut, f64)> {
+    let slack = SLACK * tol;
+    let (outer, inner): (Vec<&Vec<P2>>, Vec<&Vec<P2>>) = rings.iter().partition(|ring| area2(ring) > 0.0);
+    let [outer] = outer[..] else { return None };
+    if !inner.iter().all(|post| holds(outer, post[0])) {
+        return None;
+    }
+    let mut bowed = 0.0;
+    for t in walls {
+        let off_rings = |p: P2| rings.iter().map(|ring| off_line(p, ring, true)).fold(f64::INFINITY, f64::min);
+        let off = samples(t).into_iter().map(|p| off_rings(along.flat(p))).fold(0.0, f64::max);
+        if off > slack + MAX_BOW {
+            return None;
+        }
+        bowed += off * area(t);
+    }
+    let ring = drop_collinear(outer, tol / 2.0);
+    let posts: Vec<Vec<P2>> = inner.iter().map(|post| drop_collinear(&post.iter().rev().copied().collect::<Vec<_>>(), tol / 2.0)).collect();
+    let whole = ring.len() >= 3 && posts.iter().all(|post| post.len() >= 3);
+    whole.then_some((FrameCut::Prism { along, ring, posts, span }, bowed))
 }
 
 /// How far `p` lies off the line through the corners of `path`.
@@ -990,9 +1021,12 @@ fn off_line(p: P2, path: &[P2], closed: bool) -> f64 {
     (0..if closed { n } else { n - 1 }).map(|i| segment_distance(p, path[i], path[(i + 1) % n])).fold(f64::INFINITY, f64::min)
 }
 
-/// `pieces`, each from corner to corner with the direction of the open space beside it, as one row of
-/// corners.
-fn in_a_row(pieces: &[(P2, P2, P2)], slack: f64) -> Option<(Vec<P2>, bool)> {
+/// A stretch of a profile: its two ends and the direction of the open space beside it.
+type Piece = (P2, P2, P2);
+
+/// `pieces` from corner to corner: the corners, and per corner the next one with the open space on the
+/// left of the way there. `None` where they branch.
+fn linked_up(pieces: &[Piece], slack: f64) -> Option<(Vec<P2>, BTreeMap<usize, usize>)> {
     let mut nodes: Vec<P2> = Vec::new();
     let mut linked: Vec<(usize, usize, P2)> = Vec::with_capacity(pieces.len());
     for (a, b, n) in pieces {
@@ -1023,17 +1057,22 @@ fn in_a_row(pieces: &[(P2, P2, P2)], slack: f64) -> Option<(Vec<P2>, bool)> {
         }
         next.extend(on.windows(2).map(|w| (w[0], w[1])));
     }
-    let after: HashMap<usize, usize> = next.iter().copied().collect();
-    let before: HashMap<usize, usize> = next.iter().map(|&(a, b)| (b, a)).collect();
-    if after.len() != next.len() || before.len() != next.len() {
-        return None;
-    }
-    let mut starts = next.iter().map(|e| e.0).filter(|a| !before.contains_key(a));
+    let after: BTreeMap<usize, usize> = next.iter().copied().collect();
+    let ends: BTreeSet<usize> = next.iter().map(|e| e.1).collect();
+    (after.len() == next.len() && ends.len() == next.len()).then_some((nodes, after))
+}
+
+/// `pieces` as one row of corners with the open space on their left, and whether they close up. `None`
+/// where they are no single line.
+fn in_a_row(pieces: &[Piece], slack: f64) -> Option<(Vec<P2>, bool)> {
+    let (nodes, after) = linked_up(pieces, slack)?;
+    let ends: BTreeSet<usize> = after.values().copied().collect();
+    let mut starts = after.keys().copied().filter(|a| !ends.contains(a));
     let start = starts.next();
     if starts.next().is_some() {
         return None;
     }
-    let first = start.or_else(|| next.first().map(|e| e.0))?;
+    let first = start.or_else(|| after.keys().next().copied())?;
     let mut path = vec![nodes[first]];
     let mut at = first;
     while let Some(&to) = after.get(&at) {
@@ -1044,7 +1083,32 @@ fn in_a_row(pieces: &[(P2, P2, P2)], slack: f64) -> Option<(Vec<P2>, bool)> {
         path.push(nodes[at]);
     }
     let steps = if start.is_some() { path.len() - 1 } else { path.len() };
-    (steps == next.len() && path.len() >= 2).then_some((path, start.is_none()))
+    (steps == after.len() && path.len() >= 2).then_some((path, start.is_none()))
+}
+
+/// `pieces` as rings, each with the open space on its left. A level side of them may be missing, as
+/// the foot of an engraved letter is, which lies on a level of the layers. `None` where one does not
+/// close up.
+fn rings_of(pieces: &[Piece], slack: f64) -> Option<Vec<Vec<P2>>> {
+    let (nodes, mut after) = linked_up(pieces, slack)?;
+    let ends: BTreeSet<usize> = after.values().copied().collect();
+    let mut starts: Vec<usize> = after.keys().copied().filter(|a| !ends.contains(a)).collect();
+    for end in ends.into_iter().filter(|e| !after.contains_key(e)).collect::<Vec<_>>() {
+        let across = |k: &usize| (nodes[starts[*k]][0] - nodes[end][0]).abs();
+        let level = (0..starts.len()).filter(|&k| (nodes[starts[k]][1] - nodes[end][1]).abs() <= slack);
+        let nearest = level.min_by(|a, b| across(a).total_cmp(&across(b)))?;
+        after.insert(end, starts.swap_remove(nearest));
+    }
+    let mut rings = Vec::new();
+    while let Some((first, mut at)) = after.pop_first() {
+        let mut ring = vec![nodes[first]];
+        while at != first {
+            ring.push(nodes[at]);
+            at = after.remove(&at)?;
+        }
+        rings.push(ring);
+    }
+    Some(rings)
 }
 
 /// Whether no two sides of `ring` that are not neighbours cross.
@@ -1067,11 +1131,11 @@ fn run_on(cut: FrameCut, layers: &[Layer], tol: f64) -> FrameCut {
             let of = |span| FrameCut::Bore { centre, dir, r, span };
             FrameCut::Bore { centre, dir, r, span: longer(span, r, &of, layers, slack) }
         }
-        FrameCut::Prism { along, ring, span } => {
-            let of = |span| FrameCut::Prism { along, ring: ring.clone(), span };
+        FrameCut::Prism { along, ring, posts, span } => {
+            let of = |span| FrameCut::Prism { along, ring: ring.clone(), posts: posts.clone(), span };
             let (lo, hi) = extent(ring.iter().map(|p| p[1]));
             let span = longer(span, hi - lo, &of, layers, slack);
-            FrameCut::Prism { along, ring, span }
+            FrameCut::Prism { along, ring, posts, span }
         }
         FrameCut::Cone { centre, low, high } => {
             // The wide end opens on a face, the narrow one mostly into a bore as wide as itself: run on
@@ -1130,10 +1194,10 @@ impl FrameCut {
                 let r = r * (step / step.sin()).sqrt();
                 vec![(0..N).map(|i| (i as f64 * step).sin_cos()).map(|(s, c)| [centre[0] + r * c, centre[1] + r * s]).collect()]
             }
-            Self::Prism { along, ring, span } => {
-                let n = ring.len();
-                let mut at: Vec<f64> = (0..n)
-                    .map(|i| (ring[i], ring[(i + 1) % n]))
+            Self::Prism { along, ring, posts, span } => {
+                let mut at: Vec<f64> = std::iter::once(ring)
+                    .chain(posts)
+                    .flat_map(|ring| (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()])))
                     .filter(|(a, b)| (a[1] > h) != (b[1] > h))
                     .map(|(a, b)| a[0] + (h - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
                     .collect();
@@ -1185,9 +1249,14 @@ impl FrameCut {
                     len: snap_mm((wide[0] - narrow[0]).abs()),
                 }
             }
-            Self::Prism { along, ring, span } => {
-                let read = arc_sides(&ring, tol);
-                SideShape::Prism { dir: along.dir, side: along.side, outline: read.corners, arcs: read.arcs, span: span.map(snap_mm) }
+            Self::Prism { along, ring, posts, span } => {
+                let read = |ring: &Vec<P2>| {
+                    let read = arc_sides(ring, tol);
+                    (read.corners, read.arcs)
+                };
+                let (outline, arcs) = read(&ring);
+                let posts = posts.iter().map(read).collect();
+                SideShape::Prism { dir: along.dir, side: along.side, outline, arcs, posts, span: span.map(snap_mm) }
             }
         }
     }

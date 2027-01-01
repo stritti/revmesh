@@ -70,6 +70,15 @@ versiegelten Satz, der in jedem CI-Lauf gemessen und nur als Summe ausgewiesen w
 
 <Corpus view="parts" set="printables-holdout" lang="de" />
 
+## Druckteile aus dem Alltag {#printables-fresh}
+
+50 weitere Teile, am 01.01.2027 genauso ausgewählt, aus zehn anderen Suchen (clamp, jig, lid, foot,
+rack, pulley, tube, case, battery, dock). Sie zeigen, woran revmesh bei Teilen scheitert, mit denen es
+nicht entwickelt wurde. Sie dürfen angesehen werden und dienen jetzt auch der Entwicklung. In der
+Tabelle der erkannten Teile je Release fehlen sie, dort bleiben es dieselben 108 Teile.
+
+<Corpus view="parts" set="printables-fresh" lang="de" />
+
 ## Wie diese Seite entsteht
 
 Jeder Satz ist ein Manifest in [`corpus/`](https://github.com/stritti/revmesh/tree/main/corpus) mit

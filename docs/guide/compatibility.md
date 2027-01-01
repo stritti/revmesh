@@ -69,6 +69,15 @@ measured in every CI run and reported only as a total.
 
 <Corpus view="parts" set="printables-holdout" />
 
+## Everyday printed parts {#printables-fresh}
+
+50 more parts chosen the same way on 2027-01-01 from ten other searches (clamp, jig, lid, foot,
+rack, pulley, tube, case, battery, dock), to see what stops revmesh on parts it was not developed
+with. They are open to inspection and now used for development too. They are not in the table of
+recognised parts per release, which keeps its 108 parts.
+
+<Corpus view="parts" set="printables-fresh" />
+
 ## How this page is made
 
 Each set is a manifest in [`corpus/`](https://github.com/stritti/revmesh/tree/main/corpus) with

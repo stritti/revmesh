@@ -117,14 +117,15 @@ the authors' published sources where there are any, and the `printables-*.json` 
 in SolidCraft. For any mesh file, `cargo run -q -p revmesh-core --example params -- part.obj` ends
 with the feature count and the volume a plugin test case expects.
 
-They are one of four corpora of real printed parts (roadmap 8.3), each a manifest in `corpus/`
+They are one of five corpora of real printed parts (roadmap 8.3), each a manifest in `corpus/`
 with every part's source, author and licence: `printables-checked` (those seven, vendored),
 `prusa-mk3s` (six CAD-exported Original Prusa i3 MK3S parts, mesh2cad's `benchmarks/real_parts.py`
 set, GPL-2.0) and `printables-typical` (45 typical printed parts chosen by search, CC0 or CC BY;
 how and what their rate says: `research/printables-corpus.md`), plus `printables-holdout` (50 more
 parts picked blind by `scripts/pick-printables.py` from ten other searches; seven were inspected
 in the [section experiment](/guide/feature-search). Retain this set for regression and create a
-fresh sealed holdout for unbiased evaluation). The last three are downloaded, not
+fresh sealed holdout for unbiased evaluation) and `printables-fresh` (50 picked the same way on
+2027-01-01 from ten new searches, open to inspection). The last four are downloaded, not
 committed: `python3 scripts/corpus.py fetch` puts them under `target/corpus/` (each checked by
 SHA-256). The fresh sealed holdout is `corpus/sealed-holdout.json` (roadmap 12.4, RM-048): 24
 parts picked blind from six new searches, downloaded the same way and never looked at —

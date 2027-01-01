@@ -330,8 +330,12 @@ fn stops_when_cancelled() {
 fn takes_the_shared_volume_of_two_cuts_once() {
     let ring = [rectangle([0.0, 0.0], [20.0, 20.0])];
     let layers = [super::Layer { from: 0.0, to: 10.0, rings: &ring, top: None }];
-    let box_along =
-        |along: usize| FrameCut::Prism { along: Along::axis(along), ring: rectangle([8.0, 3.0], [12.0, 7.0]), span: [-5.0, 25.0] };
+    let box_along = |along: usize| FrameCut::Prism {
+        along: Along::axis(along),
+        ring: rectangle([8.0, 3.0], [12.0, 7.0]),
+        posts: Vec::new(),
+        span: [-5.0, 25.0],
+    };
     let (a, b) = (box_along(0), box_along(1));
     close(taken(&[&a], &layers), 4.0 * 4.0 * 20.0, 1e-6);
     close(taken(&[&a, &b], &layers), 64.0, 1e-6);
@@ -408,4 +412,73 @@ fn reads_the_rounded_corners_of_a_recess_one_by_one() {
     let round = |s: &crate::recognize::SideCut| matches!(&s.shape, SideShape::Prism { arcs, .. } if arcs.iter().flatten().any(|a| (a.r - 4.0).abs() < 2e-3));
     assert_eq!((spec.sides.len(), spec.sides.iter().filter(|s| round(s)).count()), (4, 4), "{:?}", spec.sides);
     close(spec.volume(), 7200.0 - 3.0 * (20.0 * 10.0 - (4.0 - PI) * 16.0), 1.0);
+}
+
+/// A step 12 mm wide with `letter` cut 1 mm into the end at x = 12, around the `post` in it.
+fn engraved(letter: &[P2], post: &[P2]) -> Mesh {
+    let outline = [[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [30.0, 30.0], [30.0, 25.0], [0.0, 25.0]];
+    let mut out = along_x(&outline, &[circle([35.0, 12.0], 2.0, 48)]).triangles;
+    out.retain(|t| t.iter().any(|p| (p[0] - 12.0).abs() > 1e-9));
+    let posts: Vec<Vec<P2>> = if post.is_empty() { Vec::new() } else { vec![post.to_vec()] };
+    let mut cap = |ring: &[P2], holes: &[Vec<P2>], x: f64| out.extend(triangulate(ring, holes).iter().map(|t| t.map(|p| [x, p[0], p[1]])));
+    cap(&outline, &[circle([35.0, 12.0], 2.0, 48), letter.to_vec()], 12.0);
+    cap(letter, &posts, 11.0);
+    if !post.is_empty() {
+        cap(post, &[], 12.0);
+    }
+    // The letter's own walls face into it, the post's out of it.
+    for (ring, facing) in [(letter, true), (post, false)] {
+        for i in 0..ring.len() {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (p, q) = if facing { (p, q) } else { (q, p) };
+            let at = |p: P2, x: f64| [x, p[0], p[1]];
+            out.extend([[at(p, 11.0), at(p, 12.0), at(q, 12.0)], [at(p, 11.0), at(q, 12.0), at(q, 11.0)]]);
+        }
+    }
+    Mesh::new(out)
+}
+
+const A: [P2; 8] = [[5.0, 5.0], [8.0, 5.0], [9.0, 9.0], [15.0, 9.0], [16.0, 5.0], [19.0, 5.0], [14.0, 20.0], [10.0, 20.0]];
+const IN_A: [P2; 3] = [[10.0, 12.0], [14.0, 12.0], [12.0, 17.0]];
+
+#[test]
+fn reads_an_engraved_letter_with_what_it_encloses() {
+    let mesh = engraved(&A, &IN_A);
+    let volume = mesh.volume();
+    let spec = read(&mesh).expect("layers with a letter");
+    let letters: Vec<_> = spec
+        .sides
+        .iter()
+        .filter_map(|s| match &s.shape {
+            SideShape::Prism { outline, posts, span, .. } => {
+                Some((outline.len(), posts.iter().map(|p| p.0.len()).collect::<Vec<_>>(), *span))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(letters.len(), 1);
+    assert_eq!((letters[0].0, &letters[0].1[..]), (8, &[3][..]), "{letters:?}");
+    close(letters[0].2[0], 11.0, 1e-9);
+    close(spec.volume(), volume, volume * 1e-3);
+
+    // The post is not cut: only the letter's own loop is.
+    let design = spec.to_design_on("letter", [0.0; 3], Axis::Z);
+    let cut =
+        design.features.iter().find(|f| f.name.starts_with("SideCut") && matches!(f.kind, FeatureKind::Extrude { .. })).expect("a cut");
+    let FeatureKind::Extrude { profiles: crate::design::Profiles::Curves { loops }, .. } = &cut.kind else { panic!("{:?}", cut.kind) };
+    assert_eq!(loops.iter().map(Vec::len).collect::<Vec<_>>(), [8]);
+}
+
+#[test]
+fn closes_a_ring_across_a_missing_level_side() {
+    // A square without its floor, and a post in it: the open space is on the left of each side.
+    let piece = |a: P2, b: P2| (a, b, [a[1] - b[1], b[0] - a[0]]);
+    let square = [piece([10.0, 0.0], [10.0, 10.0]), piece([10.0, 10.0], [0.0, 10.0]), piece([0.0, 10.0], [0.0, 0.0])];
+    let post = [piece([4.0, 4.0], [5.0, 6.0]), piece([5.0, 6.0], [6.0, 4.0]), piece([6.0, 4.0], [4.0, 4.0])];
+    let rings = super::rings_of(&[square.as_slice(), &post].concat(), 1e-3).expect("two rings");
+    let mut sizes: Vec<(usize, f64)> = rings.iter().map(|r| (r.len(), super::area2(r) / 2.0)).collect();
+    sizes.sort_by_key(|s| s.0);
+    assert_eq!(sizes, [(3, -2.0), (4, 100.0)]);
+    // A side that stands is not made up.
+    assert_eq!(super::rings_of(&square[..2], 1e-3), None);
 }

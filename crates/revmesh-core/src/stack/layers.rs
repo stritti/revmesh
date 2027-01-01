@@ -18,6 +18,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
 
+mod clipped;
 mod pins;
 mod rims;
 mod shared;
@@ -790,7 +791,7 @@ fn band(from: f64, to: f64, rings: Vec<Vec<P2>>, below: Option<&Band>, tol: f64)
     let mut outlines = Vec::with_capacity(outer.len());
     let mut arcs = Vec::with_capacity(outer.len());
     for ring in &outer {
-        let shape = arc_sides(ring, tol);
+        let shape = whole_circle(arc_sides(ring, tol), SLACK * tol);
         let under = below.into_iter().flat_map(|b| {
             std::iter::once(&b.outline).chain(&b.islands).zip(&b.arcs).map(|(corners, arcs)| (corners.as_slice(), arcs.as_slice()))
         });
@@ -826,6 +827,23 @@ struct Shape {
 /// short straight side next to it and change its radius for that; where that breaks arcs up,
 /// their corners lie off by noise and the wider slack reads them.
 fn arc_sides(ring: &[P2], tol: f64) -> Shape {
+    let seen = ring;
+    let ring = &clipped::restore(ring, tol)[..];
+    let mut shape = arc_sides_near(ring, tol);
+    // The mesh has the clipped corners. The sides come round the ring in its order.
+    let n = ring.len();
+    if ring != seen
+        && let Some(start) = shape.chords.first().and_then(|(a, ..)| ring.iter().position(|q| distance(*q, *a) <= 0.0))
+    {
+        for (k, (a, b, _)) in shape.chords.iter_mut().enumerate() {
+            (*a, *b) = (seen[(start + k) % n], seen[(start + k + 1) % n]);
+        }
+    }
+    shape
+}
+
+/// [`arc_sides`] of a ring whose arcs reach their ends.
+fn arc_sides_near(ring: &[P2], tol: f64) -> Shape {
     let wide = arc_sides_within(ring, tol, SLACK * tol);
     let arcs = |shape: &Shape| shape.arcs.iter().flatten().count();
     if arcs(&wide) == 0 {

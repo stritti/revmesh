@@ -218,6 +218,9 @@ pub enum SideShape {
         outline: Vec<[f64; 2]>,
         /// Per side from corner `i` to `i + 1` its arc, `None` for a straight one.
         arcs: Vec<Option<ArcSide>>,
+        /// What is left standing in it, such as the middle of an engraved A: each its corners and arcs,
+        /// as the outline's.
+        posts: Vec<Loop>,
         /// Where it starts and ends.
         span: [f64; 2],
     },
@@ -533,7 +536,7 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[Sid
 
 /// The `n`th cut with an outline of its own, see [`side_features`].
 fn side_prism(b: &mut DesignBuilder, axis: Axis, bands: &[Band], shape: &SideShape, n: usize) {
-    let SideShape::Prism { dir, side, outline, arcs, span } = shape else { return };
+    let SideShape::Prism { dir, side, outline, arcs, posts, span } = shape else { return };
     let p = format!("side_cut_{n}");
     // Drawn from the level it moves with, on a plane that lies there.
     let (lo, hi) =
@@ -541,20 +544,24 @@ fn side_prism(b: &mut DesignBuilder, axis: Axis, bands: &[Band], shape: &SideSha
     let level = Level::of_cut(axis, bands, lo, hi);
     let down = level.as_ref().map_or(0.0, |level| level.at);
     let lowered = |p: [f64; 2]| [p[0], p[1] - down];
-    let outline: Vec<[f64; 2]> = outline.iter().copied().map(lowered).collect();
-    let arcs: Vec<Option<ArcSide>> = arcs.iter().map(|a| a.map(|a| ArcSide { centre: lowered(a.centre), ..a })).collect();
+    let lowered_loop = |corners: &[[f64; 2]], arcs: &[Option<ArcSide>]| -> Loop {
+        let arcs = arcs.iter().map(|a| a.map(|a| ArcSide { centre: lowered(a.centre), ..a })).collect();
+        (corners.iter().copied().map(lowered).collect(), arcs)
+    };
+    let loops: Vec<Loop> =
+        std::iter::once(lowered_loop(outline, arcs)).chain(posts.iter().map(|(corners, arcs)| lowered_loop(corners, arcs))).collect();
     let placed = |level: Level, x_dir: Vec3, y_dir: Vec3| {
         let mut origin = ["0", "0", "0"].map(str::to_owned);
         origin[axis.index()] = level.expr;
         Plane::Placed { origin, x_dir, y_dir }
     };
-    let (plane, outline, arcs, span) = if let Some(along) = dir.iter().position(|d| *d >= 1.0) {
-        let (world, outline, arcs, span) = on_origin_plane(axis, along, &outline, &arcs, *span);
+    let (plane, loops, span) = if let Some(along) = dir.iter().position(|d| *d >= 1.0) {
+        let (world, loops, span) = on_origin_plane(axis, along, &loops, *span);
         let plane = match level {
             Some(level) => placed(level, world.unrotate([1.0, 0.0, 0.0]), world.unrotate([0.0, 1.0, 0.0])),
             None => Plane::Origin { name: world.plane() },
         };
-        (plane, outline, arcs, span)
+        (plane, loops, span)
     } else {
         // `side`, the stack's axis and `dir` are a right-handed frame: the sketch has the
         // outline's own coordinates and the cut runs along the plane's normal.
@@ -563,14 +570,26 @@ fn side_prism(b: &mut DesignBuilder, axis: Axis, bands: &[Band], shape: &SideSha
             Some(level) => placed(level, x_dir, y_dir),
             None => Plane::Custom { plane: PlaneFrame { origin: [0.0; 3], x_dir, y_dir } },
         };
-        (plane, outline, arcs, *span)
+        (plane, loops, *span)
     };
     b.param(Param::user(format!("{p}_len"), snap_mm(span[1] - span[0]))).param(Param::user(format!("{p}_0"), snap_mm(span[0])));
-    let sketch = if arcs.iter().any(Option::is_some) {
-        loops_sketch(vec![arc_loop_sketch(b, &p, &outline, &arcs)]).0
-    } else {
-        let (lens, angle) = dimensioned_polygon_params(b, &p, &outline);
-        polygons_sketch_dimensioned(&[outline], &[lens], &[angle])
+    let mut profiles = Profiles::All;
+    let sketch = match &loops[..] {
+        [(outline, arcs)] if arcs.iter().all(Option::is_none) => {
+            let (lens, angle) = dimensioned_polygon_params(b, &p, outline);
+            polygons_sketch_dimensioned(std::slice::from_ref(outline), &[lens], &[angle])
+        }
+        _ => {
+            let name = |k: usize| if k == 0 { p.clone() } else { format!("{p}_post_{k}") };
+            let (sketch, mut ids) =
+                loops_sketch(loops.iter().enumerate().map(|(k, (corners, arcs))| arc_loop_sketch(b, &name(k), corners, arcs)).collect());
+            if loops.len() > 1 {
+                // The outline's loop with the posts as holes (every profile would cut them too).
+                ids.truncate(1);
+                profiles = Profiles::Curves { loops: ids };
+            }
+            sketch
+        }
     };
     let sketch = b.feature(format!("SideCut{n}Sketch"), vec![], FeatureKind::Sketch { plane, sketch });
     b.feature(
@@ -578,19 +597,19 @@ fn side_prism(b: &mut DesignBuilder, axis: Axis, bands: &[Band], shape: &SideSha
         vec![],
         FeatureKind::Extrude {
             sketch,
-            profiles: Profiles::All,
+            profiles,
             extent: Extent::positive(format!("{p}_len")).starting_at(format!("{p}_0")),
             operation: Operation::Cut,
         },
     );
 }
 
-/// An outline on an origin plane: the world axis it runs along, its corners counter-clockwise, their
-/// arc sides and its span.
-type OnPlane = (Axis, Vec<[f64; 2]>, Vec<Option<ArcSide>>, [f64; 2]);
+/// An outline's corners, counter-clockwise, and per side from corner `i` to `i + 1` its arc.
+pub(crate) type Loop = (Vec<[f64; 2]>, Vec<Option<ArcSide>>);
 
-/// A [`SideShape::Prism`] of a stack along `axis` as a sketch on an origin plane.
-fn on_origin_plane(axis: Axis, along: usize, outline: &[[f64; 2]], arcs: &[Option<ArcSide>], span: [f64; 2]) -> OnPlane {
+/// The loops of a [`SideShape::Prism`] of a stack along `axis` on an origin plane: the world axis they run
+/// along, the loops, counter-clockwise, and the span.
+fn on_origin_plane(axis: Axis, along: usize, loops: &[Loop], span: [f64; 2]) -> (Axis, Vec<Loop>, [f64; 2]) {
     let mut dir = [0.0; 3];
     dir[along] = 1.0;
     let dir = axis.unrotate(dir);
@@ -605,16 +624,19 @@ fn on_origin_plane(axis: Axis, along: usize, outline: &[[f64; 2]], arcs: &[Optio
         [snap_mm(q[0]), snap_mm(q[1])]
     };
     let ends = span.map(|t| place(t, [0.0; 2])[2]);
-    let mut corners: Vec<[f64; 2]> = outline.iter().map(|p| flat(*p)).collect();
-    let mut arcs: Vec<Option<ArcSide>> = arcs.iter().map(|a| a.map(|a| ArcSide { centre: flat(a.centre), ..a })).collect();
-    // Seen from the other side the corners run the other way round; turning them back turns each
-    // arc twice.
-    if ring_area(&corners) < 0.0 {
-        corners.reverse();
-        arcs.reverse();
-        arcs.rotate_left(1);
-    }
-    (world, corners, arcs, [ends[0].min(ends[1]), ends[0].max(ends[1])])
+    let laid = |(corners, arcs): &Loop| {
+        let mut corners: Vec<[f64; 2]> = corners.iter().map(|p| flat(*p)).collect();
+        let mut arcs: Vec<Option<ArcSide>> = arcs.iter().map(|a| a.map(|a| ArcSide { centre: flat(a.centre), ..a })).collect();
+        // Seen from the other side the corners run the other way round; turning them back turns each
+        // arc twice.
+        if ring_area(&corners) < 0.0 {
+            corners.reverse();
+            arcs.reverse();
+            arcs.rotate_left(1);
+        }
+        (corners, arcs)
+    };
+    (world, loops.iter().map(laid).collect(), [ends[0].min(ends[1]), ends[0].max(ends[1])])
 }
 
 /// The holes right through the stack (roadmap 8.4) as `Hole<n>` features, drilled from the +axis
