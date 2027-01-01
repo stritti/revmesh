@@ -8,10 +8,11 @@ use super::to_design::{
 
 use crate::Locale;
 use crate::design::{
-    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, fmt_number, loops_sketch, polygon_sketch_arcs,
-    polygons_sketch_dimensioned,
+    Design, DesignBuilder, Extent, FeatureKind, Operation, Param, Plane, Profiles, Sketch, SlotDimensions, fmt_number, loops_sketch,
+    polygon_sketch_arcs, polygons_sketch_dimensioned, slot_sketch,
 };
-use crate::mesh::{Vec3, snap_mm};
+use crate::mesh::{Vec3, snap_dim, snap_mm};
+use crate::stack::layers::{ArcLoop, arc_loop, meet_arcs};
 
 /// An outline extruded right across the part along `axis`.
 #[derive(Debug, Clone, PartialEq)]
@@ -977,6 +978,23 @@ pub struct CutEdge {
     pub concave: bool,
 }
 
+/// How a part's cuts are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CutStyle {
+    /// Runs of short sides on one circle as arcs and slots (roadmap 5.5), not as the sides they are.
+    pub arcs: bool,
+    /// A cut open on the far face only hangs from that face, so that its length is its depth. Not under
+    /// fillets and chamfers of the finished part: one on an edge the cut makes with another wall loses it
+    /// when the floor moves with the face.
+    pub hang: bool,
+}
+
+impl Default for CutStyle {
+    fn default() -> Self {
+        Self { arcs: true, hang: true }
+    }
+}
+
 impl CombinedSpec {
     /// The outline along `axis`, if the part has one.
     #[must_use]
@@ -1283,6 +1301,55 @@ impl CombinedSpec {
     /// outline's axis is that outline's `extrude_<a>_0`, along a box-only axis the base's).
     #[must_use]
     pub fn to_design_at(&self, name: &str, at: Vec3) -> Design {
+        self.design_at(name, at, CutStyle::default())
+    }
+
+    /// [`Self::to_design_at`] with runs of short sides on one circle as `arcs` and slots, or as the
+    /// sides they are: what is written when SolidCraft cannot build the arcs.
+    pub(crate) fn design_at(&self, name: &str, at: Vec3, style: CutStyle) -> Design {
+        if style.arcs { self.with_arc_outlines().write_design(name, at, style) } else { self.write_design(name, at, style) }
+    }
+
+    /// Whether the design may have arcs read from the short sides of a cut or an outline.
+    pub(crate) fn reads_arcs(&self) -> bool {
+        let tol = self.tol();
+        self.with_arc_outlines() != *self || self.cuts.iter().any(|c| c.rings().iter().any(|ring| arc_loop(ring, tol).is_some()))
+    }
+
+    /// The part with the outlines and openings that trace arcs as runs of short sides read as arc
+    /// sides (roadmap 5.5): only for the design, so what was recognised, its volume and its
+    /// checks stay on the mesh's own chords. A part with treated edges stays as it is: they name
+    /// the outlines' sides.
+    fn with_arc_outlines(&self) -> Self {
+        let mut spec = self.clone();
+        if self.top_edge.is_some() || self.bottom_edge.is_some() || !self.step_edges.is_empty() {
+            return spec;
+        }
+        let tol = self.tol();
+        for e in &mut spec.extrusions {
+            if e.arcs.iter().all(Option::is_none)
+                && let Some((corners, arcs)) = arc_loop(&e.outline, tol)
+            {
+                (e.outline, e.arcs) = (corners, arcs);
+            }
+            let mut read: Vec<_> = (0..e.cutouts.len()).map(|k| e.cutout_arcs.get(k).cloned().unwrap_or_default()).collect();
+            for (ring, sides) in e.cutouts.iter_mut().zip(&mut read) {
+                if sides.iter().all(Option::is_none)
+                    && let Some((corners, arcs)) = arc_loop(ring, tol)
+                {
+                    (*ring, *sides) = (corners, arcs);
+                }
+                sides.resize(ring.len(), None);
+            }
+            if read.iter().flatten().any(Option::is_some) {
+                e.cutout_arcs = read;
+            }
+        }
+        spec
+    }
+
+    /// The design of the part as its outlines are (see [`Self::to_design_at`]).
+    fn write_design(&self, name: &str, at: Vec3, style: CutStyle) -> Design {
         let mut b = DesignBuilder::new(name);
         for e in &self.extrusions {
             let (a, i) = (e.axis.letter().to_ascii_lowercase(), e.axis.index());
@@ -1365,7 +1432,7 @@ impl CombinedSpec {
             }
             extrude_ids.push(extrude);
         }
-        self.cut_features(&mut b);
+        self.cut_features(&mut b, at, style);
         self.curved_cut_features(&mut b);
         self.hole_features(&mut b, at);
         self.edge_feature(&mut b, z_extrude_id, true);
@@ -1604,14 +1671,22 @@ impl CombinedSpec {
     /// The cuts before the move, in the part's own frame: each starts at its floor (or at the
     /// box's face) along its plane's normal, `cut_<n>_0` less where the part starts (the move's
     /// translation, so the cut sits at its place in the file).
-    fn cut_features(&self, b: &mut DesignBuilder) {
+    fn cut_features(&self, b: &mut DesignBuilder, at: Vec3, style: CutStyle) {
         let anchors = self.anchors();
         let traced = self.traced();
         for (k, c) in self.cuts.iter().enumerate() {
             let (n, i) = (k + 1, c.axis.index());
             // Where the cut starts along its axis, anchored on the part's base where it opens on
             // a face (roadmap 8.1); the extent is relative to the move's start, as before.
-            let start_expr = anchored(&anchors[i], c.from, self.size[i], self.tol());
+            // One that opens on the far face only hangs from it, so its length is its depth; not one
+            // that another carries on below, which it would leave behind.
+            let (far, tol) = (self.size[i], self.tol());
+            let carried_on = self.cuts.iter().any(|o| o.axis == c.axis && (o.to - c.from).abs() <= tol);
+            let start_expr = if style.hang && c.from > tol && c.to >= far - tol && !carried_on {
+                format!("{} - cut_{n}_len", anchored(&anchors[i], far, far, tol))
+            } else {
+                anchored(&anchors[i], c.from, far, tol)
+            };
             b.param(Param::user(format!("cut_{n}_len"), snap_mm(c.to - c.from))).param(Param::user_expr(format!("cut_{n}_0"), start_expr));
             // The cut's outline dimensioned by `cut_<n>_<i>_len` / `cut_<n>_<i>_angle`.
             // Its islands' by `cut_<n>_island_<k>_<i>_len` / `_angle`, after the outline's lines.
@@ -1630,33 +1705,16 @@ impl CombinedSpec {
                 .find(|e| e.axis == c.axis)
                 .map_or_else(|| tabbed(&c.outline, &side(), self.tol()), |e| tabbed(&c.outline, e, self.tol()));
             let outline = self.pushed_off_part(k, &outline, &traced);
-            let polygons = [vec![outline.clone()], c.islands.clone()].concat();
-            let (mut lens, mut angles) = (Vec::new(), Vec::new());
-            for (k, poly) in polygons.iter().enumerate() {
-                let prefix = if k == 0 { format!("cut_{n}") } else { format!("cut_{n}_island_{k}") };
-                let (l, angle) = dimensioned_polygon_params(b, &prefix, poly);
-                lens.push(l);
-                angles.push(angle);
-            }
-            let sketch = b.feature(
-                format!("Cut{n}Sketch"),
-                vec![],
-                FeatureKind::Sketch {
-                    plane: Plane::Origin { name: c.axis.plane() },
-                    sketch: polygons_sketch_dimensioned(&polygons, &lens, &angles),
-                },
-            );
+            let (sketch, profile) = self.cut_sketch(b, k, &outline, at, style.arcs);
+            let sketch =
+                b.feature(format!("Cut{n}Sketch"), vec![], FeatureKind::Sketch { plane: Plane::Origin { name: c.axis.plane() }, sketch });
             b.feature(
                 format!("Cut{n}"),
                 vec![],
                 FeatureKind::Extrude {
                     sketch,
                     // The outline's loop is the profile, the islands its holes.
-                    profiles: if c.islands.is_empty() {
-                        Profiles::All
-                    } else {
-                        Profiles::Curves { loops: vec![(1..=outline.len()).map(|i| format!("l{i}")).collect()] }
-                    },
+                    profiles: if c.islands.is_empty() { Profiles::All } else { Profiles::Curves { loops: vec![profile] } },
                     // The start stays driven by `cut_<n>_0` less the move's start, even where the
                     // two are equal now: after an edit they need not stay equal.
                     extent: Extent::positive(format!("cut_{n}_len")).starting_at(less(format!("cut_{n}_0"), &self.origin(c.axis))),
@@ -1664,6 +1722,155 @@ impl CombinedSpec {
                 },
             );
         }
+    }
+
+    /// The sketch of the `k`-th cut with its written outline `outline`, and the ids of the
+    /// outline's curves. Runs of short sides on one circle are arcs dimensioned by their diameter,
+    /// `cut_<n>_arc_<i>_d`, and a cut with two round ends is a slot (roadmap 5.5), unless `arcs` is off. A cut whose rim
+    /// is treated keeps its chords: the treatment picks the rim's edges by them.
+    fn cut_sketch(&self, b: &mut DesignBuilder, k: usize, outline: &[[f64; 2]], at: Vec3, arcs: bool) -> (Sketch, Vec<String>) {
+        let (c, n, tol) = (&self.cuts[k], k + 1, self.tol());
+        let prefix = |i: usize| if i == 0 { format!("cut_{n}") } else { format!("cut_{n}_island_{i}") };
+        let polygons = [vec![outline.to_vec()], c.islands.clone()].concat();
+        let straight = !arcs
+            || self.cut_edges.iter().any(|e| e.cut == k)
+            || [&self.top_edge, &self.bottom_edge].into_iter().flatten().any(|e| e.cut_carried.iter().any(|(cut, ..)| *cut == k));
+        let read: Vec<_> = polygons.iter().map(|ring| if straight { None } else { self.cut_arcs(c.axis, ring) }).collect();
+        if read.iter().all(Option::is_none) {
+            let (mut lens, mut angles) = (Vec::new(), Vec::new());
+            for (i, ring) in polygons.iter().enumerate() {
+                let (len, angle) = dimensioned_polygon_params(b, &prefix(i), ring);
+                lens.push(len);
+                angles.push(angle);
+            }
+            let ids = (1..=outline.len()).map(|i| format!("l{i}")).collect();
+            return (polygons_sketch_dimensioned(&polygons, &lens, &angles), ids);
+        }
+        if let [Some((corners, arcs))] = &read[..]
+            && let Some(slot) = Slot::of(corners, arcs, tol)
+        {
+            return (self.slot_cut_sketch(b, c.axis, n, &slot, at), Vec::new());
+        }
+        let loops = polygons
+            .into_iter()
+            .zip(read)
+            .enumerate()
+            .map(|(i, (ring, arcs))| {
+                let (corners, arcs) = arcs.unwrap_or_else(|| {
+                    let straight = vec![None; ring.len()];
+                    (ring, straight)
+                });
+                arc_loop_sketch(b, &prefix(i), &corners, &arcs)
+            })
+            .collect();
+        let (sketch, ids) = loops_sketch(loops);
+        (sketch, ids.into_iter().next().unwrap_or_default())
+    }
+
+    /// A cut's ring along `axis` with its arcs (see [`arc_loop`]). An arc on the circle of one of the
+    /// part's own takes that circle: read from fewer corners, its own is some micrometres off. Where
+    /// it runs along that very arc nothing is left to cut beyond a hollow, so the side goes straight
+    /// across it: SolidCraft fails where two round walls lie in each other. Along a rim there is no
+    /// such way round: there the side stays the chords it is meshed in.
+    pub(crate) fn cut_arcs(&self, axis: Axis, ring: &[[f64; 2]]) -> Option<ArcLoop> {
+        let off = ARC_FIT * self.tol();
+        let (mut corners, arcs) = arc_loop(ring, self.tol())?;
+        let along: Vec<&Extrusion> = self.extrusions.iter().filter(|e| e.axis == axis).collect();
+        // The part's arcs with their ends, and whether the material lies round them.
+        let mut own = Vec::new();
+        for e in &along {
+            let loops =
+                std::iter::once((&e.outline, &e.arcs, false)).chain(e.cutouts.iter().zip(&e.cutout_arcs).map(|(r, a)| (r, a, true)));
+            for (ends, sides, opening) in loops {
+                own.extend(sides.iter().enumerate().filter_map(|(i, s)| {
+                    let arc = (*s)?;
+                    Some((arc, [ends[i], ends[(i + 1) % ends.len()]], arc.cw != opening))
+                }));
+            }
+        }
+        let rings: Vec<Vec<[f64; 2]>> = along.iter().flat_map(|e| e.rings()).collect();
+        let apart = |o: &ArcSide, p: [f64; 2]| ((p[0] - o.centre[0]).hypot(p[1] - o.centre[1]) - o.r).abs();
+        let near = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) <= off;
+        let n = corners.len();
+        let (mut out, mut sides) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for i in 0..n {
+            let (a, b) = (corners[i], corners[(i + 1) % n]);
+            out.push(a);
+            sides.push(arcs[i]);
+            let Some(arc) = arcs[i] else { continue };
+            let middle = arc.at(a, b, 0.5);
+            let same: Vec<_> = own.iter().filter(|(o, ..)| [a, b, middle].iter().all(|&p| apart(o, p) <= off)).collect();
+            let Some((first, ..)) = same.first() else { continue };
+            let side = ArcSide { cw: arc.cw, ..*first };
+            sides[out.len() - 1] = Some(side);
+            let along = same.iter().find(|(o, [p, q], _)| {
+                let round = ArcSide { cw: false, ..*o };
+                let (from, to) = if o.cw { (*q, *p) } else { (*p, *q) };
+                round.sweep(from, middle) < round.sweep(from, to)
+            });
+            // The piece between the arc and its chord holds nothing of the part.
+            let clear = || {
+                let piece = traced(&[a, b], &[Some(side), None]);
+                rings.iter().flatten().all(|&p| apart(first, p) <= off || !inside(&piece, p))
+            };
+            if along.is_some_and(|(.., hollow)| *hollow && arc.cw && clear()) {
+                sides[out.len() - 1] = None;
+            } else if along.is_some() {
+                let from = ring.iter().position(|&p| near(p, a))?;
+                let to = ring.iter().position(|&p| near(p, b))?;
+                let chords: Vec<[f64; 2]> = (1..ring.len()).map(|k| ring[(from + k) % ring.len()]).take_while(|&p| !near(p, b)).collect();
+                // Its ends are the mesh's again too.
+                let last = out.len() - 1;
+                (out[last], corners[(i + 1) % n]) = (ring[from], ring[to]);
+                if i + 1 == n {
+                    out[0] = ring[to];
+                }
+                sides[out.len() - 1] = None;
+                sides.resize(out.len() + chords.len(), None);
+                out.extend(chords);
+            }
+        }
+        meet_arcs(&mut out, &sides, self.tol());
+        Some((out, sides))
+    }
+
+    /// The sketch of cut `n` along `axis` as a slot: `cut_<n>_slot_len` between the end centres,
+    /// `_slot_w`, `_slot_angle` and the middle's place in the file, as a hole's. Its depth is
+    /// the cut's own `cut_<n>_len`.
+    fn slot_cut_sketch(&self, b: &mut DesignBuilder, axis: Axis, n: usize, slot: &Slot, at: Vec3) -> Sketch {
+        let p = format!("cut_{n}_slot");
+        b.param(Param::user(format!("{p}_len"), slot.len)).param(Param::user(format!("{p}_w"), slot.w));
+        pos_params(b, &p, &self.placement(axis, at), slot.centre);
+        b.param(Param::angle(format!("{p}_angle"), slot.angle));
+        let mut model = |name: String, angle: bool| {
+            let id = b.next_model_param_name();
+            b.param(if angle { Param::model_angle(&id, name) } else { Param::model(&id, name) });
+            id
+        };
+        // The sketch lies in the part's own frame, before the move.
+        let place = |i: usize| {
+            let along = [Axis::X, Axis::Y, Axis::Z][axis.profile_axes()[i]];
+            let value = less(format!("{p}_{}", axis.profile_letter(i)), &self.origin(along));
+            if axis.profile_sign(i) < 0.0 { format!("-({value})") } else { value }
+        };
+        let dims = SlotDimensions {
+            len: model(format!("{p}_len"), false),
+            w: model(format!("{p}_w"), false),
+            x: place(0),
+            y: place(1),
+            angle: Some(model(format!("{p}_angle"), true)),
+        };
+        slot_sketch(slot.centre, slot.len, slot.w, slot.angle, &dims)
+    }
+
+    /// Where a feature across `axis` is placed: anchored on the part's base (roadmap 8.1), the
+    /// part's lowest corner at `at` in the file.
+    fn placement(&self, axis: Axis, at: Vec3) -> Placement {
+        let across = axis.profile_axes();
+        // Along Y the profile's second coordinate is −Z, so the frame's origin sits at the
+        // base's high side there: the low side is at −size.
+        let lo = [0, 1].map(|i| if axis.profile_sign(i) < 0.0 { -self.size[across[i]] } else { 0.0 });
+        Placement::on(axis, at, Base { anchors: self.anchors(), lo, size: [self.size[across[0]], self.size[across[1]]], tol: self.tol() })
     }
 
     /// The curved removal volumes as sphere cuts (roadmap 11.3, RM-033), parameters
@@ -1725,15 +1932,7 @@ impl CombinedSpec {
             b.param(Param::user(format!("hole_{n}_d"), h.d));
             // The hole's two coordinates across its axis, anchored on the part's base (roadmap 8.1).
             let axes = h.axis.profile_axes();
-            // Along Y the profile's second coordinate is −Z, so the frame's origin sits at the
-            // base's high side there: the low side is at −size.
-            let lo = [0, 1].map(|i| if h.axis.profile_sign(i) < 0.0 { -self.size[axes[i]] } else { 0.0 });
-            let pl = Placement::on(
-                h.axis,
-                at,
-                Base { anchors: self.anchors(), lo, size: [self.size[axes[0]], self.size[axes[1]]], tol: self.tol() },
-            );
-            pos_params(b, &format!("hole_{n}"), &pl, h.centre);
+            pos_params(b, &format!("hole_{n}"), &self.placement(h.axis, at), h.centre);
             let mut base = [String::new(), String::new(), String::new()];
             for (i, &w) in axes.iter().enumerate() {
                 base[w] = less(format!("hole_{n}_{}", h.axis.profile_letter(i)), &self.origin([Axis::X, Axis::Y, Axis::Z][w]));
@@ -2240,6 +2439,61 @@ fn taper_feature(b: &mut DesignBuilder, n: usize, h: &CombinedHole, across: &[St
             operation: Operation::Cut,
         },
     );
+}
+
+/// How far, in tolerances, an arc's corners may lie off it, as the arc reader takes them.
+const ARC_FIT: f64 = 5.0;
+
+/// Two parallel sides and two half circles between them.
+struct Slot {
+    centre: [f64; 2],
+    /// Between the end centres.
+    len: f64,
+    w: f64,
+    /// The long axis from the profile's first axis, in degrees from 0 to under 180.
+    angle: f64,
+}
+
+impl Slot {
+    /// The loop as a slot: with round values where every corner lies within `tol` of that slot, else
+    /// as read, within [`ARC_FIT`] of them.
+    fn of(corners: &[[f64; 2]], arcs: &[Option<ArcSide>], tol: f64) -> Option<Self> {
+        let (first, a, b) = match *arcs {
+            [Some(a), None, Some(b), None] => (0, a, b),
+            [None, Some(a), None, Some(b)] => (1, a, b),
+            _ => return None,
+        };
+        let d = [a.centre[0] - b.centre[0], a.centre[1] - b.centre[1]];
+        let len = d[0].hypot(d[1]);
+        if a.cw || b.cw || (a.r - b.r).abs() > ARC_FIT * tol || len <= ARC_FIT * tol {
+            return None;
+        }
+        // The corners from the end at `a` on, along its turn.
+        let ends = [0, 1, 2, 3].map(|i| corners[(first + i) % 4]);
+        let read = |step: f64, turn: f64, off: f64| {
+            let round = |v: f64| (v / step).round() * step;
+            let angle = ((d[1].atan2(d[0]).to_degrees() / turn).round() * turn).rem_euclid(180.0);
+            let slot = Self {
+                centre: [0, 1].map(|k| snap_mm(round(f64::midpoint(a.centre[k], b.centre[k])))),
+                len: snap_mm(round(len)),
+                w: snap_dim(round(a.r + b.r)),
+                angle: (angle * 1e4).round() / 1e4,
+            };
+            slot.meets(d, &ends, off).then_some(slot)
+        };
+        read(1e-2, 1e-1, tol).or_else(|| read(1e-3, 1e-2, tol)).or_else(|| read(1e-6, 1e-4, ARC_FIT * tol))
+    }
+
+    /// Whether the slot's corners, from the end `d` points to, lie within `off` of `ends`.
+    fn meets(&self, d: [f64; 2], ends: &[[f64; 2]; 4], off: f64) -> bool {
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        let ahead = if d[0] * cos + d[1] * sin > 0.0 { 0.5 } else { -0.5 };
+        let (half, r) = (ahead * self.len, ahead * self.w);
+        [(half, -r), (half, r), (-half, r), (-half, -r)]
+            .iter()
+            .zip(ends)
+            .all(|((s, t), p)| (p[0] - (self.centre[0] + s * cos - t * sin)).hypot(p[1] - (self.centre[1] + s * sin + t * cos)) <= off)
+    }
 }
 
 /// An outline with arc sides (and no openings) as a plate's curved outline is sketched: each

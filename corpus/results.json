@@ -176,9 +176,9 @@
       "area": 1178.3,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0,
-        "max": 0.0,
-        "rms": 0.0,
+        "back": 0.0155,
+        "max": 0.0026,
+        "rms": 0.0013,
         "vertices": 364
       }
     },
@@ -284,16 +284,15 @@
       "reason": null,
       "stage": "recognised",
       "blocker": null,
-      "rebuild": "failed",
-      "outcome": "solid",
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.5,
       "area": 13546.5,
-      "surface_share": 0.0,
-      "solid_faces": 57,
+      "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.7141,
-        "max": 0.0127,
-        "rms": 0.0007,
+        "back": 0.0226,
+        "max": 0.0,
+        "rms": 0.0,
         "vertices": 351
       }
     },
@@ -400,8 +399,8 @@
       "surface_share": 1.0,
       "exact_deviation": {
         "back": 0.0166,
-        "max": 0.0005,
-        "rms": 0.0001,
+        "max": 0.0,
+        "rms": 0.0,
         "vertices": 1756
       }
     },
@@ -1160,9 +1159,9 @@
       "area": 1728.3,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0026,
-        "max": 0.0009,
-        "rms": 0.0004,
+        "back": 0.0387,
+        "max": 0.0375,
+        "rms": 0.0073,
         "vertices": 320
       }
     },
@@ -1256,8 +1255,8 @@
       "surface_share": 1.0,
       "exact_deviation": {
         "back": 0.171,
-        "max": 0.0009,
-        "rms": 0.0002,
+        "max": 0.1106,
+        "rms": 0.0089,
         "vertices": 619
       }
     },
@@ -1551,9 +1550,9 @@
       "area": 917.7,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0145,
-        "max": 0.018,
-        "rms": 0.0036,
+        "back": 0.0362,
+        "max": 0.01,
+        "rms": 0.0017,
         "vertices": 843
       }
     },
@@ -2057,9 +2056,9 @@
       "area": 34641.0,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0794,
-        "max": 0.0007,
-        "rms": 0.0001,
+        "back": 0.0865,
+        "max": 0.0167,
+        "rms": 0.0014,
         "vertices": 1176
       }
     }
@@ -2106,9 +2105,9 @@
       "area": 6442.0,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0024,
-        "max": 0.0012,
-        "rms": 0.0001,
+        "back": 0.0098,
+        "max": 0.0096,
+        "rms": 0.0011,
         "vertices": 1246
       }
     },
