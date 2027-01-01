@@ -188,6 +188,22 @@ pub enum SideShape {
         /// Its length.
         len: f64,
     },
+    /// A turned pin along the axis, joined to the bands and not cut from them: a cylinder, then a cone.
+    /// Its volume counts below 0.
+    Pin {
+        /// The middle of its foot.
+        from: Vec3,
+        /// The unit direction to its tip.
+        dir: Vec3,
+        /// The radius of its cylinder and of its cone's wide end.
+        r: f64,
+        /// The cylinder's length, 0 for none.
+        neck: f64,
+        /// The radius of its cone's narrow end, 0 for a point.
+        top_r: f64,
+        /// The cone's length.
+        len: f64,
+    },
     /// An outline run square to the axis: a window, a slot or a bevel.
     Prism {
         /// The unit direction across the stack's axis it runs in, in the frame's (u, v): one of
@@ -264,7 +280,11 @@ impl StackSpec {
         if let Some(holes) = count(self.holes.len(), "hole") {
             parts.push(holes);
         }
-        if let Some(sides) = count(self.sides.len(), "side_cut") {
+        let pins = self.sides.iter().filter(|s| matches!(s.shape, SideShape::Pin { .. })).count();
+        if let Some(pins) = count(pins, "pin") {
+            parts.push(pins);
+        }
+        if let Some(sides) = count(self.sides.len() - pins, "side_cut") {
             parts.push(sides);
         }
         if let Some(c) = self.bands.last().and_then(|b| b.chamfer) {
@@ -357,7 +377,7 @@ impl StackSpec {
                 },
             );
         }
-        side_features(&mut b, axis, &self.sides);
+        side_features(&mut b, axis, &self.bands, &self.sides);
         let translate = base_translate(axis, at, &format!("extrude_{a}1_0"));
         b.feature("Move1", vec![], FeatureKind::Move { bodies: vec!["Body1".into()], translate, turn: None });
         if let Some(top) = self.bands.last().filter(|band| band.chamfer.is_some()) {
@@ -406,27 +426,66 @@ fn band_sketch(b: &mut DesignBuilder, band: &Band, n: usize, cutout_n: &mut usiz
     (polygons_sketch_dimensioned(&polygons, &lens, &angles), vec![outline])
 }
 
+/// The parameters `<p>_x`, `_y`, `_z` and `_len` of a feature `len` long from `from`, and its base; along the
+/// stack's axis it starts at `level`, where given.
+fn side_end(b: &mut DesignBuilder, axis: Axis, p: &str, from: Vec3, len: f64, level: Option<&str>) -> [String; 3] {
+    for (i, (l, v)) in ["x", "y", "z"].iter().zip(axis.unrotate(from)).enumerate() {
+        let name = format!("{p}_{l}");
+        b.param(match level {
+            Some(level) if i == axis.index() => Param::user_expr(name, level),
+            _ => Param::user(name, snap_mm(v)),
+        });
+    }
+    b.param(Param::user(format!("{p}_len"), len));
+    ["x", "y", "z"].map(|l| format!("{p}_{l}"))
+}
+
+/// Where a pin's foot stands as an expression of the bands' parameters: on the band that ends there (`up`),
+/// or under the one that starts there. So the pin stays on it when a band changes.
+fn pin_level(axis: Axis, bands: &[Band], foot: f64, up: bool) -> Option<String> {
+    let a = axis.letter().to_ascii_lowercase();
+    let k = bands.iter().position(|band| (if up { band.to } else { band.from } - foot).abs() <= SAME_LEVEL)?;
+    let n = k + 1;
+    Some(match (k, up) {
+        (0, true) => format!("extrude_{a}1_len"),
+        (0, false) => return None,
+        (_, true) => format!("extrude_{a}{n}_0 + extrude_{a}{n}_len - extrude_{a}1_0"),
+        (_, false) => format!("extrude_{a}{n}_0 - extrude_{a}1_0"),
+    })
+}
+
+/// How far (mm) a pin's foot may lie from a band's end and still stand on it.
+const SAME_LEVEL: f64 = 0.01;
+
+/// How wide a cone ends, as its parameter `<p>_tip_d`, or in a point.
+fn tip_radius(b: &mut DesignBuilder, p: &str, top_r: f64) -> String {
+    if top_r <= 0.0 {
+        return "0".to_owned();
+    }
+    b.param(Param::user(format!("{p}_tip_d"), snap_mm(2.0 * top_r)));
+    format!("{p}_tip_d / 2")
+}
+
+/// The cone of the parameters `<p>_d` and `<p>_len`.
+fn side_cone(p: &str, base: [String; 3], axis: Vec3, top_radius: String, operation: Operation) -> FeatureKind {
+    FeatureKind::Cone { base, axis, radius: format!("{p}_d / 2"), top_radius, height: format!("{p}_len"), operation }
+}
+
 /// The cuts across a stack's axis or tapering along it (roadmap 11.3), in the part's own frame as
 /// its sketches are: a bore as a cylinder `SideHole<n>` with `side_hole_<n>_d`, `_len` and the middle
 /// of its end `_x`, `_y`, `_z`; a countersink as a cone `Sink<n>` with `sink_<n>_d`, `_tip_d`, `_len`
-/// and the same; any other as the extrusion `SideCut<n>` of its outline over `side_cut_<n>_len` from
+/// and the same; a pin as a cylinder `Pin<n>Neck` and a cone `Pin<n>`, joined, with `pin_<n>_neck` besides;
+/// any other as the extrusion `SideCut<n>` of its outline over `side_cut_<n>_len` from
 /// `side_cut_<n>_0`.
-fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
-    let end = |b: &mut DesignBuilder, p: &str, from: Vec3, len: f64| {
-        for (l, v) in ["x", "y", "z"].iter().zip(axis.unrotate(from)) {
-            b.param(Param::user(format!("{p}_{l}"), snap_mm(v)));
-        }
-        b.param(Param::user(format!("{p}_len"), len));
-        ["x", "y", "z"].map(|l| format!("{p}_{l}"))
-    };
-    let (mut bores, mut cones, mut prisms) = (0, 0, 0);
+fn side_features(b: &mut DesignBuilder, axis: Axis, bands: &[Band], sides: &[SideCut]) {
+    let (mut bores, mut cones, mut pins, mut prisms) = (0, 0, 0, 0);
     for side in sides {
         match &side.shape {
             SideShape::Bore { from, dir, r, len } => {
                 bores += 1;
                 let p = format!("side_hole_{bores}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let base = end(b, &p, *from, *len);
+                let base = side_end(b, axis, &p, *from, *len, None);
                 b.feature(
                     format!("SideHole{bores}"),
                     vec![],
@@ -443,25 +502,36 @@ fn side_features(b: &mut DesignBuilder, axis: Axis, sides: &[SideCut]) {
                 cones += 1;
                 let p = format!("sink_{cones}");
                 b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
-                let top_radius = if *top_r > 0.0 {
-                    b.param(Param::user(format!("{p}_tip_d"), snap_mm(2.0 * top_r)));
-                    format!("{p}_tip_d / 2")
-                } else {
-                    "0".to_owned()
-                };
-                let base = end(b, &p, *from, *len);
-                b.feature(
-                    format!("Sink{cones}"),
-                    vec![],
-                    FeatureKind::Cone {
-                        base,
-                        axis: axis.unrotate(*dir),
-                        radius: format!("{p}_d / 2"),
-                        top_radius,
-                        height: format!("{p}_len"),
-                        operation: Operation::Cut,
-                    },
-                );
+                let tip = tip_radius(b, &p, *top_r);
+                let base = side_end(b, axis, &p, *from, *len, None);
+                b.feature(format!("Sink{cones}"), vec![], side_cone(&p, base, axis.unrotate(*dir), tip, Operation::Cut));
+            }
+            SideShape::Pin { from, dir, r, neck, top_r, len } => {
+                pins += 1;
+                let p = format!("pin_{pins}");
+                b.param(Param::user(format!("{p}_d"), snap_mm(2.0 * r)));
+                let tip = tip_radius(b, &p, *top_r);
+                let mut base = side_end(b, axis, &p, *from, *len, pin_level(axis, bands, from[2], dir[2] > 0.0).as_deref());
+                let along = axis.unrotate(*dir);
+                if *neck > 0.0 {
+                    b.param(Param::user(format!("{p}_neck"), snap_mm(*neck)));
+                    b.feature(
+                        format!("Pin{pins}Neck"),
+                        vec![],
+                        FeatureKind::Cylinder {
+                            base: base.clone(),
+                            axis: along,
+                            radius: format!("{p}_d / 2"),
+                            height: format!("{p}_neck"),
+                            operation: Operation::Join,
+                        },
+                    );
+                    // The cone stands on the neck.
+                    for (at, d) in base.iter_mut().zip(along).filter(|(_, d)| d.abs() > 0.5) {
+                        *at = format!("{at} {} {p}_neck", if d > 0.0 { '+' } else { '-' });
+                    }
+                }
+                b.feature(format!("Pin{pins}"), vec![], side_cone(&p, base, along, tip, Operation::Join));
             }
             SideShape::Prism { dir, side, outline, arcs, span } => {
                 prisms += 1;

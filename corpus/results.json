@@ -1138,17 +1138,20 @@
       "core_share": 0.606
     },
     "snap-fit-modular-hinge-for-3d-printing-step-stl-.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.inside",
-      "stage": "cuts",
-      "blocker": "reason.combined.inside",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "unchecked",
       "curved_pct": 1.2,
       "area": 17744.4,
-      "surface_share": 0.0,
-      "core_share": 0.525,
-      "solid_faces": 84
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "max": 0.0009,
+        "rms": 0.0005,
+        "vertices": 1132
+      }
     },
     "print-in-place-simple-hinge-no-supports-needed.stl": {
       "result": "bodies",
@@ -1161,8 +1164,8 @@
       "area": 5913.9,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0017,
-        "rms": 0.0004,
+        "max": 0.0006,
+        "rms": 0.0003,
         "vertices": 1138
       }
     },
@@ -1304,8 +1307,8 @@
       "area": 22493.9,
       "surface_share": 1.0,
       "exact_deviation": {
-        "max": 0.0018,
-        "rms": 0.0004,
+        "max": 0.0,
+        "rms": 0.0,
         "vertices": 422
       }
     },

@@ -248,6 +248,52 @@ fn through(arc: ArcSide, a: P2, b: P2) -> ArcSide {
     ArcSide { centre: [middle[0] + off * normal[0], middle[1] + off * normal[1]], r, cw: arc.cw }
 }
 
+/// Writes the two halves an arc of more than a half circle comes in ([`super::arc_sides`]) as one circle,
+/// tangent to a straight side at its end where the mesh is. Each half read on its own has a centre and a
+/// radius of its own, micrometres off the other's: SolidCraft's solver then moves the corners between them,
+/// and the layer ends in a step of that size against the next.
+pub(super) fn halves(bands: &mut [Band], slack: f64) {
+    for (ring, arcs) in bands.iter_mut().flat_map(loops) {
+        let n = ring.len();
+        for i in 0..n {
+            let (m, e) = ((i + 1) % n, (i + 2) % n);
+            let (Some(one), Some(two)) = (arcs[i], arcs[m]) else { continue };
+            if one.cw != two.cw || distance(one.centre, two.centre) > slack || (one.r - two.r).abs() > slack {
+                continue;
+            }
+            let (a, b) = (ring[i], ring[e]);
+            let chord = [b[0] - a[0], b[1] - a[1]];
+            let long = chord[0].hypot(chord[1]);
+            if long <= slack {
+                continue;
+            }
+            let middle = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
+            let normal = [-chord[1] / long, chord[0] / long];
+            let read = [f64::midpoint(one.centre[0], two.centre[0]), f64::midpoint(one.centre[1], two.centre[1])];
+            let at = |off: f64| [middle[0] + off * normal[0], middle[1] + off * normal[1]];
+            // The centre level with `end` along the straight side `to` it.
+            let level = |end: P2, to: P2| {
+                let d = [end[0] - to[0], end[1] - to[1]];
+                let lean = normal[0] * d[0] + normal[1] * d[1];
+                let off = ((end[0] - middle[0]) * d[0] + (end[1] - middle[1]) * d[1]) / lean;
+                Some(at(off)).filter(|c| off.is_finite() && distance(*c, read) <= slack)
+            };
+            let before = (i + n - 1) % n;
+            let centre = (arcs[before].is_none().then(|| level(a, ring[before])).flatten())
+                .or_else(|| arcs[e].is_none().then(|| level(b, ring[(e + 1) % n])).flatten())
+                .unwrap_or_else(|| at((read[0] - middle[0]) * normal[0] + (read[1] - middle[1]) * normal[1]));
+            let r = distance(a, centre);
+            let off = distance(ring[m], centre);
+            if off <= slack {
+                continue;
+            }
+            ring[m] = [0, 1].map(|k| centre[k] + (ring[m][k] - centre[k]) * r / off);
+            let whole = Some(ArcSide { centre, r, cw: one.cw });
+            (arcs[i], arcs[m]) = (whole, whole);
+        }
+    }
+}
+
 /// Per loop of all `bands` the lines its straight sides are written on: the first known one each
 /// lies on, or its own.
 fn lines(bands: &mut [Band], known: Vec<(P2, P2)>, slack: f64) -> Vec<Vec<Option<Line>>> {
@@ -340,7 +386,7 @@ fn crossing((a, b): (P2, P2), (c, d): (P2, P2)) -> Option<P2> {
 
 #[cfg(test)]
 mod tests {
-    use super::{going_on, off_line, walls};
+    use super::{going_on, halves, off_line, walls};
     use crate::combined::silhouette::P2;
     use crate::mesh::snap_mm;
     use crate::recognize::{ArcSide, Band};
@@ -434,5 +480,20 @@ mod tests {
         assert_eq!(taken[2], below_arcs[2]);
         // Where the mesh itself has the other radius, it stays as read.
         assert!(going_on(std::iter::once((&below[..], &below_arcs[..])), &ring(2.5, &read[4..]), &read, &arcs, SLACK).is_none());
+    }
+
+    /// A knuckle at a plate's end, its round of more than a half circle read in two halves.
+    #[test]
+    fn the_halves_of_an_arc_become_one_circle() {
+        let half = |centre: P2, r: f64| Some(ArcSide { centre, r, cw: false });
+        let outline = vec![[0.0, 3.0], [90.0, 3.0], [95.121, 0.878], [93.0, 6.0], [0.0, 6.0]];
+        let arcs = vec![None, half([93.0001, 2.9998], 3.0001), half([92.9997, 2.9997], 3.0003), None, None];
+        let mut bands = vec![band(outline, arcs, 0.0)];
+        halves(&mut bands, SLACK);
+        let whole = Some(ArcSide { centre: [93.0, 3.0], r: 3.0, cw: false });
+        assert_eq!(bands[0].arcs[0], [None, whole, whole, None, None], "level with the plate's top where it runs into that");
+        let between = bands[0].outline[2];
+        assert!(((between[0] - 93.0).hypot(between[1] - 3.0) - 3.0).abs() < 1e-12, "{between:?}");
+        assert_eq!((bands[0].outline[1], bands[0].outline[3]), ([90.0, 3.0], [93.0, 6.0]), "its ends stay");
     }
 }

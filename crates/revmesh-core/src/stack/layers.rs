@@ -18,6 +18,7 @@
 
 #![allow(clippy::many_single_char_names)] // points a, b, p, the radius r, as in the geometry
 
+mod pins;
 mod rims;
 mod shared;
 mod sides;
@@ -100,12 +101,32 @@ pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &
     let mut slopes = Vec::new();
     let own = Kept::default();
     let kept = if reads == Reads::Walls { &own } else { kept };
-    let ground = kept.0.get_or_init(|| Ground::of(mesh, reads, &[], budget)).as_ref();
-    let found = ground.and_then(|ground| read_layers(mesh, reads, ground, &mut slopes, budget));
-    if found.is_some() || slopes.is_empty() || !crate::ablation::on(crate::ablation::Mechanism::LayerTapers) {
+    let ground = kept.0.get_or_init(|| Ground::of(mesh, reads, &[], budget)).as_ref()?;
+    let mut tips = Vec::new();
+    let found = read_layers(mesh, reads, ground, &mut slopes, &mut tips, budget);
+    if found.is_some() {
         return found;
     }
-    read_layers(mesh, reads, &Ground::of(mesh, reads, &slopes, budget)?, &mut Vec::new(), budget)
+    let on = crate::ablation::on;
+    // Turned pins go first: a cone is one feature, a layer that narrows cuts the part in pieces.
+    if !tips.is_empty() && on(crate::ablation::Mechanism::LayerPins) {
+        let found = pins::without(mesh, ground.low, &tips, ground.tol).and_then(|(rest, pins)| {
+            let mut layered = recognize_layers(&rest, reads, &Kept::default(), budget)?;
+            pins::add(&mut layered, &pins);
+            // The rest was held against the mesh without the pins: the true circles of coarse ones may hold too
+            // much more than their facets.
+            // A rounded nose is a round along a layer's edge like any other, and left out with them.
+            let rims = budget.layer_rims() && on(crate::ablation::Mechanism::LayerRims);
+            (layered.holds(mesh.volume()) && (rims || layered.rims.is_empty())).then_some(layered)
+        });
+        if found.is_some() {
+            return found;
+        }
+    }
+    if slopes.is_empty() || !on(crate::ablation::Mechanism::LayerTapers) {
+        return None;
+    }
+    read_layers(mesh, reads, &Ground::of(mesh, reads, &slopes, budget)?, &mut Vec::new(), &mut Vec::new(), budget)
 }
 
 /// What the readings of one mesh with cuts begin with ([`Ground`]).
@@ -144,6 +165,14 @@ pub(crate) struct Layered {
     pub offset: Vec3,
     /// The rounds and chamfers along the layers' edges, in the mesh's coordinates.
     pub rims: Vec<RimBlend>,
+}
+
+impl Layered {
+    /// Whether the design's volume is that of the mesh, `measured`.
+    fn holds(&self, measured: f64) -> bool {
+        let rounded: f64 = self.rims.iter().map(|r| r.volume).sum();
+        crate::check::volume_matches(self.spec.volume() + rounded, measured)
+    }
 }
 
 /// A layer as read from the mesh.
@@ -276,8 +305,15 @@ impl Ground {
 }
 
 /// [`recognize_layers`] from the sections in `ground`; the leaning walls it cannot read are left in
-/// `left`.
-fn read_layers(mesh: &Mesh, reads: Reads, ground: &Ground, left: &mut Vec<tapers::Slope>, budget: &Budget) -> Option<Layered> {
+/// `left`, and where the cuts cannot be read, the tips of turned pins ([`pins`]) in `tips`.
+fn read_layers(
+    mesh: &Mesh,
+    reads: Reads,
+    ground: &Ground,
+    left: &mut Vec<tapers::Slope>,
+    tips: &mut Vec<pins::Tip>,
+    budget: &Budget,
+) -> Option<Layered> {
     let (with_sides, with_rims) = (reads >= Reads::Cuts, reads == Reads::Rims);
     let Ground { low, size, tol, walls, leaning, sections } = ground;
     let (low, size, tol) = (*low, *size, *tol);
@@ -329,9 +365,12 @@ fn read_layers(mesh: &Mesh, reads: Reads, ground: &Ground, left: &mut Vec<tapers
     let measured = mesh.volume();
     let bowed: f64 = bows.iter().map(|b| b.volume).sum();
     let mut rims = Vec::new();
-    let cut = if with_sides {
+    let mut cut = if with_sides {
         let layers: Vec<sides::Layer> = sections.iter().map(Section::layer).collect();
-        let cut = sides::read(&aside, with_rims.then_some(&leaning_walls[..]), &layers, left, tol, budget)?;
+        let Some(cut) = sides::read(&aside, with_rims.then_some(&leaning_walls[..]), &layers, left, tol, budget) else {
+            *tips = sides::tips(&aside, &leaning_walls, tol);
+            return None;
+        };
         if !cut.agree(mesh, low, &layers, leaning, &bows, tol) {
             return None;
         }
@@ -347,7 +386,10 @@ fn read_layers(mesh: &Mesh, reads: Reads, ground: &Ground, left: &mut Vec<tapers
     // Until all corners are settled, a layer's section at its end is a band of its own after it.
     let mut ruled = Vec::new();
     for Section { from, to, rings, top, .. } in sections {
-        let (from, to, rings, top) = (*from, *to, rings.clone(), top.clone());
+        let (from, to, mut rings, top) = (*from, *to, rings.clone(), top.clone());
+        if top.is_none() {
+            cut.free_sides(&mut rings, from, to, slack);
+        }
         let next = band(from, to, rings, bands.last(), tol);
         bands.push(next);
         if let Some(top) = top {
@@ -360,13 +402,13 @@ fn read_layers(mesh: &Mesh, reads: Reads, ground: &Ground, left: &mut Vec<tapers
     let mut sides = cut.written(&centres, tol);
     let known = sides::align(&mut bands, &mut sides, slack);
     shared::walls(&mut bands, known, slack);
+    shared::halves(&mut bands, slack);
     let bands = tapers::settle(bands, &ruled, slack)?;
     let spec = StackSpec { size, bands, holes, sides };
     for p in rims.iter_mut().flat_map(|rim| rim.sides.iter_mut().flatten()) {
         *p = [0, 1, 2].map(|k| p[k] + low[k]);
     }
-    let rounded: f64 = rims.iter().map(|r| r.volume).sum();
-    crate::check::volume_matches(spec.volume() + rounded, measured).then(|| Layered { spec, offset: low.map(snap_mm), rims })
+    Some(Layered { spec, offset: low.map(snap_mm), rims }).filter(|found| found.holds(measured))
 }
 
 /// Reads the openings of `bands`: the holes through all of them, and the centres of all round ones.

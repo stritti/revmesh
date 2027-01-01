@@ -830,31 +830,48 @@ pub(crate) fn arc_polygon_dim(corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) ->
         }
         dim[opp] = false;
     }
-    // Arc sides that share their centre and their two endpoints — a full circle's two
-    // semicircles — are one circle: their radii are tied through the sketch's shared centre
-    // point, so only the first drives its `Diameter`. Concentric arcs with their own endpoints
-    // (different radii) keep their own diameters.
-    let near = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) <= 1e-9;
-    for (i, arc_i) in arcs.iter().enumerate() {
-        let Some(a) = *arc_i else { continue };
-        if !dim[i] {
-            continue;
-        }
-        for (j, arc_j) in arcs.iter().enumerate().skip(i + 1) {
-            let Some(b) = *arc_j else { continue };
-            let (p, q) = (corners[i], corners[(i + 1) % n]);
-            let (s, t) = (corners[j], corners[(j + 1) % n]);
-            let same_ends = (near(p, s) && near(q, t)) || (near(p, t) && near(q, s));
-            if same_ends && (a.centre[0] - b.centre[0]).hypot(a.centre[1] - b.centre[1]) <= 1e-9 * a.r.max(b.r).max(1.0) {
-                dim[j] = false;
-                let known = arc_equals.iter().any(|&(x, y)| (x, y) == (i, j) || (x, y) == (j, i));
-                if !known {
-                    arc_equals.push((i, j));
-                }
+    one_diameter_per_circle(corners, arcs, &mut dim, &mut arc_equals);
+    (dim, arc_equals)
+}
+
+/// Arc sides that share their centre and an endpoint are pieces of one circle (a full circle's two
+/// semicircles, the two halves of an arc of more than a half circle): the sketch's shared points tie
+/// their radii, so one of them drives its `Diameter`. Two driving diameters would contradict each
+/// other as soon as one is changed. The same holds across the ties `equals` that tangents make, and a
+/// tie between circles that are tied already is dropped. Concentric arcs with their own endpoints keep
+/// their own diameters.
+fn one_diameter_per_circle(corners: &[[f64; 2]], arcs: &[Option<ArcSide>], dim: &mut [bool], equals: &mut Vec<(usize, usize)>) {
+    let n = arcs.len();
+    let mut circle: Vec<usize> = (0..n).collect();
+    let mut tie = |i: usize, j: usize| {
+        let (to, from) = (circle[i], circle[j]);
+        circle.iter_mut().filter(|c| **c == from).for_each(|c| *c = to);
+        to != from
+    };
+    for i in 0..n {
+        for j in i + 1..n {
+            if same_circle(corners, arcs, i, j) {
+                tie(i, j);
             }
         }
     }
-    (dim, arc_equals)
+    equals.retain(|&(i, j)| tie(i, j));
+    for of in 0..n {
+        let sides: Vec<usize> = (0..n).filter(|&i| circle[i] == of && arcs[i].is_some()).collect();
+        let Some(&first) = sides.first() else { continue };
+        let drives = sides.iter().copied().find(|&i| dim[i]).unwrap_or(first);
+        for i in sides {
+            dim[i] = i == drives;
+        }
+    }
+}
+
+/// Whether the arc sides `i` and `j` have the same centre and meet in a corner.
+fn same_circle(corners: &[[f64; 2]], arcs: &[Option<ArcSide>], i: usize, j: usize) -> bool {
+    let near = |p: [f64; 2], q: [f64; 2], tol: f64| (p[0] - q[0]).hypot(p[1] - q[1]) <= tol;
+    let (Some(a), Some(b)) = (arcs[i], arcs[j]) else { return false };
+    let ends = |k: usize| [corners[k], corners[(k + 1) % corners.len()]];
+    near(a.centre, b.centre, 1e-9 * a.r.max(b.r).max(1.0)) && ends(i).iter().any(|p| ends(j).iter().any(|q| near(*p, *q, 1e-9)))
 }
 
 /// One user parameter `<prefix>_<i>_len` per driving straight side of `corners` and a model
@@ -1915,4 +1932,36 @@ pub(crate) fn search_design(search: &crate::search::SearchResult, name: &str) ->
         );
     }
     Some(b.build())
+}
+
+#[cfg(test)]
+mod diameter_tests {
+    use super::arc_polygon_dim;
+    use crate::recognize::ArcSide;
+
+    fn arc(centre: [f64; 2], r: f64) -> ArcSide {
+        ArcSide { centre, r, cw: false }
+    }
+
+    #[test]
+    fn the_halves_of_an_arc_have_one_diameter() {
+        // A knuckle at a plate's end: more than a half circle, in two halves.
+        let corners = [[0.0, 3.0], [90.0, 3.0], [96.0, 3.0], [93.0, 6.0], [0.0, 6.0]];
+        let circle = Some(arc([93.0, 3.0], 3.0));
+        let (dim, equals) = arc_polygon_dim(&corners, &[None, circle, circle, None, None]);
+        assert_eq!((&dim[1..3], equals.len()), (&[true, false][..], 0));
+        // Concentric arcs that do not meet keep a diameter each.
+        let corners = [[5.0, 0.0], [0.0, 5.0], [0.0, 3.0], [3.0, 0.0]];
+        let (dim, equals) = arc_polygon_dim(&corners, &[Some(arc([0.0; 2], 5.0)), None, Some(arc([0.0; 2], 3.0)), None]);
+        assert!(dim[0] && dim[2] && equals.is_empty(), "{dim:?} {equals:?}");
+    }
+
+    #[test]
+    fn a_stadium_with_split_ends_has_one_diameter() {
+        let corners = [[0.0, 0.0], [20.0, 0.0], [23.0, 3.0], [20.0, 6.0], [0.0, 6.0], [-3.0, 3.0]];
+        let (right, left) = (Some(arc([20.0, 3.0], 3.0)), Some(arc([0.0, 3.0], 3.0)));
+        let (dim, equals) = arc_polygon_dim(&corners, &[None, right, right, None, left, left]);
+        assert_eq!([1, 2, 4, 5].iter().filter(|&&i| dim[i]).count(), 1, "{dim:?}");
+        assert_eq!(equals.len(), 1, "one tie between the two ends: {equals:?}");
+    }
 }

@@ -136,9 +136,9 @@ fn reads_a_countersink() {
     assert!(matches!(spec.sides[0].shape, SideShape::Cone { dir: [0.0, 0.0, 1.0], .. }), "{:?}", spec.sides);
 }
 
-/// A cone standing out of the layers is no cut into them, but a layer that narrows.
+/// A cone standing out of the layers is no cut into them, but a pin without a neck.
 #[test]
-fn a_tapered_post_is_a_layer_of_its_own() {
+fn a_tapered_post_is_a_pin() {
     let base = rectangle([0.0, 0.0], [30.0, 20.0]);
     let (foot, top) = (circle([12.0, 9.0], 5.0, 48), circle([12.0, 9.0], 3.0, 48));
     let mut out: Vec<[Vec3; 3]> = prism(&base, &[], 4.0, [0.0; 3]).triangles;
@@ -152,8 +152,9 @@ fn a_tapered_post_is_a_layer_of_its_own() {
         out.push([at(foot[i], 4.0), at(top[j], 12.0), at(top[i], 12.0)]);
     }
     let spec = read(&Mesh::new(out)).expect("a plate and a post");
-    assert_eq!((spans(&spec), spec.sides.len()), (vec![[0.0, 4.0], [4.0, 12.0]], 0));
-    assert!(spec.bands[1].top.is_some());
+    assert_eq!((spans(&spec), spec.sides.len()), (vec![[0.0, 4.0]], 1));
+    let cone = SideShape::Pin { from: [12.0, 9.0, 4.0], dir: [0.0, 0.0, 1.0], r: 5.0, neck: 0.0, top_r: 3.0, len: 8.0 };
+    assert_eq!(spec.sides[0].shape, cone);
 }
 
 /// A roof round all over leaves no layer to cut from.
@@ -324,4 +325,40 @@ fn puts_the_sides_of_a_profile_in_a_row() {
     assert!(simple(&rectangle([0.0, 0.0], [1.0, 1.0])));
     assert!(!simple(&[[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]]));
     close(size_of(&[clipped(&rectangle([0.0, 0.0], [4.0, 4.0]), &rectangle([2.0, 2.0], [6.0, 6.0]))]), 4.0, 1e-12);
+}
+
+/// A plate with a blind recess, its corners rounded, read along X: only the recess' floor holds the
+/// four corners together.
+#[test]
+fn reads_the_rounded_corners_of_a_recess_one_by_one() {
+    let corners = [([26.0, 16.0], 0.0), ([14.0, 16.0], 0.25), ([14.0, 14.0], 0.5), ([26.0, 14.0], 0.75)];
+    let recess: Vec<P2> = corners
+        .iter()
+        .flat_map(|(c, turn)| {
+            (0..=12).map(move |i| 2.0 * PI * (turn + 0.25 * f64::from(i) / 12.0)).map(|a| [c[0] + 4.0 * a.cos(), c[1] + 4.0 * a.sin()])
+        })
+        .collect();
+    let outer = rectangle([0.0, 0.0], [40.0, 30.0]);
+    let mut flat = Vec::new();
+    for [a, b, c] in triangulate(&outer, &[]) {
+        flat.push([a, c, b].map(|p| [p[0], p[1], 0.0]));
+    }
+    flat.extend(triangulate(&outer, std::slice::from_ref(&recess)).into_iter().map(|t| t.map(|p| [p[0], p[1], 6.0])));
+    flat.extend(triangulate(&recess, &[]).into_iter().map(|t| t.map(|p| [p[0], p[1], 3.0])));
+    for (ring, low) in [(&outer, 0.0), (&recess, 3.0)] {
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            let (a, b) = if low > 0.0 { (b, a) } else { (a, b) };
+            flat.extend([
+                [[a[0], a[1], low], [b[0], b[1], low], [b[0], b[1], 6.0]],
+                [[a[0], a[1], low], [b[0], b[1], 6.0], [a[0], a[1], 6.0]],
+            ]);
+        }
+    }
+    let mesh = Mesh::new(flat.iter().map(|t| t.map(|p| [p[1], p[2], p[0]])).collect());
+    let spec = read(&mesh).expect("layers with a recess");
+    assert_eq!(spans(&spec), [[0.0, 10.0], [10.0, 14.0], [14.0, 26.0], [26.0, 30.0], [30.0, 40.0]]);
+    let round = |s: &crate::recognize::SideCut| matches!(&s.shape, SideShape::Prism { arcs, .. } if arcs.iter().flatten().any(|a| (a.r - 4.0).abs() < 2e-3));
+    assert_eq!((spec.sides.len(), spec.sides.iter().filter(|s| round(s)).count()), (4, 4), "{:?}", spec.sides);
+    close(spec.volume(), 7200.0 - 3.0 * (20.0 * 10.0 - (4.0 - PI) * 16.0), 1.0);
 }

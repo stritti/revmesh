@@ -1310,7 +1310,17 @@ fn blended_core(
     // The upright corners the rims ran round are plain edge rounds now.
     let sharp = if rims.is_empty() { None } else { sharp_core(&core, tol, budget) };
     let (core, corners) = sharp.map_or((core, Vec::new()), |sharp| (Cow::Owned(sharp.mesh), sharp.rounds));
-    let inner = recognize_inner(&core, max_rotated_triangles, budget, false, false);
+    let mut inner = recognize_inner(&core, max_rotated_triangles, budget, false, false);
+    let mut rims = rims;
+    // The rounded noses of a core's turned pins are rims of the whole as well.
+    if let Recognition::Blended { inner: layers, rims: noses, rounds, rings, corners, .. } = &mut inner
+        && rounds.is_empty()
+        && rings.is_empty()
+        && corners.is_empty()
+    {
+        rims.append(noses);
+        inner = std::mem::replace(&mut **layers, Recognition::Unrecognized { reason: Reason::new("reason.unknown") });
+    }
     if !matches!(inner, Recognition::Plate { .. } | Recognition::Profile { .. } | Recognition::Combined { .. } | Recognition::Stack { .. })
     {
         return Err(refused);
