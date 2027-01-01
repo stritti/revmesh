@@ -32,7 +32,13 @@ is the expression. This holds for every axis and every angle across the layers. 
 
 ## Measured
 
-RESULTS
+| | Before | After |
+|---|---|---|
+| Public corpus, fully recognised | 46 of 108 | 47 of 108, none lost |
+| `snap-fit-modular-hinge` | rebuilt, but "unchecked" | full, 4 of 4 parameter changes |
+| 36 blind parts with side cuts, rebuilt and edited (+1 mm) | 33 full, 132 of 132 changes | the same |
+
+The sealed holdout is reported in the pull request.
 
 ## Open
 
