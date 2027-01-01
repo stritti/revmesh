@@ -5,7 +5,9 @@ Conventional-Commit-Nachrichten auf `main` erstellt:
 
 1. Jeder Push auf `main` aktualisiert (oder eröffnet) den Release-Pull-Request `chore: release x.y.z`. Er
    erhöht die Version in `Cargo.toml`, `plugin/revmesh/plugin.json` und `CHANGELOG.md`; ein zweiter Job
-   bringt `Cargo.lock` in Schritt.
+   bringt `Cargo.lock` in Schritt. `"always-update": true` in `release-please-config.json` sorgt dafür, dass
+   das auch bei Commits geschieht, die der Changelog ausblendet (`ci`, `chore`); so hängt der Pull
+   Request nie hinter `main`.
 2. Das Mergen dieses Pull Requests taggt `vx.y.z` und erstellt den GitHub-Release **als Entwurf**
    (`"draft": true` mit `"force-tag-creation": true` in `release-please-config.json`). Dieses
    Repository hat immutable Releases aktiviert: einem veröffentlichten Release können später keine
@@ -20,11 +22,14 @@ abgeschlossen werden — **Actions → release-please → Run workflow** mit Ein
 `release: published`-Event ist ein No-Op, sobald die Assets angehängt sind. Ein bereits
 veröffentlichter und immutable Release kann nicht nachgetragen werden und sein Tag nicht wiederverwendet
 werden — deshalb haben `v0.3.0` und `v0.4.0` keine Zips; das Workshop-Listing muss auf einen Release
-mit Assets zeigen (heute: `v0.19.0`).
+mit Assets zeigen (heute: `v0.19.1`).
 
 Das SolidCraft-Workshop-Listing (`solidcraft-workshop.json` im Root) wird aus diesem Repository
-veröffentlicht: `version` und der Package-`asset`-Name müssen bei jedem Release mitgezogen werden,
-sodass das Listing immer auf das neueste Release-Zip zeigt.
+veröffentlicht. Der Workshop listet ein neues Release von selbst, aber nur, wenn das Listing auf `main`
+es schon nennt. Deshalb zieht der Job `sync-lockfile` das Listing, den oben genannten Release und die
+Baseline-Zeile der Roadmap (englisch und deutsch) im Release-Pull-Request nach, die CI prüft sie dort.
+Schlägt diese Prüfung fehl, führe `python3 scripts/release-listing.py` auf dem Release-Branch aus und
+committe das Ergebnis.
 
 Die Startseite zeigt, wie viele Korpus-Teile jedes Release erkennt. Der Job `sync-lockfile` trägt
 die neue Zeile in den Release-Pull-Request ein, die CI prüft sie dort. Schlägt diese Prüfung fehl,

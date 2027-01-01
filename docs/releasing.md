@@ -5,7 +5,8 @@ Conventional Commit messages on `main`:
 
 1. Every push to `main` updates (or opens) the release pull request `chore: release x.y.z`. It
    bumps the version in `Cargo.toml`, `plugin/revmesh/plugin.json` and `CHANGELOG.md`; a
-   second job brings `Cargo.lock` in step.
+   second job brings `Cargo.lock` in step. `"always-update": true` in `release-please-config.json`
+   does this for commits the changelog hides (`ci`, `chore`) too, so the pull request never lags `main`.
 2. Merging that pull request tags `vx.y.z` and creates the GitHub release **as a draft**
    (`"draft": true` with `"force-tag-creation": true` in `release-please-config.json`). This
    repository has immutable releases enabled: a published release can never get assets later
@@ -19,11 +20,13 @@ hand — **Actions → release-please → Run workflow** with input `tag` (e.g. 
 re-running the failed `publish-plugin` job; the `release: published` event run is a no-op when
 the assets are already attached. A release that is already published and immutable cannot be
 backfilled and its tag cannot be reused — that is why `v0.3.0` and `v0.4.0` have no zips; the
-Workshop listing must point at a release that has assets (today: `v0.19.0`).
+Workshop listing must point at a release that has assets (today: `v0.19.1`).
 
 The SolidCraft Workshop listing (`solidcraft-workshop.json` at the root) is published from this
-repository: bump its `version` and the package `asset` name with every release, so the listing
-always points at the newest release zip.
+repository. The Workshop lists a new release by itself, but only if the listing on `main` already names
+it. So the `sync-lockfile` job moves the listing, the release named above and the roadmap's baseline
+line (English and German) in the release pull request, and CI checks them there. If that check fails,
+run `python3 scripts/release-listing.py` on the release branch and commit the result.
 
 The home page shows how many corpus parts each release recognises. The `sync-lockfile` job adds the
 new row to the release pull request, and CI checks it there. If that check fails, run
