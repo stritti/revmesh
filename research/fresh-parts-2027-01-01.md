@@ -38,7 +38,14 @@ round edge.
 
 ## Result
 
-FRESHRES
+Official run (`scripts/corpus.py results`, with parameter edits):
+
+| Set | Full before | Full now |
+|---|---|---|
+| the 50 new parts | 8 | 12 |
+| the 108 older parts | 47 | 47, each at the same stage as before |
+
+All 12 also follow their parameter edits. Six more of the 50 open as a solid by SolidCraft's own conversion, one is partial, one approximate. The sealed set stays at 6 of 24.
 
 Blind: new family `engraved` (a stepped block with words in one wall or two walls square to each other), seed 27011: full 21 → 22 of
 24, none lost. The combined recogniser already read most of them; the new reading is for parts only the layers fit.
