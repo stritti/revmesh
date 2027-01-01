@@ -69,6 +69,10 @@ Compared again on 2026-11-30 with upstream `a3e0083` (v0.33.0 plus the unrelease
   15 minutes, so there is no value table to compare (deviation: revmesh goes further).
 - **Ring plane on noisy meshes** (#41): not needed — revmesh reads exact CAD exports only.
 
+Compared again on 2027-01-01 with v0.45.0 (`c967852`), [measured](mesh2cad-0.45-2027-01-01.md): of the 213 shapes in its tests
+revmesh reads and rebuilds 203. New upstream and still open here, all on combined parts: blind round slots and arcs in cuts
+with their own dimensions (roadmap 5.5), counterbores through a pad as one feature (5.6), hole patterns through a pad (5.7).
+
 ## Deliberate deviations
 
 1. **Hole numbering.** The two tools may number holes in a different order; compare the sets
