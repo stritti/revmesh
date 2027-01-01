@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/stritti/revmesh/compare/v0.19.0...v0.19.1) (2027-01-01)
+
+
+### Documentation
+
+* point the Workshop listing at release 0.19.0 ([#420](https://github.com/stritti/revmesh/issues/420)) ([3258f5f](https://github.com/stritti/revmesh/commit/3258f5f32a36f3fb29ff6dee45c62fd10c2da2f9))
+
 ## [0.19.0](https://github.com/stritti/revmesh/compare/v0.18.1...v0.19.0) (2027-01-01)
 
 
