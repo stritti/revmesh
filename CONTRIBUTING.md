@@ -54,7 +54,7 @@ and run `cargo xtask skills --sync`; `cargo test` fails while a copy differs.
 | [`recognition-blocker-diagnosis`](.agents/skills/recognition-blocker-diagnosis/SKILL.md) | finding out why parts stay a mesh or a rebuild fails, and which lever is worth building |
 | [`corpus-curation`](.agents/skills/corpus-curation/SKILL.md) | adding real STL parts to the corpora: licence, blind selection, sealed sets |
 | [`import-performance`](.agents/skills/import-performance/SKILL.md) | measuring or improving import time and memory with unchanged designs |
-| [`release-cut`](.agents/skills/release-cut/SKILL.md) | preparing and following up a release: release PR check, roadmap stamps, compatibility tables, assets |
+| [`release-cut`](.agents/skills/release-cut/SKILL.md) | preparing and following up a release: release PR check, roadmap stamps, compatibility tables, assets, and the follow-up PR (Workshop listing, release date) after every release |
 | [`solidcraft-version-update`](.agents/skills/solidcraft-version-update/SKILL.md) | moving to a new SolidCraft release: update PR, review of its rewrites, design format |
 | [`rust-toolchain-bump`](.agents/skills/rust-toolchain-bump/SKILL.md) | handling a bump of the pinned Rust toolchain (Dependabot `rust-toolchain` PRs): reproduce the new clippy/rustc lints locally, fix them generically in the code, keep CI green |
 

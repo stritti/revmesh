@@ -50,6 +50,15 @@ gh api graphql -f query="$(cat /tmp/q11.graphql)" -F owner=stritti -F repo=revme
 Merge conflicts: when `mergeable != MERGEABLE`, fetch, merge `origin/main` into the PR branch,
 resolve conflicts (docs usually union both sides), run the checks, push.
 
+Release follow-up: when a `chore: release x.y.z` PR has merged, or when the version in
+`solidcraft-workshop.json` on `origin/main` is older than the latest release, do section 3 of
+`release-cut` in its own PR, without being asked. Check this once per new PR:
+
+```sh
+gh api repos/stritti/revmesh/releases/latest --jq .tag_name
+git show origin/main:solidcraft-workshop.json | jq -r .version
+```
+
 ## Fix a review thread
 
 1. Read the thread body (`q10`/a `q2` variant with `path`/`line`).

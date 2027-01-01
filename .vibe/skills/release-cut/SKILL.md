@@ -2,8 +2,9 @@
 name: release-cut
 description: >-
   Use when a revmesh release is due or asked for: checking whether the open "chore: release x.y.z" PR
-  can be merged, preparing the docs for it, following it up after the merge, or when a release has no
-  zips, stays a draft, or release-please opens no PR.
+  can be merged, or preparing the docs for it. Use without being asked as soon as a release is published
+  or solidcraft-workshop.json names an older version than the latest release. Also when a release has
+  no zips, stays a draft, or release-please opens no PR.
 license: MIT
 ---
 
@@ -47,17 +48,49 @@ Title it `docs: stamp the roadmap and update compatibility for release x.y.z`.
 
 release-please updates its PR after this one is merged; check step 1 again on the new commit.
 
-## 3. After the merge
+## 3. After the merge: the follow-up PR
+
+This step belongs to every release, patch releases too. Do it without being asked, in the same session that
+prepared the release, or in whichever session first finds it missing. Opening the PR needs no
+go-ahead; merging it stays with the maintainer. Whoever prepares a release watches the release PR so
+that its merge starts this step.
+
+**Is it due?** `latest` ignores drafts, so a new tag here means the release is published:
 
 ```sh
-gh api repos/stritti/revmesh/releases/latest --jq '.tag_name, .draft, .assets[].name'
+git fetch origin main --tags
+TAG=$(gh api repos/stritti/revmesh/releases/latest --jq .tag_name)
+git show origin/main:solidcraft-workshop.json | jq -r .version    # differs from ${TAG#v}: due
+gh api 'repos/stritti/revmesh/pulls?state=open&per_page=100' --jq '.[] | "\(.number) \(.title)"'
 ```
 
-Expected: the new tag, `false`, and `revmesh-x.y.z.zip`, `revmesh-x.y.z-de.zip`, `SHA256SUMS.txt`.
+If an open PR already points the listing at `TAG`, leave it to that one. If releases were skipped, go
+straight to the latest.
 
-Then `solidcraft-workshop.json`: `version`, the package `asset` name and
-`min_app_version` (the SolidCraft version CI pins at the release tag) move to the release, only once
-the zip exists. Compare it at every release; it has been left behind before.
+**Read the values from the release**, never from memory or from the current `ci.yml`:
+
+```sh
+gh api repos/stritti/revmesh/releases/latest --jq '.draft, .published_at[:10], .assets[].name'
+git show $TAG:.github/workflows/ci.yml | grep -m1 'SOLIDCRAFT_VERSION:'
+```
+
+Expected: `false`, the date, and `revmesh-x.y.z.zip`, `revmesh-x.y.z-de.zip`, `SHA256SUMS.txt`. If
+an asset is missing, change nothing and see "Problems".
+
+**Change all of these in one PR** from current main:
+
+| File | Change |
+|---|---|
+| `solidcraft-workshop.json` | `version`, the package `asset` name, `min_app_version` (the SolidCraft version at the tag) |
+| `docs/releasing.md`, `docs/de/releasing.md` | the tag in "(today: `vX.Y.Z`)" / "(heute: `vX.Y.Z`)" |
+| `docs/guide/roadmap.md` | baseline line: tag and link, then "released YYYY-MM-DD" |
+| `docs/de/guide/roadmap.md` | baseline line: tag and link, then "veröffentlicht am DD.MM.YYYY" |
+
+Then look for what section 2 missed: no row for the release in the two `install.md` tables, or an
+`unreleased` / `unveröffentlicht` mark on work the tag contains. Fix it in the same PR.
+
+Title: `chore: point the Workshop listing at release x.y.z`. Not `docs:`, because that type makes
+release-please open the next patch release for the follow-up alone.
 
 ## Problems
 
