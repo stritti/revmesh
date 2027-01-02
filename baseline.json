@@ -1095,9 +1095,9 @@
           "blocker": null,
           "curved_pct": 0.7,
           "exact_deviation": {
-            "back": 0.1134,
-            "max": 0.091,
-            "rms": 0.0218,
+            "back": 0.047,
+            "max": 0.0195,
+            "rms": 0.0034,
             "vertices": 777
           },
           "outcome": "full",
@@ -1918,7 +1918,8 @@
           "warnings": [
             "Cut4",
             "Cut6",
-            "Cut7"
+            "Cut7",
+            "Cut12"
           ]
         },
         "nylock-mod-spacer-tool.stl": {
@@ -2293,7 +2294,7 @@
       "total": 158
     }
   },
-  "revision": "cede79d728abb5fc7a43b9baa6c5d30a97bde5fb",
+  "revision": "beb24fd7b145ae0005bd69703cb58ff8c5deb061",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

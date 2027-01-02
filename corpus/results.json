@@ -1421,9 +1421,9 @@
       "area": 35155.9,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.1134,
-        "max": 0.091,
-        "rms": 0.0218,
+        "back": 0.047,
+        "max": 0.0195,
+        "rms": 0.0034,
         "vertices": 777
       }
     },
@@ -2076,7 +2076,8 @@
       "warnings": [
         "Cut4",
         "Cut6",
-        "Cut7"
+        "Cut7",
+        "Cut12"
       ]
     }
   },
