@@ -191,6 +191,16 @@ side of the outline along its axis. `plugin/revmesh/tests/combined-arcs.stl` is 
 26,235.250 mm³ as SolidCraft measures the source, and `outline_z_arc_1_d = 16` to
 19,953.227 mm³, as the source with the same change.
 
+A cut's round sides are `arc` curves (roadmap 5.5), as an outline's are: `cut_<n>_arc_<i>_d`, an
+island's `cut_<n>_island_<k>_arc_<i>_d`. A cut whose outline is two straight sides and two round
+ends is drawn as a plate's slot, with `cut_<n>_slot_len`, `cut_<n>_slot_w`, its centre's two
+coordinates (`cut_<n>_slot_x`, `_y` or `_z`) and `cut_<n>_slot_angle`; its depth is `cut_<n>_len`. A
+cut that opens on the part's high face only starts at `cut_<n>_0 = <that face> - cut_<n>_len`, so
+changing its length moves its floor and not its mouth, unless another cut goes on from that floor or the finished part carries fillets or chamfers.
+Cuts whose rim carries a fillet or chamfer, and the parts of a partial design, keep straight sides,
+and so does a design SolidCraft cannot build with arcs: it is then tried once more with the mesh's
+own sides.
+
 A cut may leave islands standing (a letter's counter in engraved text): they are drawn in its
 sketch after its outline, each side by `cut_<n>_island_<k>_<i>_len` (and `_angle`), and the
 cut's extrude takes the outline's loop as its profile (`profiles: {"loops": [["l1", …]]}`), so

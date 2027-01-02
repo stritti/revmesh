@@ -492,6 +492,13 @@ impl ArcSide {
         let ccw = (angle(b) - angle(a)).rem_euclid(2.0 * std::f64::consts::PI);
         if self.cw { ccw - 2.0 * std::f64::consts::PI } else { ccw }
     }
+
+    /// The point `share` of the way from `a` to `b` along the arc.
+    #[must_use]
+    pub fn at(&self, a: [f64; 2], b: [f64; 2], share: f64) -> [f64; 2] {
+        let t = (a[1] - self.centre[1]).atan2(a[0] - self.centre[0]) + share * self.sweep(a, b);
+        [self.centre[0] + self.r * t.cos(), self.centre[1] + self.r * t.sin()]
+    }
 }
 
 /// A spline side of an outline or a cut-out: the side from corner `i` to corner `i + 1`

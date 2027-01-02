@@ -823,6 +823,80 @@ struct Shape {
     chords: Vec<(P2, P2, Option<ArcSide>)>,
 }
 
+/// A loop's corners and, per side from corner `i` to `i + 1`, its arc; `None` for a straight one.
+pub(crate) type ArcLoop = (Vec<P2>, Vec<Option<ArcSide>>);
+
+/// The corners and sides of `ring` (counter-clockwise) with each run of short sides on one circle as an arc
+/// side; `None` when it has none. A regular polygon of up to fifteen sides has none.
+pub(crate) fn arc_loop(ring: &[P2], tol: f64) -> Option<ArcLoop> {
+    if ring.len() < MIN_ARC_SIDES + 1 || ring.len() > MAX_CORNERS {
+        return None;
+    }
+    let Shape { mut corners, mut arcs, chords } = whole_circle(arc_sides(ring, tol), SLACK * tol);
+    // The roundest circle every corner in `on` lies on: a drawn one's own values, read from corners
+    // rounded to micrometres, are a little off, the more the less of it there is.
+    let roundest = |centre: P2, r: f64, on: &[P2]| {
+        [1e2, 1e3].into_iter().find_map(|steps| {
+            let round = |v: f64| (v * steps).round() / steps;
+            let (c, r) = (centre.map(round), round(r));
+            on.iter().all(|&p| (distance(p, c) - r).abs() <= tol).then_some((c, r))
+        })
+    };
+    if let [Some(a), Some(b)] = arcs[..]
+        && a == b
+    {
+        if let Some((c, r)) = fit_circle(ring).and_then(|(c, r)| roundest(c, r, ring)) {
+            corners = vec![[c[0] - r, c[1]], [c[0] + r, c[1]]].into_iter().map(|p: P2| p.map(snap_mm)).collect();
+            arcs = vec![Some(ArcSide { centre: c, r, cw: false }); 2];
+        }
+        return Some((corners, arcs));
+    }
+    let n = corners.len();
+    for (i, side) in arcs.iter_mut().enumerate() {
+        let Some(arc) = side else { continue };
+        let mut on = vec![corners[i], corners[(i + 1) % n]];
+        on.extend(chords.iter().filter(|c| c.2 == Some(*arc)).flat_map(|c| [c.0, c.1]));
+        if let Some((centre, r)) = roundest(arc.centre, arc.r, &on) {
+            (arc.centre, arc.r) = (centre, r);
+        }
+    }
+    if arcs.iter().all(Option::is_none) {
+        return None;
+    }
+    meet_arcs(&mut corners, &arcs, tol);
+    Some((corners, arcs))
+}
+
+/// Puts each corner between an arc and a straight side where the two meet: read apart they miss it by up to
+/// the tolerance, and SolidCraft's solver would pull the corners two cuts share to two places.
+/// A side along an axis keeps its line; a corner that had to go far stays.
+pub(crate) fn meet_arcs(corners: &mut [P2], arcs: &[Option<ArcSide>], tol: f64) {
+    let n = corners.len();
+    for i in 0..n {
+        let before = (i + n - 1) % n;
+        let (arc, far) = match (arcs[before], arcs[i]) {
+            (Some(arc), None) => (arc, corners[(i + 1) % n]),
+            (None, Some(arc)) => (arc, corners[before]),
+            _ => continue,
+        };
+        let (p, c) = (corners[i], arc.centre);
+        let level = (0..2).find(|&k| (p[k] - far[k]).abs() <= 1e-9);
+        let met = if let Some(k) = level {
+            let across = p[k] - c[k];
+            let along = (arc.r * arc.r - across * across).max(0.0).sqrt().copysign(p[1 - k] - c[1 - k]);
+            let mut met = p;
+            met[1 - k] = c[1 - k] + along;
+            met
+        } else {
+            let by = arc.r / distance(p, c);
+            [0, 1].map(|k| c[k] + (p[k] - c[k]) * by)
+        };
+        if distance(met, p) <= SLACK * tol {
+            corners[i] = met;
+        }
+    }
+}
+
 /// Reads `ring`'s arcs. An exact mesh is read within the tolerance, or an arc would take in the
 /// short straight side next to it and change its radius for that; where that breaks arcs up,
 /// their corners lie off by noise and the wider slack reads them.

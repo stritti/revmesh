@@ -145,8 +145,8 @@
           "curved_pct": 0.0,
           "exact_deviation": {
             "back": 0.0166,
-            "max": 0.0005,
-            "rms": 0.0001,
+            "max": 0.0,
+            "rms": 0.0,
             "vertices": 1756
           },
           "outcome": "full",
@@ -412,9 +412,9 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "back": 0.0,
-            "max": 0.0,
-            "rms": 0.0,
+            "back": 0.0155,
+            "max": 0.0026,
+            "rms": 0.0013,
             "vertices": 364
           },
           "outcome": "full",
@@ -545,18 +545,17 @@
           "blocker": null,
           "curved_pct": 0.5,
           "exact_deviation": {
-            "back": 0.7141,
-            "max": 0.0127,
-            "rms": 0.0007,
+            "back": 0.0226,
+            "max": 0.0,
+            "rms": 0.0,
             "vertices": 351
           },
-          "outcome": "solid",
+          "outcome": "full",
           "reason": null,
-          "rebuild": "failed",
+          "rebuild": "ok",
           "result": "combined",
-          "solid_faces": 57,
           "stage": "recognised",
-          "surface_share": 0.0
+          "surface_share": 1.0
         },
         "pc-case-feet-human-foot.stl": {
           "area": 13018.7,
@@ -1016,9 +1015,9 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "back": 0.0026,
-            "max": 0.0009,
-            "rms": 0.0004,
+            "back": 0.0387,
+            "max": 0.0375,
+            "rms": 0.0073,
             "vertices": 320
           },
           "outcome": "full",
@@ -1330,8 +1329,8 @@
           "curved_pct": 0.0,
           "exact_deviation": {
             "back": 0.171,
-            "max": 0.0009,
-            "rms": 0.0002,
+            "max": 0.1106,
+            "rms": 0.0089,
             "vertices": 619
           },
           "outcome": "full",
@@ -1848,9 +1847,9 @@
           "blocker": null,
           "curved_pct": 5.0,
           "exact_deviation": {
-            "back": 0.0145,
-            "max": 0.018,
-            "rms": 0.0036,
+            "back": 0.0362,
+            "max": 0.01,
+            "rms": 0.0017,
             "vertices": 843
           },
           "outcome": "full",
@@ -1899,9 +1898,9 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "back": 0.0794,
-            "max": 0.0007,
-            "rms": 0.0001,
+            "back": 0.0865,
+            "max": 0.0167,
+            "rms": 0.0014,
             "vertices": 1176
           },
           "outcome": "full",
@@ -1913,7 +1912,8 @@
           "warnings": [
             "Cut4",
             "Cut6",
-            "Cut7"
+            "Cut7",
+            "Cut12"
           ]
         },
         "nylock-mod-spacer-tool.stl": {
@@ -2141,9 +2141,9 @@
           "blocker": null,
           "curved_pct": 0.3,
           "exact_deviation": {
-            "back": 0.0024,
-            "max": 0.0012,
-            "rms": 0.0001,
+            "back": 0.0098,
+            "max": 0.0096,
+            "rms": 0.0011,
             "vertices": 1246
           },
           "outcome": "full",
@@ -2256,8 +2256,8 @@
       },
       "solidcraft_rebuild": {
         "deviates": 1,
-        "failed": 4,
-        "ok": 60
+        "failed": 3,
+        "ok": 61
       },
       "surface_share": {
         "printables-checked": {
@@ -2265,8 +2265,8 @@
           "mean": 1.0
         },
         "printables-fresh": {
-          "area_weighted": 0.0666,
-          "mean": 0.26
+          "area_weighted": 0.0714,
+          "mean": 0.28
         },
         "printables-holdout": {
           "area_weighted": 0.381,
@@ -2284,7 +2284,7 @@
       "total": 158
     }
   },
-  "revision": "b674775508d1c281dd2c6be530000b231def7d55",
+  "revision": "b7a1e5879db93f295b0bc109707134f9c141d221",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

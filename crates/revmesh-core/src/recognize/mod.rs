@@ -36,7 +36,7 @@ pub use axis::Axis;
 #[cfg(test)]
 pub(crate) use combined::simple_ring_for_test as combined_simple_ring_for_test;
 pub use combined::{CombinedHole, CombinedSpec, CurvedCut, Cut, CutEdge, Extrusion, StepEdge, TopEdge};
-pub(crate) use combined::{chamfer_volume, taper_volume};
+pub(crate) use combined::{CutStyle, chamfer_volume, taper_volume};
 pub use lathe::LatheSpec;
 pub use lathe_holes::LatheHole;
 pub use order::{Place, Reader};
