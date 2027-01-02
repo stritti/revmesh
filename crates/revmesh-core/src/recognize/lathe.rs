@@ -184,7 +184,7 @@ impl LatheSpec {
             .collect();
         let has_curved = arcs.iter().any(Option::is_some) || splines.iter().any(Option::is_some);
         let sketch = if has_curved {
-            let (dim, arc_equals) = arc_polygon_dim(&corners, &arcs);
+            let (dim, arc_equals) = arc_polygon_dim(&corners, &arcs, &splines);
             let lens = side_len_params(&mut b, "profile", &corners, &arcs, &splines, &dim);
             let arc_params = arc_side_params(&mut b, "arc", &arcs, &dim);
             let spline_params = spline_side_params(&mut b, "spline", &splines);

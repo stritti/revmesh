@@ -20,6 +20,7 @@
 //! falls back to.
 
 mod axis;
+mod closure;
 mod combined;
 mod lathe;
 mod lathe_holes;

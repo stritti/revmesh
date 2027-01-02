@@ -157,6 +157,11 @@ Bei einem Design aus einem Körper nennt `places` bis zu zehn Stellen, an denen 
 auseinanderliegen, die größte zuerst, je mit `distance`, einem Punkt `at` und der Seite `material`: `source`,
 wo dem Nachbau Material fehlt, `rebuild`, wo er zu viel hat.
 
+`warnings` nennt die Features des geschriebenen Designs, die SolidCraft nur mit einer Warnung baut, etwa
+eine Skizze mit widersprüchlichen Bedingungen. So ein Teil kann trotzdem im Gate liegen, eine Maßänderung
+kommt dann aber womöglich nicht an. Den Wortlaut je Feature schreibt die Messung nach stderr. Auch das
+ist kein Gate.
+
 Um einen Mechanismus zu bewerten, lässt `python3 scripts/ablation.py --out research/ablation/<Datum>.json`
 jeden Korpus-Satz und blind in SolidCraft gebaute Teile (`scripts/blind-parts.py`, ein frischer
 Seed je Experiment, festgehalten und für jede Konfiguration wiederverwendet) mit allem an und mit

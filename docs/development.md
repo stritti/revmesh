@@ -167,6 +167,10 @@ For a design of one solid, `places` lists up to ten places where the two differ 
 worst first, each with its `distance`, a point `at` it and the `material` side: `source` where the
 rebuild lacks material, `rebuild` where it has too much.
 
+`warnings` names the features of the written design SolidCraft builds with a warning, such as a sketch
+whose constraints conflict. Such a part can still be within the gate, but a dimension change may not
+arrive. What SolidCraft says about each feature goes to stderr. It is no gate either.
+
 To judge a mechanism,
 `python3 scripts/ablation.py --out research/ablation/<date>.json` runs every corpus set and blind
 SolidCraft-built parts (`scripts/blind-parts.py`, one fresh seed per experiment, recorded and
