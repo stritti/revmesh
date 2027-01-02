@@ -28,7 +28,8 @@ surface `area` and parametric `surface_share` (roadmap 11.10: the share of its s
 design reproduces, counted only where SolidCraft rebuilds it within the gate; `core_share` where
 the opt-in sharp core exists). `exact_deviation` (RM-059) is the distance in mm between the source and
 the rebuilt solids' exact faces: `max` and `rms` over the source's `vertices`, and `back`, the largest distance from
-the faces back to the source. It is recorded beside the gate, not part of it. Run it and commit
+the faces back to the source. It is recorded beside the gate, not part of it. `warnings` names the
+features SolidCraft builds with a warning, such as a sketch whose constraints conflict. Run it and commit
 the file whenever a change alters a result; `crates/revmesh-core/tests/printables.rs` and CI's
 `recognition rate` job fail otherwise. The parts are not covered by revmesh's MIT licence: each
 stays its author's, under the licence named in its manifest.

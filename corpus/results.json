@@ -1103,9 +1103,9 @@
       "area": 2596.2,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0017,
-        "max": 0.0008,
-        "rms": 0.0005,
+        "back": 0.0009,
+        "max": 0.0004,
+        "rms": 0.0001,
         "vertices": 494
       }
     },
@@ -1258,7 +1258,10 @@
         "max": 0.1106,
         "rms": 0.0089,
         "vertices": 619
-      }
+      },
+      "warnings": [
+        "Cut2"
+      ]
     },
     "kitchen-packet-organizer.stl": {
       "result": "plate",
@@ -1433,7 +1436,10 @@
         "max": 0.0,
         "rms": 0.0,
         "vertices": 296
-      }
+      },
+      "warnings": [
+        "Blend3"
+      ]
     }
   },
   "printables-typical": {
@@ -2060,7 +2066,12 @@
         "max": 0.0167,
         "rms": 0.0014,
         "vertices": 1176
-      }
+      },
+      "warnings": [
+        "Cut4",
+        "Cut6",
+        "Cut7"
+      ]
     }
   },
   "prusa-mk3s": {
@@ -2109,7 +2120,19 @@
         "max": 0.0096,
         "rms": 0.0011,
         "vertices": 1246
-      }
+      },
+      "warnings": [
+        "Cut2",
+        "Cut3",
+        "Cut6",
+        "Cut7",
+        "Cut8",
+        "Cut9",
+        "Cut10",
+        "Cut11",
+        "Cut12",
+        "Cut13"
+      ]
     },
     "y-belt-holder.stl": {
       "result": "mesh",

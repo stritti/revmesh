@@ -1140,9 +1140,9 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "back": 0.0017,
-            "max": 0.0008,
-            "rms": 0.0005,
+            "back": 0.0009,
+            "max": 0.0004,
+            "rms": 0.0001,
             "vertices": 494
           },
           "outcome": "full",
@@ -1338,7 +1338,10 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Cut2"
+          ]
         },
         "stackable-tray.stl": {
           "area": 203268.8,
@@ -1423,7 +1426,10 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Blend3"
+          ]
         },
         "watch-stand-no-support.stl": {
           "area": 13848.0,
@@ -1902,7 +1908,12 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Cut4",
+            "Cut6",
+            "Cut7"
+          ]
         },
         "nylock-mod-spacer-tool.stl": {
           "area": 1720.8,
@@ -2139,7 +2150,19 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Cut2",
+            "Cut3",
+            "Cut6",
+            "Cut7",
+            "Cut8",
+            "Cut9",
+            "Cut10",
+            "Cut11",
+            "Cut12",
+            "Cut13"
+          ]
         },
         "y-motor-holder.stl": {
           "area": 7447.9,
@@ -2260,7 +2283,7 @@
       "total": 158
     }
   },
-  "revision": "7e20c3d521fe99352165dfd622fc6efbafd9627d",
+  "revision": "fe5be536a43e31ae4fc4ea4239c1d3ee3fe428e6",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

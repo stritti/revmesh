@@ -2506,7 +2506,7 @@ fn arc_outline_sketch(b: &mut DesignBuilder, a: char, e: &Extrusion) -> Sketch {
 
 /// A loop of straight and arc sides, dimensioned by `<prefix>_<i>_len` and `<prefix>_arc_<i>_d`.
 pub(super) fn arc_loop_sketch(b: &mut DesignBuilder, prefix: &str, corners: &[[f64; 2]], arcs: &[Option<ArcSide>]) -> Sketch {
-    let (dim, arc_equals) = arc_polygon_dim(corners, arcs);
+    let (dim, arc_equals) = arc_polygon_dim(corners, arcs, &[]);
     let lens = side_len_params(b, prefix, corners, arcs, &[], &dim);
     let arc_params = arc_side_params(b, &format!("{prefix}_arc"), arcs, &dim);
     polygon_sketch_arcs(corners, arcs, &[], &lens, &arc_params, &[], &arc_equals)
