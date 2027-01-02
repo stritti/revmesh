@@ -47,6 +47,7 @@
 //! back to the source (it includes how far the source's own facets cut across a curve), beside the
 //! sampled distances, which stay the gate. `--measure` adds `places` for a design of one solid: where
 //! the two differ by more than [`PLACE_TOLERANCE`], worst first, and which of them has the material.
+//! `warnings`, where there are any, names the features SolidCraft builds with a warning.
 //! `--param-edits` (with `--rebuild`) adds `param_edits` (`[ok, of]`: of the design's
 //! first [`MAX_PARAM_EDITS`] plain millimetre user parameters, how many rebuild without a feature
 //! error after one is raised by 1 mm, RM-024) — one SolidCraft run per parameter, so it is the
@@ -95,6 +96,8 @@ struct Rebuilt {
     /// RM-059: the distances to the rebuilt solids' exact faces ([`exact_deviation`]), beside the
     /// sampled ones, which stay the gate. `None` when they could not be measured.
     exact: Option<serde_json::Value>,
+    /// The features of the rebuilt design SolidCraft warns about ([`warned_features`]).
+    warnings: Vec<String>,
 }
 
 /// One part: its file, the recogniser's verdict and reason, how far the combined recogniser got,
@@ -195,6 +198,27 @@ fn cli_reply(cli: &str, design_path: &Path, args: &[&std::ffi::OsStr], reply: &P
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
     }
     serde_json::from_slice(&std::fs::read(reply).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// The design's features that SolidCraft builds with a warning, as sketch constraints that conflict: the
+/// rebuild can be right and an edit still fail. The names are recorded, as the wording is SolidCraft's
+/// and changes with its releases; the wording goes to stderr. A failure never fails the run.
+fn warned_features(cli: &str, design_path: &Path, name: &str) -> Vec<String> {
+    let model = match cli_reply(cli, design_path, &["eval".as_ref()], &design_path.with_extension("warnings.reply.json")) {
+        Ok(model) => model,
+        Err(why) => {
+            eprintln!("{name}: the design's warnings could not be read: {why}");
+            return vec![];
+        }
+    };
+    let mut warned = Vec::new();
+    for feature in model["timeline"].as_array().into_iter().flatten() {
+        if let (Some(at), Some(warning)) = (feature["name"].as_str(), feature["warning"].as_str().filter(|w| !w.is_empty())) {
+            eprintln!("{name}: SolidCraft warns about {at}: {warning}");
+            warned.push(at.to_owned());
+        }
+    }
+    warned
 }
 
 /// The names of the design's solids, and a copy of `source` to insert beside them: a mesh body is
@@ -470,6 +494,7 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
     } else {
         exact_deviation(cli, &design_path, source_path, name, flags.measure)
     };
+    let warnings = warned_features(cli, &design_path, name);
     Rebuilt {
         verdict: Some(match &off {
             Some(Some(_)) => "failed",
@@ -483,6 +508,7 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
         fidelity: Some(c),
         param_edits,
         exact,
+        warnings,
     }
 }
 
@@ -694,6 +720,9 @@ fn json_row(r: &Row, rebuilt: bool, measure: bool) -> serde_json::Value {
     // so `corpus.py results` (which passes --rebuild without --measure) still records it.
     if let Some(exact) = &r.rebuilt.exact {
         row["exact_deviation"] = exact.clone();
+    }
+    if !r.rebuilt.warnings.is_empty() {
+        row["warnings"] = serde_json::json!(r.rebuilt.warnings);
     }
     if let Some(edits) = r.rebuilt.param_edits {
         row["param_edits"] = serde_json::json!(edits);

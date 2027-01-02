@@ -301,20 +301,14 @@
         },
         "e3d-v6-nozzle-holder-nozzle-holder-nozzle-case.stl": {
           "area": 8179.3,
-          "blocker": null,
+          "blocker": "reason.combined.edge_band",
           "curved_pct": 0.0,
-          "exact_deviation": {
-            "back": 0.0202,
-            "max": 0.0096,
-            "rms": 0.0027,
-            "vertices": 604
-          },
-          "outcome": "full",
-          "reason": null,
-          "rebuild": "ok",
-          "result": "stack",
-          "stage": "recognised",
-          "surface_share": 1.0
+          "outcome": "approximate",
+          "reason": "reason.combined.edge_band",
+          "rebuild": "deviates",
+          "result": "partial",
+          "stage": "edge_bands",
+          "surface_share": 0.0
         },
         "fdm-optimized-pocket-hole-jig.stl": {
           "area": 20972.4,
@@ -673,7 +667,7 @@
           "outcome": "full",
           "reason": null,
           "rebuild": "ok",
-          "result": "combined",
+          "result": "stack",
           "stage": "recognised",
           "surface_share": 1.0
         },
@@ -1096,9 +1090,9 @@
           "blocker": null,
           "curved_pct": 0.7,
           "exact_deviation": {
-            "back": 0.1134,
-            "max": 0.091,
-            "rms": 0.0218,
+            "back": 0.047,
+            "max": 0.0195,
+            "rms": 0.0034,
             "vertices": 777
           },
           "outcome": "full",
@@ -1147,9 +1141,9 @@
           "blocker": null,
           "curved_pct": 0.0,
           "exact_deviation": {
-            "back": 0.0017,
-            "max": 0.0008,
-            "rms": 0.0005,
+            "back": 0.0009,
+            "max": 0.0004,
+            "rms": 0.0001,
             "vertices": 494
           },
           "outcome": "full",
@@ -1345,7 +1339,10 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Cut2"
+          ]
         },
         "stackable-tray.stl": {
           "area": 203268.8,
@@ -1430,7 +1427,10 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Blend3"
+          ]
         },
         "watch-stand-no-support.stl": {
           "area": 13848.0,
@@ -1909,7 +1909,12 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Cut4",
+            "Cut6",
+            "Cut7"
+          ]
         },
         "nylock-mod-spacer-tool.stl": {
           "area": 1720.8,
@@ -2091,20 +2096,16 @@
       "prusa-mk3s": {
         "endstop-block.stl": {
           "area": 882.9,
-          "blocker": null,
+          "blocker": "reason.combined.edge_band",
+          "core_share": 0.652,
           "curved_pct": 0.3,
-          "exact_deviation": {
-            "back": 0.017,
-            "max": 0.039,
-            "rms": 0.0036,
-            "vertices": 154
-          },
-          "outcome": "full",
-          "reason": null,
-          "rebuild": "ok",
-          "result": "stack",
-          "stage": "recognised",
-          "surface_share": 1.0
+          "outcome": "solid",
+          "reason": "reason.combined.edge_band",
+          "rebuild": null,
+          "result": "mesh",
+          "solid_faces": 17,
+          "stage": "edge_bands",
+          "surface_share": 0.0
         },
         "plug-aligner.stl": {
           "area": 565.7,
@@ -2150,7 +2151,19 @@
           "rebuild": "ok",
           "result": "combined",
           "stage": "recognised",
-          "surface_share": 1.0
+          "surface_share": 1.0,
+          "warnings": [
+            "Cut2",
+            "Cut3",
+            "Cut6",
+            "Cut7",
+            "Cut8",
+            "Cut9",
+            "Cut10",
+            "Cut11",
+            "Cut12",
+            "Cut13"
+          ]
         },
         "y-motor-holder.stl": {
           "area": 7447.9,
@@ -2166,13 +2179,13 @@
         },
         "y-rod-holder.stl": {
           "area": 2281.8,
-          "blocker": null,
+          "blocker": "reason.combined.curved_surface",
           "curved_pct": 4.5,
           "outcome": "mesh",
-          "reason": null,
-          "rebuild": "failed",
-          "result": "stack",
-          "stage": "recognised",
+          "reason": "reason.boss.unknown",
+          "rebuild": null,
+          "result": "mesh",
+          "stage": "faces",
           "surface_share": 0.0
         }
       }
@@ -2180,13 +2193,13 @@
     "summary": {
       "by_result": {
         "bodies": 4,
-        "combined": 17,
+        "combined": 16,
         "lathe": 1,
-        "mesh": 91,
-        "partial": 2,
+        "mesh": 93,
+        "partial": 3,
         "plate": 5,
         "profile": 10,
-        "stack": 28
+        "stack": 26
       },
       "per_set": {
         "printables-checked": {
@@ -2195,9 +2208,9 @@
           "profile": 2
         },
         "printables-fresh": {
-          "combined": 4,
+          "combined": 3,
           "mesh": 33,
-          "partial": 2,
+          "partial": 3,
           "profile": 3,
           "stack": 8
         },
@@ -2219,15 +2232,14 @@
         },
         "prusa-mk3s": {
           "combined": 1,
-          "mesh": 2,
-          "profile": 1,
-          "stack": 2
+          "mesh": 4,
+          "profile": 1
         }
       },
       "refusal_reasons": {
-        "reason.boss.unknown": 13,
+        "reason.boss.unknown": 14,
         "reason.combined.curved": 2,
-        "reason.combined.edge_band": 2,
+        "reason.combined.edge_band": 4,
         "reason.combined.hole": 1,
         "reason.combined.inside": 18,
         "reason.combined.too_many_inside": 3,
@@ -2243,8 +2255,9 @@
         "reason.plate.top_edge_unsupported": 4
       },
       "solidcraft_rebuild": {
-        "failed": 5,
-        "ok": 62
+        "deviates": 1,
+        "failed": 4,
+        "ok": 60
       },
       "surface_share": {
         "printables-checked": {
@@ -2252,8 +2265,8 @@
           "mean": 1.0
         },
         "printables-fresh": {
-          "area_weighted": 0.0695,
-          "mean": 0.28
+          "area_weighted": 0.0666,
+          "mean": 0.26
         },
         "printables-holdout": {
           "area_weighted": 0.381,
@@ -2264,14 +2277,14 @@
           "mean": 0.4444
         },
         "prusa-mk3s": {
-          "area_weighted": 0.3764,
-          "mean": 0.5
+          "area_weighted": 0.3343,
+          "mean": 0.3333
         }
       },
       "total": 158
     }
   },
-  "revision": "8d198195712449111113d0cc9307b5a8f6179558",
+  "revision": "b674775508d1c281dd2c6be530000b231def7d55",
   "toolchain": {
     "channel": "1.101.0",
     "file_sha256": "6d4a9b3d6c2535e48ec493779edc6238d837700f4238150ce802721c0173393a"

@@ -50,7 +50,7 @@ The 28 downloaded parts that rebuild in full, largest distance from the source t
 
 ## Back to the source (2027-01-01)
 
-Base `2cdf1fa` (after v0.19.1), SolidCraft 0.79.0, whose `inspect.compare` samples the solid's exact faces
+Base `2cdf1fa` (after v0.19.1), SolidCraft 0.79.0 (0.80.0 gives the same values for every part), whose `inspect.compare` samples the solid's exact faces
 ([release review](solidcraft-releases-2027-01-01.md)). `exact_deviation` now also keeps `back`, the largest
 distance from the solids' faces to the source's triangles, and with `--measure` the `places` that differ
 by more than 0.05 mm.
