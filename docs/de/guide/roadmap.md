@@ -1,7 +1,7 @@
 # Roadmap
 
-**Aktuelle Baseline:** [v0.19.1](https://github.com/stritti/revmesh/releases/tag/v0.19.1), veröffentlicht am 01.01.2027,
-SolidCraft 0.79.0 (`solidcraft/109`). Der folgende verbindliche Plan ersetzt die frühere
+**Aktuelle Baseline:** [v0.20.0](https://github.com/stritti/revmesh/releases/tag/v0.20.0), veröffentlicht am 02.01.2027,
+SolidCraft 0.80.0 (`solidcraft/110`). Der folgende verbindliche Plan ersetzt die frühere
 Umsetzungsreihenfolge; stabile Punktnummern und Release-Nachweise bleiben erhalten. Abgeschlossene
 Slices tragen ihren Release-Tag, nach dem Release gemergte Arbeit ist als **unveröffentlicht** markiert.
 Das [Strategiepapier vom 2. Dezember (PDF)](/downloads/reverse-engineering-strategy.de.pdf)
