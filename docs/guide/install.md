@@ -47,6 +47,7 @@ it in one command (CI job `example-cli`). Or unpack the zip into the per-user pl
 
 | revmesh | SolidCraft target and CI CLI | Design format |
 |---|---|---|
+| 0.20.0 | 0.80.0 | `solidcraft/110` |
 | 0.19.1 | 0.79.0 | `solidcraft/109` |
 | 0.19.0 | 0.79.0 | `solidcraft/109` |
 | 0.18.1 | 0.79.0 | `solidcraft/109` |
