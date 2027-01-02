@@ -6,7 +6,7 @@ use crate::design::{ConvertMethod, Design, DesignBuilder, FeatureKind, MeshData,
 use crate::format::{self, MeshError};
 use crate::i18n::Locale;
 use crate::mesh::Mesh;
-use crate::recognize::{Recognition, recognize_with_budget};
+use crate::recognize::{CutStyle, Recognition, recognize_with_budget};
 use crate::report::{LossItem, LossKind, LossReport};
 
 /// Volume changes from smoothing facets below this fraction are not worth a line in the report.
@@ -96,6 +96,10 @@ pub struct ImportOptions {
     /// the design the app refused had them from there ([`ImportResult::layer_rims`]).
     #[serde(skip)]
     pub leave_layer_rims: bool,
+    /// Write the cuts and outlines traced by short sides as they are meshed, not as arcs and slots: the next
+    /// try when the app could not rebuild a design with them ([`ImportResult::cut_arcs`]). Not a dialog option.
+    #[serde(skip)]
+    pub straight_cuts: bool,
     /// Only the readers after this one read the whole part ([`ImportResult::next_try`]). Not a dialog option.
     #[serde(skip)]
     pub read_after: Option<crate::recognize::Place>,
@@ -114,7 +118,7 @@ impl ImportOptions {
 
 /// RM-058: at most this many designs are staged and self-checked per import, counting the named
 /// and the points-only variant of each candidate.
-pub const MAX_STAGED_CANDIDATES: usize = 6;
+pub const MAX_STAGED_CANDIDATES: usize = 8;
 
 /// A finished import.
 #[derive(Debug, Clone, PartialEq)]
@@ -130,6 +134,9 @@ pub struct ImportResult {
     /// Whether those were read at the ends of its layers (`crate::stack::layers`), so that the next try must
     /// leave them out as well ([`ImportOptions::leave_layer_rims`]).
     pub layer_rims: bool,
+    /// Whether the design has arcs or slots read from a cut's or an outline's short sides
+    /// (`CombinedSpec::reads_arcs`), so that the part is tried again with [`ImportOptions::straight_cuts`].
+    pub cut_arcs: bool,
     /// The reader that took the whole part; `None` for a mesh body and a design put together another way.
     pub read_by: Option<crate::recognize::Place>,
     /// For a mesh of several bodies that stays a mesh: the bodies taken apart, some of them left
@@ -139,18 +146,23 @@ pub struct ImportResult {
 
 impl ImportResult {
     /// RM-058: the options for the next try when the app cannot build this design or builds something else
-    /// than the mesh; `None` when there is nothing else to try. A whole part goes to the readers after the
+    /// than the mesh; `None` when there is nothing else to try. A design with arcs read from short sides is
+    /// written once more with those sides. Else a whole part goes to the readers after the
     /// one that took it. The bodies of a file of several are read again without the rounds and chamfers
     /// taken out of them.
     #[must_use]
     pub fn next_try(&self, options: &ImportOptions) -> Option<ImportOptions> {
-        if let Some(place) = self.read_by {
-            return Some(ImportOptions { read_after: Some(place), ..options.clone() });
+        if self.cut_arcs {
+            return Some(ImportOptions { straight_cuts: true, ..options.clone() });
         }
-        (self.ring_blends && !options.leave_ring_blends).then(|| ImportOptions {
+        let options = ImportOptions { straight_cuts: false, ..options.clone() };
+        if let Some(place) = self.read_by {
+            return Some(ImportOptions { read_after: Some(place), ..options });
+        }
+        (self.ring_blends && !options.leave_ring_blends).then_some(ImportOptions {
             leave_ring_blends: true,
             leave_layer_rims: self.layer_rims,
-            ..options.clone()
+            ..options
         })
     }
 
@@ -360,12 +372,13 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
         budget.read_after(place);
     }
     let found = recognize_with_budget(mesh, budget);
+    let style = CutStyle { arcs: !options.straight_cuts, ..CutStyle::default() };
     let recognised = match &found {
         // Roadmap 8.5: the `align` option leaves out the turn back, so the part lies straight,
         // its corner where it was in the file.
-        Recognition::Turned { inner, .. } if options.align => Ok(recognised_design(inner, locale)),
+        Recognition::Turned { inner, .. } if options.align => Ok(design_of(inner, locale, style)),
         Recognition::Unrecognized { reason } => Err(reason.message(locale)),
-        recognised => Ok(recognised_design(recognised, locale)),
+        recognised => Ok(design_of(recognised, locale, style)),
     };
     match recognised {
         Ok((design, summary, volume)) => {
@@ -380,6 +393,7 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
                 &found
             };
             result.read_by = budget.read_by();
+            result.cut_arcs = style.arcs && reads_arcs(straight);
             result.layer_rims = matches!(straight, Recognition::Blended { rims, .. } if rims.iter().any(|r| r.read_by == crate::rim_core::RimReader::Layers));
             result.ring_blends = matches!(straight, Recognition::Blended { rings, rims, .. } if !rings.is_empty() || !rims.is_empty());
             result
@@ -450,10 +464,26 @@ fn import_mesh_mm_inner(mesh: &Mesh, file_name: &str, options: &ImportOptions, b
     }
 }
 
-/// The design, summary and volume of a recognised part. The plate
+/// The design, summary and volume of a recognised part as an import writes it first.
+#[cfg(test)]
+pub(crate) fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f64) {
+    design_of(found, locale, CutStyle::default())
+}
+
+/// Whether the design of `found` has arcs read from short sides (see [`ImportResult::cut_arcs`]).
+fn reads_arcs(found: &Recognition) -> bool {
+    match found {
+        Recognition::Combined { spec, .. } => spec.reads_arcs(),
+        Recognition::Blended { inner, .. } | Recognition::Turned { inner, .. } => reads_arcs(inner),
+        _ => false,
+    }
+}
+
+/// The design, summary and volume of a recognised part, a cut's short sides on one circle written as
+/// `arcs` or as they are meshed. The plate
 /// goes through the neutral [`crate::plan::ModelPlan`] (RM-005/RM-006): both plugins share this
 /// import path, so the plan is the single adapter between recognition and the design writer.
-pub(crate) fn recognised_design(found: &Recognition, locale: Locale) -> (Design, String, f64) {
+fn design_of(found: &Recognition, locale: Locale, style: CutStyle) -> (Design, String, f64) {
     let volume = found.volume();
     match found {
         Recognition::Plate { plate, offset } => {
@@ -462,16 +492,16 @@ pub(crate) fn recognised_design(found: &Recognition, locale: Locale) -> (Design,
             (plan.to_design(""), plate.describe_in(locale), volume)
         }
         Recognition::Profile { profile, offset, axis } => (profile.to_design_on("", *offset, *axis), profile.describe_in(locale), volume),
-        Recognition::Combined { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
+        Recognition::Combined { spec, offset } => (spec.design_at("", *offset, style), spec.describe_in(locale), volume),
         Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
         Recognition::Lathe { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
         Recognition::Blended { inner, rounds, rings, rims, corners, .. } => {
-            let (mut design, summary, _) = recognised_design(inner, locale);
+            let (mut design, summary, _) = design_of(inner, locale, CutStyle { hang: false, ..style });
             crate::sharp_core::push_blends(&mut design, rounds, rings, rims, corners);
             (design, summary, volume)
         }
         Recognition::Turned { inner, turn } => {
-            let (mut design, summary, _) = recognised_design(inner, locale);
+            let (mut design, summary, _) = design_of(inner, locale, style);
             turn.push(&mut design);
             (design, summary, volume)
         }
@@ -534,7 +564,7 @@ pub(crate) fn recognised_report(
     // whole-model gates compare the rebuilt geometry with the source, which only an actual
     // host rebuild can (the self-check fills in that rebuild, the evaluation track the gates).
     report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
-    ImportResult { design, report, ring_blends: false, layer_rims: false, read_by: None, split: None }
+    ImportResult { design, report, ring_blends: false, layer_rims: false, cut_arcs: false, read_by: None, split: None }
 }
 
 /// The faces' deviations as the report lists them: in the order found while the list stays
@@ -590,11 +620,11 @@ fn search_result(found: &crate::search::SearchResult, mesh: &Mesh, locale: Local
     let mut report = LossReport::new(summary);
     report.details.metrics.volume_error = Some(change);
     report.details.outcome = Some(crate::outcome::Outcome::new(crate::outcome::Attempt::Full, &crate::outcome::OutcomeEvidence::default()));
-    Some(ImportResult { design, report, ring_blends: false, layer_rims: false, read_by: None, split: None })
+    Some(ImportResult { design, report, ring_blends: false, layer_rims: false, cut_arcs: false, read_by: None, split: None })
 }
 
 fn partial_result(mesh: &Mesh, partial: crate::partial::Partial, reason: &str, body: &str, locale: Locale) -> Option<ImportResult> {
-    let (mut design, summary, volume) = recognised_design(&partial.recognition, locale);
+    let (mut design, summary, volume) = design_of(&partial.recognition, locale, CutStyle { arcs: false, ..CutStyle::default() });
     let volume = volume - partial.plugs.iter().map(Mesh::volume).sum::<f64>();
     if !crate::check::volume_matches(volume, mesh.volume()) {
         return None;
@@ -647,7 +677,7 @@ fn mesh_import(mesh: Mesh, file_name: &str, body: &str, locale: Locale) -> Impor
     report.details.outcome = Some(crate::outcome::Outcome::mesh());
     let mut b = DesignBuilder::new("");
     b.feature(body, vec![body.to_owned()], FeatureKind::MeshImport { file: file_name.to_owned(), meshes: vec![MeshData::new(body, mesh)] });
-    ImportResult { design: b.build(), report, ring_blends: false, layer_rims: false, read_by: None, split: None }
+    ImportResult { design: b.build(), report, ring_blends: false, layer_rims: false, cut_arcs: false, read_by: None, split: None }
 }
 
 /// What the app's sandbox self-check said about a recognised design (roadmap 7.1): the plugin

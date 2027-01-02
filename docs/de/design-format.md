@@ -190,6 +190,17 @@ gebaut aus `crates/revmesh-core/tests/data/combined-arcs-source.json` (`--chord 
 auf 26.235,250 mm³ neu, wie SolidCraft die Quelle vermisst, und mit `outline_z_arc_1_d = 16` auf
 19.953,227 mm³, wie die Quelle mit derselben Änderung.
 
+Die runden Seiten eines Schnitts sind `arc`-Kurven (Roadmap 5.5), wie die einer Kontur:
+`cut_<n>_arc_<i>_d`, die einer Insel `cut_<n>_island_<k>_arc_<i>_d`. Ein Schnitt, dessen Kontur aus
+zwei geraden Seiten und zwei runden Enden besteht, wird wie das Langloch einer Platte gezeichnet, mit
+`cut_<n>_slot_len`, `cut_<n>_slot_w`, den zwei Koordinaten seiner Mitte (`cut_<n>_slot_x`, `_y` oder
+`_z`) und `cut_<n>_slot_angle`; seine Tiefe ist `cut_<n>_len`. Ein Schnitt, der nur auf der hohen
+Fläche des Teils öffnet, beginnt bei `cut_<n>_0 = <diese Fläche> - cut_<n>_len`; eine geänderte Länge
+verschiebt also seinen Boden und nicht seine Öffnung, außer ein anderer Schnitt geht von diesem Boden
+weiter oder das fertige Teil trägt Verrundungen oder Fasen. Schnitte, deren Rand eine Verrundung oder Fase trägt, und die Teile eines teilweisen Designs
+behalten gerade Seiten, ebenso ein Design, das SolidCraft mit Bögen nicht bauen kann: Es wird dann
+noch einmal mit den Seiten des Meshes versucht.
+
 Ein Schnitt darf Inseln stehen lassen (die Innenfläche eines Buchstabens in eingraviertem
 Text): sie werden in seiner Skizze nach seiner Kontur gezeichnet, jede Seite über
 `cut_<n>_island_<k>_<i>_len` (und `_angle`), und die Extrusion des Schnitts nimmt die Schleife

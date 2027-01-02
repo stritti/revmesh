@@ -4646,3 +4646,250 @@ fn a_treatment_on_a_pocket_floor_rim_is_carried() {
     assert!((e.r - 2.0).abs() < 1e-6 && !e.chamfer, "{e:?}");
     assert!(e.concave, "the pocket's floor treatment fills the rim's corner");
 }
+
+/// A 60 x 40 x 12 block, outlined along `along`, with one cut into it.
+fn block_with(along: Axis, outline: Vec<P2>, cut: crate::recognize::Cut) -> CombinedSpec {
+    CombinedSpec {
+        size: [60.0, 40.0, 12.0],
+        extrusions: vec![crate::recognize::Extrusion { axis: along, outline, cutouts: vec![], arcs: vec![], cutout_arcs: vec![] }],
+        curved_cuts: Vec::new(),
+        cuts: vec![cut],
+        holes: vec![],
+        top_edge: None,
+        bottom_edge: None,
+        step_edges: Vec::new(),
+        cut_edges: Vec::new(),
+    }
+}
+
+/// `n` chords of the circle round `c`, from `from` on over `turn` degrees, both ends included.
+fn chords(c: P2, r: f64, from: f64, turn: f64, n: u32) -> Vec<P2> {
+    (0..=n)
+        .map(|k| {
+            let t = (from + turn * f64::from(k) / f64::from(n)).to_radians();
+            [c[0] + r * t.cos(), c[1] + r * t.sin()].map(crate::mesh::snap_mm)
+        })
+        .collect()
+}
+
+/// A slot's ring round `c`: its ends `len` apart, meshed in chords, its long axis `angle` from X.
+fn slot_ring(c: P2, len: f64, r: f64, angle: f64) -> Vec<P2> {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let end = |s: f64| [c[0] + s * len / 2.0 * cos, c[1] + s * len / 2.0 * sin];
+    [chords(end(1.0), r, angle - 90.0, 180.0, 24), chords(end(-1.0), r, angle + 90.0, 180.0, 24)].concat()
+}
+
+fn rect(w: f64, h: f64) -> Vec<P2> {
+    vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]]
+}
+
+/// The design's JSON with the part's corner at `at`, and its parameters' expressions.
+fn written(spec: &CombinedSpec, at: Vec3) -> (serde_json::Value, std::collections::HashMap<String, String>) {
+    let json: serde_json::Value = serde_json::from_str(&spec.to_design_at("", at).to_json()).expect("json");
+    let text = |v: &serde_json::Value| v.as_str().expect("text").to_owned();
+    let params = json["params"].as_array().expect("params").iter().map(|p| (text(&p["name"]), text(&p["expr"]))).collect();
+    (json, params)
+}
+
+/// How many curves of each type the sketch `name` has, construction lines left out: lines, arcs.
+fn curve_counts(json: &serde_json::Value, name: &str) -> (usize, usize) {
+    let sketch = json["features"].as_array().expect("features").iter().find(|f| f["name"] == name).expect("the sketch");
+    let curves = sketch["sketch"]["curves"].as_array().expect("curves");
+    let count = |t: &str| curves.iter().filter(|c| c["type"] == t && c["construction"] != true).count();
+    (count("line"), count("arc"))
+}
+
+#[test]
+fn a_cut_with_two_round_ends_is_a_slot() {
+    use crate::recognize::Cut;
+    // From above, and from the front, where the sketch's second axis runs down: both placed in the file.
+    let top = Cut { axis: Axis::Z, outline: slot_ring([22.0, 15.0], 16.0, 3.0, 30.0), from: 8.0, to: 12.0, islands: vec![] };
+    let spec = block_with(Axis::Z, rect(60.0, 40.0), top);
+    let (json, params) = written(&spec, [5.0, 0.0, 0.0]);
+    assert_eq!(curve_counts(&json, "Cut1Sketch"), (2, 2));
+    let value = |name: &str| params.get(name).map(String::as_str);
+    assert_eq!(
+        ["cut_1_slot_len", "cut_1_slot_w", "cut_1_slot_angle", "cut_1_len"].map(value),
+        [Some("16 mm"), Some("6 mm"), Some("30 deg"), Some("4 mm")]
+    );
+    assert!(!params.contains_key("cut_1_1_len"), "{params:?}");
+    // It hangs from the face it opens on, so its length is its depth,
+    assert_eq!(value("cut_1_0"), Some("extrude_z_0 + extrude_z_len - cut_1_len"));
+    // unless another cut goes on from its floor.
+    let mut spec = spec;
+    spec.cuts.push(Cut { from: 5.0, to: 8.0, ..spec.cuts[0].clone() });
+    assert_eq!(written(&spec, [0.0; 3]).1["cut_1_0"], "extrude_z_0 + extrude_z_len - 4 mm");
+
+    let front = Cut { axis: Axis::Y, outline: slot_ring([22.0, -7.0], 10.0, 2.0, 0.0), from: 0.0, to: 5.0, islands: vec![] };
+    let spec = block_with(Axis::Z, rect(60.0, 40.0), front);
+    let (json, params) = written(&spec, [0.0; 3]);
+    let value = |name: &str| params.get(name).map(String::as_str);
+    assert_eq!(value("cut_1_slot_len"), Some("10 mm"));
+    assert_eq!(value("cut_1_slot_z"), Some("extrude_z_0 + extrude_z_len - 5 mm"), "7 mm above the bottom");
+    let sketch = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1Sketch").expect("the sketch");
+    let middle = sketch["sketch"]["points"].as_array().expect("points").iter().find(|p| p["id"] == "p6").expect("the middle");
+    assert_eq!(middle["pos"], serde_json::json!([22.0, -7.0]));
+    assert_eq!(middle["exprs"]["y"], "-(cut_1_slot_z - extrude_z_0)");
+}
+
+#[test]
+fn round_runs_in_a_cut_are_arcs() {
+    use crate::recognize::Cut;
+    // Two ends of different size: arcs with a diameter each, no slot.
+    let ring = [chords([35.0, 20.0], 5.0, -90.0, 180.0, 24), chords([20.0, 20.0], 3.0, 90.0, 180.0, 24)].concat();
+    let cut = |outline: Vec<P2>, islands: Vec<Vec<P2>>| Cut { axis: Axis::Z, outline, from: 8.0, to: 12.0, islands };
+    let spec = block_with(Axis::Z, rect(60.0, 40.0), cut(ring, vec![]));
+    let volume = spec.volume();
+    let (json, params) = written(&spec, [0.0; 3]);
+    assert_eq!(curve_counts(&json, "Cut1Sketch"), (2, 2));
+    let mut round: Vec<&str> = params.iter().filter(|(k, _)| k.starts_with("cut_1_arc_")).map(|(_, v)| v.as_str()).collect();
+    round.sort_unstable();
+    assert_eq!(round, ["10 mm", "6 mm"]);
+    assert!((spec.volume() - volume).abs() < 1e-12, "what was recognised stays on the mesh's chords");
+
+    // A groove round a post: two circles, the post the profile's hole.
+    let circle = |r: f64| chords([30.0, 20.0], r, 0.0, 360.0, 48)[..48].to_vec();
+    let (json, params) = written(&block_with(Axis::Z, rect(60.0, 40.0), cut(circle(9.0), vec![circle(4.0)])), [0.0; 3]);
+    assert_eq!(curve_counts(&json, "Cut1Sketch"), (0, 4));
+    let has = |v: &str| params.iter().any(|(k, e)| k.starts_with("cut_1_") && k.ends_with("_d") && e == v);
+    assert!(has("18 mm") && has("8 mm"), "{params:?}");
+    let groove = json["features"].as_array().expect("features").iter().find(|f| f["name"] == "Cut1").expect("the cut");
+    assert_eq!(groove["profiles"]["loops"], serde_json::json!([["a1", "a2"]]));
+}
+
+#[test]
+fn polygons_and_jagged_cuts_stay_straight() {
+    use crate::recognize::Cut;
+    let hexagon = chords([30.0, 20.0], 8.0, 0.0, 360.0, 6)[..6].to_vec();
+    let twelve = chords([30.0, 20.0], 8.0, 0.0, 360.0, 12)[..12].to_vec();
+    let saw =
+        vec![[10.0, 10.0], [50.0, 10.0], [50.0, 20.0], [42.0, 26.0], [40.0, 20.0], [31.0, 27.0], [30.0, 20.0], [21.0, 24.0], [10.0, 20.0]];
+    for ring in [hexagon, twelve, saw] {
+        let n = ring.len();
+        let cut = Cut { axis: Axis::Z, outline: ring, from: 8.0, to: 12.0, islands: vec![] };
+        let (json, params) = written(&block_with(Axis::Z, rect(60.0, 40.0), cut), [0.0; 3]);
+        assert_eq!(curve_counts(&json, "Cut1Sketch"), (n, 0));
+        assert!(!params.keys().any(|k| k.contains("_arc_") || k.contains("slot")), "{params:?}");
+    }
+}
+
+#[test]
+fn a_cut_with_a_treated_rim_keeps_its_chords() {
+    use crate::recognize::{Cut, CutEdge, TopEdge};
+    let cut = Cut { axis: Axis::Z, outline: slot_ring([30.0, 20.0], 16.0, 3.0, 0.0), from: 8.0, to: 12.0, islands: vec![] };
+    let mut spec = block_with(Axis::Z, rect(60.0, 40.0), cut);
+    spec.cut_edges = vec![CutEdge { cut: 0, z: 8.0, r: 0.5, chamfer: false, concave: true }];
+    assert_eq!(curve_counts(&written(&spec, [0.0; 3]).0, "Cut1Sketch"), (50, 0));
+    // So does one the band on the part's face runs round too.
+    spec.cut_edges.clear();
+    spec.top_edge = Some(TopEdge {
+        r: 0.5,
+        chamfer: None,
+        carried: vec![false; 4],
+        cutout_carried: vec![],
+        cut_carried: vec![(0, 0, vec![true; 50])],
+        cut_away: 0.0,
+    });
+    assert_eq!(curve_counts(&written(&spec, [0.0; 3]).0, "Cut1Sketch"), (50, 0));
+}
+
+#[test]
+fn an_outline_meshed_along_its_axis_gets_its_arcs() {
+    use crate::recognize::{Cut, TopEdge};
+    // The profile seen along X: a 40 x 12 box with a round top corner of 6 mm.
+    let mut outline = vec![[0.0, 0.0], [40.0, 0.0]];
+    outline.extend(chords([34.0, 6.0], 6.0, 0.0, 90.0, 16));
+    outline.push([0.0, 12.0]);
+    let pocket = Cut { axis: Axis::X, outline: vec![[5.0, 2.0], [9.0, 2.0], [9.0, 6.0], [5.0, 6.0]], from: 0.0, to: 5.0, islands: vec![] };
+    let mut spec = block_with(Axis::X, outline, pocket);
+    let (json, params) = written(&spec, [0.0; 3]);
+    assert_eq!(curve_counts(&json, "Sketch1"), (4, 1));
+    assert!(params.iter().any(|(k, v)| k.starts_with("outline_x_arc_") && v == "12 mm"), "{params:?}");
+    // Its sides are named by the edges a treatment rounds: those keep them.
+    spec.top_edge = Some(TopEdge { r: 0.5, chamfer: None, carried: vec![], cutout_carried: vec![], cut_carried: vec![], cut_away: 0.0 });
+    assert_eq!(curve_counts(&written(&spec, [0.0; 3]).0, "Sketch1"), (20, 0));
+}
+
+/// A cut on the circle of one of the part's own arcs has that circle; along the arc itself it goes
+/// straight across a hollow, and keeps its chords along a rim.
+#[test]
+fn a_cut_along_the_parts_arc_does_not_lie_in_it() {
+    use crate::recognize::{ArcSide, Cut};
+    // The block's right end is a hollow of 20 mm radius, 20 mm to either side of its middle.
+    let hollow = ArcSide { centre: [60.0, 20.0], r: 20.0, cw: true };
+    // A cut up to it, its ring read counter-clockwise: the far side runs down the hollow's wall.
+    let mut up_to = vec![[30.0, 10.0]];
+    up_to.extend(chords([60.0, 20.0], 20.0, 210.0, -60.0, 16));
+    up_to.push([30.0, 30.0]);
+    let cut = Cut { axis: Axis::Z, outline: up_to.clone(), from: 8.0, to: 12.0, islands: vec![] };
+    let mut spec = block_with(Axis::Z, vec![[0.0, 0.0], [60.0, 0.0], [60.0, 40.0], [0.0, 40.0]], cut);
+    spec.extrusions[0].arcs = vec![None, Some(hollow), None, None];
+    let (corners, arcs) = spec.cut_arcs(Axis::Z, &up_to).expect("read");
+    assert_eq!((corners.len(), arcs.iter().flatten().count()), (4, 0), "{corners:?}");
+    // Seen along another axis the part's arc says nothing.
+    let (_, arcs) = spec.cut_arcs(Axis::X, &up_to).expect("read");
+    assert_eq!(arcs.iter().flatten().count(), 1);
+
+    // On the circle but away from the arc: the part's own circle, read from three short sides.
+    let mut away = chords([60.0, 20.0], 20.003, 300.0, 12.0, 3);
+    away.push([66.0, 12.0]);
+    let (_, arcs) = spec.cut_arcs(Axis::Z, &away).expect("read");
+    let circles: Vec<_> = arcs.into_iter().flatten().collect();
+    assert_eq!(circles, [ArcSide { cw: false, ..hollow }]);
+
+    // A rim: no way round it.
+    let mut rim = chords([40.0, 20.0], 20.0, -30.0, 60.0, 16);
+    rim.extend([[45.0, 30.0], [45.0, 10.0]]);
+    spec.extrusions[0].outline = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 40.0], [0.0, 40.0]];
+    spec.extrusions[0].arcs = vec![None, Some(ArcSide { centre: [40.0, 20.0], r: 20.0, cw: false }), None, None];
+    let (corners, arcs) = spec.cut_arcs(Axis::Z, &rim).expect("read");
+    assert_eq!((corners.len(), arcs.iter().flatten().count()), (rim.len(), 0));
+    assert!(rim.iter().all(|p| corners.contains(p)), "{corners:?}");
+
+    // A cut round a disc the part ends in: its wall runs on into the disc's rim, on the one circle.
+    spec.extrusions[0].outline = vec![[0.0, 15.0], [40.0, 15.0], [40.0, 25.0], [0.0, 25.0]];
+    let disc = [48.0, 20.0];
+    spec.extrusions[0].arcs = vec![None, Some(ArcSide { centre: disc, r: 89.0_f64.sqrt(), cw: false }), None, None];
+    let open = (5.0_f64 / 8.0).atan().to_degrees();
+    let mut round = vec![[10.0, 15.0]];
+    round.extend(chords(disc, 89.0_f64.sqrt(), 180.0 + open, -2.0 * open, 8));
+    round.push([10.0, 25.0]);
+    let (corners, arcs) = spec.cut_arcs(Axis::Z, &round).expect("read");
+    assert_eq!(corners.len(), 4, "{corners:?}");
+    let circles: Vec<_> = arcs.into_iter().flatten().collect();
+    assert_eq!(circles, [ArcSide { centre: disc, r: 89.0_f64.sqrt(), cw: true }]);
+}
+
+/// A design with arcs SolidCraft cannot build is written again with the mesh's own sides before the
+/// next reader gets the part.
+#[test]
+fn a_part_with_arcs_is_tried_again_with_its_chords() {
+    use crate::import::{ImportOptions, import_mesh};
+    use crate::recognize::{Cut, CutStyle};
+    let cut = Cut { axis: Axis::Z, outline: slot_ring([22.0, 15.0], 16.0, 3.0, 30.0), from: 8.0, to: 12.0, islands: vec![] };
+    let spec = block_with(Axis::Z, rect(60.0, 40.0), cut);
+    assert!(spec.reads_arcs());
+    let json = |style| serde_json::from_str::<serde_json::Value>(&spec.design_at("", [0.0; 3], style).to_json()).expect("json");
+    let straight = json(CutStyle { arcs: false, ..CutStyle::default() });
+    assert_eq!(curve_counts(&json(CutStyle::default()), "Cut1Sketch"), (2, 2));
+    assert_eq!(curve_counts(&straight, "Cut1Sketch"), (50, 0));
+    // Under the finished part's fillets and chamfers the floor stays where it is.
+    let start = |design: &serde_json::Value| {
+        let params = design["params"].as_array().expect("params").clone();
+        params.iter().find(|p| p["name"] == "cut_1_0").expect("a start")["expr"].as_str().expect("expr").to_owned()
+    };
+    assert!(start(&straight).ends_with(" - cut_1_len"));
+    assert_eq!(start(&json(CutStyle { hang: false, ..CutStyle::default() })), "extrude_z_0 + extrude_z_len - 4 mm");
+
+    let options = ImportOptions::default();
+    let mut result = import_mesh(&fixture(include_bytes!("../../../../plugin/revmesh/tests/combined-pocket.stl")), "part.stl", &options);
+    let place = result.read_by.expect("read by a reader");
+    result.cut_arcs = true;
+    let straight = result.next_try(&options).expect("once more");
+    assert!(straight.straight_cuts && straight.read_after.is_none());
+    // Without arcs the next reader is up, free to write its own.
+    result.cut_arcs = false;
+    let next = result.next_try(&straight).expect("the next reader");
+    assert!(!next.straight_cuts);
+    assert_eq!(next.read_after, Some(place));
+}
