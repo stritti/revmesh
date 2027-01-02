@@ -153,7 +153,9 @@ Schnitten, v0.17.0 seitliche Schnitte in jedem Winkel sowie schräg in der Datei
 v0.18.0 Schichten mit schrägen Wänden sowie Verrundungen und Fasen, die an einer Wand enden oder von
 Schnitten zerteilt sind; ein Teil, dessen Design SolidCraft nicht bauen kann, bekommt nun der nächste
 Erkenner. v0.19.0 ergänzt gedrehte Zapfen mit kegeliger Spitze; ändert sich ein Maß, behalten
-seitliche Schnitte ihren Platz in ihrer Schicht, und mehr Verrundungen und Fasen über gerundete Ecken bleiben an ihren Kanten. Der optionale
+seitliche Schnitte ihren Platz in ihrer Schicht, und mehr Verrundungen und Fasen über gerundete Ecken bleiben an ihren Kanten. v0.20.0
+ergänzt gravierte Schrift, Leisten an Wänden und ineinander laufende Schnitte und schreibt Bögen und
+Langlöcher in den Schnitten kombinierter Teile mit eigenen Maßen. Der optionale
 approximierte Kern ist kein verifizierter vollständiger Hybrid. Geplante Ergebnisstufen:
 [Feature-Suche](/de/guide/feature-search).
 

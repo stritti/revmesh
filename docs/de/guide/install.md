@@ -49,6 +49,7 @@ Plugin-Ordner des Nutzers: `~/.local/share/solidcraft/plugins/` (Linux),
 
 | revmesh | SolidCraft-Zielversion und CLI in der CI | Designformat |
 |---|---|---|
+| 0.20.0 | 0.80.0 | `solidcraft/110` |
 | 0.19.1 | 0.79.0 | `solidcraft/109` |
 | 0.19.0 | 0.79.0 | `solidcraft/109` |
 | 0.18.1 | 0.79.0 | `solidcraft/109` |
