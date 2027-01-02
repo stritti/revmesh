@@ -470,8 +470,11 @@ das schließt die Taschenrand-Behandlungen eines kombinierten Teils (`ChamferTop
 `FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Kann SolidCraft ein
 Design mit mehreren Kanten in einer Verrundung oder Fase nicht bauen, versucht der Importer dasselbe Design mit einem
 Feature je Kante, alle mit demselben Maßparameter (`Design::part_blends`): Übergänge eines Features, die sich auf einer
-schmalen Fläche treffen, lehnt SolidCraft zusammen ab, nacheinander baut es sie (`parted-chamfers.stl`, Teil `edged-014` aus
-`scripts/blind-parts.py --seed 27302`, viermal so groß und ohne Fuß). Ein Design, das SolidCraft auch so nicht bauen kann oder anders baut als das Teil (seine Flächen und Kanten werden gegen das Netz gehalten,
+schmalen Fläche treffen, lehnt SolidCraft zusammen ab, nacheinander baut es sie. Gleiche Fasen, die sich in Ecken
+treffen, sind von Anfang an ein `chamfer` (`EdgeChamfer`, `edge_chamfer`, `revmesh_core::bevel_core`), mit `"corner": "chamfer"`, wo eine
+kleine Facette die Ecken schließt, und ohne, wo sich die Fasen in einer Spitze treffen; er wird nie zerlegt, weil
+einzelne Fasen nacheinander andere Ecken ergeben (`bevel-corners.stl` und `bevel-fork.stl`, gebaut aus den
+`-source.json`-Dateien gleichen Namens in `crates/revmesh-core/tests/data`). Ein Design, das SolidCraft auch so nicht bauen kann oder anders baut als das Teil (seine Flächen und Kanten werden gegen das Netz gehalten,
 `solid::check_design`), überlässt das Teil dem nächsten
 [Leser](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), insgesamt bis zu zehn
 Designs; `second-reader.stl` (Teil `crossed-008` aus `scripts/blind-parts.py --seed 80931`) ist ein solches Teil. Eine Fase an einem konkaven

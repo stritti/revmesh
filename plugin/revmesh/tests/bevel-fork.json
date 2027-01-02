@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "bevel-fork.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 4},
+    "model": {"body_count": 1, "total": {"volume_mm3": 48190.875}},
+    "tolerance": 1e-3
+  }
+}

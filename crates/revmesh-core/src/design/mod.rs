@@ -313,6 +313,10 @@ pub enum FeatureKind {
         edges: Vec<[f64; 3]>,
         /// The distance along the first face (an expression).
         distance: String,
+        /// How the chamfers close a corner all of whose edges are chamfered: `"chamfer"` cuts it off with a
+        /// flat facet; without it they run on until they meet in a point.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        corner: Option<&'static str>,
         /// The distance along the second face, if it differs.
         #[serde(skip_serializing_if = "Option::is_none")]
         distance2: Option<String>,

@@ -160,7 +160,9 @@ impl ImportResult {
         if self.cut_arcs {
             return Some(ImportOptions { straight_cuts: true, ..options.clone() });
         }
-        if !built && !options.part_blends && self.design.has_joint_blends() {
+        // Chamfers that meet in corners close them together only: one after another they leave other corners.
+        let joined = self.read_by.is_some_and(|place| place.reader == crate::recognize::Reader::Bevelled);
+        if !built && !options.part_blends && !joined && self.design.has_joint_blends() {
             return Some(ImportOptions { part_blends: true, ..options.clone() });
         }
         let options = ImportOptions { straight_cuts: false, part_blends: false, ..options.clone() };
@@ -506,9 +508,12 @@ fn design_of(found: &Recognition, locale: Locale, style: CutStyle) -> (Design, S
         Recognition::Combined { spec, offset } => (spec.design_at("", *offset, style), spec.describe_in(locale), volume),
         Recognition::Stack { spec, offset, axis } => (spec.to_design_on("", *offset, *axis), spec.describe_in(locale, *axis), volume),
         Recognition::Lathe { spec, offset } => (spec.to_design_at("", *offset), spec.describe_in(locale), volume),
-        Recognition::Blended { inner, rounds, rings, rims, corners, .. } => {
+        Recognition::Blended { inner, rounds, rings, rims, corners, bevels, .. } => {
             let (mut design, summary, _) = design_of(inner, locale, CutStyle { hang: false, ..style });
             crate::sharp_core::push_blends(&mut design, rounds, rings, rims, corners);
+            if let Some(bevels) = bevels {
+                bevels.push(&mut design);
+            }
             (design, summary, volume)
         }
         Recognition::Turned { inner, turn } => {

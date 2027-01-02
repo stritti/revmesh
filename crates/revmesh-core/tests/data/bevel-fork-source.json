@@ -1,0 +1,161 @@
+{
+ "format": "solidcraft/93",
+ "name": "bevel-fork",
+ "units": "mm",
+ "params": [],
+ "features": [
+  {
+   "id": 1,
+   "name": "Block",
+   "suppressed": false,
+   "type": "box",
+   "corner": [
+    "0.0",
+    "0.0",
+    "0.0"
+   ],
+   "length": "60",
+   "width": "24",
+   "height": "90",
+   "operation": "new_body"
+  },
+  {
+   "id": 2,
+   "name": "Slot",
+   "suppressed": false,
+   "type": "box",
+   "corner": [
+    "8",
+    "-1",
+    "14"
+   ],
+   "length": "44",
+   "width": "26",
+   "height": "90",
+   "operation": "cut"
+  },
+  {
+   "id": 3,
+   "name": "Edges",
+   "suppressed": false,
+   "type": "chamfer",
+   "edge_names": [],
+   "edges": [
+    [
+     0,
+     12,
+     0
+    ],
+    [
+     60,
+     12,
+     0
+    ],
+    [
+     0,
+     12,
+     90
+    ],
+    [
+     60,
+     12,
+     90
+    ],
+    [
+     8,
+     12,
+     90
+    ],
+    [
+     52,
+     12,
+     90
+    ],
+    [
+     0,
+     0,
+     45
+    ],
+    [
+     60,
+     0,
+     45
+    ],
+    [
+     30,
+     0,
+     0
+    ],
+    [
+     4,
+     0,
+     90
+    ],
+    [
+     56,
+     0,
+     90
+    ],
+    [
+     8,
+     0,
+     50
+    ],
+    [
+     52,
+     0,
+     50
+    ],
+    [
+     30,
+     0,
+     14
+    ],
+    [
+     0,
+     24,
+     45
+    ],
+    [
+     60,
+     24,
+     45
+    ],
+    [
+     30,
+     24,
+     0
+    ],
+    [
+     4,
+     24,
+     90
+    ],
+    [
+     56,
+     24,
+     90
+    ],
+    [
+     8,
+     24,
+     50
+    ],
+    [
+     52,
+     24,
+     50
+    ],
+    [
+     30,
+     24,
+     14
+    ]
+   ],
+   "distance": "1.5"
+  }
+ ],
+ "next_id": 5,
+ "reserved_body_names": [],
+ "next_component_color_index": 0
+}

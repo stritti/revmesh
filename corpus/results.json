@@ -661,9 +661,9 @@
       "area": 34225.6,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.0183,
-        "max": 0.0126,
-        "rms": 0.0035,
+        "back": 0.0187,
+        "max": 0.0131,
+        "rms": 0.0037,
         "vertices": 838
       }
     },
@@ -1496,7 +1496,7 @@
       }
     },
     "shelf-bracket.stl": {
-      "result": "combined",
+      "result": "stack",
       "reason": null,
       "stage": "recognised",
       "blocker": null,
@@ -1506,9 +1506,9 @@
       "area": 23404.9,
       "surface_share": 1.0,
       "exact_deviation": {
-        "back": 0.1433,
-        "max": 0.2424,
-        "rms": 0.025,
+        "back": 0.0089,
+        "max": 0.0006,
+        "rms": 0.0002,
         "vertices": 481
       }
     },

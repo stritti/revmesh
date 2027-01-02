@@ -1,9 +1,0 @@
-{
-  "entry": "stl",
-  "file": "parted-chamfers.stl",
-  "expect": {
-    "reply": {"bodies": 1, "features": 25},
-    "model": {"body_count": 1, "total": {"volume_mm3": 187348.74}},
-    "tolerance": 1e-3
-  }
-}

@@ -1514,7 +1514,14 @@ impl CombinedSpec {
                 b.feature(
                     feature,
                     vec![],
-                    FeatureKind::Chamfer { edge_names: vec![], edges, distance: param.clone(), distance2: None, tangent_chain: None },
+                    FeatureKind::Chamfer {
+                        edge_names: vec![],
+                        edges,
+                        distance: param.clone(),
+                        distance2: None,
+                        corner: None,
+                        tangent_chain: None,
+                    },
                 );
             } else {
                 b.feature(feature, vec![], FeatureKind::Fillet { edge_names: vec![], edges, radius: param.clone(), tangent_chain: None });
@@ -1558,6 +1565,7 @@ impl CombinedSpec {
                         edges: vec![p],
                         distance: param.clone(),
                         distance2: None,
+                        corner: None,
                         tangent_chain: None,
                     },
                 );
@@ -1647,7 +1655,14 @@ impl CombinedSpec {
         };
         let kind = |edge_names: Vec<String>, edges: Vec<Vec3>| {
             if t.chamfer.is_some() {
-                FeatureKind::Chamfer { edge_names, edges, distance: distance.clone(), distance2: distance2.clone(), tangent_chain: None }
+                FeatureKind::Chamfer {
+                    edge_names,
+                    edges,
+                    distance: distance.clone(),
+                    distance2: distance2.clone(),
+                    corner: None,
+                    tangent_chain: None,
+                }
             } else {
                 FeatureKind::Fillet { edge_names, edges, radius: param.clone(), tangent_chain: None }
             }

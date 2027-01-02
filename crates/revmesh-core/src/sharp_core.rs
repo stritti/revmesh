@@ -1810,7 +1810,8 @@ pub fn push_blends(
                 design.params.push(crate::design::Param::user(p2.clone(), second));
                 p2
             });
-            let kind = crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2, tangent_chain };
+            let kind =
+                crate::design::FeatureKind::Chamfer { edge_names: vec![], edges, distance: param, distance2, corner: None, tangent_chain };
             design.push_feature(format!("BlendChamfer{c}"), vec![], kind);
         }
     }

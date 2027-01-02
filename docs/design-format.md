@@ -469,8 +469,11 @@ exactly one listed edge, or whose names would take in a piece of an edge it does
 and a design whose named blends fail the sandbox check is checked again
 without the names. Where SolidCraft cannot build a design with several edges in one fillet or chamfer, the same design
 is tried with one feature per edge, all with the same size parameter (`Design::part_blends`): blends of one feature that
-meet on a narrow face are refused together and build one after another (`parted-chamfers.stl`, part `edged-014` of
-`scripts/blind-parts.py --seed 27302`, four times as large and without its foot). A design SolidCraft still cannot build, or builds as something else than the part (its
+meet on a narrow face are refused together and build one after another. Equal chamfers that meet in corners are
+one `chamfer` from the start (`EdgeChamfer`, `edge_chamfer`, `revmesh_core::bevel_core`), with `"corner": "chamfer"` where
+a small facet closes the corners and without it where the chamfers meet in a point; that one is never parted, since
+one after another they leave other corners (`bevel-corners.stl` and `bevel-fork.stl`, built from the
+`-source.json` files of the same names in `crates/revmesh-core/tests/data`). A design SolidCraft still cannot build, or builds as something else than the part (its
 faces and edges are held against the mesh, `solid::check_design`), leaves the part to the next
 [reader](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), up to ten
 staged designs in all; `second-reader.stl` (part `crossed-008` of `scripts/blind-parts.py --seed 80931`) is such a

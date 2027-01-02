@@ -6,6 +6,8 @@
 /// The readers of a whole part, in the order they run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reader {
+    /// The part without equal chamfers that meet in corners, those written as one.
+    Bevelled,
     /// A plate or an extruded outline along one axis.
     Prism,
     /// A part turned about an axis.
@@ -45,7 +47,7 @@ impl Place {
         match (self.turned, turned) {
             (false, false) | (true, true) => reader > self.reader,
             (true, false) => askew && reader > Reader::Prism,
-            (false, true) => !askew || self.reader == Reader::Prism,
+            (false, true) => !askew || self.reader <= Reader::Prism,
         }
     }
 }
@@ -57,6 +59,7 @@ mod tests {
     /// Every (frame, reader) in the order they run.
     fn order(askew: bool) -> Vec<Place> {
         let all = [
+            Reader::Bevelled,
             Reader::Prism,
             Reader::Lathe,
             Reader::Combined,
@@ -70,7 +73,7 @@ mod tests {
         ];
         let lane = |turned: bool, readers: &[Reader]| readers.iter().map(|&reader| Place { turned, reader }).collect::<Vec<_>>();
         if askew {
-            [lane(false, &all[..1]), lane(true, &all), lane(false, &all[1..])].concat()
+            [lane(false, &all[..2]), lane(true, &all), lane(false, &all[2..])].concat()
         } else {
             [lane(false, &all), lane(true, &all)].concat()
         }

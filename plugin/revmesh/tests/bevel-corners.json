@@ -1,0 +1,9 @@
+{
+  "entry": "stl",
+  "file": "bevel-corners.stl",
+  "expect": {
+    "reply": {"bodies": 1, "features": 6},
+    "model": {"body_count": 1, "total": {"volume_mm3": 27015.678601474578}},
+    "tolerance": 1e-3
+  }
+}

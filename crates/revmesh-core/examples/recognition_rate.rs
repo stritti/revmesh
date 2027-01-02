@@ -447,7 +447,9 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
                 _ if import::design_has_mesh_body(&again.design) => Some("partial"),
                 Some(Reader::Lathe) => Some("lathe"),
                 Some(Reader::Stack | Reader::LayerWalls | Reader::LayerCuts | Reader::LayerRims) => Some("stack"),
-                Some(Reader::Combined | Reader::Blended | Reader::BlendedRimsLeft | Reader::BlendedRingsLeft) => Some("combined"),
+                Some(Reader::Bevelled | Reader::Combined | Reader::Blended | Reader::BlendedRimsLeft | Reader::BlendedRingsLeft) => {
+                    Some("combined")
+                }
                 _ => None,
             };
             (imported, built, off) = (again, Some(found), Some(None));

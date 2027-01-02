@@ -42,6 +42,7 @@
 | Layers whose outline changes on the way up: a bevel all round, a drafted boss, pocket or window, a foot that widens | as above; a loop whose sides all lean alike is extruded with a draft angle, one whose sides lean differently is a `loft` between two sketches | as above, plus `extrude_<a><k>_taper`, `island_<k>_<j>_taper`, `cutout_<n>_taper`, or the second sketch's `<loop>_top_…` |
 | Turned pins with a conical tip standing on layers along their axis, as on hinges and snap fits: with or without a cylindrical neck, the tip pointed, blunt or rounded; a cone standing on a plate too | the part without its pins as above, then per pin a cylinder `Pin<n>Neck` and a cone `Pin<n>`, both joined, and a fillet for a rounded nose | as above, plus `pin_<n>_d`, `_tip_d`, `_len`, `_neck` and `_x`/`_y`/`_z`, and the fillet's radius |
 | Rounds and chamfers along a rim, all round it or along a part of it that ends at a corner or on a wall, square or slanted (a step's edge running into a higher block), and in a part of layers also one that slots, notches or round bites have cut into pieces; a treatment that stops midway along an edge stays a mesh | the part without them, then `Blend<g>` (a `fillet`) and `BlendChamfer<g>` (a `chamfer`) on its sharp edges | `blend_r`, `blend_chamfer`, or one per size: `blend_r_<g>`, `blend_chamfer_<g>` |
+| The same chamfer along edges that meet in corners, also over rounded walls | the sharp part, then `EdgeChamfer`, one `chamfer` with all these edges; its `corner` is `chamfer` where a small facet cuts each corner off, and left out where the chamfers meet in a point | `edge_chamfer` |
 | Any of these lying askew in the file, turned about any axis (roadmap 6.1) | the part as above, laid straight, then `Turn1`, a `move` that turns it to where it lies; with the import's **align** option the turn is left out | as above, and `turn`, the angle; 0 lays the part straight |
 
 The [examples](/guide/examples) show these on concrete STL files. The parameter names are
@@ -157,7 +158,7 @@ complete hybrid. Planned result classes: [Feature search](/guide/feature-search)
 - pockets with curved sides, other shapes on the top face, a hole that meets a boss without coming out of its free end, pads on the bottom face, and any but a straight round boss on a side wall
 - general blind holes with a drill point or a counterbore
 - a round or chamfer that stops midway along an edge, lies on a slanted wall, or ends on a round wall
-  of a part that is not in layers; three equal chamfers meeting in a corner
+  of a part that is not in layers; equal chamfers that another block standing on the part partly covers
 - combined extrusions with round holes ending in a slanted face (they stay openings of their
   facets), counterbored holes, round holes from a pocket's floor (a nut trap), curved sides other than
   circular arcs or in an outline with openings, cuts that touch each other

@@ -54,11 +54,13 @@ pub enum Mechanism {
     LayerCutsApart,
     /// Roadmap 6.1: a part lying askew in the file laid straight, recognised and turned back.
     Askew,
+    /// Roadmap 11.4 (RM-064): equal chamfers that meet in corners, written as one (`bevel_core`).
+    Bevels,
 }
 
 impl Mechanism {
     /// Every mechanism, in the order the ablation runs them.
-    pub const ALL: [Mechanism; 20] = [
+    pub const ALL: [Mechanism; 21] = [
         Mechanism::Slabs,
         Mechanism::CurvedCuts,
         Mechanism::Cells,
@@ -79,6 +81,7 @@ impl Mechanism {
         Mechanism::LayerPins,
         Mechanism::LayerCutsApart,
         Mechanism::Askew,
+        Mechanism::Bevels,
     ];
 
     /// The name the measurement examples take on their command line (`--off slabs,lathe`).
@@ -105,6 +108,7 @@ impl Mechanism {
             Mechanism::LayerPins => "layer_pins",
             Mechanism::LayerCutsApart => "layer_cuts_apart",
             Mechanism::Askew => "askew",
+            Mechanism::Bevels => "bevels",
         }
     }
 

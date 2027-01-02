@@ -353,6 +353,7 @@ mod tests {
                 edges: vec![[25.0, 8.0, 3.0]],
                 distance: "c".into(),
                 distance2: None,
+                corner: None,
                 tangent_chain: None,
             },
         );
@@ -403,7 +404,14 @@ mod tests {
         design.push_feature(
             "BlendChamfer1",
             vec![],
-            FeatureKind::Chamfer { edge_names: vec![], edges: vec![[2.0; 3]], distance: "c".into(), distance2: None, tangent_chain: None },
+            FeatureKind::Chamfer {
+                edge_names: vec![],
+                edges: vec![[2.0; 3]],
+                distance: "c".into(),
+                distance2: None,
+                corner: None,
+                tangent_chain: None,
+            },
         );
         let (core, bodies) = first_core(&design).expect("core");
         assert_eq!(core.features.len(), 1);

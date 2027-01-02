@@ -129,6 +129,7 @@ fn blends_parted_have_one_edge_each_and_share_the_size() {
         edges: edges.to_vec(),
         distance: "c".into(),
         distance2: Some("c_2".into()),
+        corner: None,
         tangent_chain: None,
     };
     b.feature("Chamfer1", vec![], kind(&edges, &["a", "b"]));
@@ -140,7 +141,7 @@ fn blends_parted_have_one_edge_each_and_share_the_size() {
     let names: Vec<&str> = design.features.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["Chamfer1_1", "Chamfer1_2", "Chamfer2"]);
     for (k, name) in ["a", "b"].into_iter().enumerate() {
-        let FeatureKind::Chamfer { edge_names, edges: picked, distance, distance2, tangent_chain } = &design.features[k].kind else {
+        let FeatureKind::Chamfer { edge_names, edges: picked, distance, distance2, tangent_chain, .. } = &design.features[k].kind else {
             panic!()
         };
         assert_eq!((edge_names.as_slice(), picked.as_slice()), ([name.to_owned()].as_slice(), &edges[k..=k]));

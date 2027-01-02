@@ -304,6 +304,9 @@ pub enum Recognition {
         /// The rounds that show only once the rims are sharp: a rounded outline's upright
         /// corners, whose ends the rims' blends ran round.
         corners: Vec<crate::sharp_core::EdgeRound>,
+        /// The equal chamfers that meet in the sharp core's corners ([`crate::bevel_core`]), in file
+        /// coordinates.
+        bevels: Option<crate::bevel_core::Bevels>,
         /// The part's volume with the rounds.
         volume: f64,
     },
@@ -941,6 +944,15 @@ fn recognize_inner(
         }
     };
     let open = |reader: Reader, askew: bool, budget: &crate::budget::Budget| !blends || budget.open(reader, askew);
+    // Chamfers that meet in corners come before every other reader: those write each of them, or its slope,
+    // on its own, in an outline, a cut or a feature per face. Only a part with such a corner gets here.
+    if blends
+        && open(Reader::Bevelled, false, budget)
+        && let Some(found) = recognize_bevelled(mesh, max_rotated_triangles, budget, tolerance(scale))
+    {
+        note(budget, Reader::Bevelled);
+        return found;
+    }
     let prisms = open(Reader::Prism, false, budget);
     for axis in axes_to_try(mesh, max_rotated_triangles).filter(|_| prisms) {
         if !budget.spend(1) {
@@ -1176,7 +1188,15 @@ fn recognize_layered(
     }
     let rims = rims_in_file(rims, axis)?;
     let volume = stack.volume() + rims.iter().map(|r| r.volume).sum::<f64>();
-    let found = Recognition::Blended { inner: Box::new(stack), rounds: Vec::new(), rings: Vec::new(), rims, corners: Vec::new(), volume };
+    let found = Recognition::Blended {
+        inner: Box::new(stack),
+        rounds: Vec::new(),
+        rings: Vec::new(),
+        rims,
+        corners: Vec::new(),
+        bevels: None,
+        volume,
+    };
     Some((found, reads))
 }
 
@@ -1267,6 +1287,34 @@ fn recognize_blended_from(
     Some((found, Reader::BlendedRingsLeft))
 }
 
+/// Roadmap 11.4 (RM-064): the part without its equal chamfers that meet in corners ([`crate::bevel_core`]),
+/// recognised as any part is, and those chamfers written as one feature. On a budget of its own: it runs
+/// once at most, for the few parts with such corners, and must not cost them a later reader.
+fn recognize_bevelled(mesh: &Mesh, max_rotated_triangles: usize, budget: &crate::budget::Budget, tol: f64) -> Option<Recognition> {
+    if budget.cancelled() || !crate::ablation::on(crate::ablation::Mechanism::Bevels) {
+        return None;
+    }
+    let core = crate::bevel_core::bevel_core(mesh, tol, budget)?;
+    let volume = |found: &Recognition| {
+        let volume = found.volume() + mesh.volume() - core.mesh.volume();
+        crate::check::volume_matches(volume, mesh.volume()).then_some(volume)
+    };
+    let mut own = budget.for_body();
+    let inner = recognize_inner(&core.mesh, max_rotated_triangles, &mut own, false, false);
+    if matches!(inner, Recognition::Plate { .. } | Recognition::Profile { .. } | Recognition::Combined { .. } | Recognition::Stack { .. })
+        && let Some(volume) = volume(&inner)
+    {
+        let (rounds, rings, rims, corners) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        return Some(Recognition::Blended { inner: Box::new(inner), rounds, rings, rims, corners, bevels: Some(core.bevels), volume });
+    }
+    // Other rounds and chamfers may be left in the core: a countersink, a round of its own.
+    let (mut found, _) = recognize_blended_from(&core.mesh, [true; 3], max_rotated_triangles, &mut own, tol)?;
+    let whole = volume(&found)?;
+    let Recognition::Blended { bevels, volume, .. } = &mut found else { return None };
+    (*bevels, *volume) = (Some(core.bevels), whole);
+    Some(found)
+}
+
 /// [`crate::sharp_core::sharp_core`], unless switched off for a measurement.
 fn sharp_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<crate::sharp_core::SharpCore> {
     if crate::ablation::on(crate::ablation::Mechanism::SharpCore) { crate::sharp_core::sharp_core(mesh, tol, budget) } else { None }
@@ -1335,5 +1383,5 @@ fn blended_core(
     if !crate::check::volume_matches(volume, mesh.volume()) {
         return Err(refused);
     }
-    Ok(Recognition::Blended { inner: Box::new(inner), rounds, rings: rings.to_vec(), rims, corners, volume })
+    Ok(Recognition::Blended { inner: Box::new(inner), rounds, rings: rings.to_vec(), rims, corners, bevels: None, volume })
 }

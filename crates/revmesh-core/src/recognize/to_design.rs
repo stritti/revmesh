@@ -480,7 +480,7 @@ impl PlateSpec {
                 b.feature(
                     feature,
                     vec![],
-                    FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None, tangent_chain: None },
+                    FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None, corner: None, tangent_chain: None },
                 );
             } else {
                 b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into(), tangent_chain: None });
@@ -506,7 +506,7 @@ impl PlateSpec {
                 b.feature(
                     feature,
                     vec![],
-                    FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None, tangent_chain: None },
+                    FeatureKind::Chamfer { edge_names, edges, distance: param.into(), distance2: None, corner: None, tangent_chain: None },
                 );
             } else {
                 b.feature(feature, vec![], FeatureKind::Fillet { edge_names, edges, radius: param.into(), tangent_chain: None });
@@ -1300,6 +1300,7 @@ fn boss_features(b: &mut DesignBuilder, bosses: &[BossSpec], at: Vec3, z: f64, a
                     edges: vec![axis.world(at, s.x + s.d / 2.0, s.y, end_w)],
                     distance,
                     distance2,
+                    corner: None,
                     tangent_chain: None,
                 },
             );

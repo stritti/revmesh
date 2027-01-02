@@ -198,6 +198,8 @@ struct Segment {
 struct Offset {
     /// The distance to the nearest edge.
     d: f64,
+    /// How wide the band is there: `d`, but where a facet cuts a corner off as far as from the sides beside it.
+    wide: f64,
     /// The distance a mitre gives where two edges meet at a corner away from the band.
     mitre: f64,
     /// How far the crease itself may lie off the edge.
@@ -233,8 +235,9 @@ fn segments(edges: &[(Key, Key)], plan: &HashMap<Key, P2>) -> Vec<Segment> {
         .collect()
 }
 
-/// Where `q` lies off the crease.
-fn offset(q: P2, segs: &[Segment], by_from: &HashMap<Key, usize>, by_to: &HashMap<Key, usize>) -> Option<Offset> {
+/// Where `q` lies off the crease. With `cut`, an edge of the crease may be that of a facet cutting a corner
+/// off, over which the chamfers beside it go on up to the face.
+fn offset(q: P2, segs: &[Segment], by_from: &HashMap<Key, usize>, by_to: &HashMap<Key, usize>, cut: bool) -> Option<Offset> {
     let line = |s: &Segment| {
         let u = sub2(s.b, s.a);
         let l = u[0].hypot(u[1]).max(1e-12);
@@ -268,12 +271,19 @@ fn offset(q: P2, segs: &[Segment], by_from: &HashMap<Key, usize>, by_to: &HashMa
     // Where the crease ends a wall cuts the band at any angle: the band goes on along the last edge.
     let ended = (t <= 0.0 && !by_to.contains_key(&s.from)) || (t >= 1.0 && !by_from.contains_key(&s.to));
     let (d, mitre) = if ended { (own.abs(), own.abs()) } else { (d, mitre) };
+    let beside = match (by_to.get(&s.from), by_from.get(&s.to)) {
+        (Some(&before), Some(&after)) if cut && neighbour.is_none() => Some((line(&segs[before]).abs(), line(&segs[after]).abs())),
+        _ => None,
+    };
+    // Where the facet's top corner lies, the chamfers on both sides are as wide.
+    let wide = beside.filter(|(before, after)| *before > d && (before - after).abs() < 1e-2 * before).map_or(d, |(before, _)| before);
+    let mitre = beside.map_or(mitre, |(before, after)| before.min(after));
     let slack = neighbour.map_or(s.sagitta, |&j| s.sagitta.max(segs[j].sagitta));
     let round_corner = neighbour.is_some_and(|&j| {
         let (u, v) = (sub2(s.b, s.a), sub2(segs[j].b, segs[j].a));
         dot2(u, v) < SMOOTH * u[0].hypot(u[1]) * v[0].hypot(v[1])
     });
-    Some(Offset { round_corner, d, mitre, slack, corner: if t < 0.5 { s.from } else { s.to }, side })
+    Some(Offset { round_corner, d, wide, mitre, slack, corner: if t < 0.5 { s.from } else { s.to }, side })
 }
 
 /// The width of a chamfer `upright` high whose border with the face lies `measured` off the
@@ -408,6 +418,8 @@ struct Tables<'a> {
     roles: &'a [Role],
     k: usize,
     tol: f64,
+    /// Whether a facet may cut the corner off where two sides of a rim meet ([`crate::bevel_core`]).
+    cut_corners: bool,
 }
 
 impl Tables<'_> {
@@ -504,8 +516,8 @@ fn widths(beside: &[(Key, f64, Offset)]) -> [Option<f64>; 2] {
         d.sort_by(f64::total_cmp);
         d.get(d.len() / 2).copied()
     };
-    let level = beside.iter().filter(|x| !x.2.round_corner).map(|x| x.2.d).collect();
-    [middle(beside.iter().map(|x| x.2.d).collect()), middle(level)]
+    let level = beside.iter().filter(|x| !x.2.round_corner).map(|x| x.2.wide).collect();
+    [middle(beside.iter().map(|x| x.2.wide).collect()), middle(level)]
 }
 
 /// The facets `band` between the face at the height `h` and a crease at `c` mapped flat, or `None` when they are no rim blend.
@@ -568,7 +580,7 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     // no band is given up at the first corner that shows it.
     let up = up.signum();
     let measure = |key: Key, w: f64| {
-        let o = offset(plan[&key], &segs, &by_from, &by_to)?;
+        let o = offset(plan[&key], &segs, &by_from, &by_to, t.cut_corners)?;
         (o.side * up >= -fit - o.slack).then_some((key, w, o))
     };
     let away: Vec<(Key, f64)> = at.iter().filter(|(key, _)| !on_crease.contains(*key)).map(|(key, p)| (*key, (p[k] - h).abs())).collect();
@@ -623,8 +635,9 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
     // quarter circle lies its sagitta off, one running to the next corner of the rim that one's.
     let follows = |a: Vec3, b: Vec3| -> Option<bool> {
         let m = [0, 1, 2].map(|i| f64::midpoint(a[i], b[i]));
-        let (pa, pb) = (offset(plan_of(a), &segs, &by_from, &by_to)?, offset(plan_of(b), &segs, &by_from, &by_to)?);
-        let o = offset(plan_of(m), &segs, &by_from, &by_to)?;
+        let (pa, pb) =
+            (offset(plan_of(a), &segs, &by_from, &by_to, t.cut_corners)?, offset(plan_of(b), &segs, &by_from, &by_to, t.cut_corners)?);
+        let o = offset(plan_of(m), &segs, &by_from, &by_to, t.cut_corners)?;
         let w = (m[k] - h).abs();
         // Round a sharp corner of the rim the band is a ball's octant or a cone about the corner.
         let whole = length(sub(a, b)).powi(2);
@@ -748,7 +761,7 @@ fn map_band(t: &Tables, band: &[usize], h: f64, c: f64) -> Option<Mapped> {
 
 /// The bands across the axis `k` taken out of `mesh`, with the blends they were; `None` when
 /// there are none.
-fn along_axis(mesh: &Mesh, k: usize, tol: f64, budget: &crate::budget::Budget) -> Option<(Mesh, Vec<RimBlend>)> {
+fn along_axis(mesh: &Mesh, k: usize, tol: f64, cut_corners: bool, budget: &crate::budget::Budget) -> Option<(Mesh, Vec<RimBlend>)> {
     // A freely meshed corner's leaning facets would join the bands above and below it.
     let straight = crate::round_walls::straighten(mesh, k, tol);
     let facets = crate::surface::facets(straight.as_ref().unwrap_or(mesh));
@@ -777,7 +790,7 @@ fn along_axis(mesh: &Mesh, k: usize, tol: f64, budget: &crate::budget::Budget) -
             along.insert((tk[e], tk[(e + 1) % 3]), i);
         }
     }
-    let tables = Tables { facets: &facets, along: &along, roles: &roles, k, tol };
+    let tables = Tables { facets: &facets, along: &along, roles: &roles, k, tol, cut_corners };
     let mut seen = vec![false; facets.len()];
     let mut found: Vec<(Vec<usize>, Mapped)> = Vec::new();
     for s in 0..facets.len() {
@@ -850,11 +863,17 @@ fn without(facets: &[Facet], found: &[(Vec<usize>, Mapped)], tol: f64) -> Option
 /// or `budget` is cancelled. `tol` is the recognisers' fit tolerance.
 #[must_use]
 pub fn rim_core(mesh: &Mesh, tol: f64, budget: &crate::budget::Budget) -> Option<RimCore> {
+    // Z first: most parts are drawn standing on their face.
+    rim_core_across(mesh, &[2, 0, 1], tol, false, budget)
+}
+
+/// [`rim_core`] with the blends round faces across `axes` only. With `cut_corners` also round corners of a
+/// rim that a facet between three chamfers cuts off: for [`crate::bevel_core`], which writes them so.
+pub(crate) fn rim_core_across(mesh: &Mesh, axes: &[usize], tol: f64, cut_corners: bool, budget: &crate::budget::Budget) -> Option<RimCore> {
     let mut core: Option<Mesh> = None;
     let mut rims = Vec::new();
-    // Z first: most parts are drawn standing on their face.
-    for k in [2, 0, 1] {
-        if let Some((m, found)) = along_axis(core.as_ref().unwrap_or(mesh), k, tol, budget) {
+    for &k in axes {
+        if let Some((m, found)) = along_axis(core.as_ref().unwrap_or(mesh), k, tol, cut_corners, budget) {
             core = Some(m);
             rims.extend(found);
         }
@@ -1168,7 +1187,7 @@ mod tests {
     fn chamfered_pockets_with_rounded_corners_are_recognised() {
         let mesh = crate::stl::parse(include_bytes!("../../../plugin/revmesh/tests/rim-blends.stl")).expect("parses");
         let found = crate::recognize::recognize(&mesh);
-        let Recognition::Blended { inner, rounds, rings, rims, corners, volume } = &found else { panic!("{found:?}") };
+        let Recognition::Blended { inner, rounds, rings, rims, corners, bevels: None, volume } = &found else { panic!("{found:?}") };
         let Recognition::Plate { plate, .. } = &**inner else { panic!("{inner:?}") };
         assert_eq!(plate.pockets.len(), 3, "{plate:?}");
         assert_eq!((rounds.len() + corners.len(), rings.len(), rims.len()), (12, 0, 5), "{rounds:?} {corners:?} {rims:?}");
