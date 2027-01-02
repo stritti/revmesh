@@ -99,19 +99,18 @@ const MAX_ARC_TURN: f64 = std::f64::consts::PI + MAX_ARC_STEP / 2.0;
 ///
 /// `kept` holds the sections from a reading of the same mesh with cuts to the next, which begins with them.
 pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &Budget) -> Option<Layered> {
-    let mut slopes = Vec::new();
     let own = Kept::default();
     let kept = if reads == Reads::Walls { &own } else { kept };
     let ground = kept.0.get_or_init(|| Ground::of(mesh, reads, &[], budget)).as_ref()?;
-    let mut tips = Vec::new();
-    let found = read_layers(mesh, reads, ground, &mut slopes, &mut tips, budget);
+    let mut unread = Unread::default();
+    let found = read_layers(mesh, reads, ground, false, &mut unread, budget);
     if found.is_some() {
         return found;
     }
     let on = crate::ablation::on;
     // Turned pins go first: a cone is one feature, a layer that narrows cuts the part in pieces.
-    if !tips.is_empty() && on(crate::ablation::Mechanism::LayerPins) {
-        let found = pins::without(mesh, ground.low, &tips, ground.tol).and_then(|(rest, pins)| {
+    if !unread.tips.is_empty() && on(crate::ablation::Mechanism::LayerPins) {
+        let found = pins::without(mesh, ground.low, &unread.tips, ground.tol).and_then(|(rest, pins)| {
             let mut layered = recognize_layers(&rest, reads, &Kept::default(), budget)?;
             pins::add(&mut layered, &pins);
             // The rest was held against the mesh without the pins: the true circles of coarse ones may hold too
@@ -124,10 +123,31 @@ pub(crate) fn recognize_layers(mesh: &Mesh, reads: Reads, kept: &Kept, budget: &
             return found;
         }
     }
-    if slopes.is_empty() || !on(crate::ablation::Mechanism::LayerTapers) {
-        return None;
-    }
-    read_layers(mesh, reads, &Ground::of(mesh, reads, &slopes, budget)?, &mut Vec::new(), &mut Vec::new(), budget)
+    let tapered = |slopes: &[tapers::Slope], apart_too: bool| {
+        if slopes.is_empty() || !on(crate::ablation::Mechanism::LayerTapers) {
+            return None;
+        }
+        read_layers(mesh, reads, &Ground::of(mesh, reads, slopes, budget)?, apart_too, &mut Unread::default(), budget)
+    };
+    // A wall that leans all round is a layer that narrows, not four cuts; so cuts are taken apart last.
+    tapered(&unread.slopes, false).or_else(|| {
+        if !unread.cuts || !on(crate::ablation::Mechanism::LayerCutsApart) {
+            return None;
+        }
+        let mut still = Unread::default();
+        read_layers(mesh, reads, ground, true, &mut still, budget).or_else(|| tapered(&still.slopes, true))
+    })
+}
+
+/// What [`read_layers`] could not read.
+#[derive(Default)]
+struct Unread {
+    /// The cuts as a whole.
+    cuts: bool,
+    /// The leaning walls between level rims, if it was only those.
+    slopes: Vec<tapers::Slope>,
+    /// The tips of turned pins ([`pins`]).
+    tips: Vec<pins::Tip>,
 }
 
 /// What the readings of one mesh with cuts begin with ([`Ground`]).
@@ -305,16 +325,9 @@ impl Ground {
     }
 }
 
-/// [`recognize_layers`] from the sections in `ground`; the leaning walls it cannot read are left in
-/// `left`, and where the cuts cannot be read, the tips of turned pins ([`pins`]) in `tips`.
-fn read_layers(
-    mesh: &Mesh,
-    reads: Reads,
-    ground: &Ground,
-    left: &mut Vec<tapers::Slope>,
-    tips: &mut Vec<pins::Tip>,
-    budget: &Budget,
-) -> Option<Layered> {
+/// [`recognize_layers`] from the sections in `ground`, with `apart_too` also where several cuts run into
+/// one another; what it cannot read is left in `unread`.
+fn read_layers(mesh: &Mesh, reads: Reads, ground: &Ground, apart_too: bool, unread: &mut Unread, budget: &Budget) -> Option<Layered> {
     let (with_sides, with_rims) = (reads >= Reads::Cuts, reads == Reads::Rims);
     let Ground { low, size, tol, walls, leaning, sections } = ground;
     let (low, size, tol) = (*low, *size, *tol);
@@ -368,8 +381,10 @@ fn read_layers(
     let mut rims = Vec::new();
     let mut cut = if with_sides {
         let layers: Vec<sides::Layer> = sections.iter().map(Section::layer).collect();
-        let Some(cut) = sides::read(&aside, with_rims.then_some(&leaning_walls[..]), &layers, left, tol, budget) else {
-            *tips = sides::tips(&aside, &leaning_walls, tol);
+        let around = with_rims.then_some(&leaning_walls[..]);
+        let Some(cut) = sides::read(&aside, around, &layers, apart_too, &mut unread.slopes, tol, budget) else {
+            unread.cuts = true;
+            unread.tips = sides::tips(&aside, &leaning_walls, tol);
             return None;
         };
         if !cut.agree(mesh, low, &layers, leaning, &bows, tol) {

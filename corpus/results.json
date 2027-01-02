@@ -622,15 +622,21 @@
       "surface_share": 0.0
     },
     "e3d-v6-nozzle-holder-nozzle-holder-nozzle-case.stl": {
-      "result": "partial",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": "deviates",
-      "outcome": "approximate",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 8179.3,
-      "surface_share": 0.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "back": 0.0202,
+        "max": 0.0096,
+        "rms": 0.0027,
+        "vertices": 604
+      }
     },
     "battery-buddy.stl": {
       "result": "mesh",
@@ -685,7 +691,7 @@
       }
     },
     "simple-aa-battery-storage-box.stl": {
-      "result": "stack",
+      "result": "combined",
       "reason": null,
       "stage": "recognised",
       "blocker": null,
@@ -2094,17 +2100,21 @@
       }
     },
     "endstop-block.stl": {
-      "result": "mesh",
-      "reason": "reason.combined.edge_band",
-      "stage": "edge_bands",
-      "blocker": "reason.combined.edge_band",
-      "rebuild": null,
-      "outcome": "solid",
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "ok",
+      "outcome": "full",
       "curved_pct": 0.3,
       "area": 882.9,
-      "surface_share": 0.0,
-      "core_share": 0.652,
-      "solid_faces": 17
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "back": 0.017,
+        "max": 0.039,
+        "rms": 0.0036,
+        "vertices": 154
+      }
     },
     "y-belt-idler.stl": {
       "result": "combined",
@@ -2160,11 +2170,11 @@
       "core_share": 0.539
     },
     "y-rod-holder.stl": {
-      "result": "mesh",
-      "reason": "reason.boss.unknown",
-      "stage": "faces",
-      "blocker": "reason.combined.curved_surface",
-      "rebuild": null,
+      "result": "stack",
+      "reason": null,
+      "stage": "recognised",
+      "blocker": null,
+      "rebuild": "failed",
       "outcome": "mesh",
       "curved_pct": 4.5,
       "area": 2281.8,

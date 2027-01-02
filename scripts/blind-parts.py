@@ -52,6 +52,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   or into two of its walls square to each other, some letters with a part left standing in them, as in A and O (roadmap 11.3).
 - `slotted`: a block along a random world axis, often stepped, with one to three blind cuts with two round ends in its
   faces: slots at any angle, and pockets whose ends differ in size (roadmap 5.5).
+- `ridged`: a tray or a stepped block along a random world axis with one to three snap ridges, half round or roof-shaped,
+  along its walls, most of them short of the walls' ends, and in some a recess in the end wall (roadmap 11.3).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -1197,6 +1199,68 @@ def slotted_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, {"family": "slotted", "axis": "XYZ"[axis], "step": step, "cuts": kinds}
 
 
+def ridged_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A tray or a stepped block along a random axis with snap ridges, round or roof-shaped, along its
+    walls, most short of the walls' ends, and rectangular recesses in a wall at their height."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = at_u, at_v, at_w
+        return p
+
+    def exprs(*at: float) -> list[str]:
+        return [num(round(c, 4)) for c in place(*at)]
+
+    def block(label: str, lo: tuple[float, float, float], size: tuple[float, float, float], operation: str) -> None:
+        length, width, height = exprs(*size)
+        d.add("box", label, corner=exprs(*lo), length=length, width=width, height=height, operation=operation)
+
+    long, deep, height = (round(rng.uniform(*r), 1) for r in ((25, 60), (18, 40), (12, 24)))
+    block("Block", (0.0, 0.0, 0.0), (long, deep, height), "new_body")
+    wall = round(rng.uniform(1.6, 3), 1)
+    tray = rng.random() < 0.6
+    if tray:
+        block("Inside", (wall, wall, wall), (long - 2 * wall, deep - 2 * wall, height), "cut")
+    else:
+        block("Step", (4.0, round(deep / 3, 1), height), (long - 9.0, round(deep / 3, 1), 3.0), "join")
+    ridges = []
+    for k in range(rng.randint(1, 3)):
+        r = round(rng.uniform(0.5, 1.4), 1)
+        # On the near wall, the far wall, or inside the tray on the near wall; each once.
+        side = [0, 1, 2][k] if tray else k % 2
+        if not tray and k == 2:
+            break
+        at_v, out = ((0.0, -1.0), (deep, 1.0), (wall, 1.0))[side]
+        at_w = round(rng.uniform(wall + r + 1, height - r - 1), 1)
+        start = round(rng.uniform(2, 6), 1) + wall if rng.random() < 0.75 else (wall if side == 2 else 0.0)
+        run = round(long - start - rng.uniform(wall + 1, 9), 1)
+        shape = rng.choice(["round", "round", "roof"])
+        if shape == "round":
+            d.add("cylinder", f"Ridge{k + 1}", base=exprs(start, at_v, at_w), axis=place(1.0, 0.0, 0.0), radius=num(r), height=num(run), operation="join")
+        else:
+            # Drawn in the plane across the run: sketch X out of the wall, Y up the part's axis.
+            plane = {"origin": place(start, at_v, at_w), "x_dir": place(0.0, out, 0.0), "y_dir": place(0.0, 0.0, 1.0)}
+            corners = [(-0.5, -r), (0.0, -r), (r, 0.0), (0.0, r), (-0.5, r)]
+            points = [{"id": "origin", "pos": [0.0, 0.0], "fixed": True}]
+            points += [{"id": f"p{i + 1}", "pos": [x, y], "fixed": True} for i, (x, y) in enumerate(corners)]
+            curves = [{"type": "line", "id": f"l{i + 1}", "a": i + 1, "b": (i + 1) % 5 + 1, "construction": False} for i in range(5)]
+            d.add("sketch", f"Ridge{k + 1}Sketch", plane={"type": "custom", "plane": plane},
+                  sketch={"points": points, "curves": curves, "constraints": [], "links": [], "counters": {"l": 5, "p": 6}})
+            d.add("extrude", f"Ridge{k + 1}", sketch=len(d.features), profiles={"type": "curves", "loops": [[c["id"] for c in curves]]}, operation="join",
+                  extent={"distance": f"{run:g}", "convention": "total_distance", "direction": "positive" if out > 0 else "negative"})
+        ridges.append([shape, side, r, run])
+    if rng.random() < 0.5:
+        # A recess in the end wall, half as deep as that is thick in a tray.
+        tall, wide = round(rng.uniform(3, height - wall - 3), 1), round(rng.uniform(4, deep - 8), 1)
+        depth = round(wall / 2, 1) if tray else 1.5
+        block("Recess", (long - depth, round((deep - wide) / 2, 1), wall + 1.2), (depth + 1, wide, tall), "cut")
+        ridges.append(["recess", tall, wide, depth])
+    return d, {"family": "ridged", "axis": "XYZ"[axis], "tray": tray, "ridges": ridges}
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -1254,7 +1318,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -1281,7 +1345,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted")])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -1293,7 +1357,7 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
             "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part, "crossed": crossed_part,
-            "pinned": pinned_part, "engraved": engraved_part, "slotted": slotted_part}
+            "pinned": pinned_part, "engraved": engraved_part, "slotted": slotted_part, "ridged": ridged_part}
 
 
 def main() -> None:
@@ -1301,7 +1365,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned", "engraved", "slotted")), "multi", "ledge", "crossed", "pinned", "engraved", "slotted"]))
+    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned", "engraved", "slotted", "ridged")), "multi", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:
