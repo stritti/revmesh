@@ -120,7 +120,7 @@ impl Guest for Importer {
             // imported again with the readers up to the last one left out. It goes in and comes back, so
             // it is held once, and stays available for the mesh-body fallback below. A part whose first
             // design passes stages nothing more.
-            let mut next = result.next_try(&options);
+            let mut next = result.next_try(&options, staged.built);
             let mut reason = check.clone();
             while let SelfCheck::Failed(why) = &reason
                 && staged.count < import::MAX_STAGED_CANDIDATES
@@ -141,9 +141,9 @@ impl Guest for Importer {
                 if import::design_is_mesh_body(&candidate.design) {
                     break;
                 }
-                next = candidate.next_try(&variant);
                 let source = mesh_back.as_ref().filter(|_| candidate.claims_the_mesh(&options));
                 (reason, _) = staged.check(&mut candidate.design, source)?;
+                next = candidate.next_try(&variant, staged.built);
                 if !matches!(reason, SelfCheck::Failed(_)) {
                     result = candidate;
                     check = reason.clone();
@@ -247,6 +247,8 @@ fn read_mesh(file: &source::FileInfo, max_bytes: u64, locale: Locale) -> Result<
 struct Staged {
     count: usize,
     json: Vec<u8>,
+    /// Whether the app built the design checked last, be it the part or not.
+    built: bool,
 }
 
 impl Staged {
@@ -281,7 +283,9 @@ impl Staged {
         if design.write_json(&mut self.json).is_err() {
             return (SelfCheck::Unavailable, None);
         }
-        self_check(&self.json, mesh)
+        let (verdict, probes, built) = self_check(&self.json, mesh);
+        self.built = built;
+        (verdict, probes)
     }
 }
 
@@ -291,8 +295,8 @@ impl Staged {
 /// evaluates its history — and discards the session. A design the host cannot read fails the
 /// check. Other call errors, such as exceeding the reply size limit, leave the result unchecked.
 /// A design that builds is then held against `mesh`, where one is given: it fails when it is not the part.
-/// Returns the check's verdict and the probe report.
-fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>) {
+/// Returns the check's verdict, the probe report and whether the design builds.
+fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<revmesh_core::probe::ProbeReport>, bool) {
     let mut staged = true;
     for chunk in design_json.chunks(CHUNK) {
         if let Err(error) = evaluate::stage(chunk) {
@@ -303,7 +307,7 @@ fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<rev
     }
     if !staged {
         evaluate::reset();
-        return (SelfCheck::Unavailable, None);
+        return (SelfCheck::Unavailable, None, false);
     }
     let mut probes = Vec::new();
     let mut verdict = SelfCheck::Unavailable;
@@ -340,7 +344,8 @@ fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<rev
         probes.push(probe);
     }
     evaluate::reset();
-    if verdict == SelfCheck::Passed
+    let builds = verdict == SelfCheck::Passed;
+    if builds
         && let Some(mesh) = mesh
         && let [Some(measure), Some(faces), Some(edges)] = ["inspect.measure", "model.faces", "model.edges"].map(|c| built.get(c))
         && let Err(reason) = solid::check_design(mesh, measure, faces, edges)
@@ -356,7 +361,7 @@ fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<rev
         // session and leave the rest unprobed; the caller re-checks and returns Cancelled.
         if control::cancelled() {
             evaluate::reset();
-            return (SelfCheck::Unavailable, None);
+            return (SelfCheck::Unavailable, None, builds);
         }
         let outcome = match revmesh_core::probe::feature_probe_design(operation) {
             Some(design) => {
@@ -377,7 +382,7 @@ fn self_check(design_json: &[u8], mesh: Option<&Mesh>) -> (SelfCheck, Option<rev
         };
         probes.push(outcome);
     }
-    (verdict, Some(revmesh_core::probe::ProbeReport::new(probes, placement)))
+    (verdict, Some(revmesh_core::probe::ProbeReport::new(probes, placement)), builds)
 }
 
 /// Names the edges of the design's fillets and chamfers that pick them only by points (roadmap

@@ -94,17 +94,24 @@ mod tests {
     fn each_try_goes_to_a_later_reader() {
         use crate::import::{ImportOptions, design_is_mesh_body, import_mesh};
         let mesh = crate::stl::parse(include_bytes!("../../../../plugin/revmesh/tests/second-reader.stl")).expect("an STL");
-        let mut options = ImportOptions::default();
-        let mut found = import_mesh(&mesh, "part.stl", &options);
-        let mut places = Vec::new();
-        while let Some(place) = found.read_by {
-            places.push(place);
-            options = found.next_try(&options).expect("a next try");
-            found = import_mesh(&mesh, "part.stl", &options);
-            assert!(places.len() < 20, "{places:?}");
+        for built in [true, false] {
+            let mut options = ImportOptions::default();
+            let mut found = import_mesh(&mesh, "part.stl", &options);
+            let mut places = Vec::new();
+            while let Some(place) = found.read_by {
+                // A design that did not build is tried with its blends edge by edge in between, by the same reader.
+                if options.part_blends {
+                    assert_eq!(places.last(), Some(&place));
+                } else {
+                    places.push(place);
+                }
+                options = found.next_try(&options, built).expect("a next try");
+                found = import_mesh(&mesh, "part.stl", &options);
+                assert!(places.len() < 20, "{places:?}");
+            }
+            assert!(places.len() >= 2 && places[0].reader == Reader::Combined && places[1].reader == Reader::Blended, "{places:?}");
+            assert!(places.windows(2).all(|w| w[0].before(w[1].reader, w[1].turned, false)), "{places:?}");
+            assert!(found.next_try(&options, true).is_none() || !design_is_mesh_body(&found.design));
         }
-        assert!(places.len() >= 2 && places[0].reader == Reader::Combined && places[1].reader == Reader::Blended, "{places:?}");
-        assert!(places.windows(2).all(|w| w[0].before(w[1].reader, w[1].turned, false)), "{places:?}");
-        assert!(found.next_try(&options).is_none() || !design_is_mesh_body(&found.design));
     }
 }
