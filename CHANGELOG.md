@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.20.0](https://github.com/stritti/revmesh/compare/v0.19.1...v0.20.0) (2027-01-02)
+
+
+### Features
+
+* read engraved letters and clipped arcs, add 50 new real parts (roadmap 11.3) ([#421](https://github.com/stritti/revmesh/issues/421)) ([81066d9](https://github.com/stritti/revmesh/commit/81066d91013325c0b8a00cb16838e7600e389b7f))
+* read ridges and cuts that run into one another (roadmap 11.3) ([#432](https://github.com/stritti/revmesh/issues/432)) ([6684a08](https://github.com/stritti/revmesh/commit/6684a0895fca4fc35729e7ba4b708276a9ed76ac))
+* write arcs and slots in the cuts of combined parts (roadmap 5.5) ([#431](https://github.com/stritti/revmesh/issues/431)) ([635cfb2](https://github.com/stritti/revmesh/commit/635cfb2045c6d267c64d2031c458567bad113b5d))
+
+
+### Bug Fixes
+
+* let go of sketch dimensions that contradict each other beside arcs (roadmap 10.9) ([#430](https://github.com/stritti/revmesh/issues/430)) ([0058cc8](https://github.com/stritti/revmesh/commit/0058cc838bf8e99014b1d4aeeb678433b32cf9e3))
+
+
+### Documentation
+
+* reorder the roadmap after measuring mesh2cad 0.45 and SolidCraft 0.79 ([#423](https://github.com/stritti/revmesh/issues/423)) ([2cdf1fa](https://github.com/stritti/revmesh/commit/2cdf1faa2ac19c823ac3fbaecaba39e8aefd5877))
+* show how to install revmesh from the SolidCraft Workshop ([#429](https://github.com/stritti/revmesh/issues/429)) ([6807dae](https://github.com/stritti/revmesh/commit/6807dae74b8b89e392c94142ff20c1c07bbffd26))
+
 ## [0.19.1](https://github.com/stritti/revmesh/compare/v0.19.0...v0.19.1) (2027-01-01)
 
 
