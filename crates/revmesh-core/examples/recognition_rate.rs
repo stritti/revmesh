@@ -422,7 +422,7 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
     // the next reader, and the first one that passes is kept.
     let mut built = run_design(cli, &imported.design.to_json_pretty(), name, "");
     let mut off = built.as_ref().map(|(_, path)| design_off(cli, &imported.design, path, source));
-    let mut next = imported.next_try(&ImportOptions::default());
+    let mut next = imported.next_try(&ImportOptions::default(), built.is_some());
     let mut read_as = None;
     if let Some(Some(why)) = &off {
         eprintln!("{name}: read by {:?}: {why}", imported.read_by);
@@ -436,9 +436,10 @@ fn rebuild(cli: &str, bytes: &[u8], name: &str, source_path: &Path, source: &Mes
         if import::design_is_mesh_body(&again.design) {
             break;
         }
-        next = again.next_try(&options);
         let tag = format!("-try{k}");
-        let Some(found) = run_design(cli, &again.design.to_json_pretty(), name, &tag) else { continue };
+        let found = run_design(cli, &again.design.to_json_pretty(), name, &tag);
+        next = again.next_try(&options, found.is_some());
+        let Some(found) = found else { continue };
         let wrong = design_off(cli, &again.design, &found.1, source);
         eprintln!("{name}{tag}: read by {:?}: {}", again.read_by, wrong.as_deref().unwrap_or("fits"));
         if wrong.is_none() {

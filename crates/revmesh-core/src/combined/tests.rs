@@ -4885,11 +4885,11 @@ fn a_part_with_arcs_is_tried_again_with_its_chords() {
     let mut result = import_mesh(&fixture(include_bytes!("../../../../plugin/revmesh/tests/combined-pocket.stl")), "part.stl", &options);
     let place = result.read_by.expect("read by a reader");
     result.cut_arcs = true;
-    let straight = result.next_try(&options).expect("once more");
+    let straight = result.next_try(&options, true).expect("once more");
     assert!(straight.straight_cuts && straight.read_after.is_none());
     // Without arcs the next reader is up, free to write its own.
     result.cut_arcs = false;
-    let next = result.next_try(&straight).expect("the next reader");
+    let next = result.next_try(&straight, true).expect("the next reader");
     assert!(!next.straight_cuts);
     assert_eq!(next.read_after, Some(place));
 }

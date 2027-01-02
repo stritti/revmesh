@@ -467,9 +467,12 @@ over rounded corners, so the importer goes on stage by stage: it stages the desi
 blend still unnamed, with the names found so far, up to four times. A blend whose points do not each lie on
 exactly one listed edge, or whose names would take in a piece of an edge it does not pick, keeps its points alone,
 and a design whose named blends fail the sandbox check is checked again
-without the names. A design SolidCraft still cannot build, or builds as something else than the part (its
+without the names. Where SolidCraft cannot build a design with several edges in one fillet or chamfer, the same design
+is tried with one feature per edge, all with the same size parameter (`Design::part_blends`): blends of one feature that
+meet on a narrow face are refused together and build one after another (`parted-chamfers.stl`, part `edged-014` of
+`scripts/blind-parts.py --seed 27302`, four times as large and without its foot). A design SolidCraft still cannot build, or builds as something else than the part (its
 faces and edges are held against the mesh, `solid::check_design`), leaves the part to the next
-[reader](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), up to six
+[reader](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), up to ten
 staged designs in all; `second-reader.stl` (part `crossed-008` of `scripts/blind-parts.py --seed 80931`) is such a
 part. One stage names only the run of fillets and chamfers it ends before; a
 later one after another feature gets a stage of its own. So a combined part's pocket-rim treatments

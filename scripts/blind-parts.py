@@ -54,6 +54,8 @@ SolidCraft's own features, never by revmesh's writers — builds each with `soli
   faces: slots at any angle, and pockets whose ends differ in size (roadmap 5.5).
 - `ridged`: a tray or a stepped block along a random world axis with one to three snap ridges, half round or roof-shaped,
   along its walls, most of them short of the walls' ends, and in some a recess in the end wall (roadmap 11.3).
+- `edged`: a box, a tray or a fork along a random world axis with one chamfer along every outer edge, the upright
+  ones too, some on a smaller foot or a wider base (roadmap 10.9).
 
 The same seed always gives the same designs (Python's `random.Random(seed)`). The ablation
 (`scripts/ablation.py`) draws one fresh seed per experiment, records it, and reuses the same
@@ -1261,6 +1263,48 @@ def ridged_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     return d, {"family": "ridged", "axis": "XYZ"[axis], "tray": tray, "ridges": ridges}
 
 
+def edged_part(rng: random.Random, name: str) -> tuple[Design, dict]:
+    """A box, a tray or a fork along a random axis, every outer edge with the same chamfer, upright ones
+    too, standing on a smaller foot or a wider base in some."""
+    d = Design(name)
+    axis = rng.randrange(3)
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+
+    def place(at_u: float, at_v: float, at_w: float) -> list[float]:
+        p = [0.0, 0.0, 0.0]
+        p[u], p[v], p[axis] = (round(c, 4) for c in (at_u, at_v, at_w))
+        return p
+
+    def block(label: str, lo: tuple[float, float, float], size: tuple[float, float, float], operation: str) -> None:
+        length, width, height = (num(c) for c in place(*size))
+        d.add("box", label, corner=[num(c) for c in place(*lo)], length=length, width=width, height=height, operation=operation)
+
+    long, deep, height = (round(rng.uniform(*r), 1) for r in ((24, 70), (16, 40), (6, 26)))
+    size = round(rng.uniform(0.4, 1.5), 1)
+    block("Block", (0.0, 0.0, 0.0), (long, deep, height), "new_body")
+    kind = rng.choice(["box", "tray", "fork"])
+    wall = round(2 * size + rng.choice([0.4, 1.0, 2.0]), 1)
+    edges = [place(x, y, height / 2) for x in (0.0, long) for y in (0.0, deep)]
+    ends = [[(long / 2, 0.0), (long / 2, deep), (0.0, deep / 2), (long, deep / 2)]] * 2
+    if kind == "tray":
+        block("Inside", (wall, wall, wall), (long - 2 * wall, deep - 2 * wall, height), "cut")
+    elif kind == "fork":
+        # Two arms, chamfered along the slot and round their ends as well.
+        root = round(rng.uniform(5, long / 2), 1)
+        block("Slot", (root, wall, -1.0), (long, deep - 2 * wall, height + 2), "cut")
+        edges += [place(long, y, height / 2) for y in (wall, deep - wall)]
+        half = (root + long) / 2
+        ends = [[(long / 2, 0.0), (long / 2, deep), (0.0, deep / 2), (long, wall / 2), (long, deep - wall / 2),
+                 (half, wall), (half, deep - wall), (root, deep / 2)]] * 2
+    edges += [place(x, y, level) for level, ring in zip((0.0, height), ends) for x, y in ring]
+    d.add("chamfer", "Edges", edge_names=[], edges=edges, distance=num(size))
+    foot = rng.choice([None, "foot", "base"])
+    if foot:
+        out = -2.0 if foot == "base" else size + 1.0
+        block("Foot", (out, out, -4.0), ((long if kind != "fork" else root) - 2 * out if kind != "fork" else root - out - 1, deep - 2 * out, 4.0), "join")
+    return d, {"family": "edged", "axis": "XYZ"[axis], "kind": kind, "size": size, "wall": wall, "foot": foot}
+
+
 def add_rows(rng: random.Random, facets: list[tuple[float, ...]], axis: int) -> list[tuple[float, ...]]:
     """`facets` with every wall edge that climbs along `axis` split in the middle, the new corner up
     to 3 µm off it (the same for all facets at the edge), as an exporter that adds rows of corners."""
@@ -1318,7 +1362,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
     """Builds the parts of one `multi` file one by one and joins their meshes."""
     axis = rng.randrange(3)
     # The others came later: leaving them out keeps the `multi` parts of a seed as they were.
-    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged")]) for _ in range(rng.randint(2, 4))]
+    families = [rng.choice([f for f in FAMILIES if f not in ("sided", "skewed", "tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged", "edged")]) for _ in range(rng.randint(2, 4))]
     params: dict = {"family": "multi", "axis": "XYZ"[axis], "parts": []}
     facets: list[tuple[float, ...]] = []
     at = 0.0
@@ -1345,7 +1389,7 @@ def multi_part(cli: str, rng: random.Random, name: str, out: Path) -> tuple[str 
 
 def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
     """A part of another family, turned about a random axis by its last feature."""
-    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged")])
+    family = rng.choice([f for f in FAMILIES if f not in ("tapered", "askew", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged", "edged")])
     design, part = FAMILIES[family](rng, name)
     axis = [0.0, 0.0, 1.0] if rng.random() < 0.5 else [rng.gauss(0, 1) for _ in range(3)]
     size = math.hypot(*axis)
@@ -1357,7 +1401,7 @@ def askew_part(rng: random.Random, name: str) -> tuple[Design, dict]:
 
 FAMILIES = {"box": box_part, "lathe": lathe_part, "terrace": terrace_part, "bowl": bowl_part, "rim": rim_part, "layers": layers_part, "sided": sided_part,
             "skewed": skewed_part, "tapered": tapered_part, "askew": askew_part, "ledge": ledge_part, "crossed": crossed_part,
-            "pinned": pinned_part, "engraved": engraved_part, "slotted": slotted_part, "ridged": ridged_part}
+            "pinned": pinned_part, "engraved": engraved_part, "slotted": slotted_part, "ridged": ridged_part, "edged": edged_part}
 
 
 def main() -> None:
@@ -1365,7 +1409,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--count", type=int, default=40, help="parts per family")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned", "engraved", "slotted", "ridged")), "multi", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged"]))
+    parser.add_argument("--families", default=",".join([*(f for f in FAMILIES if f not in ("ledge", "crossed", "pinned", "engraved", "slotted", "ridged", "edged")), "multi", "ledge", "crossed", "pinned", "engraved", "slotted", "ridged", "edged"]))
     args = parser.parse_args()
     cli = os.environ.get("SOLIDCRAFT_CLI")
     if not cli:

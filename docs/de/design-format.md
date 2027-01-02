@@ -467,10 +467,13 @@ unbenannten, dann mit den gefundenen Namen erneut ab der nächsten noch unbenann
 auch eine Fase Namen, die über Kanten einer früheren Verrundung läuft. Träfe ein Name auch ein Stück einer Kante, das
 nicht gewählt ist, bleibt es bei den Punkten;
 das schließt die Taschenrand-Behandlungen eines kombinierten Teils (`ChamferTopPockets`,
-`FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Ein Design, das SolidCraft auch ohne die
-Namen nicht bauen kann oder anders baut als das Teil (seine Flächen und Kanten werden gegen das Netz gehalten,
+`FilletStartPockets`, im eigenen Rahmen des Teils vor dem `move` gewählt) ein. Kann SolidCraft ein
+Design mit mehreren Kanten in einer Verrundung oder Fase nicht bauen, versucht der Importer dasselbe Design mit einem
+Feature je Kante, alle mit demselben Maßparameter (`Design::part_blends`): Übergänge eines Features, die sich auf einer
+schmalen Fläche treffen, lehnt SolidCraft zusammen ab, nacheinander baut es sie (`parted-chamfers.stl`, Teil `edged-014` aus
+`scripts/blind-parts.py --seed 27302`, viermal so groß und ohne Fuß). Ein Design, das SolidCraft auch so nicht bauen kann oder anders baut als das Teil (seine Flächen und Kanten werden gegen das Netz gehalten,
 `solid::check_design`), überlässt das Teil dem nächsten
-[Leser](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), insgesamt bis zu sechs
+[Leser](https://github.com/stritti/revmesh/blob/main/crates/revmesh-core/src/recognize/order.rs), insgesamt bis zu zehn
 Designs; `second-reader.stl` (Teil `crossed-008` aus `scripts/blind-parts.py --seed 80931`) ist ein solches Teil. Eine Fase an einem konkaven
 Kreis (eine Verjüngung unter dem Boden einer Sacklochbohrung, ein Zapfenfuß) fügt Material
 hinzu, wie dort ein Fillet. `ring-blends.stl` (von SolidCraft 0.65.0 aus
