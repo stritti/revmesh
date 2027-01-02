@@ -103,6 +103,10 @@ pub struct ImportOptions {
     /// Only the readers after this one read the whole part ([`ImportResult::next_try`]). Not a dialog option.
     #[serde(skip)]
     pub read_after: Option<crate::recognize::Place>,
+    /// Write each edge of a fillet or chamfer as a feature of its own ([`Design::part_blends`]): the next try
+    /// of a design that failed with them together. Not a dialog option.
+    #[serde(skip)]
+    pub part_blends: bool,
     /// The language of the loss report. Not a dialog option: the plugin sets the locale it was
     /// built for.
     #[serde(skip)]
@@ -118,7 +122,7 @@ impl ImportOptions {
 
 /// RM-058: at most this many designs are staged and self-checked per import, counting the named
 /// and the points-only variant of each candidate.
-pub const MAX_STAGED_CANDIDATES: usize = 8;
+pub const MAX_STAGED_CANDIDATES: usize = 10;
 
 /// A finished import.
 #[derive(Debug, Clone, PartialEq)]
@@ -147,15 +151,19 @@ pub struct ImportResult {
 impl ImportResult {
     /// RM-058: the options for the next try when the app cannot build this design or builds something else
     /// than the mesh; `None` when there is nothing else to try. A design with arcs read from short sides is
-    /// written once more with those sides. Else a whole part goes to the readers after the
+    /// written once more with those sides. One the app could not build (`built` is `false`) is then written with its
+    /// fillets and chamfers edge by edge, if it has any of several edges. Else a whole part goes to the readers after the
     /// one that took it. The bodies of a file of several are read again without the rounds and chamfers
     /// taken out of them.
     #[must_use]
-    pub fn next_try(&self, options: &ImportOptions) -> Option<ImportOptions> {
+    pub fn next_try(&self, options: &ImportOptions, built: bool) -> Option<ImportOptions> {
         if self.cut_arcs {
             return Some(ImportOptions { straight_cuts: true, ..options.clone() });
         }
-        let options = ImportOptions { straight_cuts: false, ..options.clone() };
+        if !built && !options.part_blends && self.design.has_joint_blends() {
+            return Some(ImportOptions { part_blends: true, ..options.clone() });
+        }
+        let options = ImportOptions { straight_cuts: false, part_blends: false, ..options.clone() };
         if let Some(place) = self.read_by {
             return Some(ImportOptions { read_after: Some(place), ..options });
         }
@@ -336,6 +344,9 @@ fn push_units_note(result: &mut ImportResult, file_name: &str, options: &ImportO
 /// is borrowed and cloned only in the mesh-body fallbacks, which are unreachable above the gate.
 fn import_mesh_mm_with_budget(mesh: &Mesh, file_name: &str, options: &ImportOptions, budget: &mut crate::budget::Budget) -> ImportResult {
     let mut result = import_mesh_mm_inner(mesh, file_name, options, budget);
+    if options.part_blends {
+        result.design.part_blends();
+    }
     push_noise_note(&mut result, mesh, file_name, options);
     result
 }

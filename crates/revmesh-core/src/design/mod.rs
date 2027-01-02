@@ -59,6 +59,37 @@ impl Design {
         id
     }
 
+    /// Whether a fillet or chamfer has several edges to part ([`Self::part_blends`]).
+    #[must_use]
+    pub fn has_joint_blends(&self) -> bool {
+        self.features.iter().any(|f| f.kind.blended_edges().is_some_and(|edges| edges.len() > 1))
+    }
+
+    /// Writes every fillet and chamfer of several edges as one feature per edge, in the same order and all with
+    /// the same size parameter. SolidCraft refuses a feature whose own blends meet on a narrow face, where
+    /// the same blends one after another build. Every edge is picked, so none takes those running on tangent
+    /// to it along.
+    pub fn part_blends(&mut self) {
+        let features = std::mem::take(&mut self.features);
+        for feature in features {
+            let count = feature.kind.blended_edges().map_or(0, <[_]>::len);
+            if count < 2 {
+                self.features.push(feature);
+                continue;
+            }
+            for k in 0..count {
+                let mut one = feature.clone();
+                if k > 0 {
+                    one.id = self.next_id;
+                    self.next_id += 1;
+                }
+                one.name = format!("{}_{}", feature.name, k + 1);
+                one.kind.keep_edge(k);
+                self.features.push(one);
+            }
+        }
+    }
+
     /// The design as the JSON SolidCraft opens.
     ///
     /// # Panics
@@ -643,6 +674,24 @@ impl Extent {
 }
 
 impl FeatureKind {
+    /// The picks of a fillet or chamfer, one point on each edge.
+    fn blended_edges(&self) -> Option<&[[f64; 3]]> {
+        match self {
+            Self::Fillet { edges, .. } | Self::Chamfer { edges, .. } => Some(edges),
+            _ => None,
+        }
+    }
+
+    /// Leaves a fillet or chamfer only its edge `k`, with the edge's name where each edge has one, and without
+    /// the edges tangent to it.
+    fn keep_edge(&mut self, k: usize) {
+        if let Self::Fillet { edges, edge_names, tangent_chain, .. } | Self::Chamfer { edges, edge_names, tangent_chain, .. } = self {
+            *edge_names = if edge_names.len() == edges.len() { edge_names.get(k).cloned().into_iter().collect() } else { Vec::new() };
+            *edges = edges.get(k).copied().into_iter().collect();
+            *tangent_chain = Some(false);
+        }
+    }
+
     /// Whether the feature changes the material of bodies that already exist (a cut, a join, an
     /// intersect, a hole, a pattern of those) rather than making a new body or only editing
     /// edges, sketches or placement. Converting in place scopes such features to the converted

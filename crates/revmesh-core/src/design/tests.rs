@@ -119,3 +119,35 @@ fn a_nearly_tangent_side_is_not_held_tangent() {
     let centre = [19.9, 5.0_f64];
     assert!(!line_arc_tangent([0.0, 0.0], [20.0, 0.0], centre, 5.0_f64.hypot(0.1)));
 }
+
+#[test]
+fn blends_parted_have_one_edge_each_and_share_the_size() {
+    let mut b = DesignBuilder::new("part");
+    let edges = vec![[0.0, 0.0, 1.0], [1.0, 0.0, 1.0]];
+    let kind = |edges: &[[f64; 3]], names: &[&str]| FeatureKind::Chamfer {
+        edge_names: names.iter().map(|&n| n.to_owned()).collect(),
+        edges: edges.to_vec(),
+        distance: "c".into(),
+        distance2: Some("c_2".into()),
+        tangent_chain: None,
+    };
+    b.feature("Chamfer1", vec![], kind(&edges, &["a", "b"]));
+    b.feature("Chamfer2", vec![], kind(&edges[..1], &[]));
+    let mut design = b.build();
+    assert!(design.has_joint_blends());
+    design.part_blends();
+    assert!(!design.has_joint_blends());
+    let names: Vec<&str> = design.features.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Chamfer1_1", "Chamfer1_2", "Chamfer2"]);
+    for (k, name) in ["a", "b"].into_iter().enumerate() {
+        let FeatureKind::Chamfer { edge_names, edges: picked, distance, distance2, tangent_chain } = &design.features[k].kind else {
+            panic!()
+        };
+        assert_eq!((edge_names.as_slice(), picked.as_slice()), ([name.to_owned()].as_slice(), &edges[k..=k]));
+        assert_eq!((distance.as_str(), distance2.as_deref(), *tangent_chain), ("c", Some("c_2"), Some(false)));
+    }
+    let mut ids: Vec<u32> = design.features.iter().map(|f| f.id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 3);
+}

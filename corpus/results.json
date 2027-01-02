@@ -651,15 +651,21 @@
       "solid_faces": 46
     },
     "duncans-battery-box-collection-aa-aaa-pp3-23a-now.stl": {
-      "result": "partial",
+      "result": "stack",
       "reason": null,
       "stage": "recognised",
       "blocker": null,
       "rebuild": "ok",
-      "outcome": "partial",
+      "outcome": "full",
       "curved_pct": 0.0,
       "area": 34225.6,
-      "surface_share": 1.0
+      "surface_share": 1.0,
+      "exact_deviation": {
+        "back": 0.0183,
+        "max": 0.0126,
+        "rms": 0.0035,
+        "vertices": 838
+      }
     },
     "multi-battery-dispenser.stl": {
       "result": "mesh",

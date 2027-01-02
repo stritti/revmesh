@@ -756,12 +756,12 @@ fn eval_with_next_readers(
         } else {
             "does not rebuild".into()
         };
-        let Some(next) = imported.next_try(&options) else { break };
+        let Some(next) = imported.next_try(&options, eval.status.success()) else { break };
         let Ok(again) = revmesh_core::import(bytes, name, &next) else { break };
         if revmesh_core::import::design_is_mesh_body(&again.design) {
             break;
         }
-        println!("note {name}: the design {why}; checked with the next reader's, as the plugin does");
+        println!("note {name}: the design {why}; checked with the next one, as the plugin does");
         fs::write(design_path, again.design.to_json_pretty()).map_err(|e| format!("{}: {e}", design_path.display()))?;
         (*imported, options) = (again, next);
         eval = run_eval()?;
